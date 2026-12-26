@@ -66,8 +66,11 @@ muts={
  "R11-reads-in-the-wrong-order":('(tracks, why), states = ask_tracks(), google.states()','states, (tracks, why) = google.states(), ask_tracks()'),
  "R11-behind-reads-as-lifted":('        low, waiting = tip_low, tip_waiting\n','        pass\n'),
  "R11-off-from-an-old-checkout":('cwd=MAIN, check=False).returncode != 0:\n        raise Refused("this checkout','cwd=MAIN, check=False).returncode == 99:\n        raise Refused("this checkout'),
- "R11-none-published-quiet":('        seen["live"] = 0  #','        pass  #'),
- "R11-garbled-answer-keeps-the-raise":('        except (AttributeError, KeyError, TypeError, ValueError):\n            raise Unproven("Google\'s list','        except ZeroDivisionError:\n            raise Unproven("Google\'s list'),
+ "R11-none-published-quiet":('            seen["live"] = 0  #','            pass  #'),
+ "R11-unreadable-reads-as-stuck":('        if "UNSPECIFIED" not in states.values():\n','        if True:\n'),
+ "R11-saved-change-ignored":('                if state != "PUBLISHED":\n','                if state in IN_REVIEW + ("APPROVED_NOT_PUBLISHED",):\n'),
+ "R11-retry-ignores-a-lift":('    elif head_blob(MINIMUM) != blob:\n','    elif False:\n'),
+ "R11-garbled-answer-keeps-the-raise":('        except (AttributeError, KeyError, TypeError, ValueError):\n            raise Unproven("Google\'s answer','        except ZeroDivisionError:\n            raise Unproven("Google\'s answer'),
  "R11-live-name-unchecked":('    if below(version_name(rec[live]), name):\n','    if False:\n'),
  "R11-unrecorded-live":('    if live not in rec:\n        raise Unproven(f"version {live} is live, but {RECORD} does not say which commit it is")\n','    if live not in rec:\n        rec[live] = "HEAD"\n'),
  "R11-wait-kept-after-raise":('else name, None, f"feat','else name, waiting, f"feat'),
@@ -81,7 +84,7 @@ muts={
  "R11-unpushed-raise-not-shown":('    if below(tip_low, low):\n        return int(low','    if False:\n        return int(low'),
  "R11-wait-lost-when-unproven":('    if failed and not waits and not stuck:\n','    if failed:\n'),
  "R11-stuck-not-shown":('        stuck = below(','        stuck = False and below('),
- "R11-stuck-from-an-old-answer":('        seen["live"] = live\n    else:\n        live = (read_json(CACHE) or {}).get("live")\n','    else:\n        live = seen["live"] = (read_json(CACHE) or {}).get("live")\n'),
+ "R11-stuck-from-an-old-answer":('        live = (read_json(CACHE) or {}).get("live")\n        if live is None:\n            raise Unproven(why)','        live = seen["live"] = (read_json(CACHE) or {}).get("live")\n        if live is None:\n            raise Unproven(why)'),
  "R11-stuck-unrecorded":('in rec else name_for(seen["live"]), low)','in rec else low, low)'),
  "R11-unpushed-raise-unchecked":('    raised = below(tip_low, low)\n','    raised = False\n'),
  "R11-unpushed-raise-stays":('        if raised:\n            save_minimum(tip_low, target','        if False:\n            save_minimum(tip_low, target'),
@@ -165,6 +168,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if m and g.get("submitted"): json.dump(g["submitted"],open(T+"/google.json","w")) # someone sends a change right after this answer
         if m and g.get("garbled"): return s.out(200,{"releases":[{"activeArtifacts":[{}]}]})
         if m: return s.out(200,{"releases":[{"releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_"+st,"activeArtifacts":[{"versionCode":int(c)}]} for c,sts in g.get(m.group(1),{}).items() for st in sts.split()]})
+        if s.path.endswith("/edits") and g.get("no_edit"): return s.out(200,{})
         if s.path.endswith("/edits"): return s.out(200,{"id":"e1"})
         if "/bundles" in s.path: return s.out(200,{"versionCode":g["uploads_as"]})
         if s.command=="PUT": open(T+"/put","wb").write(body); return s.out(200,{})
@@ -418,7 +422,7 @@ waits "a draft at Google" prepared
 google '{"down":true}'; OUT="$(prep)"; is "Google unreadable: not raised" "1 4" "$(low)"; has "and it says why" "$OUT" "still waiting"
 waits "Google unreadable" unknown
 google '{"production":{"4":"PUBLISHED"},"partial":["4"]}'; prep > /dev/null; is "published to a percentage: not raised" "1 4" "$(low)"
-for st in IN_REVIEW QUEUED APPROVED_NOT_PUBLISHED; do google "{\"production\":{\"4\":\"PUBLISHED $st\"}}"; prep > /dev/null; is "to a percentage, everyone $st: not raised" "1 4" "$(low)"; done
+for st in IN_REVIEW QUEUED APPROVED_NOT_PUBLISHED NOT_SENT_FOR_REVIEW DRAFT NOT_APPROVED SOMETHING_NEW; do google "{\"production\":{\"4\":\"PUBLISHED $st\"}}"; prep > /dev/null; is "to a percentage, everyone $st: not raised" "1 4" "$(low)"; done
 google '{"production":{"4":"PUBLISHED"},"partial":["4"],"submitted":{"production":{"4":"PUBLISHED IN_REVIEW"}}}'; prep > /dev/null; is "everyone sent between the two reads: not raised" "1 4" "$(low)"
 waits "published, nothing owed" force-waiting
 google '{"production":{"9":"PUBLISHED"}}'; prep > /dev/null; is "a live version nobody recorded: not raised" "1 4" "$(low)"; waits "and the wait is still shown" force-waiting
@@ -426,6 +430,8 @@ google '{"production":{"4":"PUBLISHED"}}'; OUT="$(prep)"; is "published: raised,
 waits "raised, not pushed" force-waiting
 H=$(git rev-parse HEAD); has "none takes back an unpushed raise" "$(force none)" "taken back"; is "to what is live" "1 None" "$(low)"; git reset -q --hard "$H"
 google '{"down":true}'; prep > /dev/null; is "the push failed, now Google is unreadable: it waits again" "1 4" "$(low)"; git reset -q --hard "$H"
+google '{"production":{"4":"PUBLISHED"},"meanwhile":"./scripts/android-release.sh --force-update off"}'; hasnt "off during a retry: the push does not say it forces" "$(prep)" "FORCED UPDATE"; is "and nobody is forced" "1 None" "$(low)"; git reset -q --hard "$H"
+echo "// next" >> "$JAVA"; git commit -qam "app change"; google '{"production":{"4":"PUBLISHED"},"no_edit":1}'; prep > /dev/null 2>&1; is "an empty answer to the draft does not stop the version code" "5 1.5 " "$(names)"; git reset -q --hard "$H"
 google '{"garbled":1}'; prep > /dev/null 2>&1; is "the push failed, now Google's answer makes no sense: it waits again" "1 4" "$(low)"; git reset -q --hard "$H"
 google '{"production":{"4":"PUBLISHED"},"partial":["4"]}'; prep > /dev/null; is "the push failed, now only a percentage has it: it waits again" "1 4" "$(low)"; git reset -q --hard "$H"
 git remote set-url origin "$T/nowhere"; prep > /dev/null; is "the same with the live main unreadable" "1 4" "$(low)"; git reset -q --hard "$H"
@@ -437,6 +443,7 @@ google '{"production":{"3":"PUBLISHED"}}'; has "also when our record does not kn
 google '{"production":{"4":"PUBLISHED"}}'; has "none does not lift a live one" "$(force none)" "nothing waits"; is "it stays" "1.4 None" "$(low)"
 rm -f "$COMMON"/cp-android-live.json; echo '{"live": 2}' > "$COMMON/cp-android-live.json"; google '{"down":true}'; hasnt "an old answer never says stuck" "$(day_says)" "STUCK"
 google '{"production":{"4":"DRAFT"}}'; has "nothing published at all is stuck too" "$(push_says)" "state=stuck"
+google '{"production":{"4":"SOMETHING_NEW"}}'; hasnt "a state we do not know never says stuck" "$(push_says)" "state=stuck"
 H=$(git rev-parse HEAD); git reset -q --hard "$W"; google '{"production":{"4":"PUBLISHED"}}'; hasnt "a checkout behind the live main lifts nothing" "$(day_says)" "lifted here"; has "and off refuses there" "$(force off)" "behind the live main"; is "changing nothing" "$W" "$(git rev-parse HEAD)"; git reset -q --hard "$H"
 google '{"production":{"4":"PUBLISHED"}}'; has "off lifts it" "$(force off)" "lifted"; has "until it is pushed /day says so" "$(day_says)" "CHECK cp.android problem Forced update to version 1.4 is lifted here"; prep > /dev/null; is "and the same push raises nothing" "1 None" "$(low)"; git push -q origin main; quiet "lifted"
 has "off again has nothing to do" "$(force off)" "nobody is forced"

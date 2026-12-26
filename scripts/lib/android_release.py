@@ -330,6 +330,16 @@ def service_account():
     return v
 
 
+def readable(ask):
+    """An answer that is not shaped as expected proves nothing; it is never a crash that skips what follows."""
+    def asked(self):
+        try:
+            return ask(self)
+        except (AttributeError, KeyError, TypeError, ValueError):
+            raise Unproven("Google's answer could not be read")
+    return asked
+
+
 class Google:
     def __init__(self):
         self.base = test_base() or "https://androidpublisher.googleapis.com"
@@ -367,30 +377,26 @@ class Google:
         except (urllib.error.URLError, OSError, ValueError):
             raise Unproven("Google Play could not be reached")
 
+    @readable
     def states(self):
         """version code -> review state on production, without the long prefix. A code in two releases: the
         furthest one. Only this read tells "in review" from "live", and Google allows few of them ("Listing
         releases quota exceeded", seen 2026-12-25, limit undocumented): --check asks once,
         --prepare once and only while a forced update waits or is not pushed yet."""
         d = self.call("GET", f"/androidpublisher/v3/applications/{PACKAGE}/tracks/{PRODUCTION}/releases")
-        try:
-            return self.read_states(d)
-        except (AttributeError, KeyError, TypeError, ValueError):
-            raise Unproven("Google's list of releases could not be read")
-
-    def read_states(self, d):
-        out, self.pending = {}, set()  # pending: a change to the version that is still with Google
+        out, self.pending = {}, set()  # pending: versions with a change that is not published, whatever its state
         for r in d.get("releases", []):
             state = r.get("releaseLifecycleState", "").replace("RELEASE_LIFECYCLE_STATE_", "")
             state = state if state in FURTHEST else "UNSPECIFIED"
             for a in r.get("activeArtifacts", []):
                 code = int(a["versionCode"])
-                if state in IN_REVIEW + ("APPROVED_NOT_PUBLISHED",):
+                if state != "PUBLISHED":
                     self.pending.add(code)
                 if code not in out or FURTHEST.index(state) < FURTHEST.index(out[code]):
                     out[code] = state
         return out
 
+    @readable
     def tracks(self):
         """track -> {version code: status}, read through a draft that is thrown away. It shows what was sent,
         never whether Google has approved it."""
@@ -399,8 +405,6 @@ class Google:
         try:
             return {t: {int(c): r.get("status", "") for r in self.call("GET", f"{app}/{edit}/tracks/{t}").get("releases", [])
                         for c in r.get("versionCodes", [])} for t in (INTERNAL, PRODUCTION)}
-        except (AttributeError, KeyError, TypeError, ValueError):
-            raise Unproven("Google's tracks could not be read")
         finally:
             try:
                 self.call("DELETE", f"{app}/{edit}")
@@ -537,7 +541,8 @@ def owed(tip, seen):
     """(exit code, sentence, state line for /push or None)"""
     states, why = ask_states()
     if states is not None:
-        seen["live"] = 0  # nothing published at all: whoever the site asks to update is stuck
+        if "UNSPECIFIED" not in states.values():
+            seen["live"] = 0  # nothing published at all: whoever the site asks to update is stuck
         seen["live"] = live = live_version(states)
     else:
         live = (read_json(CACHE) or {}).get("live")
@@ -595,7 +600,7 @@ def not_yet(waiting):
     if below(version_name(rec[live]), name):
         raise Refused(f"live version {live} calls itself {version_name(rec[live])}, so a minimum of {name} would lock out everyone")
     if live in google.pending:  # published to a percentage, and "to everyone" is what the draft would show already
-        return f"a change to version {live} is still in review at Google"
+        return f"a change to version {live} is not published yet"
     if why:
         raise Unproven(why)
     if tracks[PRODUCTION].get(live) != "completed":  # a release to a percentage is published too
@@ -631,6 +636,9 @@ def raise_minimum():
         return
     if waiting is not None:
         save_minimum(low if below(name, low) else name, None, f"feat(android): the site asks for app version {name} or newer", blob)
+    elif head_blob(MINIMUM) != blob:
+        print("android prepare: the forced update was changed meanwhile; this push carries that change")
+        return
     print(f"android prepare: FORCED UPDATE: version {target} is published, this push makes older versions than {name} update")
 
 
