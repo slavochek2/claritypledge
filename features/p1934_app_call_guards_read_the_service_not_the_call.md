@@ -66,7 +66,7 @@ As in Root Cause.
 
 ## Fix Approach
 
-Read `OngoingCallService.callOn()` in the three guards. Ignore a `callState` that arrives from a page already replaced (for example a page generation number the app hands the page with each load and checks on each call). Lands after P1933 (which adds `callOn()` and ends the record in `onPageStarted`), and coordinates with P1930, which also edits `openCallChat`.
+Read `OngoingCallService.callOn()` in the three guards. Ignore a `callState` that arrives from a page already replaced (for example a page generation number the app hands the page with each load and checks on each call). Lands after P1933 (which adds `callOn()` and ends the record in `onPageStarted`), and coordinates with P1930, which also edits `openCallChat`. P1930's `CallRing.answerJustHanded()` (30 seconds after an Accept is handed to the page) guards only a tapped message; `loadAppLink` and the missed-call notice need it too, or they reload the page over a call still connecting (P1930 review).
 
 ## Acceptance Criteria
 

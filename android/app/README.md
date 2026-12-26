@@ -54,6 +54,8 @@ test app. Proven on P1921 (2026-12-26):
    `.vercel/project.json` linked to the `claritypledge-app-test` project into that dir and
    `vercel deploy --prod --yes` there. Check the served label (`proof build X`) and that
    `/.well-known/assetlinks.json` names the same apps as before.
+   Run it from inside that dir: `vercel --cwd` from the repo sends the repo's own `vercel.json`, and the page then
+   cannot reach the TEST server. A bad page stays in the app's service worker; clear the test app's data (P1930).
 3. Build `assembleApptestDebug` (from main unless the native code changed) and `adb install -r` it.
 4. Sign the app in without email: a password grant for a TEST account written into the page's
    `sb-<host>-auth-token` storage over the WebView's DevTools socket (`webview_devtools_remote_<pid>`).
