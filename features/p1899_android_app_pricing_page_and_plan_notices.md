@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 1
 workstream: growth
@@ -13,7 +13,7 @@ exec_model: sonnet
 exec_effort: medium
 driver: heuristic
 related: [p1738, p1840, p1892, p1894, p1897]
-spec_review_hash: ea0427d5115755c2db1dd93768209c7ef5ec82c0e8b3ae152c687caa545f8837
+spec_review_hash: acd693c01fd071ff40410f53940ca5061570c42f9041b881baa167c141acf4ba
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -87,7 +87,7 @@ The address is plain text and never tappable: no link, and no full address of th
 - [x] Those tests are seen to fail when a payment link, "Buy a plan on our website" or "Get Team" is added to a place that already has the app check. (three changes at once, 5 tests failed; the early warning card is now compared whole as well)
 - [x] The P1738 test that expects the pricing page to go home in the app is changed to expect the text, naming this spec. (done, names P1899)
 - [x] Pictures at 320 and 375 px of the page, and of a call notice with two lines at 360x643, show the text covering no call control. (e2e/p1899 measures the notice against every call control; sideways 740x340 measured by hand)
-- [ ] On a real Android phone: a shared `/pricing` link opens the text and the menu leads away; a Free host at a limit sees the text; a paid member does not. This uses a test build. `[post-deploy]` repeat the first check in the store app.
+- [x] On a real Android phone: a shared `/pricing` link opens the text and the menu leads away; a Free host at a limit sees the text; a paid member does not. This uses a test build. `[post-deploy]` repeat the first check in the store app. (2026-12-26, Galaxy S25 Ultra, test app on the test site built from this branch: the link opened the text in the app; the menu opened from it and led to Usage; a Free host with 5 of 5 hours used was refused by the real server and read the text; a Premium member did not see it on Usage; signed out, the page has its header and a menu without Pricing)
 
 ## Related
 
