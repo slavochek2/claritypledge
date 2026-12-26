@@ -95,6 +95,7 @@ Last updated: 2026-12-26
 - **P1868** (Dec 26) Live-text joint repeats removed — measured window (6), any script, 2-word-anchored edge skip; switch decision postponed
 
 ## Clarity Chat
+- **P1929** (Dec 26) Archived chats at the top, on their own page — a row that opens a screen under the finger needs a double-tap test
 - **P1812** (Dec 26) Phone alerts for messages and calls — browser push is a channel of the email rule; needs the public key in the site build
 - **P1852** (Dec 26) More people start meetings — send no time and Google fills in now; a meeting counts only when two people overlap
 - **P1845** (Dec 26) Plan-limit notices during calls — draw call notices inside the call screen; test by keyboard and with the other cards open

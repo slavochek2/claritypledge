@@ -6,6 +6,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-26 [product]: Archived is a slim row at the top of the Inbox that opens its own page, and archived chats always stay archived (P1929). Founder decision
+
+**Context:** "Archived (n)" was the last thing in the chat list, so the longer the list, the further the scroll. WhatsApp and Telegram both put it first. The first version opened the archive in place, under the row; on trying it the founder pointed out that a person can have very many archived chats.
+**Decision:** One slim row at the top of the Inbox opens a separate Archived page (`/chats/archived`) with every archived chat, newest first. Back goes from an archived chat to Archived, then to Chats. On a computer, beside an open chat, only the left column changes and the address keeps naming the open chat. No "Keep chats archived" setting: a new message never takes a chat out of the archive, which is WhatsApp's behaviour with that switch on, and one line on the page says so.
+**Alternatives rejected:** Opening in place (founder: it cannot expand when there are many chats). A settings page with WhatsApp's one switch: it would only add the opposite behaviour, which nobody has asked for.
+**Consequences:** The row is not shown under Unread, Partners or Channels, or while searching. A press that opens a screen under the finger needs a double-tap test: a second tap on the row opened the first archived chat at every width until a repeat press on the same spot was ignored.
+**Falsifier:** People ask why an archived chat with new messages did not come back, or miss messages that way.
+**References:** [p1929 spec](../features/done/2026-06-10/p1929_archived_row_at_top_of_chats.md), `src/app/pages/chat/ArchivedChats.tsx`
+
 ## 2026-12-26 [product]: The Android app tells people where to upgrade, in one plain sentence that names the page (P1899)
 
 **Context:** The app hides Pricing and every Upgrade button, so a Free member who reached a limit was told about the limit and nothing else. The sentence of 2026-12-22 said "our website", which does not say that upgrading is possible or where to go.
