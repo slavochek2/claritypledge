@@ -42,6 +42,8 @@ export function useStartRoom(
     const current = () => attempt.current === mine && !signOutUnderWay();
     if (!(await confirm(id, current)) || !current()) return false;
     closeOutgoing();
+    // P1920 D3 (founder decision, metered-services rule 3's sixth exception): this press's hang-up goes out even if the
+    // tab was hidden while the recording question was answered.
     leaveDirect('switch');
     await start(id, opts);
     return true;

@@ -56,6 +56,21 @@ describe('P1920 D3: starting another call ends the one-on-one for both', () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
+  // New (P1920 D3, founder decision 2026-12-26, metered-services rule 3's sixth exception): the start is the person's own
+  // press, so the one-on-one's hang-up goes out even with the tab hidden by the time it is sent.
+  it('a confirmed start while the tab is hidden still sends its one hang-up at once', async () => {
+    const was = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    try {
+      const { hook, start } = mount();
+      await act(async () => { await hook.result.current.room.startRoom('group-1'); });
+      expect(h.respondCall.mock.calls).toEqual([['d1', 'hang_up']]);
+      expect(start).toHaveBeenCalledTimes(1);
+    } finally {
+      if (was) Object.defineProperty(document, 'visibilityState', was);
+      else delete (document as unknown as Record<string, unknown>).visibilityState;
+    }
+  });
   it('a recording notice answered Join: the hang-up goes only after the answer', async () => {
     h.getLiveRecording.mockResolvedValue({ id: 'rec-1' });
     const { hook, start } = mount();

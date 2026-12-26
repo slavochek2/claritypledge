@@ -156,6 +156,9 @@ switching into another one-to-one already ends the old one for both (P1711 D21).
   Recorded as the sixth exception to metered-services rule 3 and in docs/decisions.md. Rejected: waiting for the
   tab, which leaves the other person alone in the call until the tab comes back. Two older hang-ups that also go out
   from a hidden tab (a failed join, a switch to another one-on-one) are not covered by it and are filed as INBOX-647.
+  Extended by the founder on 2026-12-26 (code review round 10, Codex 1): a D3 press that starts a group, event or
+  meeting call counts as the person's own press too, so its hang-up goes out even if the tab was hidden while the
+  other call's recording question was answered. Rejected: waiting for the tab in that half-second case.
 
 ## Predecessor Sections Superseded
 
