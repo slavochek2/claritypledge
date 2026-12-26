@@ -1,8 +1,10 @@
 package com.claritypledge.app;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -48,5 +50,15 @@ public class MessageNoticeTest {
         }
         assertNull(with("conv", CONV + "/../x"));
         assertNull(with("for", "someone"));
+    }
+
+    /** A tapped message must not load a page over a call accepted moments ago; half a minute later it may. */
+    @Test
+    public void anAcceptJustHandedOverHoldsBackAPageLoad() {
+        assertTrue(CallRing.justHanded(1_000, 1_000));
+        assertTrue(CallRing.justHanded(1_000, 30_999));
+        assertFalse(CallRing.justHanded(1_000, 31_000));
+        assertFalse("no Accept yet", CallRing.justHanded(0, 5_000));
+        assertFalse("the clock was set back", CallRing.justHanded(9_000, 5_000));
     }
 }

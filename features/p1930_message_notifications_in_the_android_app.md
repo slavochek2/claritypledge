@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 458
 workstream: clarity-chat
@@ -94,6 +94,8 @@ Its device table and its Dependencies say that the app covers message alerts onl
   The channel is created before its state is read. The page tells the app which chat, or thread of it, is in view (not
   one covered by a call); that removes its notification, unread or not, and it counts only with the app on screen and the
   phone unlocked. A tap for the chat under the call screen minimises the call.
+- **Under a call card:** in the app, a ringing or connecting call (P1921) fills the screen, so the chat under it is neither in view
+  nor read. A tap never loads a page within 30 seconds of an accepted call unless the page listens: it would drop the call.
 - **Tap:** the app sends the page an `openChat` event; the page moves with its router or declines. With no page listening
   (a cold start) the app loads the chat's address; during a call without a listener it only comes forward.
 - **Page:** what was last registered is remembered as both answers, so an app update or a changed setting is sent at once.
@@ -130,34 +132,49 @@ Its device table and its Dependencies say that the app covers message alerts onl
 ## Cost Budget
 
 Google charges nothing for Firebase messages. No new schedule: P1812's one-minute job and its single request per
-minute with something due are reused. Added per notification: at most 10 requests to Google (10 phones per account), plus one request per run that drops all
-phones Google no longer knows.
+minute with something due are reused. Added per notification: at most 10 requests to Google (10 phones per account), plus one request per batch of 10
+notifications that drops all phones Google no longer knows.
 
 Tests: one run of the integration spec is 1 account created and deleted, 1 sign-in, 4 registrations, 3 server calls and
 5 reads = 15 requests to the self-hosted TEST server, no Firebase message. The SQL test is one rolled-back transaction.
 
 ## Acceptance Criteria
 
-- [ ] With the app closed (swiped away, not force-stopped) on an Android phone, a direct message shows a notification with the sender's name and first
+- [x] With the app closed (swiped away, not force-stopped) on an Android phone, a direct message shows a notification with the sender's name and first
       line within about 2 minutes; tapping it opens that chat. `[post-deploy]` re-check on prod with the released app.
-- [ ] A second message in that chat replaces the notification instead of adding one.
-- [ ] Nothing shows while that chat is open on screen; with another page of the app open, it shows.
-- [ ] Reading the chat in the app removes its notification; signing out removes all message notifications.
-- [ ] With "receive calls" off and notifications on, messages still notify and calls do not ring.
+- [x] A second message in that chat replaces the notification instead of adding one.
+- [x] Nothing shows while that chat is open on screen; with another page of the app open, it shows.
+- [x] Reading the chat in the app removes its notification; signing out removes all message notifications.
+- [x] With "receive calls" off and notifications on, messages still notify and calls do not ring.
+
+### Phone check (2026-12-26, Galaxy S22 Ultra, Android 16, test app on the TEST server)
+
+| Checked | Seen |
+|---|---|
+| App swiped away, message from someone already written to | Name and first line in the shade; the tap started the app in that chat and removed only that notification |
+| App swiped away, first message from a stranger | Shown 80 seconds after sending: the name and "Sent you a first message", not the text |
+| Second message in a chat | Still one notification for the chat, with the new time |
+| Chat open on screen | Its message showed in the page, no notification in 100 seconds; another chat's message did notify |
+| Chat read in the app; app brought back to a chat left open | That chat's notification went away |
+| "Receive calls" off | Registered for messages only; a call did not ring, a message notified |
+| Sign-out in the app with two notifications showing | Both went away |
+
+Not checked by hand: clearing on unlock with the chat on screen (it runs the same code as bringing the app back).
+The first attempt sent nothing: another landing had put main's `call-push` back on TEST (KDD).
 
 ## Done-When
 
-- [ ] An app that does not report `messages` is sent nothing, and its messages are not marked as notified (SQL test).
-- [ ] With the app taking messages, that person's Android browser gets no message push and a computer does (SQL test).
-- [ ] The switch off, a mute, a block or an ended session: the phone gets nothing (SQL test).
-- [ ] The three-argument registration call still registers a phone that rings and takes no messages (SQL test).
-- [ ] P1812's and P1521's SQL tests, and P1738's page tests, still pass.
-- [ ] P1816 no longer claims that the app already covers message alerts.
+- [x] An app that does not report `messages` is sent nothing, and its messages are not marked as notified (SQL test).
+- [x] With the app taking messages, that person's Android browser gets no message push and a computer does (SQL test).
+- [x] The switch off, a mute, a block or an ended session: the phone gets nothing (SQL test).
+- [x] The three-argument registration call still registers a phone that rings and takes no messages (SQL test).
+- [x] P1812's and P1521's SQL tests, and P1738's page tests, still pass.
+- [x] P1816 no longer claims that the app already covers message alerts.
 
 ## Pre-deploy Checklist
 
-- [ ] No new secret, key or function: `call-push` already holds the Firebase credential and the switch is P1812's.
-- [ ] Order: migrations and `call-push` first (`/push` does both), the app release after. Until an app with this feature is
+- [x] No new secret, key or function: `call-push` already holds the Firebase credential and the switch is P1812's.
+- [x] Order: migrations and `call-push` first (`/push` does both), the app release after. Until an app with this feature is
       installed no phone asks for messages, so nothing is claimed for a sender that cannot send it.
 
 ## Related

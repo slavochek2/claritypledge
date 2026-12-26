@@ -232,8 +232,17 @@ final class CallRing {
      */
     private static final String P_PAGE_ANSWER = "page_answer";
     private static final long PAGE_ANSWER_MS = 30_000;
+    private static volatile long answerHandedAt;
+
+    /**
+     * P1930: the page was handed an Accept moments ago. Until the call connects no service runs, so a page load asked for by
+     * something else (a message notification tapped) would drop the call without a trace.
+     */
+    static boolean answerJustHanded() { return justHanded(answerHandedAt, System.currentTimeMillis()); }
+    static boolean justHanded(long at, long now) { return at > 0 && now >= at && now - at < PAGE_ANSWER_MS; }
 
     static synchronized void offerPageAnswer(Context c, String callId) {
+        answerHandedAt = System.currentTimeMillis();
         prefs(c).edit().putString(P_PAGE_ANSWER, System.currentTimeMillis() + ":" + callId).commit(); // on disk before the page loads
     }
 

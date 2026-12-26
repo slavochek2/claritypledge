@@ -9,7 +9,9 @@ import android.content.Intent;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
 import androidx.core.app.NotificationCompat;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * P1930: the notification of a chat message. One per chat: a later message replaces it. The server writes the title and
@@ -81,6 +83,7 @@ final class MessageNotice {
             if (!m.forUser.equals(CallRing.account(c))) { Log.i(CallRing.TAG, "message ignored: another account"); return; }
             if (MainActivity.isShowingChat(m.conv) && !CallRing.phoneLocked(c)) { Log.i(CallRing.TAG, "message ignored: chat open"); return; }
             c.getSystemService(NotificationManager.class).notify(TAG_PREFIX + m.conv, ID, n);
+            POSTED.add(TAG_PREFIX + m.conv);
         }
         Log.i(CallRing.TAG, "message shown");
     }
@@ -105,6 +108,12 @@ final class MessageNotice {
         c.getSystemService(NotificationManager.class).cancel(TAG_PREFIX + conv, ID);
     }
 
+    /**
+     * Tags this process has posted. Android puts a notification up a moment after notify() returns, so one posted just before
+     * a sign-out may not be in its list of active ones yet; a cancel sent after it still takes it down.
+     */
+    private static final Set<String> POSTED = new HashSet<>();
+
     /** Who is signed in changed: the previous person's notices go with them, and none can follow. */
     static void changeAccount(Context c, String userId, String anonKey) {
         synchronized (LOCK) {
@@ -112,6 +121,8 @@ final class MessageNotice {
             CallRing.setAccount(c, userId, anonKey);
             if (userId != null && userId.equals(before)) return;
             NotificationManager nm = c.getSystemService(NotificationManager.class);
+            for (String tag : POSTED) nm.cancel(tag, ID);
+            POSTED.clear();
             for (StatusBarNotification s : nm.getActiveNotifications()) {
                 if (s.getTag() != null && s.getTag().startsWith(TAG_PREFIX)) nm.cancel(s.getTag(), s.getId());
             }

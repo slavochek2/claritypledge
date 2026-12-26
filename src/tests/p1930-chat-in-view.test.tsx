@@ -25,6 +25,7 @@ import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state'
 import { useConversationRead } from '@/app/pages/chat/use-conversation-read';
 import { useThreadMentionsRead } from '@/app/pages/chat/use-thread-mentions-read';
 import type { useConversationMessages } from '@/app/pages/chat/use-conversation';
+import { DESKTOP_QUERY } from '@/app/hooks/use-media-query';
 import { __resetStoreAppForTests } from '@/lib/store-app';
 import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
 
@@ -58,6 +59,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   delete (window as unknown as W).Capacitor;
   __resetStoreAppForTests();
 });
@@ -87,6 +89,44 @@ describe('the chat in view', () => {
     expect(told()).toEqual([]);
     h.ctx.value = { screenOpen: false };
     rerender();
+    expect(told()).toEqual([A]);
+  });
+
+  it.each([
+    ['a call accepted on the phone, connecting (P1921)', { handover: { callId: 'k' }, incoming: null }],
+    ['a ringing call', { handover: null, incoming: { callId: 'k' } }],
+    ['a call accepted on the phone, its card about to be drawn,', { handover: null, handoverPending: 'k', incoming: null }],
+  ])('%s fills the screen: the chat and its thread are neither told nor read until it goes', (_name, direct) => {
+    const unread = { ...summary(), unreadCount: 1, lastMessage: { id: 'm1' } } as unknown as ChatSummary;
+    h.ctx.value = { screenOpen: false, direct };
+    const page = renderHook(() => useConversationRead(unread, conv(), true), { wrapper });
+    const thread = renderHook(() => useThreadMentionsRead(unread, 'r1', conv()), { wrapper });
+    expect(told()).toEqual([]);
+    expect(markRead).not.toHaveBeenCalled();
+    h.ctx.value = { screenOpen: false, direct: { handover: null, incoming: null } };
+    page.rerender();
+    thread.rerender();
+    expect(told()).toEqual([A, A]);
+    expect(markRead).toHaveBeenCalled();
+  });
+
+  it('a notice that only names a call, or a ringing card in a browser, does not hide the chat', () => {
+    h.ctx.value = { screenOpen: false, direct: { handover: null, incoming: { callId: 'k', noticeOnly: true } } };
+    const app = renderHook(() => useConversationRead(summary(), conv(), true), { wrapper });
+    expect(told()).toEqual([A]);
+    app.unmount();
+    delete (window as unknown as W).Capacitor;
+    sessionStorage.clear(); // where the page remembers that it runs in the app
+    __resetStoreAppForTests();
+    h.ctx.value = { screenOpen: false, direct: { handover: null, incoming: { callId: 'k' } } };
+    renderHook(() => useConversationRead({ ...summary(), unreadCount: 1 } as ChatSummary, conv(), true), { wrapper });
+    expect(markRead).toHaveBeenCalled();
+  });
+
+  it('on a wide screen the call is a small card: the chat beside it is read and told', () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation((q: string) => ({ matches: q === DESKTOP_QUERY, media: q, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList);
+    h.ctx.value = { screenOpen: false, direct: { handover: null, incoming: { callId: 'k' } } };
+    renderHook(() => useConversationRead(summary(), conv(), true), { wrapper });
     expect(told()).toEqual([A]);
   });
 

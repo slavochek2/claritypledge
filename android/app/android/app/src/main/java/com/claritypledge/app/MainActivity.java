@@ -209,7 +209,8 @@ public class MainActivity extends BridgeActivity {
             // The page moves by itself, so a running call and what the person was writing survive, or it stays (P1812's list).
             boolean pageShows = unreachable == null || unreachable.getVisibility() != View.VISIBLE;
             if (pageShows && StoreShellPlugin.emitOpenChat(conv)) return;
-            if (OngoingCallService.isRunning()) return; // nobody listening: a load would drop the call
+            // Nobody listening: a load would drop the call, also one just accepted that is not connected yet (P1921).
+            if (OngoingCallService.isRunning() || CallRing.answerJustHanded()) return;
             // Loaded below. The notice goes once the chat is in view (setChatInView), so a load that fails keeps it.
             // Retry opens this chat, also when an earlier load fails first (as in loadAppLink). No sign-in link can be waiting:
             // signing out removes the notices, so whoever taps one is signed in.

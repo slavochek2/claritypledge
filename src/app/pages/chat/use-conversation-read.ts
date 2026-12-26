@@ -8,6 +8,7 @@ import { useAppChatInView } from '@/lib/store-app-messages';
 import { readThroughId } from './conversation-derived';
 import { isLeavingChat, usePageVisible } from './chat-hooks';
 import { useChat } from './chat-state';
+import { useCallCardOver } from './use-call-card-over';
 import { useMarkTags } from './use-mark-tags';
 import type { useConversationMessages } from './use-conversation';
 
@@ -19,7 +20,8 @@ export function useConversationRead(summary: ChatSummary, conv: ReturnType<typeo
   const unread = summary.unreadCount > 0 || summary.manualUnread;
   // P1521: a tag in a main message is unseen although nothing counts as unread (sent from another device, or after joining again).
   const tagKey = (summary.unseenMentions ?? []).filter((m) => !m.threadRootId).map((m) => m.messageId).join(' ');
-  const seen = visible && paneVisible;
+  const callCardOver = useCallCardOver();
+  const seen = visible && paneVisible && !callCardOver;
   useAppChatInView(conversationId, seen && conv.status === 'ready');
   useEffect(() => {
     if (!seen || isLeavingChat()) return;

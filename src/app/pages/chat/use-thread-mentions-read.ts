@@ -7,13 +7,15 @@ import { useRoomCall } from '@/app/contexts/call-context';
 import { useAppChatInView } from '@/lib/store-app-messages';
 import { usePageVisible } from './chat-hooks';
 import { useChat } from './chat-state';
+import { useCallCardOver } from './use-call-card-over';
 import { useMarkTags } from './use-mark-tags';
 import type { useConversationMessages } from './use-conversation';
 
 export function useThreadMentionsRead(summary: ChatSummary, rootId: string, conv: ReturnType<typeof useConversationMessages>, inCall = false) {
   const { markThreadMentions } = useChat();
   const covered = useRoomCall()?.screenOpen === true && !inCall; // the call screen lies over this page, unless this thread is in it
-  const seen = usePageVisible() && !covered && conv.status === 'ready';
+  const callCardOver = useCallCardOver();
+  const seen = usePageVisible() && !covered && !callCardOver && conv.status === 'ready';
   useAppChatInView(summary.conversationId, seen);
   // Oldest first, up to the first one whose message is not loaded here: everything up to `through` is marked, so nothing undrawn may come before it.
   const inThread = (summary.unseenMentions ?? []).filter((m) => m.threadRootId === rootId).map((m) => m.messageId);
