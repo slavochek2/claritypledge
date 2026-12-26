@@ -61,6 +61,14 @@ export function useReportCallShown(...states: boolean[]): void {
   useLayoutEffect(() => () => setCallShown(false), []);
 }
 
+/** The screen closes once nothing is open any more (`open` false); returns it unchanged. */
+export function useCloseScreenWhenShut(open: boolean, setScreenOpen: (open: boolean) => void): boolean {
+  useEffect(() => {
+    if (!open) setScreenOpen(false);
+  }, [open, setScreenOpen]);
+  return open;
+}
+
 /** The chat layer's page, and whether it runs without its chat list there: always inside an embed; on the full-screen
  *  pages (/live, /transcribe) only while this tab is not in a call, since the call screen over them needs its chat. */
 export function useChatLayerPlace(): { pathname: string; embedded: boolean } {

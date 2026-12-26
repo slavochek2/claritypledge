@@ -17,7 +17,7 @@ import { getChatLiveTranscription, type ChatLiveTranscription } from '@/app/data
 import { primeCallSound } from '@/lib/calls/call-sounds';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { CallContext, callBusy, type CallContextValue } from './call-context';
-import { useReportCallPresent, useReportCallShown } from './call-presence';
+import { useCloseScreenWhenShut, useReportCallPresent, useReportCallShown } from './call-presence';
 import { useServerEndReason } from './use-server-end-reason';
 import { useConfirmRemoval } from './use-removed-by-host';
 import { ringLive } from './direct-call-shared';
@@ -219,13 +219,6 @@ function useMicHold(holding: boolean) {
   }, [holding]);
 }
 
-/** The screen closes once nothing is open any more (`open` false). */
-function useCloseScreenWhenShut(open: boolean, setScreenOpen: (open: boolean) => void) {
-  useEffect(() => {
-    if (!open) setScreenOpen(false);
-  }, [open, setScreenOpen]);
-}
-
 /** D10: the call bar's transcribing line while the call is `up`. A call event for this call's chat re-reads it. Review round
  *  11 (Codex 4): while the call's chat shows its own panel the bar is hidden and the chat reads the same line itself, so
  *  the provider does not read it too; it reads once the panel goes. */
@@ -367,8 +360,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   // The screen closes once nothing is open any more (ended, left, declined and closed).
   // D24: an abnormal end shows on the call screen with OK, so the screen stays open until it is dismissed.
-  useReportCallShown(busy, ringingOut, direct.incoming !== null, opening !== null, screenOpen, leftCall !== null); // P1928
-  useCloseScreenWhenShut(busy || ringingOut || (call.status === 'failed' && !!call.failure && !dismissed) || leftCall !== null, setScreenOpen);
+  const callOpen = useCloseScreenWhenShut(busy || ringingOut || (call.status === 'failed' && !!call.failure && !dismissed) || leftCall !== null, setScreenOpen);
+  useReportCallShown(callOpen, direct.incoming !== null, opening !== null, screenOpen); // P1928: a minimised call's end message too
   const live = useBarLive(conversationId, call.status === 'in-call' || call.status === 'reconnecting', panelShown);
 
   const upload = useUploadView(uploads.progress, busy, recording.snapshot.mine.kind === 'recording');

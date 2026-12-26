@@ -6,11 +6,11 @@
 import { act, render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ status: 'idle', direct: {} as Record<string, unknown>, opening: null as string | null, left: null as object | null }));
+const h = vi.hoisted(() => ({ status: 'idle', failure: null as object | null, direct: {} as Record<string, unknown>, opening: null as string | null, left: null as object | null }));
 vi.mock('@/auth', () => ({ useAuth: () => ({ user: { id: 'u1' }, session: { user: { id: 'u1' } } }) }));
 vi.mock('@/lib/calls/use-call', async (importActual) => ({
   ...(await importActual<typeof import('@/lib/calls/use-call')>()),
-  useCall: () => ({ status: h.status, failure: null, tiles: [], join: vi.fn(), leave: vi.fn(), endedByServer: vi.fn() }),
+  useCall: () => ({ status: h.status, failure: h.failure, tiles: [], join: vi.fn(), leave: vi.fn(), endedByServer: vi.fn() }),
 }));
 vi.mock('@/app/contexts/use-direct-wiring', async (importActual) => {
   const actual = await importActual<typeof import('@/app/contexts/use-direct-wiring')>();
@@ -52,7 +52,7 @@ function Inside() { openScreen = useRoomCall()?.setScreenOpen; return null; }
 const tree = () => <><Probe /><CallProvider><Inside /></CallProvider></>;
 const show = async (view: ReturnType<typeof render>) => { await act(async () => { view.rerender(tree()); await Promise.resolve(); }); };
 
-beforeEach(() => { h.status = 'idle'; h.direct = {}; h.opening = null; h.left = null; });
+beforeEach(() => { h.status = 'idle'; h.failure = null; h.direct = {}; h.opening = null; h.left = null; });
 
 describe('what the call provider reports', () => {
   it.each([
@@ -61,6 +61,7 @@ describe('what the call provider reports', () => {
     ['an answered call is being opened', () => { h.opening = 'x'; }, false],
     ['I left and can rejoin', () => { h.left = { conversationId: 'x' }; }, false],
     ['the call screen is still open, with its end message', () => { act(() => openScreen?.(true)); }, false],
+    ['a minimised call dropped, and the bar shows its end message', () => { h.status = 'failed'; h.failure = { kind: 'lost' }; }, false],
     ['the call is connected', () => { h.status = 'in-call'; }, true],
   ])('%s', async (_name, set, inCall) => {
     const view = render(tree());
@@ -69,7 +70,7 @@ describe('what the call provider reports', () => {
     set();
     await show(view);
     expect(seen).toEqual({ shown: true, inCall });
-    h.status = 'idle'; h.direct = {}; h.opening = null; h.left = null; act(() => openScreen?.(false));
+    h.status = 'idle'; h.failure = null; h.direct = {}; h.opening = null; h.left = null; act(() => openScreen?.(false));
     await show(view);
     expect(seen).toEqual({ shown: false, inCall: false });
     view.unmount();
