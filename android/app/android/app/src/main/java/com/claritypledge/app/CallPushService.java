@@ -15,6 +15,8 @@ import java.util.Map;
  * the page's own card rings instead, so there is one ring and one Accept. Otherwise the ringtone and the full call
  * screen, and the phone reports `ringing` once with the ring token.
  *
+ * "message" (P1930): the notification of a chat message (MessageNotice).
+ *
  * "stop": the ring gives way to a visible notice: "Missed call from {name}", "Answered on another device", or nothing
  * after this phone's own Decline. Only for a call this phone rang itself.
  */
@@ -32,6 +34,13 @@ public class CallPushService extends FirebaseMessagingService {
         String type = d.get("type");
         if ("ring".equals(type)) onRing(message, d);
         else if ("stop".equals(type)) onStop(d);
+        else if ("message".equals(type)) onMessage(d);
+    }
+
+    private void onMessage(Map<String, String> d) {
+        MessageNotice m = MessageNotice.from(d);
+        if (m == null) { Log.i(CallRing.TAG, "message ignored: malformed"); return; }
+        MessageNotice.post(this, m);
     }
 
     private void onRing(RemoteMessage message, Map<String, String> d) {

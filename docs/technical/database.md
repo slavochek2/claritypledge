@@ -963,6 +963,13 @@ The push token of a phone running the store app, so a ring can reach it (Part B 
 - **Operating the switch:** `SELECT * FROM public.message_push_set_enabled(true);` needs `call-push` already working for phones (`FIREBASE_SERVICE_ACCOUNT_JSON`, `CALL_PUSH_SECRET`: without them it answers 503 to everything) and the function secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` and the client's `VITE_VAPID_PUBLIC_KEY` (the same public key) first. `(false)` stops message pushes and browser call pushes, not the Android app's ring.
 - **Tests:** `scripts/test-p1812-phone-alerts.sh` (rolled back; `--with-migration` before it is applied).
 
+### Message notifications in the Android app (P1930, migration `20261225171349_p1930_app_message_notifications.sql`)
+
+- **`push_registrations.rings`** (default true) and **`.messages`** (default false) say what an app's phone takes; a CHECK requires one of them on `fcm` rows and forbids `messages` on browsers (`rings` means nothing there). Read phones to ring with `_chat_call_push_tokens(user)` (`rings`), phones to message with `_push_message_phones(user)` (`messages`).
+- **`register_push_token(token, shell, app_version, p_rings default true, p_messages default false)`** replaced the three-argument function; the three-argument call still works and means "rings, no messages" (every app version released before P1930).
+- **`message_push_claim`** also returns `for` (the account) and `phones`; with a phone that takes messages, the person's Android browsers are left out. `message_push_drop_phones(tokens)` (service role) removes the phones Google no longer knows, one request per run. P1812's switch, wait, ten minutes and at-most-once record apply to both.
+- **Tests:** `scripts/test-p1930-app-message-notifications.sh` (rolled back; `--with-migration` before it is applied).
+
 ### Message alerts by email (P1810, migration `20261209101815`)
 
 Unread chat messages reach a person by email. Four tables, all RLS on with no policies and no client grants (written only by `SECURITY DEFINER` functions):

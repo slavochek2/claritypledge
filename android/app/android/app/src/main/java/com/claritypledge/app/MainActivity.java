@@ -36,12 +36,20 @@ public class MainActivity extends BridgeActivity {
     static final String ACTION_ANSWER = "com.claritypledge.app.OPEN_ANSWER";
     /** A missed-call notice, or the ongoing-call notification, opens the call's chat. */
     static final String ACTION_OPEN_CHAT = "com.claritypledge.app.OPEN_CHAT";
+    /** P1930: a message notification opens its chat, without reloading the page when it can. */
+    static final String ACTION_OPEN_MESSAGE = "com.claritypledge.app.OPEN_MESSAGE";
     static final String EXTRA_CONV = "conv";
     static final String EXTRA_CALL = "call";
     /** True while the app is on screen: a ring then shows as the page's own card, not a second native ring. */
     private static volatile boolean onScreen;
 
     static boolean isOnScreen() { return onScreen; }
+    /** P1930: the chat the page says is in view (a thread of it counts). Its address would not do: a call can cover it. */
+    private static volatile String openChat;
+
+    static void setOpenChat(String conv) { openChat = conv; }
+
+    static boolean isShowingChat(String conv) { return onScreen && conv.equals(openChat); }
     /** P1910: the call's floating window and the status bar while its controls are hidden. */
     private CallView callView;
     private View unreachable;
@@ -131,11 +139,13 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         onScreen = true;
         if (callView != null) callView.onResume();
+        MessageNotice.backInFront(this, openChat);
     }
 
     @Override
     public void onDestroy() {
         if (callView != null) callView.destroyed();
+        openChat = null;
         super.onDestroy();
     }
 
@@ -187,11 +197,23 @@ public class MainActivity extends BridgeActivity {
     private void openCallChat(Intent intent) {
         if (intent == null) return;
         String action = intent.getAction();
-        if (!ACTION_ANSWER.equals(action) && !ACTION_OPEN_CHAT.equals(action)) return;
+        if (!ACTION_ANSWER.equals(action) && !ACTION_OPEN_CHAT.equals(action) && !ACTION_OPEN_MESSAGE.equals(action)) return;
         String conv = intent.getStringExtra(EXTRA_CONV);
         String call = intent.getStringExtra(EXTRA_CALL);
         if (conv == null || !CallRing.UUID.matcher(conv).matches()) return;
         String url = "https://" + HOST + "/chats/c/" + conv;
+        if (ACTION_OPEN_MESSAGE.equals(action)) {
+            setIntent(new Intent(Intent.ACTION_MAIN));
+            // Reopened from the recent apps, Android can hand over the tap that once started the app.
+            if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+            // The page moves by itself, so a running call and what the person was writing survive, or it stays (P1812's list).
+            boolean pageShows = unreachable == null || unreachable.getVisibility() != View.VISIBLE;
+            if (pageShows && StoreShellPlugin.emitOpenChat(conv)) return;
+            if (OngoingCallService.isRunning()) return; // nobody listening: a load would drop the call
+            // Loaded below. The notice goes once the chat is in view (setChatInView), so a load that fails keeps it.
+            // Retry opens this chat, also when an earlier load fails first; a sign-in link still waiting for Retry goes first.
+            if (failedUrl == null) failedUrl = url;
+        }
         // During a call, the ongoing-call notification (or a notice) only brings the app back: reloading the page would
         // drop the call (review round 2). Otherwise a notice opens its chat (review round 3).
         if (ACTION_OPEN_CHAT.equals(action) && OngoingCallService.isRunning()) {
@@ -283,6 +305,7 @@ public class MainActivity extends BridgeActivity {
                 }
                 pageUrl = url;
                 callView.forget(); // a new page has asked for nothing yet (P1910)
+                openChat = null; // nor said which chat it shows
             }
 
             @Override
@@ -325,6 +348,7 @@ public class MainActivity extends BridgeActivity {
                 boolean isHome = samePage(url, "https://" + HOST + "/");
                 if (failedUrl == null || !isHome) failedUrl = url;
                 callView.forget();
+                openChat = null;
                 unreachable.setVisibility(View.VISIBLE);
             }
 
@@ -348,6 +372,7 @@ public class MainActivity extends BridgeActivity {
         if (url != null && pageUrl != null && !samePage(url, pageUrl)) return;
         if (failedUrl == null || !isHome) failedUrl = StoreShellPlugin.isTrustedOrigin(url) ? url : failedUrl;
         callView.forget();
+        openChat = null;
         unreachable.setVisibility(View.VISIBLE);
     }
 

@@ -2,12 +2,13 @@
  * @file web-push-registration.tsx
  * @description P1812: registers this browser for push on sign-in and each time the page becomes visible
  * (registerThisBrowser limits that to once a day), ends the subscription on a sign-out, and opens the page a
- * notification click sent through the service worker ('cp-open'), without a reload. Renders nothing.
+ * notification click sent through the service worker ('cp-open') or the Android app (P1930), without a reload. Renders nothing.
  */
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { onBeforeSignOut } from '@/app/data/before-sign-out';
+import { onAppOpenChat, tellAppChatInView } from '@/lib/store-app-messages';
 import { leaveBeforeSignOut, notePushSession, registerThisBrowser, sessionIdOf, sitePathOrNull } from '@/lib/web-push-registration';
 
 /** Leaving these by a router move would strand a partner or lose unsaved writing: the page stays, a new window opens. */
@@ -54,5 +55,12 @@ export function WebPushRegistration() {
     sw.addEventListener('message', onMessage);
     return () => sw.removeEventListener('message', onMessage);
   }, [navigate]);
+  useEffect(() => tellAppChatInView(), []);
+  // P1930: a message notification tapped in the Android app. A page that must not be left stays. The
+  // notification goes once the chat is in view (useAppChatInView), so a chat that fails to load keeps it.
+  useEffect(() => onAppOpenChat((conversationId) => {
+    if (STAYS.test(window.location.pathname)) return;
+    navigate(`/chats/c/${conversationId}`);
+  }), [navigate]);
   return null;
 }

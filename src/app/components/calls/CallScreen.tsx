@@ -10,6 +10,7 @@ import { guestStaysInCall, useRoomCall, type CallContextValue } from '@/app/cont
 import { useOfflineStripShown } from '@/app/contexts/offline-status-context';
 import { claimRoomBar } from '@/app/components/session/room-bar-owner';
 import { ChatContext } from '@/app/pages/chat/chat-state';
+import { onAppOpenChat } from '@/lib/store-app-messages';
 import { chatPath } from '@/app/pages/chat/chat-view-model';
 import { useKeptChat } from './use-kept-chat';
 import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
@@ -68,6 +69,10 @@ function useMinimiseOnNavigation(ctx: CallContextValue | null) {
     openedAt.current = null;
     if (open && !ownChat && !guestStaysInCall(ctx)) ctx?.setScreenOpen(false);
   }, [pathname, open, ctx]);
+  // P1930: a message notification tapped in the Android app for the chat under this screen: no address changes, so minimise here.
+  useEffect(() => onAppOpenChat((id) => {
+    if (open && pathname === chatPath(id) && !guestStaysInCall(ctx)) ctx?.setScreenOpen(false);
+  }), [pathname, open, ctx]);
 }
 
 const SCREEN_TOP = {

@@ -6,6 +6,7 @@
  */
 import { useEffect } from 'react';
 import { useAuth } from '@/auth/AuthContext';
+import { onBeforeSignOut, signOutUnsettled } from '@/app/data/before-sign-out';
 import { registerThisPhone } from '@/lib/push-registration';
 import { isHeldSession } from '@/app/data/guest-account';
 import { setAppAccount } from '@/lib/store-app-calls';
@@ -20,9 +21,16 @@ export function StoreAppPushRegistration() {
     // P1738 Part B: the app rings only for the account signed in here; the anon key lets its lock-screen Decline post.
     void setAppAccount(userId, import.meta.env.VITE_SUPABASE_ANON_KEY);
     void registerThisPhone(userId);
-    const onVisible = () => { if (!document.hidden) void registerThisPhone(userId); };
+    const onVisible = () => {
+      if (document.hidden || signOutUnsettled()) return;
+      // Again, in case a sign-out that then failed had told the app nobody is signed in (below).
+      void setAppAccount(userId, import.meta.env.VITE_SUPABASE_ANON_KEY);
+      void registerThisPhone(userId);
+    };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [userId, isLoading]);
+  // P1930: told before the network sign-out, so an app closed right after it shows nothing of the person who left.
+  useEffect(() => onBeforeSignOut(() => setAppAccount(null, undefined)), []);
   return null;
 }

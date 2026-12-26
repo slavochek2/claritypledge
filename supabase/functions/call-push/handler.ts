@@ -4,12 +4,13 @@
 // Who may ring, and every outcome, is P1711's (D9); this file adds delivery only. A failed send never fails the ring.
 //
 // P1812 adds the same two for browsers (Web Push), and a third kind, 'messages': claim what is due and push it.
+// P1930 sends those to the Android app's phones too, when the app says it shows them.
 // A browser never gets the lock-screen ring token. Browser pushes run beside the phones' and never delay or fail them.
 //
 // Everything here is testable with fakes; index.ts holds env, the database client, Firebase and the VAPID keys.
 import { secretMatches } from '../_shared/secret-matches.ts';
 import { shownName } from '../_shared/message-alert-email.ts';
-import { devicesOf, messages, noDashes, type SendOutcome, WEB_COPY, type WebDeps, webFanOut } from './web.ts';
+import { devicesOf, messages, noDashes, WEB_COPY, type WebDeps, webFanOut } from './web.ts';
 
 export { messageCopy, type SendOutcome, WEB_COPY, type WebDevice, type WebSendOpts } from './web.ts';
 
@@ -22,8 +23,6 @@ export interface PushConfig {
 
 export interface PushDeps extends WebDeps {
   config: PushConfig | null;
-  /** One Firebase message to one phone. Never throws. */
-  send: (token: string, data: Record<string, string>, ttlSeconds: number) => Promise<SendOutcome>;
   /** 32 random bytes. */
   randomBytes: () => Uint8Array;
   sha256: (text: string) => Promise<Uint8Array>;

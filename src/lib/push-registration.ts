@@ -5,6 +5,8 @@
  * even without permission); with them off, the phone's token is unregistered instead. The server ties the
  * row to this sign-in session, re-points a token another account held, and drops rows whose session ended.
  *
+ * P1930: a phone says what it can do: ring, and show message notifications. Either is enough to register it.
+ *
  * Every open asks the app (on the phone, no server call) for its token and whether notifications are on.
  * A server call is made only when the account, the token or that answer changed, or once a day. What was
  * last sent is kept in localStorage, so a reload does not send again. Never from a hidden page, one call at
@@ -16,7 +18,7 @@ import { getStoreAppInfo } from '@/lib/store-app';
 import { afterFailure, inFailureWait } from '@/lib/registration-backoff';
 export { RETRY_AFTER_MS, RETRY_MAX_MS } from '@/lib/registration-backoff';
 
-type AppInfo = { version?: unknown; notificationsEnabled?: unknown; canRing?: unknown; token?: unknown };
+type AppInfo = { version?: unknown; notificationsEnabled?: unknown; canRing?: unknown; canMessage?: unknown; token?: unknown };
 type StoreShell = { getInfo?: (opts: { token: boolean }) => Promise<AppInfo> };
 
 export type RegisterResult = 'registered' | 'unregistered' | 'already' | 'skipped' | 'failed';
@@ -28,8 +30,10 @@ const STORAGE_KEY = 'cp_push_registration';
 /** How long a lookup may be running before another page asks again. */
 const LOOKUP_GRACE_MS = 60 * 1000;
 
-/** The last server call that worked (who, which token, registered or not, when) and the last failure. */
-type Sent = { userId: string; token: string; registered: boolean; at: number };
+/** What this phone can do now. `messages` is null in an app version that knows nothing of them (P1930). */
+type Can = { rings: boolean; messages: boolean | null };
+/** The last server call that worked (who, which token, registered or not and for what, when) and the last failure. */
+type Sent = { userId: string; token: string; registered: boolean; rings?: boolean; messages?: boolean | null; at: number };
 type Memory = { sent: Sent | null; failedAt: number; failures: number; waitMs: number; askedAt?: number };
 
 /** Used when storage is unavailable, so the limits still hold for this page load. */
@@ -94,8 +98,10 @@ function pageHidden(): boolean {
   return typeof document !== 'undefined' && document.hidden;
 }
 
-function sameAsSent(sent: Sent | null, userId: string, token: string, registered: boolean, now: number): boolean {
-  return !!sent && now >= sent.at && sent.userId === userId && sent.token === token && sent.registered === registered && now - sent.at < REREGISTER_AFTER_MS;
+/** A record from before P1930 has no abilities: it stood for ringing alone. */
+function sameAsSent(sent: Sent | null, userId: string, token: string, can: Can, now: number): boolean {
+  return !!sent && now >= sent.at && sent.userId === userId && sent.token === token && now - sent.at < REREGISTER_AFTER_MS
+    && (sent.rings ?? sent.registered) === can.rings && (sent.messages ?? null) === can.messages;
 }
 
 function recordFailure(now: number): 'failed' {
@@ -106,10 +112,22 @@ function recordFailure(now: number): 'failed' {
 
 /**
  * Part B builds report canRing (receive calls on, notifications on, full-screen alert allowed): a phone that cannot
- * ring is not registered, so a caller is never told it rang. Part A builds report only notifications.
+ * ring is not registered for calls, so a caller is never told it rang. Part A builds report only notifications.
  */
-function wantsRegistration(info: AppInfo): boolean {
-  return typeof info.canRing === 'boolean' ? info.canRing : info.notificationsEnabled === true;
+function abilities(info: AppInfo): Can {
+  return {
+    rings: typeof info.canRing === 'boolean' ? info.canRing : info.notificationsEnabled === true,
+    messages: typeof info.canMessage === 'boolean' ? info.canMessage : null,
+  };
+}
+
+/** The server call for what this phone can do now: register it, or remove the token last registered. */
+async function tellServer(info: AppInfo & { token: string }, can: Can, register: boolean, lastSent: Sent | null) {
+  // With notifications off, the token to remove is the one last registered (Firebase may have rotated it).
+  if (!register) return supabase.rpc('unregister_push_token', { p_token: lastSent?.registered ? lastSent.token : info.token });
+  // An older app says nothing of messages; the server's defaults then mean "rings, no messages".
+  const abilityArgs = can.messages === null ? {} : { p_rings: can.rings, p_messages: can.messages };
+  return supabase.rpc('register_push_token', { p_token: info.token, p_shell: 'capacitor', p_app_version: typeof info.version === 'string' ? info.version : null, ...abilityArgs });
 }
 
 async function attempt(userId: string, now: number): Promise<RegisterResult> {
@@ -131,17 +149,14 @@ async function attempt(userId: string, now: number): Promise<RegisterResult> {
   // put away or the account changed meanwhile. The wait belongs to the phone, not to an account.
   if (!info) return recordFailure(failedNow());
   if (currentUser !== userId || pageHidden()) return 'skipped';
-  const wantRegistered = wantsRegistration(info);
+  const can = abilities(info);
+  const wantRegistered = can.rings || can.messages === true;
   const memory = readMemory();
-  if (sameAsSent(memory.sent, userId, info.token, wantRegistered, now)) return 'already';
-  // With notifications off, the token to remove is the one last registered (Firebase may have rotated it).
-  const removeToken = memory.sent?.registered ? memory.sent.token : info.token;
-  const { error } = wantRegistered
-    ? await supabase.rpc('register_push_token', { p_token: info.token, p_shell: 'capacitor', p_app_version: typeof info.version === 'string' ? info.version : null })
-    : await supabase.rpc('unregister_push_token', { p_token: removeToken });
+  if (sameAsSent(memory.sent, userId, info.token, can, now)) return 'already';
+  const { error } = await tellServer(info, can, wantRegistered, memory.sent);
   if (error) return recordFailure(failedNow()); // the phone's wait, whoever is signed in now
   if (currentUser !== userId) return wantRegistered ? 'registered' : 'unregistered';
-  writeMemory({ sent: { userId, token: info.token, registered: wantRegistered, at: now }, failedAt: -Infinity, failures: 0, waitMs: 0 });
+  writeMemory({ sent: { userId, token: info.token, registered: wantRegistered, rings: can.rings, messages: can.messages, at: now }, failedAt: -Infinity, failures: 0, waitMs: 0 });
   return wantRegistered ? 'registered' : 'unregistered';
 }
 

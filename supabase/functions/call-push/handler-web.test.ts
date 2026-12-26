@@ -3,6 +3,7 @@
 // P1812: browser pushes from call-push. Each refusal sits next to the same request succeeding (the control).
 import { assert, assertEquals, assertFalse, assertMatch } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { base64url, handlePush, messageCopy, ring, stop, STOP_TTL_SECONDS, WEB_COPY, type PushDeps, type SendOutcome, type WebDevice, type WebSendOpts } from './handler.ts';
+import { makeFcm } from './fcm.ts';
 import { CLAIM_SIZE, messages } from './web.ts';
 
 const SECRET = 'x'.repeat(40);
@@ -287,4 +288,55 @@ Deno.test('messages: keys that are not a pair claim nothing (control: a pair cla
     assertEquals((await handlePush(post({ kind: 'messages' }), f.deps)).status, status);
     assertEquals(f.rpcs.filter((r) => r.fn === 'message_push_claim').length, claims);
   }
+});
+
+// ── P1930: the Android app's phones ──
+
+Deno.test('messages: phones get the same words, the account and no address; a claim without phones sends none (control)', async () => {
+  const f = fakes({ claim: [ITEM({ for: CALLEE, phones: ['tokA', 'tokB'], web: [dev('1')] }), ITEM({ conversation_id: CONV2, for: CALLEE })] });
+  const res = await handlePush(post({ kind: 'messages' }), f.deps);
+  assertEquals(f.phones.map((p) => p.token), ['tokA', 'tokB']);
+  assertEquals(f.phones[0].data, { type: 'message', conv: CONV, for: CALLEE, title: 'Ana Lima', body: 'See you at 9' });
+  assertEquals((await res.json()).devices, 2 + f.webSent.length);
+});
+
+Deno.test('messages: a phone never gets the text of a first message, nor anything when the claim names no account', async () => {
+  const f = fakes({ claim: [ITEM({ for: CALLEE, phones: ['tokA'], recipient_wrote_here: false }), ITEM({ phones: ['tokB'] }), ITEM({ for: 'x', phones: ['tokC'] })] });
+  await handlePush(post({ kind: 'messages' }), f.deps);
+  assertEquals(f.phones.map((p) => [p.token, p.data.body]), [['tokA', 'Sent you a first message']]);
+});
+
+Deno.test('messages: a person with only the app is served; phones Google no longer knows are dropped in one request; a throwing send is a failure', async () => {
+  const f = fakes({ claim: [ITEM({ for: CALLEE, phones: ['gone', 'bad', 'ok', 'gone2'], web: [] })], phoneOutcome: (t) => {
+    if (t === 'bad') throw new Error('boom');
+    return t.startsWith('gone') ? 'unregistered' : 'sent';
+  } });
+  const res = await handlePush(post({ kind: 'messages' }), f.deps);
+  assertEquals(await res.json(), { ok: true, items: 1, devices: 4, sent: 1 });
+  assertEquals(f.rpcs.filter((r) => r.fn.includes('drop')), [{ fn: 'message_push_drop_phones', args: { p_tokens: ['gone', 'gone2'] } }]);
+  assertEquals(f.logs, ['call-push messages: items=1 devices=4 sent=1 failed=1 dropped=2']);
+});
+
+Deno.test('messages: phones go twenty at a time, and many first sends share one Google token', async () => {
+  const f = fakes({ claim: [ITEM({ for: CALLEE, phones: Array.from({ length: 25 }, (_, i) => 't' + i), web: [] })] });
+  const key = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const der = new Uint8Array(await crypto.subtle.exportKey('pkcs8', key.privateKey));
+  const pem = ['-----BEGIN', 'PRIVATE KEY-----'].join(' ') + '\n' + btoa(String.fromCharCode(...der)) + '\n' + ['-----END', 'PRIVATE KEY-----'].join(' ');
+  let mints = 0;
+  let inFlight = 0;
+  let peak = 0;
+  const google = (async (url: string | URL | Request) => {
+    if (String(url).includes('oauth2')) {
+      mints++;
+      return new Response(JSON.stringify({ access_token: 'a', expires_in: 3600 }));
+    }
+    peak = Math.max(peak, ++inFlight);
+    await new Promise((r) => setTimeout(r, 5));
+    inFlight--;
+    return new Response('{}');
+  }) as typeof fetch;
+  f.deps.send = makeFcm({ project_id: 'p', client_email: 'e', private_key: pem }, google).send;
+  const res = await handlePush(post({ kind: 'messages' }), f.deps);
+  assertEquals((await res.json()).sent, 25);
+  assertEquals([mints, peak], [1, 20]);
 });

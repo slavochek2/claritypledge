@@ -10,6 +10,7 @@
     <!-- P1738 Part B. Call wording follows P1711's approved copy (call-screen-copy.ts); the notices are the spec's (Solution 5). -->
     <string name="channel_calls">Incoming calls</string>
     <string name="channel_missed">Missed calls</string>
+    <string name="channel_messages">Messages</string>
     <string name="channel_ongoing">Call in progress</string>
     <string name="incoming_voice">is calling you…</string>
     <string name="incoming_video">Video call…</string>

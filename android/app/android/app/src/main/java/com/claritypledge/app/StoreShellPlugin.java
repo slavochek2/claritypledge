@@ -61,7 +61,7 @@ public class StoreShellPlugin extends Plugin {
             String anon = call.getString("anonKey");
             if (user != null && !CallRing.UUID.matcher(user).matches()) { call.reject("userId"); return; }
             if (anon != null && (anon.length() < 20 || anon.length() > 2048 || !anon.matches("[A-Za-z0-9._-]+"))) { call.reject("anonKey"); return; }
-            CallRing.setAccount(getContext(), user, anon);
+            MessageNotice.changeAccount(getContext(), user, anon);
             call.resolve(callSettings());
         });
     }
@@ -108,6 +108,41 @@ public class StoreShellPlugin extends Plugin {
                 call.reject("unavailable");
             }
         });
+    }
+
+    /** P1930: this chat was read in the page, so its message notification goes. */
+    @PluginMethod
+    public void clearChat(PluginCall call) {
+        whenTrusted(call, () -> {
+            String conv = call.getString("conversationId");
+            if (conv == null || !CallRing.UUID.matcher(conv).matches()) { call.reject("conversationId"); return; }
+            MessageNotice.clear(getContext(), conv);
+            call.resolve();
+        });
+    }
+
+    /**
+     * P1930: the chat now in view in the page (the chat or a thread of it), or null. Its notification goes, and its
+     * messages show none while it stays in view.
+     */
+    @PluginMethod
+    public void setChatInView(PluginCall call) {
+        whenTrusted(call, () -> {
+            String conv = call.getString("conversationId");
+            if (conv != null && !CallRing.UUID.matcher(conv).matches()) { call.reject("conversationId"); return; }
+            MessageNotice.inView(getContext(), conv);
+            call.resolve();
+        });
+    }
+
+    /** P1930: a message notification was tapped. True when the page is listening: it goes to the chat, or stays. */
+    static boolean emitOpenChat(String conv) {
+        StoreShellPlugin p = live;
+        if (p == null || !p.hasListeners("openChat")) return false;
+        JSObject o = new JSObject();
+        o.put("conversationId", conv);
+        p.notifyListeners("openChat", o);
+        return true;
     }
 
     /** Whether the `#answer=` marker the page read is the Accept the app just handed over (security review). */
@@ -248,6 +283,8 @@ public class StoreShellPlugin extends Plugin {
         result.put("receiveCalls", calls.getBool("receiveCalls"));
         result.put("fullScreenAllowed", calls.getBool("fullScreenAllowed"));
         result.put("canRing", calls.getBool("canRing"));
+        // P1930: this app version shows message notifications, and Android allows them.
+        result.put("canMessage", MessageNotice.canShow(getContext()));
         // The push token only when asked ({ token: true }): the version must not wait on Firebase,
         // and the update check runs at every page load.
         if (!Boolean.TRUE.equals(call.getBoolean("token", false))) {

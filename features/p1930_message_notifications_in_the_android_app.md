@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 458
 workstream: clarity-chat
 created_date: '2026-12-26'
 tags: [android, app, notifications, chat]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -87,11 +87,13 @@ Its device table and its Dependencies say that the app covers message alerts onl
   only messages is never rung and never hides a browser's call notice.
 - **Rule and claim:** the push channel's "has a device" check accepts a phone with `messages`. `message_push_claim` returns
   those phones and the account; Android browsers are left out only when such a phone exists.
-- **Sender:** phones and browsers share one pool of 20 sends, 5 seconds each, so a claim still fits P1812's 45 seconds.
+- **Sender:** phones go beside the browsers, each 20 at a time with 5 seconds a request, so a run ends within 50 of its 60
+  seconds. Sends that start together share one Google access token.
 - **App:** posting a message and changing the account take one lock, so nothing shows after a sign-out. The page tells the
   app about a sign-out before it starts. Notifications carry a tag of their own, so they never touch a call's.
-  The channel is created before its state is read. The open chat is tracked across in-page navigation, and counts only
-  with the app on screen and the phone unlocked.
+  The channel is created before its state is read. The page tells the app which chat, or thread of it, is in view (not
+  one covered by a call); that removes its notification, unread or not, and it counts only with the app on screen and the
+  phone unlocked. A tap for the chat under the call screen minimises the call.
 - **Tap:** the app sends the page an `openChat` event; the page moves with its router or declines. With no page listening
   (a cold start) the app loads the chat's address; during a call without a listener it only comes forward.
 - **Page:** what was last registered is remembered as both answers, so an app update or a changed setting is sent at once.

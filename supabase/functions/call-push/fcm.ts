@@ -19,6 +19,9 @@ export function parseServiceAccount(raw: string): ServiceAccount | null {
   }
 }
 
+/** A request to Google that hangs is a failed send: the caller's own time is limited (web.ts, the arithmetic of one run). */
+export const FCM_TIMEOUT_MS = 5000;
+
 const enc = new TextEncoder();
 const b64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -33,10 +36,17 @@ async function importKey(pem: string): Promise<CryptoKey> {
 export function makeFcm(sa: ServiceAccount, fetchFn: typeof fetch = fetch) {
   let cached: { token: string; until: number } | null = null;
   let keyPromise: Promise<CryptoKey> | null = null;
+  let minting: Promise<string> | null = null;
 
   async function accessToken(): Promise<string> {
     const nowS = Math.floor(Date.now() / 1000);
     if (cached && cached.until > nowS + 60) return cached.token;
+    // P1930: many sends start at once; they share one mint.
+    minting ??= mint(nowS).finally(() => { minting = null; });
+    return await minting;
+  }
+
+  async function mint(nowS: number): Promise<string> {
     // A failed import is not kept: the next send tries again (review round 4).
     keyPromise ??= importKey(sa.private_key).catch((e) => { keyPromise = null; throw e; });
     const key = await keyPromise;
@@ -52,6 +62,7 @@ export function makeFcm(sa: ServiceAccount, fetchFn: typeof fetch = fetch) {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${unsigned}.${b64url(sig)}` }),
+      signal: AbortSignal.timeout(FCM_TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`token exchange ${res.status}`);
     const j = await res.json() as { access_token?: string; expires_in?: number };
@@ -67,6 +78,7 @@ export function makeFcm(sa: ServiceAccount, fetchFn: typeof fetch = fetch) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await accessToken()}` },
         body: JSON.stringify({ message: { token, data, android: { priority: 'HIGH', ttl: `${ttlSeconds}s` } } }),
+        signal: AbortSignal.timeout(FCM_TIMEOUT_MS),
       });
       if (res.ok) return 'sent';
       const text = await res.text();

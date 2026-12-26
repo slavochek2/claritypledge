@@ -13,7 +13,7 @@ import { getStoreAppInfo } from '@/lib/store-app';
 
 export type CallSettings = { receiveCalls: boolean; notificationsEnabled: boolean; fullScreenAllowed: boolean; canRing: boolean };
 type Listener = { remove: () => Promise<void> | void };
-type AppEvent = { held?: boolean; floating?: boolean };
+type AppEvent = { held?: boolean; floating?: boolean; conversationId?: string };
 type Shell = {
   setAccount?: (o: { userId: string | null; anonKey?: string }) => Promise<CallSettings>;
   setReceiveCalls?: (o: { on: boolean }) => Promise<CallSettings>;
@@ -24,6 +24,9 @@ type Shell = {
   /** P1910 (store-app-call-view.ts). */
   setCallFloat?: (o: { on: boolean; wide: boolean }) => Promise<{ canFloat?: unknown }>;
   setStatusBar?: (o: { hidden: boolean }) => Promise<void>;
+  /** P1930 (store-app-messages.ts). */
+  clearChat?: (o: { conversationId: string }) => Promise<void>;
+  setChatInView?: (o: { conversationId: string | null }) => Promise<void>;
   addListener?: (event: string, fn: (data: AppEvent) => void) => Promise<Listener> | Listener;
 };
 

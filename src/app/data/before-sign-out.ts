@@ -22,6 +22,7 @@ export function onBeforeSignOut(step: Step): () => void {
 
 let underWay = 0;
 let started = 0;
+let unsettled = 0;
 
 /** Review round 5n (Opus 2): how long a sign-out counts as under way at most. The network sign-out has no timeout of its
  *  own (it waits on the auth lock, then on a request with no deadline), so a hung one must not leave Call and Accept
@@ -32,6 +33,12 @@ export const SIGN_OUT_MARK_MS = 10_000;
  *  the server after the steps above ended this person's calls, in a login about to be deleted, so nothing would end it. */
 export function signOutUnderWay(): boolean {
   return underWay > 0;
+}
+
+/** P1930: a sign-out has begun and has not ended, however long it takes (no 10 s limit). For what must not come back for a
+ *  person who may be leaving: showing their messages on the phone. */
+export function signOutUnsettled(): boolean {
+  return unsettled > 0;
 }
 
 /** How many sign-outs this tab has begun (review round 5n, Codex 3, Gemini 2): a request waiting to retry compares it
@@ -45,6 +52,7 @@ export function signOutsStarted(): number {
 export async function whileSigningOut<T>(run: () => Promise<T>, markMs = SIGN_OUT_MARK_MS): Promise<T> {
   started++;
   underWay++;
+  unsettled++;
   let marked = true;
   const unmark = () => {
     if (!marked) return;
@@ -57,6 +65,7 @@ export async function whileSigningOut<T>(run: () => Promise<T>, markMs = SIGN_OU
   } finally {
     clearTimeout(timer);
     unmark();
+    unsettled--;
   }
 }
 
