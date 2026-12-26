@@ -348,7 +348,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // Rejoin into a call already recording) keeps P1793's leave: the notice shows only for a call someone is recording, so
   // it goes on for them.
   const forgetWishRef = useRef<() => void>(() => {});
-  const { startRoom, tryStartRoom, joinNotice } = useStartRoom(account, attempt, closeOutgoing, leaveDirect, start);
+  const { startRoom, tryStartRoom, joinNotice, starting } = useStartRoom(account, attempt, closeOutgoing, leaveDirect, start);
   useEffect(() => {
     askJoin.current = joinNotice.confirm;
     declineJoin.current = () => { forgetWishRef.current(); leaveDirect('decline'); }; // P1920: P1793's leave, unchanged
@@ -361,7 +361,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // The screen closes once nothing is open any more (ended, left, declined and closed).
   // D24: an abnormal end shows on the call screen with OK, so the screen stays open until it is dismissed.
   const callOpen = useCloseScreenWhenShut(busy || ringingOut || (call.status === 'failed' && !!call.failure && !dismissed) || leftCall !== null, setScreenOpen);
-  useReportCallShown(callOpen, direct.incoming !== null, opening !== null, screenOpen); // P1928: a minimised call's end message too
+  useReportCallShown(callOpen, direct.incoming !== null, opening !== null, starting, screenOpen); // P1928: a minimised call's end message too
   const live = useBarLive(conversationId, call.status === 'in-call' || call.status === 'reconnecting', panelShown);
 
   const upload = useUploadView(uploads.progress, busy, recording.snapshot.mine.kind === 'recording');

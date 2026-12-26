@@ -15,7 +15,7 @@
  *   sign-out begun meanwhile stops it. So do Leave, another account and the provider going away: the press takes a number
  *   from the provider's own switch counter (`attempt`), which each of those moves on. `tryStartRoom` resolves false when nothing was started (Leave, or overtaken).
  */
-import { useCallback, useEffect, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useState, type MutableRefObject } from 'react';
 import { signOutUnderWay } from '@/app/data/before-sign-out';
 import type { JoinOptions } from '@/lib/calls/use-call';
 import { useRecordingJoinNotice, type RecordingJoinNoticeState } from './use-recording-join-notice';
@@ -31,8 +31,11 @@ export function useStartRoom(
   startRoom: (id: string, opts?: JoinOptions) => Promise<void>;
   tryStartRoom: (id: string, opts?: JoinOptions) => Promise<boolean>;
   joinNotice: RecordingJoinNoticeState;
+  /** P1928: a press is under way, from the recording check and its question to the join: nothing may cover it. */
+  starting: boolean;
 } {
   const joinNotice = useRecordingJoinNotice();
+  const [presses, setPresses] = useState(0);
   const { confirm, answer } = joinNotice;
   // A question asked for one account does not stay on the page after a sign-out or a switch to another.
   useEffect(() => () => answer(false), [account, answer]);
@@ -40,14 +43,19 @@ export function useStartRoom(
     if (!account || signOutUnderWay()) return false;
     const mine = ++attempt.current;
     const current = () => attempt.current === mine && !signOutUnderWay();
-    if (!(await confirm(id, current)) || !current()) return false;
-    closeOutgoing();
-    // P1920 D3 (founder decision, metered-services rule 3's sixth exception): this press's hang-up goes out even if the
-    // tab was hidden while the recording check (and, for a recorded call, its question) settled.
-    leaveDirect('switch');
-    await start(id, opts);
-    return true;
+    setPresses((n) => n + 1);
+    try {
+      if (!(await confirm(id, current)) || !current()) return false;
+      closeOutgoing();
+      // P1920 D3 (founder decision, metered-services rule 3's sixth exception): this press's hang-up goes out even if the
+      // tab was hidden while the recording check (and, for a recorded call, its question) settled.
+      leaveDirect('switch');
+      await start(id, opts);
+      return true;
+    } finally {
+      setPresses((n) => n - 1);
+    }
   }, [account, attempt, closeOutgoing, confirm, leaveDirect, start]);
   const startRoom = useCallback(async (id: string, opts?: JoinOptions) => { await tryStartRoom(id, opts); }, [tryStartRoom]);
-  return { startRoom, tryStartRoom, joinNotice };
+  return { startRoom, tryStartRoom, joinNotice, starting: presses > 0 };
 }

@@ -65,7 +65,7 @@ describe('the update screen and calls', () => {
     expect(Number(gate![1])).toBeGreaterThan(60);
   });
 
-  it.each(['/live', '/live/ABC123', '/transcribe/x'])('stays off %s', async (path) => {
+  it.each(['/live', '/live/ABC123', '/transcribe/x', '/LIVE/ABC123'])('stays off %s', async (path) => {
     render(at(path));
     await settle();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

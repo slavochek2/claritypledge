@@ -373,6 +373,12 @@ class Google:
         releases quota exceeded", seen 2026-12-25, limit undocumented): --check asks once,
         --prepare once and only while a forced update waits or is not pushed yet."""
         d = self.call("GET", f"/androidpublisher/v3/applications/{PACKAGE}/tracks/{PRODUCTION}/releases")
+        try:
+            return self.read_states(d)
+        except (AttributeError, KeyError, TypeError, ValueError):
+            raise Unproven("Google's list of releases could not be read")
+
+    def read_states(self, d):
         out, self.pending = {}, set()  # pending: a change to the version that is still with Google
         for r in d.get("releases", []):
             state = r.get("releaseLifecycleState", "").replace("RELEASE_LIFECYCLE_STATE_", "")
@@ -393,6 +399,8 @@ class Google:
         try:
             return {t: {int(c): r.get("status", "") for r in self.call("GET", f"{app}/{edit}/tracks/{t}").get("releases", [])
                         for c in r.get("versionCodes", [])} for t in (INTERNAL, PRODUCTION)}
+        except (AttributeError, KeyError, TypeError, ValueError):
+            raise Unproven("Google's tracks could not be read")
         finally:
             try:
                 self.call("DELETE", f"{app}/{edit}")
@@ -529,8 +537,8 @@ def owed(tip, seen):
     """(exit code, sentence, state line for /push or None)"""
     states, why = ask_states()
     if states is not None:
-        live = live_version(states)
-        seen["live"] = live
+        seen["live"] = 0  # nothing published at all: whoever the site asks to update is stuck
+        seen["live"] = live = live_version(states)
     else:
         live = (read_json(CACHE) or {}).get("live")
         if live is None:
@@ -628,6 +636,8 @@ def raise_minimum():
 
 def force_update(what):
     """The founder's decision, recorded. Nobody notices anything until raise_minimum() and a push."""
+    if run(["git", "merge-base", "--is-ancestor", tip_of_main(), "HEAD"], cwd=MAIN, check=False).returncode != 0:
+        raise Refused("this checkout is behind the live main, so it may not know what is forced now; update it (git pull) and run this again. Nothing was changed")
     blob = head_blob(MINIMUM)
     low, waiting = minimum_at("HEAD")
     if what == "off":

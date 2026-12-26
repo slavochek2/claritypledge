@@ -22,7 +22,7 @@ export function StoreAppUpdateGate() {
   // The Capacitor app reports its version only when asked; redraw once the answer is in.
   const tooOld = useSyncExternalStore(subscribeStoreApp, () => isStoreAppTooOld(), () => false);
   useEffect(() => { void refreshStoreAppVersion(); }, []);
-  if (inCall || callShown || handedOver !== null || /^\/(live|transcribe)(\/|$)/.test(pathname)) return null;
+  if (inCall || callShown || handedOver !== null || /^\/(live|transcribe)(\/|$)/i.test(pathname)) return null;
   if (!tooOld) return null;
   return (
     <div

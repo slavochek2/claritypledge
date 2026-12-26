@@ -3,10 +3,10 @@
  * @description P1928: the real call provider says "a call is shown" while one rings in either direction or is opening, not
  * only once it connects, so the Android app's update screen never covers Accept. The narrower "in a call" stays false then.
  */
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ status: 'idle', failure: null as object | null, direct: {} as Record<string, unknown>, opening: null as string | null, left: null as object | null }));
+const h = vi.hoisted(() => ({ status: 'idle', failure: null as object | null, direct: {} as Record<string, unknown>, opening: null as string | null, left: null as object | null, reading: Promise.resolve(null) as Promise<unknown> }));
 vi.mock('@/auth', () => ({ useAuth: () => ({ user: { id: 'u1' }, session: { user: { id: 'u1' } } }) }));
 vi.mock('@/lib/calls/use-call', async (importActual) => ({
   ...(await importActual<typeof import('@/lib/calls/use-call')>()),
@@ -27,6 +27,14 @@ vi.mock('@/app/contexts/use-after-leave', async (importActual) => {
   const actual = await importActual<typeof import('@/app/contexts/use-after-leave')>();
   return { ...actual, useAfterLeave: (...a: Parameters<typeof actual.useAfterLeave>) => ({ ...actual.useAfterLeave(...a), left: h.left }) };
 });
+vi.mock('@/app/data/call-recordings', async (importActual) => ({
+  ...(await importActual<typeof import('@/app/data/call-recordings')>()),
+  getLiveRecording: () => h.reading,
+}));
+vi.mock('@/app/data/chat-live-transcription', async (importActual) => ({
+  ...(await importActual<typeof import('@/app/data/chat-live-transcription')>()),
+  getChatLiveTranscription: vi.fn().mockResolvedValue(null),
+}));
 vi.mock('@/lib/visible-poll', async (importActual) => ({
   ...(await importActual<typeof import('@/lib/visible-poll')>()),
   startVisiblePoll: () => () => {},
@@ -47,7 +55,8 @@ function Probe() {
   return null;
 }
 let openScreen: ((open: boolean) => void) | undefined;
-function Inside() { openScreen = useRoomCall()?.setScreenOpen; return null; }
+let join: ((id: string) => Promise<void>) | undefined;
+function Inside() { const c = useRoomCall(); [openScreen, join] = [c?.setScreenOpen, c?.start]; return null; }
 // The probe sits outside the provider, as the update screen does in App.tsx.
 const tree = () => <><Probe /><CallProvider><Inside /></CallProvider></>;
 const show = async (view: ReturnType<typeof render>) => { await act(async () => { view.rerender(tree()); await Promise.resolve(); }); };
@@ -55,6 +64,22 @@ const show = async (view: ReturnType<typeof render>) => { await act(async () => 
 beforeEach(() => { h.status = 'idle'; h.failure = null; h.direct = {}; h.opening = null; h.left = null; });
 
 describe('what the call provider reports', () => {
+  it('a group call being joined, from the recording check to its question, until Leave', async () => {
+    let answer: (v: unknown) => void = () => {};
+    h.reading = new Promise((r) => { answer = r; });
+    const view = render(tree());
+    await show(view);
+    act(() => { void join?.('x'); });
+    expect(seen.shown).toBe(true); // while it asks whether the call is recorded
+    await act(async () => { answer({ id: 'r' }); await new Promise((r) => setTimeout(r, 0)); });
+    expect(seen.shown).toBe(true); // while "This call is being recorded" waits for Join or Leave
+    const leave = await screen.findByRole('button', { name: /leave/i });
+    expect(seen.shown).toBe(true);
+    await act(async () => { leave.click(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(seen.shown).toBe(false);
+    h.reading = Promise.resolve(null);
+  });
+
   it.each([
     ['a call rings here', () => { h.direct = { incoming: { callId: 'c', callerName: 'Ann', answering: false } }; }, false],
     ['my own call rings there', () => { h.direct = { outgoing: { callId: 'c', conversationId: 'x' } }; }, false],
