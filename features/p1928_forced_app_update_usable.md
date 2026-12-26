@@ -1,13 +1,13 @@
 ---
-status: week
+status: qa
 type: task
 rank: 456
 workstream: infrastructure
 created_date: '2026-12-25'
 tags: [android, google-play, push, day]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev, finish]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -116,17 +116,17 @@ Google Play Developer API (registry row in [metered-services.md](../docs/technic
 
 ## Done-When
 
-- [ ] An app change prepared by the script gets code and name together (4 and 1.4), in one commit; a code raised by hand gets its name corrected; an upload with the wrong name is refused
-- [ ] With an app equal to the live one and Google readable, changing only the version name reads as "nothing owed" in `/push` and `/day`
-- [ ] The minimum is not raised while the live version is older than the one waited for, whatever state that one is in, is published to a percentage only, is unrecorded or has too old a name, or while Google cannot be read; it is raised once none of these holds, also when no app code changed
-- [ ] Recording a forced update is refused for versions 2 and 3 and for one never uploaded; `none` takes back a waiting one and an unpushed raise; after `off`, the next `--prepare` raises nothing
-- [ ] `/day` says "Forced update waiting" from the decision until the raised minimum is on the live main, also with Google unreadable, and stops then; a minimum above the live version reads as people being stuck
-- [ ] Each new rule of the release script was seen to fail its test when removed (`scripts/test-p1925-android-release.sh --mutants`), and each rule of the screen likewise in its own test
+- [x] An app change prepared by the script gets code and name together (4 and 1.4), in one commit; a code raised by hand gets its name corrected; an upload with the wrong name is refused (release suite part c, 94 of 94 passed on 2026-12-26)
+- [x] With an app equal to the live one and Google readable, changing only the version name reads as "nothing owed" in `/push` and `/day` (release suite part c)
+- [x] The minimum is not raised while the live version is older than the one waited for, whatever state that one is in, is published to a percentage only, is unrecorded or has too old a name, or while Google cannot be read; it is raised once none of these holds, also when no app code changed (release suite part c)
+- [x] Recording a forced update is refused for versions 2 and 3 and for one never uploaded; `none` takes back a waiting one and an unpushed raise; after `off`, the next `--prepare` raises nothing (release suite part c)
+- [x] `/day` says "Forced update waiting" from the decision until the raised minimum is on the live main, also with Google unreadable, and stops then; a minimum above the live version reads as people being stuck (release suite part c, run through the real `/day` block)
+- [x] Each new rule of the release script was seen to fail its test when removed (`scripts/test-p1925-android-release.sh --mutants`), and each rule of the screen likewise in its own test (65 of 65 rules caught, 9 of 9 screen rules caught, 2026-12-25)
 - [x] The founder saw and approved the `/push` and `/day` changes before they were applied
-- [ ] On a real phone, test app on the test site with the minimum raised there: a build named 1.0 gets the screen and its button opens Google Play; a build named 1.4 does not get it
-- [ ] On a real phone, the old test build, started from closed by a ring: the call can be answered and runs without the screen, which comes back after it; the same for an outgoing call
+- [x] On a real phone, test app on the test site with the minimum raised there: a build named 1.0 gets the screen and its button opens Google Play; a build named 1.4 does not get it (Galaxy S22 Ultra, 2026-12-26: 1.0 got the approved screen and its button opened Google Play; 1.4 did not get it)
+- [x] On a real phone, the old test build, started from closed by a ring: the call can be answered and runs without the screen, which comes back after it; the same for an outgoing call (S22 Ultra, 2026-12-26, phone unlocked: answered from the ring banner with the app closed, no screen from Answer to the running call (log and screen recording), back within a second of End; an outgoing call the same, started from the page's code because the screen covers the button)
 - [x] The founder approved the screen's text, and the draft mark is gone from the code
-- [ ] The P1910 session was told that version 4 may be built
+- [x] The P1910 session was told that version 4 may be built (told; it closed before P1928 landed and wrote that it needs no further message)
 
 ## Related
 
