@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 465
 severity: low
@@ -11,6 +11,9 @@ exec_effort: medium
 tags: [profile, mobile, layout]
 disclosure: public
 delivery_stage: fix
+date_resolved: '2026-12-27'
+root_cause: "The header row holding the avatar and the text column was a flex row without min-w-0, so it never shrank to the card, and the name, role and handle could not wrap; the card's overflow-hidden then cut them off"
+resolution: "min-w-0 on the header row; overflow-wrap:anywhere on the name and the role; the handle text in its own wrapping span inside a button that may shrink, with the copy icon kept at full size"
 pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: e2e/p1938-reproduce.spec.ts
@@ -81,7 +84,16 @@ of the spec (2 tests: 375 and 320 px):
 
 ## Acceptance Criteria
 
-- [ ] At 375 and 320 px, a profile with a long name and a long handle shows both in full, wrapped inside the card, with no part past the card edge and no sideways scroll
-- [ ] The copy icon is fully visible and copying the handle still works
-- [ ] A profile with a short name looks as before
-- [ ] No console errors on the profile page
+- [x] At 375 and 320 px, a profile with a long name and a long handle shows both in full, wrapped inside the card, with no part past the card edge and no sideways scroll. Evidence: `e2e/p1938-reproduce.spec.ts` measures the name, role, handle, the handle's painted text and the copy icon against the card's right edge, at both widths, on another person's profile and on the long-named person's own profile: all inside (the name 17 px inside the edge, the handle text 43 to 44 px), no sideways scroll. On the old code the same test fails with the name and handle 200 px past the edge and the role 92 px.
+- [x] The copy icon is fully visible and copying the handle still works. Evidence: the icon measures 21 px inside the card edge; the test taps the handle and reads `@<handle>` from the clipboard at both widths.
+- [x] A profile with a short name looks as before. Evidence: the test measures the short-named viewer's own profile inside the card at both widths; screenshots at 1280, 375 and 320 px checked by a separate visual QA reviewer (two rounds): nothing overflows or is cut off.
+- [x] No console errors on the profile page. Evidence: the test fails on any console error and on any 5xx response other than `generate-banner`, which TEST answers with 500 by design (P1565 bars AI image generation off prod); the console 500 lines allowed are capped at that count.
+
+## Resolution
+
+The header row (`flex items-center gap-4`, avatar plus text column) had no `min-w-0`, so as a flex item it could not shrink below its widest word and pushed the text past the card, whose `overflow-hidden` cut it off. It now has `min-w-0`; the name and the role use `overflow-wrap:anywhere` (only `anywhere`, not `break-words`, lowers a flex item's minimum width); the handle text sits in its own wrapping span inside a button with `min-w-0 max-w-full`, and the copy icon is `shrink-0`. The card carries `data-testid="profile-card"` for the test.
+
+## Known Limitations
+
+- An agent's profile truncates a long name with an ellipsis (its byline does so by design, with the full name in the title); unchanged.
+- Visual QA notes that predate this fix and are unchanged: the handle sits 4 px right of the name (the button's padding), the name touches the banner's lower edge, and the edit and share buttons on the banner are 32 px.
