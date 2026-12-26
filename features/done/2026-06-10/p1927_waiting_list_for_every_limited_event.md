@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 455
 workstream: events
 created_date: '2026-12-25'
 tags: [events, registration, waiting-list, capacity]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: e965b1c348d80a4bd692745f1dc88f1bde71ae2d2fe417bb7c1b4c59694e7c08
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-26
 ---
 
 # P1927: Every event with a limited number of places has a waiting list
