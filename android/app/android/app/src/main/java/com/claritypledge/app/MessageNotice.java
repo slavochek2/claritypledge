@@ -95,7 +95,9 @@ final class MessageNotice {
 
     /** The app is in front again with this chat still in view: a notice that came meanwhile (a dialog over the app) goes. */
     static void backInFront(Context c, String conv) {
-        if (conv != null && !CallRing.phoneLocked(c)) clear(c, conv);
+        synchronized (LOCK) {
+            if (conv != null && !CallRing.phoneLocked(c)) clear(c, conv);
+        }
     }
 
     /** The chat was read: its notice has nothing left to say. */

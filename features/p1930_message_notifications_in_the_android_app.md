@@ -130,7 +130,11 @@ Its device table and its Dependencies say that the app covers message alerts onl
 ## Cost Budget
 
 Google charges nothing for Firebase messages. No new schedule: P1812's one-minute job and its single request per
-minute with something due are reused. Added per notification: at most 10 requests to Google (10 phones per account).
+minute with something due are reused. Added per notification: at most 10 requests to Google (10 phones per account), plus one request per run that drops all
+phones Google no longer knows.
+
+Tests: one run of the integration spec is 1 account created and deleted, 1 sign-in, 4 registrations, 3 server calls and
+5 reads = 15 requests to the self-hosted TEST server, no Firebase message. The SQL test is one rolled-back transaction.
 
 ## Acceptance Criteria
 
@@ -153,6 +157,8 @@ minute with something due are reused. Added per notification: at most 10 request
 ## Pre-deploy Checklist
 
 - [ ] No new secret, key or function: `call-push` already holds the Firebase credential and the switch is P1812's.
+- [ ] Order: migrations and `call-push` first (`/push` does both), the app release after. Until an app with this feature is
+      installed no phone asks for messages, so nothing is claimed for a sender that cannot send it.
 
 ## Related
 

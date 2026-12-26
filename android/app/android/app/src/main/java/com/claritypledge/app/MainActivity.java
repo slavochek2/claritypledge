@@ -211,8 +211,9 @@ public class MainActivity extends BridgeActivity {
             if (pageShows && StoreShellPlugin.emitOpenChat(conv)) return;
             if (OngoingCallService.isRunning()) return; // nobody listening: a load would drop the call
             // Loaded below. The notice goes once the chat is in view (setChatInView), so a load that fails keeps it.
-            // Retry opens this chat, also when an earlier load fails first; a sign-in link still waiting for Retry goes first.
-            if (failedUrl == null) failedUrl = url;
+            // Retry opens this chat, also when an earlier load fails first (as in loadAppLink). No sign-in link can be waiting:
+            // signing out removes the notices, so whoever taps one is signed in.
+            failedUrl = url;
         }
         // During a call, the ongoing-call notification (or a notice) only brings the app back: reloading the page would
         // drop the call (review round 2). Otherwise a notice opens its chat (review round 3).
