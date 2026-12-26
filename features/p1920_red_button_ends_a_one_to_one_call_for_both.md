@@ -14,8 +14,8 @@ tags:
   - direct-call
 created_date: '2026-12-25'
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [change-request, dev]
+delivery_stage: ship
+pipeline_ran: [change-request, dev, ship]
 driver: anomaly
 spec_review_hash: 10e0b0d55757ecfb3a43246a2cdf148b84b298bfc0c538efdec63a6a26c471d6
 spec_review_vendors: [codex, gemini, openrouter]
