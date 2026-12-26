@@ -326,7 +326,8 @@ fi
 echo "=== ANDROID APP RELEASE (P1925) ==="
 # Read-only: the app code of the version Google calls live against the live origin/main. "Owed" stays until
 # Google says a version with that code is published; our own record of an upload never clears it. It never
-# builds or uploads; /push step 7.5 does.
+# builds or uploads; /push step 7.5 does. The same line says "Forced update waiting" from the founder's decision
+# until the site asks for that version (P1928), and "PEOPLE ARE STUCK" when it asks for one Google has not published.
 ANDROID_SH="${TESTDB_ROOT:+$TESTDB_ROOT/scripts/android-release.sh}"
 if [ -z "$ANDROID_SH" ] || [ ! -x "$ANDROID_SH" ]; then echo "CHECK cp.android skipped the Android release check is not on main yet" | tee -a "${DAY_CHECK_FILE:-/dev/null}"
 else

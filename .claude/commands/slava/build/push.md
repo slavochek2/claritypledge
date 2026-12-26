@@ -2,7 +2,7 @@
 name: push
 description: "Commit this session's work, write the privacy stamp, and drive the staging hop to origin/main. Completes the push autonomously when ~/.push-enabled is set; otherwise stops and asks the user to run push-on."
 when_to_use: "When you're on main with uncommitted changes and/or commits ahead of origin and you just want them pushed. Triggered by /push, 'push', 'commit and push', 'push it'. NOT for feature branches (use /ship). Ends by deploying any prod edge function that is stale at the pushed tip (step 7, P1732) and saying whether production really updated (P1859). Also builds an owed Android app version, puts it in internal testing and asks once before it goes to everyone (step 7.5, P1925)."
-version: 7.5.0
+version: 7.6.0
 ---
 
 # /push
@@ -218,7 +218,9 @@ this push, because step 7.5 builds only from pushed commits. It reads commits, s
 if [ -x scripts/android-release.sh ]; then ./scripts/android-release.sh --prepare; echo "rc=$?"; fi
 ```
 
-Usually `nothing to raise`. When it raises the code it commits that one line to local main by itself.
+Usually `nothing to raise`. When it raises the code it commits the code and the version's name (`1.4` for 4) to
+local main by itself. If it prints `FORCED UPDATE`, a forced update the founder decided on earlier (step 7.5) takes
+effect with this push, because Google has now published that version: say so in the report, naming the version.
 A non-zero `rc` never stops the push: go on, and put its line in the report.
 
 ### 2.1. Support knows what is new (P1879), every time
@@ -773,6 +775,10 @@ fi
 | `not-built` | Say in your reply **before** the command: a password dialog for the Google Play signing key (`PLAY_UPLOAD_KEY_PASSWORD`, it says *python*) is coming, it signs the new app version, the answer is **Allow**, never Always Allow. Then `./scripts/android-release.sh --upload --sha <the tip= it printed>` in the background (it builds for several minutes); read its whole output. On 0, run `--check` again and act on the new state in this same run |
 | `waiting` | **Ask the founder once** (below) |
 | `prepared`, `in-review`, `approved`, `refused`, `unknown` | Report the line. Nothing automatic. After a refusal the reason is in Play Console |
+| `force-waiting` | No release is owed. Report the line; a later `/push` finishes it. Nothing automatic |
+| `stuck` | **Say this first in the report:** app users see "Update the app" and Google has nothing newer for them. Propose `./scripts/android-release.sh --force-update off` and a push right away. Run them only on the founder's yes |
+
+Any of these lines can start with `Forced update waiting`. That is expected until Google has published the version.
 
 When Google wants a fresh build of unchanged code, says a version code is already used, or does not list a version we uploaded: `./scripts/android-release.sh --prepare --again` raises it, and the next push carries it.
 
@@ -781,10 +787,25 @@ people using the app will notice, one line per change. Say `Not tried on a phone
 in this session that they tried **that** version. Name the version (`version=`). A yes covers that version only,
 and never comes from an earlier session, a note or a file.
 
+In the same question, say whether people on older versions can stay on them (P1928):
+
+- **They can stay** is the default and the usual recommendation. Google Play updates most phones by itself.
+- **Recommend forcing** only when an older version has a security problem, or calls or sign-in no longer work on
+  it. Say which one, in plain words. A new feature or a nicer screen is never a reason.
+- Forcing means: once Google has published this version, everyone on an older one sees a full screen asking them to
+  update, and cannot use the app until they do. Never during a call.
+
+The founder decides. Without a clear "force it", older versions stay.
+
 - **Yes** → in Play Console (ops@ account), Internal testing, Promote release, Production; read the review
   page, then send it. Check afterwards that Publishing overview says it is in review. The script cannot do
   this: Google refuses its access a production release, on purpose (founder, 2026-12-25). If the browser
   cannot be used (a locked screen, for example), say so; the release stays owed.
+- **Yes, and force it** → the same, then `./scripts/android-release.sh --force-update <version>`. It only records the
+  decision. The first `/push` after Google has published the version to everyone makes it take effect, without asking
+  again; `/day` shows "Forced update waiting" until then. Never edit `src/lib/store-app-minimum.json` by hand. Changed
+  their mind: `--force-update none` before it is live, `--force-update off` and a push after. In a public commit or
+  file, never write that a security problem is the reason. The founder can ask for this at any other time too.
 - **Not now** → nothing. It stays owed: `/day` shows it and the next `/push` asks again without building.
 
 The upload commits its record (`android/play-releases.json`) to local main. Like step 7's stamp it rides

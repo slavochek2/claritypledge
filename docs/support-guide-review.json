@@ -544,6 +544,11 @@
       "at": "f8fa2b04881d",
       "guide": "no change",
       "why": "Message notifications need app version 4, which is not in Google Play yet; versions 1 to 3 keep email, so nothing a member sees changes after this push."
+    },
+    "P1928": {
+      "at": "75f895820db9",
+      "guide": "no change",
+      "why": "Nobody is asked to update until the founder forces a version, and none is forced; the screen itself says what to do and opens Google Play."
     }
   }
 }
