@@ -130,8 +130,8 @@ Then three lines:
    floating call window while the main tab is hidden, sends its one `hang_up` at once, so the call ends for the other
    person too. A press is a person at the keyboard, not background traffic. The same holds (founder decision
    2026-12-26) for a press that starts a group, event or meeting call from inside a one-on-one (P1920 D3): its
-   hang-up for the one-on-one goes out once the other call's recording question is answered, even if the tab was
-   hidden in between. The single retry after a failed try still
+   hang-up for the one-on-one goes out once the other call's recording check (and, for a recorded call, its question)
+   has settled, even if the tab was hidden in between. The single retry after a failed try still
    waits until the tab is shown. While the hang-up is still owed (until its retry settles), a page close or a sign-out
    hands it to their own sender, which sends it once more (P1793's owed-request takeover). At most 3 requests per
    press: the first try, one retry once shown, one takeover. This exception covers these presses only: the older hang-ups that also go out

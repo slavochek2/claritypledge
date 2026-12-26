@@ -77,6 +77,7 @@ describe('P1920 D3: starting another call ends the one-on-one for both', () => {
       act(() => hook.result.current.room.joinNotice.answer(true));
       await act(async () => { await done; });
       expect(start).toHaveBeenCalledTimes(1);
+      expect(h.respondCall.mock.calls).toEqual([['d1', 'hang_up']]); // round 12 (Codex 1): at once, not after a wait
       await act(async () => { await new Promise((r) => setTimeout(r, 1800)); }); // past the longest retry wait
       expect(h.respondCall.mock.calls).toEqual([['d1', 'hang_up']]);
       state = 'visible';
@@ -162,6 +163,7 @@ describe('P1920 reason per caller, through the real useDirectEnd', () => {
     try {
       const { hook } = mount();
       await act(async () => { hook.result.current.end.api.leaveDirect('hang-up'); });
+      expect(h.respondCall.mock.calls).toEqual([['d1', 'hang_up']]); // round 12 (Codex 1): at once, not after a wait
       await act(async () => { await new Promise((r) => setTimeout(r, 1800)); }); // past the longest retry wait (1.5 s)
       expect(h.respondCall).toHaveBeenCalledTimes(1);
       state = 'visible';
