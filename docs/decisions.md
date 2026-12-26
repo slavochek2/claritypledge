@@ -6,6 +6,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-26 [product]: The Android app tells people where to upgrade, in one plain sentence that names the page (P1899)
+
+**Context:** The app hides Pricing and every Upgrade button, so a Free member who reached a limit was told about the limit and nothing else. The sentence of 2026-12-22 said "our website", which does not say that upgrading is possible or where to go.
+**Decision:** (founder) One text everywhere a browser offers an upgrade, on the pricing page in the app and in Support: "Plans can't be bought in the app. To upgrade or manage your plan, open the Pricing page on claritypledge.com in your browser and log in." Plain text, never tappable, no price, no button. Pricing stays out of the app menu. Paid members, and guests who cannot lift the limit, do not see it.
+**Alternatives rejected:** A link that opens the browser: Google's payments policy (re-read 2026-12-26) forbids linking directly to a page that can lead to a payment, and the US and EEA exceptions need a separate programme. Keeping "our website": allowed, but vaguer than it has to be. "In your browser" is there because a tapped claritypledge.com link can open the app again.
+**Consequences:** Someone in the app who never reaches a limit still does not hear about plans; accepted for now. A person who joins a Free call as the third reads when the call ends for them, not that the Free plan is the reason; that needs its own wording from the founder.
+**Falsifier:** Google objects to the text, or members who reach a limit in the app do not go on to upgrade on the website.
+**References:** [P1899](../features/done/2026-06-10/p1899_android_app_pricing_page_and_plan_notices.md), `supabase/functions/_shared/store-app-plan-line.ts`
+
 ## 2026-12-25 [technical]: A reminder the cron reaches late is sent once, up to 2 h after its time, while it is still the day before the event (P1922)
 
 **Context:** The event-email dispatcher runs every 30 minutes and only took reminder times still in the future. A registration made inside the last half hour before its reminder time, an edit, an uncancel or a failed send in that half hour left a reminder that no tick could ever pick up, and the daily overdue check counted it forever. One prod row hit it in 120 days; the person had the confirmation email.
@@ -381,6 +390,8 @@ entries were not reached in this run. What the check found for the entries that 
 **References:** [P1892](../features/p1892_call_minutes_warn_explain_and_show_usage.md) · [P1894](../features/p1894_team_plan_per_host_and_price_display.md) · `supabase/migrations/20261222102159_p1892_free_five_hours.sql`
 
 ## 2026-12-22 [product]: The Android app answers every plan question with one plain sentence (P1897)
+
+**Reversed in part 2026-12-26, see "The Android app tells people where to upgrade, in one plain sentence that names the page (P1899)". Still in force: one text, plain text, no link, price or button.**
 
 **Context:** The app sells nothing, but Support inside it still explained how to buy Guided start and where the plans are. P1840 had ruled that nothing in the app suggests a payment on the website, which also left people without any answer.
 **Decision:** (founder) One text, word for word: "Plans can't be bought in the app. You can manage your plan on our website." Plain text, with no link, address, price or button. This is the only exception to the P1840 rule. Support uses it now; the pricing page and the plan notices follow in P1899, after P1892 and P1894.
