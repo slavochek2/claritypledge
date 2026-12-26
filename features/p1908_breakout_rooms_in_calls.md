@@ -330,7 +330,7 @@ Desktop and phone get every host and participant action. There is no desktop-onl
     `chat_call_breakout_prompt` (Not now), `chat_call_breakout_help` (ask and cancel: only a person in that
     room; it clears when the host arrives, or when the room empties or closes), `chat_call_leave` (decision
     7), and `call-pass` requests `{ conversationId, room }`,
-    where the running call's own id names its main room (the way back: it never starts a call, and is not refused for a late sweep), and a missing `room` is a join that names no place: it lands in the main room and, if the person has a room, invites them to it. `chat_call_leave` carries the number of the pass it was pressed on; one overtaken by a later pass changes nothing. Refusals return named reason codes.
+    where the running call's own id names its main room (the way back: it never starts a call, and is not refused for a late sweep while rooms are open or closed under 2 minutes ago), and a missing `room` is a join that names no place: it lands in the main room and, if the person has a room, invites them to it. `chat_call_leave` carries the number of the pass it was pressed on; one overtaken by a later pass changes nothing. Refusals return named reason codes.
 14. **Older clients.** A client without this release ignores the session and stays in the main
     room. The host sees them in Main call, with a yellow dot if placed. They see a room's thread root as a plain
     line of text, so its body is readable as it stands. A second device of the same person that joins the main call takes over: the server's
@@ -548,7 +548,7 @@ estimate for one session: 14 people (the host and 13 spread as 3, 2, 2, 2, 2, 2 
 
 ## Pre-deploy Checklist
 
-- [ ] P1865's migration is on prod first. P1908's own five migrations, applied by `/push` in order before the
+- [ ] P1865's migration is on prod first. P1908's own six migrations, applied by `/push` in order before the
       `call-pass` deploy, redefine `_chat_call_host_of` from P1865's latest body with the `group` arm
       and `host_revoked_at`, and add the breakout session, rooms and thread roots, assignments, room
       history, the three deadlines, the leave action, the breakout branch of the cleanup's poster and its segments, and the sweep and pass changes.

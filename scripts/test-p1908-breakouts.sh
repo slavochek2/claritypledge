@@ -366,6 +366,23 @@ BEGIN
   PERFORM pg_temp.sweep(c, 7,0, 8,0);
   PERFORM pg_temp.is('14 a sweep tells it', pg_temp.b(c) ->> 'host', x::text);
 
+  -- 15. Security review: two exemptions end when their reason does.
+  c := pg_temp.circle(14, ARRAY[15]); PERFORM pg_temp.join_(c, 14, 15); k := pg_temp.k(c);
+  UPDATE public.chat_call_sweep_state SET last_ok_at = now() - interval '1 hour' WHERE id;
+  PERFORM pg_temp.is('15 a call without rooms has no way back: a late sweep refuses it', pg_temp.pass(15, c, k) ->> 'err', 'CC003');
+  UPDATE public.chat_call_sweep_state SET last_ok_at = now() WHERE id;
+  PERFORM pg_temp.open_(14, c, 2, pg_temp.ppl(15,1)); PERFORM pg_temp.pass(15, c, pg_temp.r(c, 1)); PERFORM pg_temp.age(c, '90 seconds');
+  PERFORM pg_temp.pass(15, c, k); j := pg_temp.sweep(c, 14,0, 15,0, 15,1);
+  PERFORM pg_temp.is('15 a room just left is not cut off: the list may be older than the move', j -> 'remove' #>> '{}', '[]');
+  PERFORM pg_temp.age(c, '40 seconds'); PERFORM pg_temp.pass(15, c, k); PERFORM pg_temp.age(c, '40 seconds'); PERFORM pg_temp.pass(15, c, k);
+  j := pg_temp.sweep(c, 14,0, 15,0, 15,1);
+  PERFORM pg_temp.is('15 new passes do not keep a connection in a room they left', j -> 'remove' #>> '{}', '["S15R1"]');
+  PERFORM pg_temp.close_(14, c, true); UPDATE public.chat_call_sweep_state SET last_ok_at = now() - interval '1 hour' WHERE id;
+  PERFORM pg_temp.is('15 rooms just closed: the way back is open', pg_temp.pass(15, c, k) ->> 'err', NULL);
+  PERFORM pg_temp.age(c, '3 minutes');
+  PERFORM pg_temp.is('15 three minutes later it is a join like any other', pg_temp.pass(15, c, k) ->> 'err', 'CC003');
+  UPDATE public.chat_call_sweep_state SET last_ok_at = now() WHERE id;
+
   -- 13. A browser reaches the actions, not the tables.
   PERFORM pg_temp.is('13 tables', pg_temp.by(6, 'SELECT 1 FROM public.chat_breakout_people'), '42501');
   PERFORM pg_temp.is('13 helpers', pg_temp.by(6, format('SELECT public._chat_breakout_shut(%L, now())', k)), '42501');
