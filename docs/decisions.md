@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-26 [product]: A link to an app page from inside a call opens in the same window, under the call bar; links to other sites keep a new tab (P1937)
+
+**Context:** A host reported leaving a circle meeting after clicking a name in the call's People list, which opened the profile in a new tab. The drop was not reproduced on TEST: a new tab, a hidden call tab, a group chat and a circle meeting all kept the call. The founder chose the remedy anyway: *"maybe not in tab but in same window with opportunity to go back to the call via top bar as everywhere else"*.
+**Decision:** A name in People is an in-app link. A plain click closes the list, minimises the call screen to the call bar, then opens the profile; Return to call brings the screen back. The click minimises the screen itself instead of relying on the route change, because after Return to call the same profile can still be the page under the call, and a click to the current route changes nothing (found in review, reproduced on TEST). A Ctrl or Cmd click is left to the browser. A guest's list has no links.
+**Alternatives rejected:** Keeping the new tab (a second copy of the app during a call, suspected though not proven to end it); dropping the link (the founder wanted the profile reachable).
+**Consequences:** Any new in-call link to an app page follows this pattern: same window, minimise on click. Calendar and chat-message links still open a new tab, because they may lead outside the app. Testing gotcha: on the Vite dev server the first visit to a lazy route that needs a newly optimised dependency reloads every open page and drops the calls in them; a call e2e warms those routes before the call starts, or a dev artifact passes for a reproduction. **UNTESTED** on prod. Falsifier: a call drops again on prod after a same-window profile visit.
+**References:** [P1937](../features/done/2026-06-10/p1937_profile_link_in_call_people_panel_leaves_the_call.md) · `src/app/components/calls/CallPeoplePanel.tsx` · `e2e/p1937-reproduce.spec.ts`
+
 ## 2026-12-26 [technical]: The Android app shows message notifications as a second kind of phone on the browser push rule, separate from ringing (P1930)
 
 **Context:** The app rang for calls but ignored every other push, so someone who used only the app learned of a message by email. P1816 had recorded the app as already covering message alerts, which was wrong.

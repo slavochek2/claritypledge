@@ -8,6 +8,7 @@ Last updated: 2026-12-26
 ## Live Session / Real-time
 - **P1920** (Dec 26) The red button ends a one-to-one call for both — one hang-up per press, retried only when shown; page close still just leaves
 - **P1910** (Dec 25) Leaving the Android app keeps the call in a floating window — a floating page reports visible; ask whether it floats before marking read, polling or ringing
+- **P1937** (Dec 26) A name in a call's People opens the profile in this window — the click minimises itself: a same-route link fires no route change; warm lazy routes in call e2e (dev reload drops calls)
 - **P1865** (Dec 26) Host mutes one, mutes all, removes and lets back in — a call's Remove is per call, never the registration; prove a mute by measuring the recorded track, not the UI
 - **P1918** (Dec 25) One call dock from ringing to the call, audible call sounds — a gap between two screens is caught by counting frames, not by waiting for the second
 - **P1909** (Dec 26) On a phone, tap the picture in a call to hide the controls — test real full screen with nothing attached to Chrome; hidden parts stay mounted
