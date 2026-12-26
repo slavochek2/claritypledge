@@ -479,6 +479,56 @@
       "at": "e349c8f1a824",
       "guide": "no change",
       "why": "In the Android app the pricing page, Usage and the limit notices now show the same fixed sentence. The guide describes the plans, not that sentence, and nothing it says about them became wrong."
+    },
+    "2026-12-26 [product]: The red button ends an answered one-on-one call for both people; other calls keep Leave (P1920)": {
+      "at": "515e39c44152",
+      "guide": "changed",
+      "why": "Calls now says the red button is End call in an answered one-on-one and Leave with Rejoin elsewhere."
+    },
+    "2026-12-26 [product]: Leaving the Android app during a video call keeps the other person in Android's own floating window, and closing that window does not end the call (P1910). Founder decision": {
+      "at": "4de995e84593",
+      "guide": "no change",
+      "why": "The floating window reaches people only with app version 4, not yet published; the camera-off-while-away half is already in the guide."
+    },
+    "2026-12-26 [product]: Archived is a slim row at the top of the Inbox that opens its own page, and archived chats always stay archived (P1929). Founder decision": {
+      "at": "145c209c5558",
+      "guide": "changed",
+      "why": "Chats now says where Archived is and that a chat stays archived when new messages arrive."
+    },
+    "2026-12-25 [product]: End call in the floating call window ends a one-on-one for both, even while the tab is hidden (P1920)": {
+      "at": "157ff10c4b58",
+      "guide": "no change",
+      "why": "Covered by the End call sentence added for P1920; where the press is sent from is not something a member asks."
+    },
+    "2026-12-04 [product]: The red button leaves every call, one-on-one included (P1793)": {
+      "at": "03d51d3dd0af",
+      "guide": "changed",
+      "why": "Reversed in part; the guide now says Leave only for group, event and meeting calls."
+    },
+    "2026-12-26 [product]: Every event with a limited number of places gets a waiting list, and a freed place goes to the first in line automatically (P1927, reverses P1529 D24)": {
+      "at": "a81d5e5340c5",
+      "guide": "changed",
+      "why": "Events now says every limited event has a waiting list and a freed place goes to the first in line, by email."
+    },
+    "P1921": {
+      "at": "32c4fe1135ae",
+      "guide": "no change",
+      "why": "A bug fix: a call accepted on the phone's call screen shows connecting; nothing a member would ask about."
+    },
+    "P1920": {
+      "at": "c4e8ad85809b",
+      "guide": "changed",
+      "why": "Covered by the End call sentence in Calls."
+    },
+    "P1927": {
+      "at": "fb818e36ea30",
+      "guide": "changed",
+      "why": "Covered by the waiting list sentence in Events."
+    },
+    "P1929": {
+      "at": "ab32bcda382d",
+      "guide": "changed",
+      "why": "Covered by the Archived sentence in Chats."
     }
   }
 }
