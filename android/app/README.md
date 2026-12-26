@@ -40,3 +40,20 @@ gitignored. Without it the build works and the page's `getInfo` reports `tokenEr
   unless the WebView is at `https://<TRUSTED_HOST>`. The page's side of the names is checked by
   `src/tests/p1910-app-page-contract.test.ts` for the call window and the status bar.
 - Can't reach the site: a native "Can't reach Clarity Pledge" screen with Retry.
+
+## Phone check of a page change
+
+A page change shows in the app only once the app's host serves it, so a branch is checked through the
+test app. Proven on P1921 (2026-12-26):
+
+1. Agree the phone and `app-test` with other sessions first; both are shared.
+2. `android/proof/build-test-host.sh <A-Z> <scratch dir>` from the branch's worktree, then copy a
+   `.vercel/project.json` linked to the `claritypledge-app-test` project into that dir and
+   `vercel deploy --prod --yes` there. Check the served label (`proof build X`) and that
+   `/.well-known/assetlinks.json` names the same apps as before.
+3. Build `assembleApptestDebug` (from main unless the native code changed) and `adb install -r` it.
+4. Sign the app in without email: a password grant for a TEST account written into the page's
+   `sb-<host>-auth-token` storage over the WebView's DevTools socket (`webview_devtools_remote_<pid>`).
+5. Read the page over the same socket several times a second while the founder acts; a screen that
+   lasts a second is otherwise missed. End a test call from the page, never by killing the other
+   side, or the server keeps the call open and the next one joins it instead of ringing.

@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-26 [technical]: A call answered on the phone's own call screen shows "Connecting…" in the app, never Accept again (P1921)
+
+**Context:** After Accept on the locked phone's call screen, the Android app opened on the chat and then the page's own incoming card offered Accept a second time, because the page did not know the phone had already answered.
+**Decision:** The app's hand-over marker (`#answer=<call>`) is confirmed with the app at once. While a confirmed hand-over waits for the call, the page shows a connecting screen (caller name and picture, "Connecting…", one red Leave that declines the call, D1), and the page answers the call itself as soon as it arrives. Accept is hidden for that call even before confirmation. A hand-over ends with the end note when the call is gone or answered elsewhere, and with the ordinary card and its microphone help when the microphone is refused. Sign-out ends it. One incoming call shows at a time; two calls at once is a known limitation.
+**Alternatives rejected:** Showing the chat until the call screen opens (it is what the bug looked like); keeping the incoming card with Accept disabled (a dead control).
+**Consequences:** Verified on a real phone (S22 Ultra, test app, branch page on the test host): no Accept after the phone's Accept, the connecting screen first, the call connects with the microphone asked first. The connecting screen lasts 1 to 6 seconds on a real phone, so Leave on it was proven by tests only (founder's release). Known open finding: a microphone refusal left from an earlier call can end a new hand-over (MEDIUM, written down in the spec).
+**References:** [P1921 spec](../features/done/2026-06-10/p1921_call_accepted_on_the_phones_call_screen_shows_accept_again.md)
+
 ## 2026-12-26 [product]: The red button ends an answered one-on-one call for both people; other calls keep Leave (P1920)
 
 **Context:** P1793 made the red button Leave in every call. In a one-on-one that left the other person alone in a call that was over in practice, waiting minutes for the server's alone rule to end it.
