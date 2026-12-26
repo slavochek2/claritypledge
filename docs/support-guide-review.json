@@ -151,9 +151,9 @@
       "why": "A fix so an older app build stops asking again for terms already accepted; the guide says nothing about the terms notice."
     },
     "2026-12-22 [product]: The Android app answers every plan question with one plain sentence (P1897)": {
-      "at": "e28ecf0d53fe",
+      "at": "e87ec042c0b5",
       "guide": "no change",
-      "why": "Support inside the Android app now answers plan questions with one fixed text, decided in code; the guide's facts are the same."
+      "why": "Only a pointer to the decision that replaces its wording was added; the guide never quoted the sentence."
     },
     "2026-12-22 [product]: claritypledge.com/app shows every option to everyone (P1761)": {
       "at": "ce60ddac53cf",
@@ -469,6 +469,16 @@
       "at": "6f568160b128",
       "guide": "changed",
       "why": "One sentence added to Calls: host mute, Mute all and Remove, unmute is the person's own, and only the host lets a removed person back in. Kept short: the guide is sent whole with every support request."
+    },
+    "2026-12-26 [product]: The Android app tells people where to upgrade, in one plain sentence that names the page (P1899)": {
+      "at": "9244fa46c17c",
+      "guide": "no change",
+      "why": "The guide holds plan facts for every reader; what Support says about plans inside the Android app is a fixed sentence in code (store-app-plan-line.ts), not guide text, and that sentence changed there."
+    },
+    "P1899": {
+      "at": "e349c8f1a824",
+      "guide": "no change",
+      "why": "In the Android app the pricing page, Usage and the limit notices now show the same fixed sentence. The guide describes the plans, not that sentence, and nothing it says about them became wrong."
     }
   }
 }
