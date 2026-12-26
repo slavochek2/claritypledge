@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 465
 severity: high
@@ -14,7 +14,6 @@ exec_model: opus
 exec_effort: high
 tags: [calls, people-panel, profile-link, takeover]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: e2e/p1937-reproduce.spec.ts
@@ -23,6 +22,7 @@ reproduce_artifact:
   surfaces_in_scope: [call-people-panel]
   surfaces_deferred: []
   reproduced_at: 2026-12-26
+completed_at: 2026-12-26
 ---
 
 # P1937: Clicking a name in a call's People panel makes you leave the call
