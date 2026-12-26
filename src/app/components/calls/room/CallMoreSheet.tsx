@@ -4,7 +4,7 @@
  * a phone allows it, Pop out on a desktop, devices and finished rounds. A Stop that reaches everyone asks first here too.
  */
 import { useState } from 'react';
-import { Captions, Circle, CircleHelp, Columns2, History, MonitorUp, MonitorX, PictureInPicture2, Settings2, Square } from 'lucide-react';
+import { Captions, Circle, CircleHelp, Columns2, History, MonitorUp, MonitorX, PictureInPicture2, Settings2, Square, UsersRound } from 'lucide-react';
 import { setDuoLayout, useDuoLayout } from '../duo-layout';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
@@ -16,6 +16,10 @@ import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import type { TranscribeAction } from '../CallControls';
+import { BREAKOUT_COPY } from '../breakout/breakout-copy';
+import { BreakoutPanel } from '../breakout/BreakoutPanel';
+import { useBreakoutGate, type BreakoutGate } from '../breakout/use-breakout-gate';
+import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { callDeviceActions } from '../call-device-actions';
 import { DeviceLists } from '../DeviceMenu';
 import { RecordingUnavailableDialog, StopRecordingDialog } from '../RecordingDialogs';
@@ -68,7 +72,7 @@ function SideBySideRow({ onDone }: { onDone: () => void }) {
   return <SheetRow testId="more-side-by-side" icon={<Columns2 className={ICON} />} label={CALL_SCREEN_COPY.sideBySide} value={on ? CALL_SCREEN_COPY.on : CALL_SCREEN_COPY.off} onClick={() => { setDuoLayout(on ? 'spotlight' : 'side-by-side'); onDone(); }} />;
 }
 
-function MoreList({ ctx, transcribe, listening, userId, isDesktop, sheets, onRecord, onReviewPrinciple, duoSwitch }: Props) {
+function MoreList({ ctx, transcribe, listening, userId, isDesktop, sheets, onRecord, onReviewPrinciple, duoSwitch, gate }: Props & { gate: BreakoutGate }) {
   // A computer, however narrow its window: what decides is the mouse, not the width.
   const withMouse = useMediaQuery('(pointer: fine)');
   const popOut = useFloatingWindowAvailable() && (isDesktop || withMouse);
@@ -78,6 +82,7 @@ function MoreList({ ctx, transcribe, listening, userId, isDesktop, sheets, onRec
       {/* D85: muted while someone else transcribes, there is nothing to start; unmuting joins by itself. */}
       {transcribe && !transcribe.held && <TranscriptionRow transcribe={transcribe} onDone={sheets.close} />}
       {recording && (recording.canRecord || recording.onPhone) && <RecordingRow recording={recording} transcribe={transcribe} onRecord={() => { sheets.hide(); onRecord(); }} onDone={sheets.close} />}
+      {gate && <SheetRow testId="more-breakouts" icon={<UsersRound className={ICON} />} label={BREAKOUT_COPY.title} onClick={() => sheets.show('breakouts')} />}
       {!isDesktop && (call.canShare || call.sharing) && (
         <SheetRow testId="more-share" icon={call.sharing ? <MonitorX className={ICON} /> : <MonitorUp className={ICON} />} label={call.sharing ? ROOM_CALL_COPY.stopSharing : ROOM_CALL_COPY.shareScreen} disabled={call.sharePending} onClick={() => { void call.toggleShare(); sheets.close(); }} />
       )}
@@ -115,6 +120,9 @@ interface Props {
   listening: ListeningGameState;
   userId: string;
   authorNames: Record<string, string>;
+  authors?: Record<string, ChatAuthor>;
+  /** P1908: the chat's kind decides whether the call can have breakout rooms. */
+  chatKind?: string;
   isDesktop: boolean;
   sheets: RoomSheets;
   onRecord: () => void;
@@ -127,9 +135,11 @@ interface Props {
 export function CallMoreSheet(props: Props) {
   const { sheets, isDesktop, ctx } = props;
   const devices = callDeviceActions(ctx.call);
+  const gate = useBreakoutGate(ctx.callId ?? null, props.chatKind, ctx.held === true, sheets.open === 'more');
   const frame = { isDesktop, onClose: sheets.close };
   if (sheets.open === 'devices' && devices) return <CallSheet key="devices" title={CALL_SCREEN_COPY.devices} testId="call-sheet-devices" {...frame}><div className="p-2"><DeviceLists sections={['mic', 'cam']} actions={devices} /></div></CallSheet>;
   if (sheets.open === 'rounds') return <CallSheet key="rounds" title={LISTENING_GAME_UI.myRounds} testId="call-sheet-rounds" {...frame}><RoundsList {...props} /></CallSheet>;
-  if (sheets.open) return <CallSheet key="more" title={CALL_SCREEN_COPY.more} testId="call-sheet-more" {...frame}><MoreList {...props} /></CallSheet>;
+  if (sheets.open === 'breakouts') return ctx.breakouts && ctx.callId ? <BreakoutPanel key={ctx.callId} b={ctx.breakouts} callId={ctx.callId} me={props.userId} tiles={ctx.call.tiles} authors={props.authors} upgrade={gate === 'upgrade'} {...frame} /> : null;
+  if (sheets.open) return <CallSheet key="more" title={CALL_SCREEN_COPY.more} testId="call-sheet-more" {...frame}><MoreList {...props} gate={gate} /></CallSheet>;
   return null;
 }

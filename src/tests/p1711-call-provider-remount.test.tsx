@@ -19,7 +19,7 @@ const h = vi.hoisted(() => ({
   },
   state: { value: 'signed-in' as string },
   // P1711 D24: the call screen mounts in ChatLayer and opens on start, and it reads the engine's tiles.
-  call: { status: 'in-call' as string, failure: null, tiles: [] as unknown[], join: vi.fn(), leave: vi.fn() },
+  call: { status: 'in-call' as string, failure: null, tiles: [] as unknown[], place: { room: null, session: null, seat: 0 }, moving: null, join: vi.fn(), leave: vi.fn() },
   mounts: 0,
 }));
 vi.mock('@/auth', async (ia) => ({ ...(await ia<typeof import('@/auth')>()), useAuth: () => h.auth }));

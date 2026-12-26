@@ -22,10 +22,12 @@ import { setCallMuted } from '@/lib/audio/call-mute-signal';
 import { openWithWish } from './call-devices';
 import { useCallDevices } from './use-call-devices';
 import { useCallMic } from './use-call-mic';
+import { useCallMove } from './use-call-move';
+import { useCameraToggle, type CallRefs } from './use-camera-toggle';
 import { useCallShare } from './use-call-share';
 import { useCameraOnJoin } from './use-camera-on-join';
 import { useCallEnds } from './use-call-ends';
-import { EVEN_HIDDEN, hostHoursLeftOf, keepPassTerms, requestCallPass } from './call-pass';
+import { EVEN_HIDDEN, hostHoursLeftOf, keepPassTerms, requestCallPass, type CallPass } from './call-pass';
 // P1749: this hook is in the app shell (ChatLayer -> CallProvider). It imports only call-config.ts, which needs no
 // engine value; the engine and everything that uses it load through call-runtime.ts when a call joins.
 import {
@@ -67,12 +69,12 @@ export {
   CALL_ROOM_OPTIONS,
   callConnectOptions,
 } from './call-config';
-export type { CallFailure, JoinOptions, CallStatus, CallTile, CallRoom, RemoteGone, UseCallDeps, UseCallOptions, UseCall } from './call-config';
+export type { CallFailure, CallPlace, RoomGoneAnswer, JoinOptions, CallStatus, CallTile, CallRoom, RemoteGone, UseCallDeps, UseCallOptions, UseCall } from './call-config';
 
 // The engine's log level is set in call-runtime.ts, when the engine loads.
 
 const defaultDeps: UseCallDeps = {
-  requestPass: (id, signal, evenHidden) => requestCallPass(id, { signal, ...(evenHidden && EVEN_HIDDEN) }),
+  requestPass: (id, signal, evenHidden, room, once) => requestCallPass(id, { signal, room, ...(evenHidden && EVEN_HIDDEN), ...(once && { attempts: 1 }) }),
   acquireMic,
   // P1777: the remembered camera as a wish, the default if it is gone.
   openCamera: () => openWithWish('cam', CALL_CAMERA_CONSTRAINTS),
@@ -104,7 +106,14 @@ function useCameraFlags() {
   const [cameraPending, setCameraPending] = useState(false);
   const [cameraError, setCameraError] = useState(false);
   const [cameraSendFailed, setCameraSendFailed] = useState(false);
-  return { cameraOn, setCameraOn, cameraPending, setCameraPending, cameraError, setCameraError, cameraSendFailed, setCameraSendFailed };
+  const resetCamera = useCallback(() => {
+    setCameraOn(false);
+    setCameraPending(false);
+    setCameraError(false);
+    setCameraSendFailed(false);
+  }, []);
+  const view = { cameraOn, cameraPending, cameraError, cameraSendFailed };
+  return { ...view, view, setCameraOn, setCameraPending, setCameraError, setCameraSendFailed, resetCamera };
 }
 
 /** The call's limits as of the last render, read by steps that run outside one (split from useCall, quality ratchet). */
@@ -129,11 +138,55 @@ function mutedWithoutMic(mine: Session, setMuted: (m: boolean) => void, muteKey:
   return true;
 }
 
+/** The pass of a join. P1908: someone coming back to a breakout room that closed meanwhile joins the main call. */
+async function passForJoin(requestPass: UseCallDeps['requestPass'], conversationId: string, signal: AbortSignal, opts?: JoinOptions) {
+  const hidden = joinsWhileHidden(opts);
+  if (!opts?.room) return requestPass(conversationId, signal, hidden);
+  const first = await requestPass(conversationId, signal, hidden, opts.room);
+  return !first.ok && first.reason === 'room_closed' ? requestPass(conversationId, signal, hidden, opts.roomOf) : first;
+}
+
+/** P1908: the host muted this person moments ago (they refreshed since): they arrive muted, and are told so. */
+function mutedByHost(mine: Session, pass: CallPass, setMuted: (m: boolean) => void, setHostMuted: (m: boolean) => void, muteKey: symbol) {
+  if (!pass.breakout?.muted) return;
+  beginMuted(mine, true, setMuted, muteKey);
+  setHostMuted(true);
+}
+
 /** P1865: whether the host muted this person. The notice goes once they are unmuted (by their own press); a later host mute raises it again. */
 function useHostMuted(muted: boolean) {
   const [hostMuted, setHostMuted] = useState(false);
   useEffect(() => { if (!muted) setHostMuted(false); }, [muted]);
   return [hostMuted, setHostMuted] as const;
+}
+
+/** What the engine room says of this page's call (split from useCall, quality ratchet). */
+function useRoomFlags() {
+  const [muted, setMuted] = useState(false);
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [tiles, setTiles] = useState<CallTile[]>([]);
+  const [remoteGone, setRemoteGone] = useState<RemoteGone | null>(null);
+  const [hostMuted, setHostMuted] = useHostMuted(muted);
+  const camera = useCameraFlags();
+  return { camera, view: { muted, audioBlocked, tiles, remoteGone, hostMuted }, setMuted, setAudioBlocked, setTiles, setRemoteGone, setHostMuted };
+}
+
+/** Sign-out leaves the call. An unmount releases whatever is open, no pending join continues, and the state reads idle so a
+ *  StrictMode remount starts clean. (Split from useCall, quality ratchet.) */
+function useLetGo({ session, gen, statusRef }: CallRefs, signedIn: boolean, end: (to: 'idle') => Promise<void>, setStatus: (s: CallStatus) => void, setFailure: (f: null) => void, resetFlags: () => void) {
+  useEffect(() => {
+    if (!signedIn && statusRef.current !== 'idle') void end('idle');
+  }, [signedIn, end, statusRef]);
+  useEffect(() => () => {
+    gen.current += 1;
+    const s = session.current;
+    session.current = emptySession();
+    void releaseAny(s);
+    statusRef.current = 'idle';
+    setStatus('idle');
+    setFailure(null);
+    resetFlags();
+  }, [resetFlags, session, gen, statusRef, setStatus, setFailure]);
 }
 
 export function useCall(options: UseCallOptions): UseCall {
@@ -142,15 +195,12 @@ export function useCall(options: UseCallOptions): UseCall {
   depsRef.current = { ...defaultDeps, ...stripUndefined(options) };
   const [status, setStatus] = useState<CallStatus>('idle');
   const [failure, setFailure] = useState<CallFailure | null>(null);
-  const [muted, setMuted] = useState(false);
-  const { cameraOn, setCameraOn, cameraPending, setCameraPending, cameraError, setCameraError, cameraSendFailed, setCameraSendFailed } = useCameraFlags();
-  const [audioBlocked, setAudioBlocked] = useState(false);
+  const flags = useRoomFlags();
+  const { camera, setMuted, setTiles, setHostMuted, setAudioBlocked } = flags;
+  const { cameraOn, cameraPending, resetCamera, setCameraPending } = camera;
   const [deviceError, setDeviceError] = useState<UseCall['deviceError']>(null);
-  const [tiles, setTiles] = useState<CallTile[]>([]);
   const [eventMeeting, setEventMeeting] = useState(false);
   const [hostHoursLeft, setHostHoursLeft] = useState<UseCall['hostHoursLeft']>(null);
-  const [remoteGone, setRemoteGone] = useState<RemoteGone | null>(null);
-  const [hostMuted, setHostMuted] = useHostMuted(muted);
 
   const gen = useRef(0);
   /** P1802: this call's voice in the mute signal every room capture in the browser reads. */
@@ -158,11 +208,12 @@ export function useCall(options: UseCallOptions): UseCall {
   const alive = useAlive(muteKey);
   const session = useRef<Session>(emptySession());
   const statusRef = useRef<CallStatus>('idle');
-  const { micLost, setLost, watchMic, micOn, toggleMute, reacquireMic } = useCallMic({ session, gen, statusRef, depsRef, muteKey, setMuted, setTiles, setDeviceError });
+  const limits = useLimits(options);
+  const refs = { session, gen, statusRef, depsRef, muteKey, limits };
+  const { micLost, setLost, watchMic, micOn, toggleMute, reacquireMic } = useCallMic({ ...refs, setMuted, setTiles, setDeviceError });
   // P1780: the screen share's state and its start/stop (use-call-share.ts).
   const shareState = useCallShare(session, gen, statusRef);
   const { setShare, resetShare, onJoined } = shareState;
-  const limits = useLimits(options);
   // P1799: the recording this call reports its tracks to, and the joined room it reads (use-recording-tap.ts).
   const { tapRef, room } = useRecordingSide(options.recordingTap ?? null, session);
 
@@ -180,14 +231,11 @@ export function useCall(options: UseCallOptions): UseCall {
     // P1802: at a join's start, and once an end has released the call (after a transcript that stops with the call has
     // stopped, on the way out): a capture that runs on after the call resumes.
     setCallMuted(muteKey, false);
-    setCameraOn(false);
-    setCameraPending(false);
-    setCameraError(false);
-    setCameraSendFailed(false);
+    resetCamera();
     setAudioBlocked(false);
     setDeviceError(null);
     setLost(false);
-  }, [resetShare, setLost, muteKey, setCameraOn, setCameraPending, setCameraError, setCameraSendFailed, setHostMuted]);
+  }, [resetShare, setLost, muteKey, resetCamera, setHostMuted, setMuted, setTiles, setAudioBlocked]);
 
   /**
    * Ends the current attempt and lands on `to`. Reads `leaving` for every kind of end while the
@@ -220,6 +268,9 @@ export function useCall(options: UseCallOptions): UseCall {
     await s.ending;
   }, [move, resetFlags]);
 
+  // P1908: an engine room's events, and the moves between the main call and its breakout rooms (use-call-move.ts).
+  const { places, setPlace, resetPlace, wire } = useCallMove(refs, status, { ...flags, onRoomGone: options.onRoomGone, end, move, onJoined, setShare });
+
   const join = useCallback(async (conversationId: string, opts?: JoinOptions) => {
     // P1711 review round 15 (Opus H1): an unmounted hook never joins. A caller still holding `join` (a switch that was
     // waiting on the old call's leave when its provider was remounted) would otherwise open the microphone and connect
@@ -237,6 +288,7 @@ export function useCall(options: UseCallOptions): UseCall {
       if (session.current === mine) void end(to);
     };
     resetFlags();
+    resetPlace();
     // A mute chosen while a direct call rang, or pressed while this call connects (review round 2, Codex 12), lives on
     // the session from the start; the publish below reads it then.
     beginMuted(mine, !!opts?.muted, setMuted, muteKey);
@@ -249,12 +301,13 @@ export function useCall(options: UseCallOptions): UseCall {
     engineLoad.catch(() => undefined);
 
     try {
-      const result = await passWithEngine(engineLoad, () => !stale(), () => deps.requestPass(conversationId, mine.abort.signal, joinsWhileHidden(opts)));
+      const result = await passWithEngine(engineLoad, () => !stale(), () => passForJoin(deps.requestPass, conversationId, mine.abort.signal, opts));
       if (stale()) return;
       if (!result.ok) return await end(result.reason);
       // Review round 1 (Codex 8): the pass names its call; a direct join connects only to the call it was asked for.
       if (opts?.callId && result.pass.callId !== opts.callId) return await end('call_over');
 
+      mutedByHost(mine, result.pass, setMuted, setHostMuted, muteKey);
       // P1749: passWithEngine waited for the engine too, so it is loaded here, before anything is opened.
       const rt = runtime();
 
@@ -271,10 +324,7 @@ export function useCall(options: UseCallOptions): UseCall {
       const room = deps.createRoom(CALL_ROOM_OPTIONS);
       mine.room = room;
       keepPassTerms(mine, result.pass);
-      const onPlayback = rt.wireRoomEvents(room, {
-        mine, stale, move, endMine, setTiles, setAudioBlocked, setShare, setRemoteGone,
-        onHostMuted: () => rt.hostMuteSteps(mine, muteKey, setMuted, setTiles, () => setHostMuted(true)),
-      });
+      const onPlayback = wire(mine, room, stale);
 
       await room.connect(result.pass.url, result.pass.token, callConnectOptions(limits.current.forceRelay));
       if (stale()) return await rt.releaseLate(mine);
@@ -288,6 +338,7 @@ export function useCall(options: UseCallOptions): UseCall {
 
       setTiles(rt.tilesOf(room, mine.muted));
       onJoined(room, mine);
+      setPlace(mine, rt.placeOf(result.pass), conversationId, result.pass);
       onPlayback();
       move('in-call');
       if (mutedWithoutMic(mine, setMuted, muteKey)) void micOn(); // Unmute was pressed while this connected
@@ -297,75 +348,21 @@ export function useCall(options: UseCallOptions): UseCall {
       if (stale()) return await releaseLateAny(mine);
       await end('failed');
     }
-  }, [end, move, onJoined, resetFlags, setShare, watchMic, muteKey, alive, tapRef, micOn, limits, setHostMuted]);
+  }, [end, move, onJoined, resetFlags, resetPlace, setPlace, wire, watchMic, muteKey, alive, tapRef, micOn, limits, setMuted, setHostMuted, setTiles]);
 
   const { leave, endedByServer } = useCallEnds(session, statusRef, end);
 
-  const toggleCamera = useCallback(async () => {
-    const s = session.current;
-    const room = s.room;
-    if (!room || s.cameraBusy) return;
-    // A session with a room joined through the engine, so it is loaded (P1749).
-    const { cameraOnSteps, releaseCamera, tilesOf } = runtime();
-    const myGen = gen.current;
-    const live = () => gen.current === myGen && session.current === s;
-    if (s.videoTracks.length > 0) {
-      // Off is a privacy action: it works in any state that has a camera and stops the hardware at once.
-      s.cameraBusy = true;
-      setCameraPending(true);
-      try {
-        await releaseCamera(s, room);
-      } finally {
-        s.cameraBusy = false;
-        if (live()) {
-          setCameraPending(false);
-          setCameraOn(false);
-          setTiles(tilesOf(room, s.muted));
-        }
-      }
-      return;
-    }
-    if (statusRef.current !== 'in-call') return;
-    s.cameraBusy = true;
-    setCameraPending(true);
-    setCameraError(false);
-    setCameraSendFailed(false);
-    try {
-      // Open, copy for sending (P1799) and publish: call-camera.ts.
-      await cameraOnSteps(s, room, depsRef.current.openCamera, live, { setCameraError, setCameraSendFailed, setCameraOn, setTiles });
-    } finally {
-      s.cameraBusy = false;
-      if (live()) setCameraPending(false);
-    }
-  }, [setCameraOn, setCameraPending, setCameraError, setCameraSendFailed]);
+  const toggleCamera = useCameraToggle(refs, camera, setTiles);
 
   // P1777 D1: device choice (use-call-devices.ts).
-  const { switchMic, switchCamera, setSpeaker, deviceInUse, startAudio } = useCallDevices(session, gen, statusRef, depsRef, watchMic, setLost, setMuted, setTiles, setDeviceError, setCameraPending, setAudioBlocked);
+  const devices = useCallDevices(session, gen, statusRef, depsRef, watchMic, setLost, setMuted, setTiles, setDeviceError, setCameraPending, setAudioBlocked);
 
-  // Sign-out leaves the call.
-  useEffect(() => {
-    if (!signedIn && statusRef.current !== 'idle') void end('idle');
-  }, [signedIn, end]);
-
-  // Unmount: whatever is open is released, no pending join continues, and the state reads idle so a StrictMode remount starts clean.
-  useEffect(() => {
-    return () => {
-      gen.current += 1;
-      const s = session.current;
-      session.current = emptySession();
-      void releaseAny(s);
-      statusRef.current = 'idle';
-      setStatus('idle');
-      setFailure(null);
-      resetFlags();
-    };
-  }, [resetFlags]);
+  useLetGo(refs, signedIn, end, setStatus, setFailure, resetFlags);
 
   const joinWithCamera = useCameraOnJoin(join, status, toggleCamera, cameraOn, cameraPending); // P1825: JoinOptions.camera
   return {
-    status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, deviceError, tiles, eventMeeting, hostHoursLeft, remoteGone, hostMuted,
+    status, failure, ...flags.view, ...camera.view, micLost, deviceError, eventMeeting, hostHoursLeft,
     ...shareState.view,
-    join: joinWithCamera, leave, endedByServer, toggleMute, toggleCamera, reacquireMic, startAudio, switchMic, switchCamera, setSpeaker, deviceInUse,
-    room,
+    join: joinWithCamera, leave, endedByServer, toggleMute, toggleCamera, reacquireMic, room, ...devices, ...places,
   };
 }

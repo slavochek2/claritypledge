@@ -5,6 +5,7 @@
  */
 import { vi } from 'vitest';
 import type { CallContextValue } from '@/app/contexts/call-context';
+import type { Breakouts } from '@/app/contexts/use-breakouts';
 import type { DirectFlow } from '@/app/contexts/use-direct-call-flow';
 import type { ChatCall } from '@/app/data/chat-calls';
 import type { UseCall } from '@/lib/calls/use-call';
@@ -43,10 +44,20 @@ export function fakeCall(over: Partial<UseCall> = {}): UseCall {
   return {
     status: 'idle', failure: null, muted: false, cameraOn: false, cameraPending: false, cameraError: false,
     cameraSendFailed: false, micLost: false, audioBlocked: false, tiles: [], remoteGone: null,
+    place: { room: null, session: null, seat: 0 }, moving: null, moveTo: vi.fn().mockResolvedValue(null), takenOver: vi.fn(),
     toggleMute: vi.fn(), toggleCamera: vi.fn(), reacquireMic: vi.fn(), startAudio: vi.fn(),
     deviceError: null, switchMic: vi.fn().mockResolvedValue(true), switchCamera: vi.fn().mockResolvedValue(true), setSpeaker: vi.fn().mockResolvedValue(true), deviceInUse: vi.fn(() => null),
     ...over,
   } as unknown as UseCall;
+}
+
+/** P1908: a call without breakout rooms. */
+export function fakeBreakouts(over: Partial<Breakouts> = {}): Breakouts {
+  return {
+    copy: null, open: false, seat: null, isHost: false, room: null, invitedTo: null, asked: false, joining: null, broughtBack: false, helpWanted: [], othersPresent: false, failedRoom: null,
+    join: vi.fn(), returnToMain: vi.fn(), notNow: vi.fn(), gotIt: vi.fn(), closeFailed: vi.fn(), help: vi.fn(), later: vi.fn(), put: vi.fn(),
+    ...over,
+  };
 }
 
 export function fakeCtx(over: Partial<CallContextValue> = {}): CallContextValue {

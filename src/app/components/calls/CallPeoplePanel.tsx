@@ -37,6 +37,7 @@ function PersonRow({ person, isGuest, linkable, onOpen, trailing }: { person: Ca
       />
       <span className={`min-w-0 flex-1 truncate text-sm font-medium ${person.slug && linkable ? 'text-blue-700 underline-offset-2 group-hover:underline' : ''}`}>{person.name}</span>
       {isGuest && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground" data-testid="guest-label">guest</span>}
+      {person.where && <span className="max-w-[40%] shrink-0 truncate text-xs text-muted-foreground" data-testid="person-where">{person.where}</span>}
       {person.isLocal && <span className="shrink-0 text-xs text-muted-foreground">You</span>}
       {person.micMuted && (
         <span className="shrink-0 text-muted-foreground">

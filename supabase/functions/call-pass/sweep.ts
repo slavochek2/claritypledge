@@ -19,7 +19,8 @@ import type { Engine, EngineParticipant, EngineScreen } from './engine.ts';
 export interface SweepBegin {
   lease: string | null;
   engine: boolean;
-  calls: { id: string }[];
+  /** `rooms` (P1908): the call's open breakout rooms. */
+  calls: { id: string; rooms?: string[] }[];
 }
 
 export interface SweepCallResult {
@@ -65,6 +66,8 @@ export interface SweepParticipant {
   camera: boolean;
   session: string | null;
   screen: EngineScreen | null;
+  /** P1908: the breakout room this connection is in; absent for the main call. */
+  room?: string;
 }
 
 export interface SweepResult {
@@ -105,8 +108,11 @@ export const ORPHAN_LAST_MS = 42_000;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function toSweep(p: EngineParticipant): SweepParticipant {
-  return { sid: p.sid, identity: p.identity, joined_at: p.joinedAt, camera: p.camera, session: p.session, screen: p.screen };
+function toSweep(p: Present): SweepParticipant {
+  return {
+    ...(p.breakout ? { room: p.breakout } : {}),
+    sid: p.sid, identity: p.identity, joined_at: p.joinedAt, camera: p.camera, session: p.session, screen: p.screen,
+  };
 }
 
 /** Fisher-Yates over a copy. */
@@ -239,14 +245,34 @@ async function sweepOrphans(deps: SweepDeps, run: Run, startedAt: number): Promi
   }
 }
 
-type Listed = { id: string; room: string; people: EngineParticipant[] | null };
+/** P1908: a connection, with the engine room it is in and, for a breakout room, that room's id. */
+type Present = EngineParticipant & { at: string; breakout?: string };
+
+/** One call as listed: `rooms` are the engine rooms that exist (the main call's and its breakout rooms'); `people` is null when none does. */
+type Listed = { id: string; rooms: string[]; people: Present[] | null };
+
+/** Every engine room of one call, read together (at most 16). All or nothing: the database takes a person who is not listed
+ *  as gone, so one room that cannot be read leaves the whole call to the next run. */
+async function listCall(deps: SweepDeps, call: { id: string; rooms?: string[] }): Promise<Listed> {
+  const ids: (string | undefined)[] = [undefined, ...(call.rooms ?? [])];
+  const read = await Promise.all(ids.map(async (breakout) => {
+    const at = `${deps.roomPrefix}${(breakout ?? call.id).toLowerCase()}`;
+    return { at, breakout, people: await deps.engine.listParticipants(at) };
+  }));
+  const there = read.filter((r) => r.people !== null);
+  return {
+    id: call.id,
+    rooms: there.map((r) => r.at),
+    people: there.length ? there.flatMap((r) => (r.people ?? []).map((p) => ({ ...p, at: r.at, breakout: r.breakout }))) : null,
+  };
+}
 
 /**
- * 1. Each running call's people, listed one room at a time (the engine has no batch listing), until LIST_BUDGET_MS into
+ * 1. Each running call's people, listed one call at a time (the engine has no batch listing), until LIST_BUDGET_MS into
  * the run. Review round 19 (Opus L4): a random order each run, so a run that overruns cannot skip the same calls (their
  * minutes uncredited, their removals and ends never made) every minute until their hour.
  */
-async function listCalls(deps: SweepDeps, run: Run, calls: { id: string }[], startedAt: number): Promise<Listed[]> {
+async function listCalls(deps: SweepDeps, run: Run, calls: SweepBegin['calls'], startedAt: number): Promise<Listed[]> {
   const now = deps.now ?? Date.now;
   const listed: Listed[] = [];
   let left = 0;
@@ -255,9 +281,8 @@ async function listCalls(deps: SweepDeps, run: Run, calls: { id: string }[], sta
       left++;
       continue;
     }
-    const room = `${deps.roomPrefix}${call.id.toLowerCase()}`;
     try {
-      listed.push({ id: call.id, room, people: await deps.engine.listParticipants(room) });
+      listed.push(await listCall(deps, call));
     } catch (e) {
       fail(run, 'participant list', e);
     }
@@ -273,12 +298,15 @@ async function listCalls(deps: SweepDeps, run: Run, calls: { id: string }[], sta
 async function endShares(deps: SweepDeps, run: Run, c: Listed, unshare: SweepCallResult['unshare'], removed: Set<string | undefined>): Promise<void> {
   for (const u of Array.isArray(unshare) ? unshare : []) {
     if (typeof u?.identity !== 'string' || typeof u?.track !== 'string' || !u.track || removed.has(u.identity)) continue;
-    if (!(c.people ?? []).some((p) => p.identity === u.identity)) continue;
+    // P1908: in the room the share is in, when this person has a connection in two.
+    const on = (c.people ?? []).filter((p) => p.identity === u.identity);
+    const from = on.find((p) => p.screen?.track === u.track || p.screen?.tracks.includes(u.track)) ?? on[0];
+    if (!from) continue;
     try {
-      if (u.revoke === true) await deps.engine.stopShare(c.room, u.identity);
+      if (u.revoke === true) await deps.engine.stopShare(from.at, u.identity);
       // Every share on the connection is muted, not only the first reported (Gemini r4).
       const extra = Array.isArray(u.tracks) ? u.tracks.filter((t): t is string => typeof t === 'string' && !!t) : [];
-      for (const track of new Set([u.track, ...extra])) await deps.engine.endShare(c.room, u.identity, track);
+      for (const track of new Set([u.track, ...extra])) await deps.engine.endShare(from.at, u.identity, track);
       run.unshared++;
     } catch (e) {
       fail(run, 'share end', e);
@@ -286,19 +314,27 @@ async function endShares(deps: SweepDeps, run: Run, c: Listed, unshare: SweepCal
   }
 }
 
+/** Who has no connection left in the call after these removals (P1908: a second one, in another room, can go alone). */
+function stillGone(c: Listed, gone: Set<string>): Set<string | undefined> {
+  const out = new Set<string | undefined>();
+  for (const p of c.people ?? []) if (gone.has(p.sid)) out.add(p.identity);
+  for (const p of c.people ?? []) if (!gone.has(p.sid)) out.delete(p.identity);
+  return out;
+}
+
 /**
  * 3. Acts on one call's answer: the rule's removals, then, for an ended call, everyone not yet removed and the room.
  * Review round 21 (Opus 1): only removals that worked are skipped at the end, so a failed one is tried once more.
  */
 async function actOn(deps: SweepDeps, run: Run, c: Listed, result: SweepCallResult): Promise<void> {
-  const bySid = new Map((c.people ?? []).map((p) => [p.sid, p.identity]));
+  const bySid = new Map((c.people ?? []).map((p) => [p.sid, p]));
   const gone = new Set<string>();
   for (const sid of result.remove) {
-    const identity = bySid.get(sid);
-    if (identity === undefined) continue;
+    const p = bySid.get(sid);
+    if (p === undefined) continue;
     // Review round 20 (Codex 2): one failed removal used to skip the rest of the call, its room's delete included.
     try {
-      await deps.engine.removeParticipant(c.room, identity);
+      await deps.engine.removeParticipant(p.at, p.identity);
       run.removed++;
       gone.add(sid);
     } catch (e) {
@@ -308,10 +344,16 @@ async function actOn(deps: SweepDeps, run: Run, c: Listed, result: SweepCallResu
   if (result.share_error) fail(run, 'share step', result.share_error);
   if (!result.end) {
     // P1780: a person just removed has no share left to end.
-    await endShares(deps, run, c, result.unshare, new Set([...gone].map((sid) => bySid.get(sid))));
+    await endShares(deps, run, c, result.unshare, stillGone(c, gone));
     return;
   }
-  if (c.people !== null) await emptyAndDelete(deps, run, c.room, c.people, gone);
+  for (const room of c.rooms) {
+    try {
+      await emptyAndDelete(deps, run, room, (c.people ?? []).filter((p) => p.at === room), gone);
+    } catch (e) {
+      fail(run, 'room delete', e); // the call's other rooms still go (P1908)
+    }
+  }
   run.ended++;
 }
 

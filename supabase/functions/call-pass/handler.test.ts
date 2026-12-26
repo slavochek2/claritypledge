@@ -173,10 +173,10 @@ Deno.test('ensureRoom throws -> 503 engine, no token (control: same call succeed
   assertEquals(await res.json(), { error: 'engine' });
 });
 
+// P1908: `room` is no longer ignored (it names a breakout room, below); an engine room name in it is not a room id.
 Deno.test('a room name, display name, identity or env in the request is ignored', async () => {
   const { token } = await success({}, {
     conversationId: CONV,
-    room: 'live-call-' + OTHER_CONV,
     roomName: 'live-call-' + OTHER_CONV,
     name: 'Mallory',
     displayName: 'Mallory',
@@ -252,6 +252,8 @@ Deno.test('refusalFromError: known codes map; unknown code and no code throw', (
     ['CC015', 'meeting_not_open'],
     // P1822: the third person's grace ran out.
     ['CC030', 'upgrade_needed'],
+    // P1908: a breakout room that is closed, gone, or not theirs.
+    ['CC040', 'room_closed'],
   ];
   for (const [code, reason] of table) assertEquals(refusalFromError({ code }), reason);
   for (const err of [{ code: '' }, { code: 'PGRST202' }, {}, { code: '42P01' }, { code: 'CC009' }, { code: 'cc001' }]) {
@@ -267,7 +269,7 @@ Deno.test('refusalFromError: known codes map; unknown code and no code throw', (
 
 Deno.test('every PassRefusal -> 403 {error:refused, reason}, nothing minted (control: ok succeeds)', async () => {
   await success();
-  const reasons: PassRefusal[] = ['refused', 'not_open', 'month_used', 'sweep_down', 'call_full', 'busy', 'share_used', 'too_many', 'call_over', 'not_answered', 'answered_elsewhere', 'meeting_cancelled', 'meeting_not_open', 'upgrade_needed'];
+  const reasons: PassRefusal[] = ['refused', 'not_open', 'month_used', 'sweep_down', 'call_full', 'busy', 'share_used', 'too_many', 'call_over', 'not_answered', 'answered_elsewhere', 'meeting_cancelled', 'meeting_not_open', 'upgrade_needed', 'room_closed'];
   const ensure = counter();
   for (const reason of reasons) {
     const res = await handleCallPass(post({ conversationId: CONV }), deps({
@@ -696,6 +698,7 @@ function hostWorld(opts: {
   muteFails?: string[];
   removeFails?: boolean;
   hostActThrows?: boolean;
+  byRoom?: (room: string, look: number) => EngineParticipant[] | null; // P1908
   gate?: boolean; // muteTrack waits on a deferred, so in-flight can be measured
 } = {}) {
   const log: string[] = [];
@@ -715,6 +718,7 @@ function hostWorld(opts: {
       listParticipants: (room) => {
         log.push(`list ${room}`);
         if (opts.listThrows) return Promise.reject(named('ListError'));
+        if (opts.byRoom) return Promise.resolve(opts.byRoom(room, log.filter((l) => l === `list ${room}`).length));
         return Promise.resolve(opts.people === undefined ? [] : opts.people);
       },
       removeParticipant: (room, identity) => {
@@ -928,4 +932,78 @@ Deno.test('P1865 refusalFromError: 42501 with hint p1865_removed is removed; pla
   assertEquals(refusalFromError({ code: '42501', hint: 'something_else' }), 'refused');
   assertEquals(refusalFromError({ code: '42501', hint: null }), 'refused');
   assertEquals(refusalFromError({ code: 'CC004', hint: 'p1865_removed' }), 'call_full');
+});
+
+// --- P1908: breakout rooms -------------------------------------------------
+const BR1 = 'e1111111-1111-4111-8111-111111111111';
+const BR2 = 'e2222222-2222-4222-8222-222222222222';
+
+Deno.test('P1908: a pass for a breakout room: the database is asked for that room, and the token is for its engine room only', async () => {
+  const asked: Array<string | null> = [];
+  const ensured: string[] = [];
+  const over: Partial<HandlerDeps> = {
+    issuePass: (_u, _c, _s, room) => {
+      asked.push(room);
+      return Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: ENDS_AT, breakout: { room, muted: true, until: null, session: BR2, seat: 4 } });
+    },
+    ensureRoom: (r) => { ensured.push(r); return Promise.resolve(); },
+  };
+  const out = await success(over, { conversationId: CONV, room: BR1.toUpperCase() }) as unknown as { token: string; callId: string; breakout: unknown };
+  assertEquals(decode(out.token.split('.')[1]).video.room, `test-call-${BR1}`);
+  assertEquals([out.callId, out.breakout], [CALL, { room: BR1, muted: true, until: null, session: BR2, seat: 4 }]);
+  const main = await success(over); // control: no room asked for is the main call
+  assertEquals(decode(main.token.split('.')[1]).video.room, `test-call-${CALL}`);
+  assertEquals(asked, [BR1, null]);
+  assertEquals(ensured, [`test-call-${BR1}`, `test-call-${CALL}`]);
+});
+
+Deno.test('P1908: a room that is not an id is 400 and no pass is asked for', async () => {
+  const issue = counter();
+  for (const room of ['live-call-' + BR1, '', 7, {}, `${BR1}/x`]) {
+    const res = await handleCallPass(post({ conversationId: CONV, room }), deps({
+      issuePass: () => { issue.hit(); return Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: ENDS_AT }); },
+    }));
+    assertEquals(res.status, 400);
+  }
+  assertEquals(issue.n, 0);
+});
+
+Deno.test('P1908: a room pass never outlives the closing time set when it was made; a main pass is not cut by it', async () => {
+  const exp = async (room: string | null, until: number | null) => {
+    const out = await success({ issuePass: () => Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: ENDS_AT, breakout: { room, muted: false, until, session: BR2, seat: 1 } }) },
+      { conversationId: CONV, ...(room ? { room } : {}) });
+    return decode(out.token.split('.')[1]).exp;
+  };
+  assertEquals(await exp(BR1, NOW + 20), NOW + 20);
+  assertEquals(await exp(BR1, null), NOW + 300);
+  assertEquals(await exp(null, NOW + 20), NOW + 300);
+});
+
+const inRooms = (people: Record<string, EngineParticipant[]>) => (room: string) => people[room] ?? null;
+const OPEN: HostActResult = { kind: 'ok', rooms: [BR1, BR2] };
+
+Deno.test('P1908 mute: reaches a person in a breakout room, there only', async () => {
+  const w = hostWorld({ result: OPEN, byRoom: inRooms({ [ROOM]: [person(ALICE, ['a'])], [`test-call-${BR2}`]: [person(TARGET, ['t']), person(THIRD, ['x'])] }) });
+  assertEquals((await act({ action: 'mute', callId: CALL, target: TARGET }, w)).status, 200);
+  assertEquals(w.muted, [{ room: `test-call-${BR2}`, identity: TARGET, track: 't' }]);
+  assertEquals(w.log.filter((l) => l.startsWith('list')).length, 3); // found at once: not listed again
+});
+
+Deno.test('P1908 mute all: every room, never the host; someone who was between rooms is muted when they arrive, and nobody twice', async () => {
+  const w = hostWorld({
+    result: OPEN,
+    byRoom: (room, look) => {
+      if (room === ROOM) return [person(ALICE, ['a'])];
+      if (room === `test-call-${BR1}`) return [person(TARGET, [`t${look}`])]; // turns the microphone back on after each look
+      return look > 1 ? [person(THIRD, ['x'])] : null;
+    },
+  });
+  assertEquals((await act({ action: 'mute_all', callId: CALL }, w)).status, 200);
+  assertEquals(w.muted.map((m) => m.track), ['t1', 'x']);
+});
+
+Deno.test('P1908 remove: from every room of the call; one room failing still tries the others and answers 200', async () => {
+  const w = hostWorld({ result: OPEN, removeFails: true });
+  assertEquals((await quietly(() => act({ action: 'remove', callId: CALL, target: TARGET }, w))).status, 200);
+  assertEquals(w.log, ['hostAct', `remove ${ROOM} ${TARGET}`, `remove test-call-${BR1} ${TARGET}`, `remove test-call-${BR2} ${TARGET}`]);
 });

@@ -24,13 +24,15 @@ function useEscapeCloses(onClose: () => void) {
   }, []);
 }
 
-export function CallSheet({ title, testId, isDesktop, onClose, footer, children }: {
+export function CallSheet({ title, testId, isDesktop, onClose, footer, tall = false, children }: {
   title: string;
   testId: string;
   isDesktop: boolean;
   onClose: () => void;
   /** Pinned under the content: the sheet's one main action. */
   footer?: ReactNode;
+  /** A phone's sheet takes the whole height. */
+  tall?: boolean;
   children: ReactNode;
 }) {
   const box = useRef<HTMLElement>(null);
@@ -38,7 +40,7 @@ export function CallSheet({ title, testId, isDesktop, onClose, footer, children 
   const aboveKeyboard = useSheetAboveKeyboard(isDesktop);
   useEffect(() => { box.current?.focus({ preventScroll: true }); }, []);
   return (
-    <aside ref={box} tabIndex={-1} role="dialog" aria-label={title} data-testid={testId} className={isDesktop ? SHEET_FRAME.desktop : SHEET_FRAME.phone} style={aboveKeyboard}>
+    <aside ref={box} tabIndex={-1} role="dialog" aria-label={title} data-testid={testId} className={isDesktop ? SHEET_FRAME.desktop : tall ? SHEET_FRAME.phoneTall : SHEET_FRAME.phone} style={aboveKeyboard}>
       <div className="flex h-12 shrink-0 items-center gap-2 border-b pl-4 pr-1.5">
         <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h2>
         <button type="button" data-testid="call-sheet-close" aria-label={CALL_SCREEN_COPY.close} onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

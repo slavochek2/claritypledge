@@ -31,8 +31,9 @@ want = {
     'refused_starts_no_call': 'true',
     'refused_records_no_join': 'true',
     # control: the host passes; removing oneself is a malformed request
-    'host_mute': '{"ok": true}',
-    'host_mute_all': '{"ok": true}',
+    # P1908: these also name the call's open breakout rooms.
+    'host_mute': '{"ok": true, "rooms": []}',
+    'host_mute_all': '{"ok": true, "rooms": []}',
     'host_remove_self': '22023',
     # 2. removal of a member; Remove takes only someone in the call (H2 is a member who is not)
     'remove_not_in_call': '22023',
@@ -40,7 +41,7 @@ want = {
     'reconnect_not_in_people': 'true',
     'reconnect_remove': 'true',
     'reconnect_let_in': 'true',
-    'remove_a': '{"ok": true, "guest": false}',
+    'remove_a': '{"ok": true, "guest": false, "rooms": []}',
     'removal_row': '1',
     'a_still_member': 'true',
     'removed_entry_sqlstate': '42501:p1865_removed',

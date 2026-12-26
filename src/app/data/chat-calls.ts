@@ -9,6 +9,7 @@
  * connects to the engine before the answer. A group or event call has none.
  */
 import { supabase } from '@/lib/supabase';
+import { readBreakout, type Breakout } from '@/lib/calls/breakout';
 
 /** Why the server ended a call. The first four are D4's; the rest are a direct call's (D15). */
 export type ChatCallEndReason =
@@ -32,6 +33,8 @@ export interface ChatCall {
   answeredAt: string | null;
   /** Connected people, as the sweep last counted them (D25); null before its first count. */
   people: number | null;
+  /** P1908: the call's breakout rooms, open or closed; null when it never had any. */
+  breakout?: Breakout | null;
 }
 
 export interface ChatCallRow {
@@ -49,6 +52,7 @@ export interface ChatCallRow {
   rang_at?: string | null;
   answered_at?: string | null;
   people?: number | null;
+  breakout?: unknown;
 }
 
 const REASONS: readonly ChatCallEndReason[] = [
@@ -70,6 +74,7 @@ export function mapChatCallRow(r: ChatCallRow & { conversation_id: string }): Ch
     rangAt: r.rang_at ?? null,
     answeredAt: r.answered_at ?? null,
     people: typeof r.people === 'number' ? r.people : null,
+    ...(r.breakout ? { breakout: readBreakout(r.breakout) } : {}),
   };
 }
 
@@ -78,7 +83,7 @@ export function isRinging(call: ChatCall): boolean {
   return call.ringUntil !== null && call.endedAt === null && call.answeredAt === null;
 }
 
-const COLUMNS = 'id, conversation_id, started_at, ends_at, ended_at, end_reason, started_by, video, ring_until, rang_at, answered_at, people';
+const COLUMNS = 'id, conversation_id, started_at, ends_at, ended_at, end_reason, started_by, video, ring_until, rang_at, answered_at, people, breakout';
 
 /** The chat's running call, or null (none, no access, or the read failed: no call control is the safe answer). */
 /** The chat's running call, null when there is none, undefined when the read failed (unknown: callers keep what they had;

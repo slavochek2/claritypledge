@@ -17,7 +17,7 @@ const h = vi.hoisted(() => ({
     sessionChecked: true,
   },
   // P1711 D24: the call screen mounts in ChatLayer and opens on start, and it reads the engine's tiles.
-  call: { status: 'in-call' as string, failure: null, tiles: [] as unknown[], join: vi.fn(), leave: vi.fn() },
+  call: { status: 'in-call' as string, failure: null, tiles: [] as unknown[], place: { room: null, session: null, seat: 0 }, moving: null, join: vi.fn(), leave: vi.fn() },
   log: [] as string[],
   onLayoutCleanup: null as null | (() => void),
 }));

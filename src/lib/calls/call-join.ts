@@ -104,7 +104,9 @@ export function cameraWaitsForScreen(track: RemoteCamera): void {
  * returns the playback-status reader, which the caller also runs once when the call is up.
  */
 export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
-  const { mine, stale, move, endMine, setTiles, setAudioBlocked, setShare, setRemoteGone, onHostMuted } = h;
+  const { mine, move, endMine, setTiles, setAudioBlocked, setShare, setRemoteGone, onHostMuted } = h;
+  // P1908: an event of the engine room this page has moved on from says nothing of the call.
+  const stale = () => h.stale() || mine.room !== room;
   setRemoteGone(null); // P1793: a new attempt starts with nobody gone (read only while in a call)
   // Read after the engine finishes handling the event: it can drop a publication just after emitting
   // (a remote camera that was turned off was still drawn when the tiles were read inside the event).
@@ -132,7 +134,7 @@ export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
   };
   for (const ev of ROOM_EVENTS) {
     room.on(ev, refresh);
-    mine.detach.push(() => room.off(ev, refresh));
+    mine.roomDetach.push(() => room.off(ev, refresh));
   }
   // Remote audio only plays once attached to an element; the call owns those elements.
   const onAudioIn = (track: RemoteAudio) => {
@@ -187,7 +189,7 @@ export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
   ];
   for (const [ev, fn] of handlers) {
     room.on(ev as never, fn as never);
-    mine.detach.push(() => room.off(ev as never, fn as never));
+    mine.roomDetach.push(() => room.off(ev as never, fn as never));
   }
   return onPlayback;
 }

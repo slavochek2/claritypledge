@@ -87,11 +87,13 @@ export function chatPanelProps(o: {
   transcribe: TranscribeAction | null;
   onClose: () => void;
   isDesktop: boolean;
+  /** P1908: the thread of the breakout room this page is in. */
+  breakoutRoot: string | null;
 }): Parameters<typeof CallChatPanel>[0] {
-  const { model, callCount, mirror, isGameCall, userId, game, tiles, transcribe, onClose, isDesktop } = o;
+  const { model, callCount, mirror, isGameCall, userId, game, tiles, transcribe, onClose, isDesktop, breakoutRoot } = o;
   return {
     model, callCount, mirror: mirror.mirror, tab: mirror.tab, onTab: mirror.setTab, transcribe,
-    trayHasClarify: isDesktop,
+    trayHasClarify: isDesktop, breakoutRoot,
     ownRoundRoot: isDesktop ? game.round.rootId : null,
     isEventCall: isGameCall, userId, listening: game.listening, choosing: game.choosing, tiles,
     authorNames: game.authorNames, activeThreadId: game.activeThreadId, onAsk: game.ask.askPerson,

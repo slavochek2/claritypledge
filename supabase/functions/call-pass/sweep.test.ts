@@ -832,3 +832,45 @@ Deno.test('P1780: the share is sent to the database with each person', async () 
   await runSweep(w.deps);
   assertEquals(w.sweepCalls[0].people[0].screen, { track: 'TR_s', width: 1280, height: 720, count: 1, tracks: ['TR_s'] }); // count: two shares on one connection end (r3)
 });
+
+// --- P1908: a call with breakout rooms ---------------------------------------
+const R1 = 'e1111111-1111-4111-8111-111111111111';
+const R2 = 'e2222222-2222-4222-8222-222222222222';
+const withRooms = (rooms: string[]): SweepBegin => ({ lease: LEASE, engine: true, calls: [{ id: A, rooms }] });
+
+Deno.test('P1908: one call, its rooms read together: the database gets everyone once, each with their room', async () => {
+  const w = world({ begin: withRooms([R1, R2]), people: { [PREFIX + A]: null, [PREFIX + R1]: [ep('s1', 'u1')], [PREFIX + R2]: [ep('s2', 'u2')] } });
+  assertEquals((await runSweep(w.deps)).ok, true);
+  assertEquals(w.batches, [1]);
+  assertEquals(w.sweepCalls[0].roomExists, true); // the main room is gone, the call is not
+  assertEquals(w.sweepCalls[0].people.map((p) => [p.identity, p.room]), [['u1', R1], ['u2', R2]]);
+});
+
+Deno.test('P1908: one room that cannot be read leaves the whole call out: nobody is reported gone; control: another call is decided', async () => {
+  const w = world({
+    begin: { lease: LEASE, engine: true, calls: [{ id: A, rooms: [R1] }, { id: B }] },
+    people: { [PREFIX + A]: [ep('s1', 'u1')], [PREFIX + R1]: new Error('engine'), [PREFIX + B]: [ep('s9', 'u9')] },
+  });
+  assertEquals((await quiet(() => runSweep(w.deps))).ok, false);
+  assertEquals(w.sweepCalls.map((c) => c.callId), [B]);
+});
+
+Deno.test('P1908: a stray connection is removed from the room it is in, and its person\'s other one stays', async () => {
+  const w = world({
+    begin: withRooms([R1]),
+    people: { [PREFIX + A]: [ep('s1', 'u1', { screen: { track: 'T', width: 1, height: 1, count: 1, tracks: ['T'] } })], [PREFIX + R1]: [ep('s2', 'u1')] },
+    result: { [A]: { remove: ['s2'], end: null, unshare: [U('u1', 'T')] } },
+  });
+  await runSweep(w.deps);
+  assertEquals(w.log.filter((l) => /^(remove|unshare)/.test(l)), [`remove ${PREFIX}${R1} u1`, `unshare ${PREFIX}${A} u1 T`]);
+});
+
+Deno.test('P1908: an ended call empties and deletes all 16 rooms; one failed delete does not keep the others', async () => {
+  const rooms = Array.from({ length: 15 }, (_, i) => `e${String(i).padStart(7, '0')}-1111-4111-8111-111111111111`);
+  const people = Object.fromEntries([A, ...rooms].map((r, i) => [PREFIX + r, [ep(`s${i}`, `u${i}`)]]));
+  const w = world({ begin: withRooms(rooms), people, result: { [A]: { remove: [], end: 'hour' } }, deleteFails: [PREFIX + rooms[3]] });
+  const out = await quiet(() => runSweep(w.deps));
+  assertEquals([out.ok, out.ended], [false, 1]);
+  assertEquals(w.log.filter((l) => l.startsWith('deleteRoom')).length, 16);
+  assertEquals(w.log.filter((l) => l.startsWith('remove ')).length, 16);
+});

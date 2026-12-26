@@ -230,9 +230,30 @@ def coverage(pieces: list[tuple[int, bytes]], a_ms: int, b_ms: int) -> float:
     return covered / (b_ms - a_ms)
 
 
+def person_coverage(segments: list[dict], pieces_by_seg: list[dict[str, list]], person_of: dict[str, str],
+                    until_ms: int) -> dict[str, float]:
+    """Share of each person's own segments, up to until_ms, that any of their mics covers. Only people with audio."""
+    covered: dict[str, float] = {}
+    expected: dict[str, float] = {}
+    for seg, members in zip(segments, pieces_by_seg):
+        a, b = seg["start_ms"], min(seg["end_ms"], until_ms)
+        pieces_of: dict[str, list] = {}
+        for m in seg["member_ids"]:
+            pieces_of.setdefault(person_of.get(m, m), []).extend(members.get(m, []))
+        for person, pieces in pieces_of.items():
+            if pieces:
+                covered.setdefault(person, 0.0)
+            if b > a:
+                expected[person] = expected.get(person, 0.0) + (b - a)
+                if pieces:
+                    covered[person] += coverage(pieces, a, b) * (b - a)
+    return {p: (c / expected[p] if expected.get(p) else 0.0) for p, c in covered.items()}
+
+
 def job_segments(job: dict) -> list[dict]:
-    """[{start_ms, end_ms, member_ids (posted), compare_ids (all mics compared)}]. A round job is one window."""
-    if job.get("kind") == "room":
+    """[{start_ms, end_ms, member_ids (posted), compare_ids (all mics compared)}]. A round job is one window, unless
+    the database cut it by breakout room (P1908): then it has segments, as a room job does."""
+    if job.get("kind") == "room" or job.get("segments"):
         out = []
         for s in (job.get("segments") or []):
             ids = list(s["member_ids"])
@@ -338,21 +359,17 @@ def process_round_job(job: dict, transcribe=None, now_ms: int | None = None) -> 
 
         partial = False
         if job.get("kind") != "room":
-            seg, members = segments[0], pieces_by_seg[0]
             seats_list = job.get("seats") or []
             person_of = {s["member_id"]: s.get("person") or s["member_id"] for s in seats_list}
             seated = job.get("seated_count")
             seated = len(set(person_of.values())) if seated is None else seated
             # People, not rows: a person's coverage is the UNION of their mics' pieces (the same stretch on
             # two devices counts once).
-            pieces_of: dict[str, list] = {}
-            for m in seg["member_ids"]:
-                if m in members:
-                    pieces_of.setdefault(person_of.get(m, m), []).extend(members[m])
             # Missing means missing beside the table's own audio: a round closed after everyone stopped (room ended, host
             # closed it later) is not marked for the stretch nobody recorded.
-            cover_end = min(seg["end_ms"], _last_audio_ms(members, seg["end_ms"]))
-            by_person = {pr: coverage(pcs, seg["start_ms"], cover_end) for pr, pcs in pieces_of.items()}
+            # P1908: over all of a person's segments, since a round with breakout rooms has several.
+            heard_until = max((_last_audio_ms(members, 0) for members in pieces_by_seg), default=0) or window_end
+            by_person = person_coverage(segments, pieces_by_seg, person_of, heard_until)
             covered = sum(1 for v in by_person.values() if v >= COVERAGE_MIN)
             if not by_person or max(by_person.values()) <= 0:
                 _finish_round(job_id, attempts, error="incomplete_table", completed=True)

@@ -6,7 +6,7 @@
  * not hung up by the join it makes.
  */
 import { act, render } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeDirect } from './helpers/p1711-call-fakes';
 
 const h = vi.hoisted(() => ({
@@ -21,7 +21,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@/auth', () => ({ useAuth: () => ({ user: { id: 'u1' }, session: { user: { id: 'u1' }, access_token: 't' } }) }));
 vi.mock('@/lib/calls/use-call', async (importActual) => ({
   ...(await importActual<typeof import('@/lib/calls/use-call')>()),
-  useCall: () => ({ status: h.status, failure: null, join: h.join, leave: h.leave, muted: false, cameraOn: false, toggleMute: vi.fn(), toggleCamera: vi.fn(), tiles: [] }),
+  useCall: () => ({ status: h.status, failure: null, place: { room: null, session: null, seat: 0 }, moving: null, join: h.join, leave: h.leave, muted: false, cameraOn: false, toggleMute: vi.fn(), toggleCamera: vi.fn(), tiles: [] }),
 }));
 vi.mock('@/lib/audio/mic-owner', async (importActual) => ({
   ...(await importActual<typeof import('@/lib/audio/mic-owner')>()),
@@ -54,6 +54,8 @@ import { CallProvider } from '@/app/contexts/call-provider';
 import { useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
 import { whileSigningOut } from '@/app/data/before-sign-out';
 import { getLiveRecording } from '@/app/data/call-recordings';
+import { getRunningCall, type ChatCall } from '@/app/data/chat-calls';
+import { readBreakout } from '@/lib/calls/breakout';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 
 let ctx: CallContextValue | null = null;
@@ -246,5 +248,46 @@ describe('P1799 x P1793: Leave in the recording notice of a direct call', () => 
     fireEvent.click(await screen.findByTestId('record-join-join'));
     await act(async () => { await done; });
     expect(h.order).toEqual(['join']);
+  });
+});
+
+describe('P1908: pressed right after a refresh, before the chat knows of its call', () => {
+  const at = new Date(Date.now() - 60_000).toISOString();
+  const running = {
+    id: 'k1', conversationId: 'c1', endedAt: null,
+    breakout: readBreakout({
+      session: 's1', rev: 4, open: true, at, opened_at: at, close_at: null, host: 'h', rooms: [{ id: 'r1', name: 'Red', root: 'm1' }],
+      people: { u1: { assigned: 'r1', current: 'r1', present: true, prompt: false, seat: 1 } }, help: [],
+    }),
+  } as unknown as ChatCall;
+  const press = async () => {
+    let answer: (c: ChatCall | null) => void = () => undefined;
+    vi.mocked(getRunningCall).mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+    render(<CallProvider><Probe /></CallProvider>);
+    act(() => { ctx!.readChat('c1'); });
+    let started: Promise<void> = Promise.resolve();
+    await act(async () => { started = ctx!.start('c1'); await vi.advanceTimersByTimeAsync(50); });
+    return { answer, started };
+  };
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('waits for the read that is out, then goes back to the room, with no second read', async () => {
+    vi.mocked(getRunningCall).mockClear();
+    const p = await press();
+    expect(h.join).not.toHaveBeenCalled();
+    await act(async () => { p.answer(running); await p.started; });
+    expect(h.join).toHaveBeenCalledExactlyOnceWith('c1', { room: 'r1', roomOf: 'k1' });
+    expect(getRunningCall).toHaveBeenCalledTimes(1);
+  });
+  it('a read that does not answer holds the join for two seconds at most', async () => {
+    const p = await press();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); await p.started; });
+    expect(h.join).toHaveBeenCalledExactlyOnceWith('c1', undefined);
+  });
+  it('Leave pressed while it waits: nothing is joined', async () => {
+    const p = await press();
+    await act(async () => { await ctx!.leave(); p.answer(running); await p.started; });
+    expect(h.join).not.toHaveBeenCalled();
   });
 });

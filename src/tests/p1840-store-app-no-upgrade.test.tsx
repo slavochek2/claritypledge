@@ -112,6 +112,11 @@ const PAYMENT = new RegExp([
 const CHECK = /\bisStoreApp\(\)/;
 const NO_CHECK_NEEDED: Record<string, string> = {
   'src/App.tsx': 'route table only; each payment page checks for the app itself',
+  'src/app/components/calls/breakout/BreakoutPanel.tsx': 'names the plan refusal; shows it with UpgradePrompt, which checks',
+  'src/app/components/calls/breakout/breakout-copy.ts': 'the plan line and refusal names, links nowhere; shown by UpgradePrompt, which checks',
+  'src/app/components/calls/room/CallMoreSheet.tsx': 'passes the plan answer to BreakoutPanel, links nowhere',
+  'src/app/data/call-breakouts.ts': 'names the plan refusal the server sent, links nowhere',
+  'src/lib/calls/host-controls.ts': 'reads the plan answer the server sent, links nowhere',
   'src/app/components/landing/checkout-cta.tsx': 'buy button used only by the plans on the guarded pricing page',
   'src/app/components/landing/manage-subscription.tsx': 'subscription page button used only by the plans on the guarded pricing page',
   'src/app/components/landing/plans-config.ts': 'addresses only; shown by PlansSection on the guarded pricing page',

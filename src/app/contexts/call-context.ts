@@ -7,6 +7,7 @@ import { createContext, useContext } from 'react';
 import type { JoinOptions, UseCall } from '@/lib/calls/use-call';
 import type { ChatCall, ChatCallEndReason } from '@/app/data/chat-calls';
 import type { ChatLiveTranscription } from '@/app/data/chat-live-transcription';
+import type { Breakouts } from './use-breakouts';
 import type { DirectFlow } from './use-direct-call-flow';
 import type { CallRecording, UploadProgress } from './use-call-recording';
 import type { UploadView } from '@/app/components/calls/use-upload-view';
@@ -74,6 +75,8 @@ export interface CallContextValue {
   setScreenOpen: (open: boolean) => void;
   /** P1918: the chat of an answered direct call about to join (asking whether it is recorded): Connecting… already shows. */
   opening?: string | null;
+  /** P1908: the call's breakout rooms and this person's place in them. */
+  breakouts?: Breakouts;
   /** P1799: this device's part in the call's studio recording. */
   recording: CallRecording;
   /** P1799: what is left to upload after a call; null in a call and when nothing is left. */

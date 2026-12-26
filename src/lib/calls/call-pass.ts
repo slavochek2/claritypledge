@@ -38,6 +38,10 @@ export interface CallPass {
   graceUntil?: number;
   /** P1892: whole minutes of the person's own month left, when this call can outlast them; only the host gets it. */
   hostMinutesLeft?: number;
+  /** P1908: only while the call's breakout rooms are open. `room`: where this pass goes (null: the main call). `muted`: the
+   *  host muted this person on their way. `session` and `seat`: which opening of the rooms, and the number of this person's
+   *  pass in it (use-room-watch.ts reads another device's later pass from it). */
+  breakout?: { room: string | null; muted: boolean; until: number | null; session: string; seat: number };
 }
 
 /**
@@ -65,12 +69,14 @@ export type PassRefusal =
   // P1892 (CC031): the host has no meeting hours left. The host's own refusal is `share_used` (CC006).
   | 'host_hours_used'
   // P1865: the host removed this person from this call; only the host can let them back in.
-  | 'removed';
+  | 'removed'
+  // P1908: that breakout room is closed, gone, or not this person's.
+  | 'room_closed';
 
 export const PASS_REFUSALS: readonly PassRefusal[] = [
   'refused', 'not_open', 'month_used', 'sweep_down', 'call_full', 'busy', 'share_used', 'too_many', 'call_over',
   'not_answered', 'answered_elsewhere', 'meeting_cancelled', 'meeting_not_open',
-  'upgrade_needed', 'host_hours_used', 'removed',
+  'upgrade_needed', 'host_hours_used', 'removed', 'room_closed',
 ];
 
 /** signed_out: 401 or no session. A PassRefusal: 403. unavailable: 503, a hidden page or an abort. failed: anything else. */
@@ -87,7 +93,7 @@ export interface InvokeOutcome {
 export interface CallPassDeps {
   /** The signed-in user's access token, or null when signed out. */
   getToken: () => Promise<string | null>;
-  invoke: (conversationId: string, token: string, signal: AbortSignal) => Promise<InvokeOutcome>;
+  invoke: (conversationId: string, token: string, signal: AbortSignal, room?: string) => Promise<InvokeOutcome>;
   /** Resolves after `ms`, or at once when `signal` aborts. */
   sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   random: () => number;
@@ -96,12 +102,16 @@ export interface CallPassDeps {
   onHidden: (cb: () => void) => () => void;
   /** Aborts the whole request: no further attempt, no backoff wait. */
   signal?: AbortSignal;
+  /** P1908: a breakout room, or the running call's own id for its main room; absent for an ordinary join. */
+  room?: string;
+  /** P1908: a move between rooms asks once per try, as its own steps try again (call-move.ts). */
+  attempts: number;
 }
 
 const defaultDeps: CallPassDeps = {
   getToken: async () => (await supabase.auth.getSession()).data.session?.access_token ?? null,
-  invoke: (conversationId, token, signal) =>
-    supabase.functions.invoke('call-pass', { body: { conversationId }, headers: { Authorization: `Bearer ${token}` }, signal }),
+  invoke: (conversationId, token, signal, room) =>
+    supabase.functions.invoke('call-pass', { body: { conversationId, ...(room && { room }) }, headers: { Authorization: `Bearer ${token}` }, signal }),
   sleep: (ms, signal) =>
     new Promise<void>((resolve) => {
       if (signal?.aborted) {
@@ -118,6 +128,7 @@ const defaultDeps: CallPassDeps = {
       signal?.addEventListener('abort', done);
     }),
   random: Math.random,
+  attempts: CALL_PASS_MAX_ATTEMPTS,
   isHidden: () => typeof document !== 'undefined' && document.visibilityState === 'hidden',
   onHidden: (cb) => {
     const on = () => {
@@ -241,7 +252,7 @@ async function backoffEnded(deps: CallPassDeps, attempt: number): Promise<boolea
 export async function requestCallPass(conversationId: string, overrides: Partial<CallPassDeps> = {}): Promise<CallPassResult> {
   const deps = { ...defaultDeps, ...overrides };
   let lastStatus: number | null = null;
-  for (let attempt = 1; attempt <= CALL_PASS_MAX_ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= deps.attempts; attempt++) {
     if (givenUp(deps)) return UNAVAILABLE;
     let token: string | null;
     try {
@@ -256,7 +267,7 @@ export async function requestCallPass(conversationId: string, overrides: Partial
     const { ctl, unlink } = linkAbort(deps);
     let outcome: InvokeOutcome;
     try {
-      outcome = await deps.invoke(conversationId, token, ctl.signal);
+      outcome = await deps.invoke(conversationId, token, ctl.signal, deps.room);
     } catch {
       outcome = { data: null, error: {} };
     } finally {
@@ -267,7 +278,7 @@ export async function requestCallPass(conversationId: string, overrides: Partial
     const verdict = await classify(outcome);
     if (verdict.done) return verdict.done;
     lastStatus = verdict.status;
-    if (attempt < CALL_PASS_MAX_ATTEMPTS) {
+    if (attempt < deps.attempts) {
       // An abort that landed between the attempt settling and now is seen here; one that lands during the
       // wait ends it at once (the wait is given the signal), and so does the page being hidden.
       if (givenUp(deps)) return UNAVAILABLE;

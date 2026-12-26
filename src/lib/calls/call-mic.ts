@@ -404,6 +404,11 @@ export async function cameraOnSteps(s: Session, room: CallRoom, openCamera: () =
   }
   view.setCameraOn(true);
   view.setTiles(tilesOf(room, s.muted));
+  bindCamera(s, room, track, live, view);
+}
+
+/** What a recording's resize and a lost camera do, for the engine room the camera is sent into (P1908: again after a move). */
+export function bindCamera(s: Session, room: CallRoom, track: MediaStreamTrack, live: () => boolean, view: CameraView): void {
   s.cameraLost = (unopened = false) => {
     if (!live()) return;
     view.setCameraOn(false);

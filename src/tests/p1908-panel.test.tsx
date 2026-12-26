@@ -1,0 +1,232 @@
+/** P1908: the host's Breakout rooms panel, what it sends, and whether More offers it. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, createEvent, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { readBreakout, resetServerClockForTests, type Breakout } from '@/lib/calls/breakout';
+import { useTellLeft, type Breakouts } from '@/app/contexts/use-breakouts';
+import type { CallTile } from '@/lib/calls/use-call';
+import { fakeBreakouts } from './helpers/p1711-call-fakes';
+
+const h = vi.hoisted(() => ({ rpc: vi.fn(), host: vi.fn(), error: vi.fn() }));
+vi.mock('@/lib/supabase', () => ({ supabase: { rpc: h.rpc } }));
+vi.mock('@/lib/calls/host-controls', () => ({ readHostView: h.host }));
+vi.mock('sonner', () => ({ toast: { error: h.error } }));
+vi.mock('@/app/data/chat-ui-helpers', async (ia) => ({ ...(await ia<object>()), getChatAuthors: vi.fn(async (ids: string[]) => ids.map((id) => ({ id, name: `Person ${id}`, avatarUrl: null, avatarColor: null, hasPledged: false }))) }));
+
+import { BreakoutPanel } from '@/app/components/calls/breakout/BreakoutPanel';
+import { useBreakoutGate } from '@/app/components/calls/breakout/use-breakout-gate';
+import { askBreakoutHelp, closeBreakouts, dismissBreakoutPrompt, editBreakouts, openBreakouts, tellServerLeft } from '@/app/data/call-breakouts';
+
+const iso = (s = 0) => new Date(Date.now() + s * 1000).toISOString();
+const raw = (over = {}) => ({
+  session: 's1', rev: 1, open: true, at: iso(), opened_at: iso(), host: 'host', timer_ends_at: null, close_at: null, host_gone_at: null,
+  rooms: [{ id: 'r1', name: 'Red', root: 'm1', help_by: 'c', help_at: iso() }, { id: 'r2', name: 'Blue', root: 'm2' }],
+  people: {
+    host: { assigned: null, current: null, present: true, prompt: false, seat: 1 }, a: { assigned: 'r2', current: null, present: true, prompt: true, seat: 1 },
+    c: { assigned: 'r1', current: 'r1', present: true, prompt: false, seat: 2 }, gone: { assigned: 'r1', current: 'r1', present: false, prompt: false, seat: 1 },
+  },
+  ...over,
+});
+const tile = (identity: string, name: string) => ({ identity, name, isLocal: identity === 'host' }) as CallTile;
+const TILES = [tile('host', 'Host'), tile('a', 'Ann'), tile('b', 'Ben')];
+
+function panel(b: Breakouts, over: { upgrade?: boolean; isDesktop?: boolean } = {}) {
+  const onClose = vi.fn();
+  const view = render(<MemoryRouter><BreakoutPanel b={b} callId="call1" me="host" tiles={TILES} upgrade={false} isDesktop onClose={onClose} {...over} /></MemoryRouter>);
+  return { onClose, ...view };
+}
+const press = async (id: string) => { await act(async () => { fireEvent.click(screen.getByTestId(id)); }); };
+const names = (el: HTMLElement) => within(el).queryAllByTestId('breakout-chip').map((c) => c.dataset.person);
+const room = (i: number) => screen.getAllByTestId('breakout-plan-room')[i] as HTMLElement;
+
+beforeEach(() => { resetServerClockForTests(); h.rpc.mockReset().mockResolvedValue({ data: raw(), error: null }); h.host.mockReset(); h.error.mockReset(); });
+afterEach(cleanup);
+
+describe('P1908 the plan', () => {
+  it('opens with one button, then two rooms with the others spread, and sends exactly that', async () => {
+    const b = fakeBreakouts({ isHost: true });
+    panel(b);
+    expect(screen.getByTestId('breakout-before')).toHaveTextContent('Main call (3)');
+    await press('breakout-set-up');
+    expect(names(screen.getByTestId('breakout-plan-main'))).toEqual(['host']);
+    expect(names(room(0)).length + names(room(1)).length).toBe(2);
+    await press('breakout-clear');
+    fireEvent.change(within(room(1)).getByTestId('breakout-add'), { target: { value: 'be' } });
+    fireEvent.keyDown(within(room(1)).getByTestId('breakout-add'), { key: 'Enter' });
+    expect(names(room(1))).toEqual(['b']);
+    fireEvent.change(within(room(0)).getByTestId('breakout-room-name'), { target: { value: 'Red' } });
+    await press('breakout-save');
+    expect(h.rpc).toHaveBeenCalledExactlyOnceWith('chat_call_breakout_open', { p_call: 'call1', p_rooms: [{ name: 'Red' }, { name: 'Breakout 2' }].map((r) => expect.objectContaining(r)), p_people: { host: null, a: null, b: 1 }, p_seconds: null });
+    expect(b.put).toHaveBeenCalledWith(expect.objectContaining({ session: 's1' }));
+  });
+  it('moves a person from the menu, by dragging, and back with the cross', async () => {
+    panel(fakeBreakouts({ isHost: true }));
+    await press('breakout-set-up');
+    await press('breakout-clear');
+    fireEvent.click(screen.getByRole('button', { name: 'Ann, in Main call. Move to another room' }));
+    const menu = await screen.findAllByTestId('breakout-move-to');
+    expect(menu.map((m) => m.textContent)).toEqual(['Breakout 1', 'Breakout 2']);
+    fireEvent.click(menu[0] as HTMLElement);
+    expect(names(room(0))).toEqual(['a']);
+    const data = new Map<string, string>();
+    const dataTransfer = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? '', get types() { return [...data.keys()]; } };
+    const chip = within(screen.getByTestId('breakout-plan-main')).getAllByTestId('breakout-chip').find((c) => c.dataset.person === 'b') as HTMLElement;
+    for (const [type, el] of [['dragStart', chip], ['dragOver', room(1)], ['drop', room(1)]] as const) fireEvent(el, createEvent[type](el, { dataTransfer }));
+    expect(names(room(1))).toEqual(['b']);
+    fireEvent.click(within(room(1)).getByTestId('breakout-chip-remove'));
+    expect(names(screen.getByTestId('breakout-plan-main'))).toContain('b');
+  });
+  it('a wrong count says so and changes nothing; a wrong timer is not sent', async () => {
+    panel(fakeBreakouts({ isHost: true }));
+    await press('breakout-set-up');
+    fireEvent.change(screen.getByTestId('breakout-count'), { target: { value: '16' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Must be between 2 and 15');
+    expect(screen.getAllByTestId('breakout-plan-room')).toHaveLength(2);
+    fireEvent.change(screen.getByTestId('breakout-count'), { target: { value: '3' } });
+    expect(screen.getAllByTestId('breakout-plan-room')).toHaveLength(3);
+    fireEvent.blur(screen.getByTestId('breakout-count'));
+    await press('breakout-add-timer');
+    fireEvent.change(screen.getByTestId('breakout-minutes'), { target: { value: '0' } });
+    await press('breakout-save');
+    expect(screen.getByRole('alert')).toHaveTextContent('between 1 and 180');
+    expect(h.rpc).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByTestId('breakout-minutes'), { target: { value: '5' } });
+    await press('breakout-save');
+    expect(h.rpc.mock.calls[0]?.[1]).toMatchObject({ p_seconds: 300 });
+  });
+  it('a refusal keeps the plan and says why; the plan refusal shows the upgrade line', async () => {
+    h.rpc.mockResolvedValueOnce({ data: null, error: { code: 'CC041' } });
+    panel(fakeBreakouts({ isHost: true }));
+    await press('breakout-set-up');
+    await press('breakout-save');
+    expect(h.error).toHaveBeenCalledWith('Breakout rooms are already open.');
+    expect(screen.getByTestId('breakout-setup')).toBeInTheDocument();
+    h.rpc.mockResolvedValueOnce({ data: null, error: { code: 'CC030' } });
+    await press('breakout-save');
+    expect(screen.getByTestId('breakout-upgrade')).toBeInTheDocument();
+  });
+});
+
+describe('P1908 the open rooms', () => {
+  const open = (over = {}, more: Partial<Breakouts> = {}) => fakeBreakouts({ copy: readBreakout(raw(over)) as Breakout, open: true, isHost: true, ...more });
+  it('lists each person where they are, who has not gone yet, and nobody who left', async () => {
+    panel(open());
+    const state = (id: string) => document.querySelector<HTMLElement>(`[data-testid="breakout-person"][data-person="${id}"]`);
+    expect(screen.getByTestId('breakout-main')).toContainElement(state('a'));
+    expect(state('a')?.dataset.state).toBe('assigned');
+    expect(state('a')).toHaveTextContent('→ Blue');
+    expect(state('c')?.dataset.state).toBe('here');
+    await waitFor(() => expect(state('c')).toHaveTextContent('Person c'));
+    expect(state('gone')).toBeNull();
+    expect(screen.getByTestId('breakout-help-row')).toHaveTextContent('Asked for help · Just now');
+  });
+  it('Join: on a phone the panel gives way to the room; on a desktop it stays', () => {
+    const b = open();
+    const phone = panel(b, { isDesktop: false });
+    fireEvent.click(screen.getByRole('button', { name: "Join 'Blue'" }));
+    expect(b.join).toHaveBeenCalledWith('r2');
+    expect(phone.onClose).toHaveBeenCalledOnce();
+    cleanup();
+    const desktop = panel(b);
+    fireEvent.click(screen.getByRole('button', { name: "Join 'Blue'" }));
+    expect(desktop.onClose).not.toHaveBeenCalled();
+  });
+  it('closing asks first and gives 30 seconds; pressed again it closes now', async () => {
+    const view = panel(open());
+    await press('breakout-close');
+    expect(screen.getByTestId('breakout-close-question')).toHaveTextContent('returned to the main room in 30 seconds');
+    expect(h.rpc).not.toHaveBeenCalled();
+    await press('breakout-close-all');
+    expect(h.rpc).toHaveBeenLastCalledWith('chat_call_breakout_close', { p_call: 'call1', p_now: false });
+    view.unmount();
+    panel(open({ close_at: iso(20) }));
+    expect(screen.getByTestId('breakout-close')).toHaveTextContent('Close rooms now');
+    await press('breakout-close');
+    expect(h.rpc).toHaveBeenLastCalledWith('chat_call_breakout_close', { p_call: 'call1', p_now: true });
+  });
+  it('Edit rooms sends only who was moved, and leaves the running timer alone', async () => {
+    panel(open({ timer_ends_at: iso(300) }));
+    await press('breakout-edit');
+    expect(screen.getByTestId('breakout-edit-time')).toBeInTheDocument();
+    fireEvent.click(within(room(0)).getByTestId('breakout-chip-remove'));
+    await press('breakout-save');
+    expect(h.rpc).toHaveBeenCalledWith('chat_call_breakout_edit', { p_call: 'call1', p_rooms: [{ id: 'r1', name: 'Red' }, { id: 'r2', name: 'Blue' }], p_people: { c: null }, p_timer: false, p_seconds: null });
+  });
+  it('a plan for rooms that closed meanwhile is dropped', async () => {
+    const view = panel(open());
+    await press('breakout-edit');
+    view.rerender(<MemoryRouter><BreakoutPanel b={open({ open: false }, { open: false })} callId="call1" me="host" tiles={TILES} upgrade={false} isDesktop onClose={vi.fn()} /></MemoryRouter>);
+    expect(screen.queryByTestId('breakout-setup')).toBeNull();
+    expect(screen.getByTestId('breakout-set-up')).toBeInTheDocument();
+  });
+  it('a Free plan sees the upgrade line, and rooms already open stay in reach (control)', () => {
+    panel(fakeBreakouts({ isHost: true }), { upgrade: true });
+    expect(screen.getByTestId('breakout-upgrade')).toBeInTheDocument();
+    cleanup();
+    panel(open(), { upgrade: true });
+    expect(screen.getByTestId('breakout-close')).toBeInTheDocument();
+  });
+});
+
+describe('P1908 whether More offers it', () => {
+  const gate = (kind: string | undefined, asking = true, held = false) => renderHook(() => useBreakoutGate('call1', kind, held, asking));
+  it('the host of a group call; not a guest, a one-on-one, a held account, or before More opens', async () => {
+    h.host.mockResolvedValue({ isHost: true, breakout: 'ok' });
+    for (const kind of ['circle', 'event', 'group']) {
+      const { result } = gate(kind);
+      await waitFor(() => expect(result.current).toBe('ok'));
+    }
+    h.host.mockClear();
+    for (const args of [['dm'], [undefined], ['group', false], ['group', true, true]] as [string | undefined, boolean?, boolean?][]) expect(gate(...args).result.current).toBeNull();
+    expect(h.host).not.toHaveBeenCalled();
+    h.host.mockResolvedValue({ isHost: false, breakout: 'ok' });
+    const { result } = gate('group');
+    await waitFor(() => expect(h.host).toHaveBeenCalledOnce());
+    expect(result.current).toBeNull();
+  });
+  it('the upgrade answer, and nothing from a server that does not say', async () => {
+    h.host.mockResolvedValue({ isHost: true, breakout: 'upgrade' });
+    const a = gate('group');
+    await waitFor(() => expect(a.result.current).toBe('upgrade'));
+    h.host.mockClear().mockResolvedValue({ isHost: true });
+    const b = gate('group');
+    await waitFor(() => expect(h.host).toHaveBeenCalled());
+    expect(b.result.current).toBeNull();
+  });
+});
+
+describe('P1908 the requests', () => {
+  it('names the refusals, and an unknown or broken answer is "failed"', async () => {
+    for (const [code, reason] of [['42501', 'not_host'], ['CC030', 'upgrade'], ['CC041', 'already_open'], ['CC040', 'closed'], ['22023', 'failed'], [undefined, 'failed']] as const) {
+      h.rpc.mockResolvedValueOnce({ data: null, error: { code } });
+      expect(await openBreakouts('call1', [], {}, null)).toEqual({ ok: false, reason });
+    }
+    h.rpc.mockRejectedValueOnce(new Error('offline'));
+    expect(await closeBreakouts('call1', false)).toEqual({ ok: false, reason: 'failed' });
+  });
+  it('a timer taken away, set, and left alone are three different requests', async () => {
+    for (const [timer, sent] of [[null, { p_timer: true, p_seconds: null }], [90, { p_timer: true, p_seconds: 90 }], [undefined, { p_timer: false, p_seconds: null }]] as const) {
+      await editBreakouts('call1', [], {}, timer);
+      expect(h.rpc).toHaveBeenLastCalledWith('chat_call_breakout_edit', expect.objectContaining(sent));
+    }
+  });
+  it('Leave tells the server only while rooms are open, and names the pass it was pressed on', async () => {
+    h.rpc.mockResolvedValue({ data: null, error: null });
+    const leave = vi.fn(async () => undefined);
+    const callId = { current: 'call1' };
+    const { result, rerender } = renderHook((b: { open: boolean; seat: number | null }) => useTellLeft(leave, callId, b), { initialProps: { open: false, seat: null as number | null } });
+    await result.current();
+    expect(h.rpc).not.toHaveBeenCalled();
+    rerender({ open: true, seat: 4 });
+    await result.current();
+    expect(h.rpc.mock.calls).toEqual([['chat_call_leave', { p_call: 'call1', p_seat: 4 }]]);
+    expect(leave).toHaveBeenCalledTimes(2);
+  });
+  it("a person's own presses answer whether they landed", async () => {
+    h.rpc.mockResolvedValue({ data: null, error: null });
+    expect([await dismissBreakoutPrompt('call1'), await askBreakoutHelp('call1', true), await tellServerLeft('call1', 3)]).toEqual([true, true, true]);
+    expect(h.rpc.mock.calls.map((c) => c[0])).toEqual(['chat_call_breakout_prompt', 'chat_call_breakout_help', 'chat_call_leave']);
+    h.rpc.mockRejectedValueOnce(new Error('offline'));
+    expect(await tellServerLeft('call1', null)).toBe(false);
+  });
+});

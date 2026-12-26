@@ -114,6 +114,10 @@ export interface JoinOptions {
   unpressed?: boolean;
   /** P1847: a Rejoin of a direct call, which waits for the page to be shown like any other join. */
   rejoin?: boolean;
+  /** P1908: the breakout room this person was in (a refresh, a lost connection). Closed meanwhile: the main room of the same
+   *  call, `roomOf`, so this never starts another call. */
+  room?: string;
+  roomOf?: string;
 }
 
 /** P1847: only a one-on-one call just placed or accepted is joined while the page is hidden (`callId` names such a call). */
@@ -222,7 +226,7 @@ export interface RemoteAudio {
 }
 
 export interface UseCallDeps {
-  requestPass: (conversationId: string, signal: AbortSignal, evenHidden?: boolean) => Promise<CallPassResult>;
+  requestPass: (conversationId: string, signal: AbortSignal, evenHidden?: boolean, room?: string, once?: boolean) => Promise<CallPassResult>;
   acquireMic: () => Promise<MediaStream>;
   openCamera: () => Promise<MediaStream>;
   createRoom: (options: RoomOptions) => CallRoom;
@@ -239,6 +243,8 @@ export interface UseCallOptions extends Partial<UseCallDeps> {
   forceRelay?: boolean;
   /** P1799: told of every change to this call's microphone, mute and camera, in the same step as the call makes it. */
   recordingTap?: RecordingTap | null;
+  /** P1908: asked when this page's breakout room is gone, or it was removed from one. Absent: the call ends here. */
+  onRoomGone?: (why: 'ended' | 'removed', place: CallPlace) => RoomGoneAnswer;
 }
 
 /** P1799: what the video upload queue reads to decide whether it may send during the call. */
@@ -313,7 +319,23 @@ export interface UseCall {
   /** P1799: the joined call's room (null when not joined), for the recording nudge (call-signal.ts) and the uplink the
    *  uploads are paced by (call-uplink.ts readUplink). */
   room: () => CallRoom | null;
+  /** P1908: where this page is connected, and the move under way (`to` null: to the main call). */
+  place: CallPlace;
+  moving: { to: string | null; quiet: boolean } | null;
+  /** P1908: goes to a breakout room or back to the main call, keeping the microphone and camera open. `quiet`: arrives muted,
+   *  camera off (the rooms closed). Resolves with the place reached, or null when the call ended or a move is under way. */
+  moveTo: (room: string | null, opts?: { quiet?: boolean }) => Promise<CallPlace | null>;
+  /** P1908: another device of this person took over in another room of the call: it ends here, as `taken_over`. */
+  takenOver: () => Promise<void>;
 }
+
+/** P1908: which place of the call this page is connected to. `room`: a breakout room, or null for the main call. `session`
+ *  and `seat`: the pass that let it in (CallPass.breakout); null when no rooms were open then. */
+export interface CallPlace { room: string | null; session: string | null; seat: number }
+export const MAIN_PLACE: CallPlace = { room: null, session: null, seat: 0 };
+
+/** P1908: the engine room this page was in is gone, or it was taken out of it. What the page does then. */
+export type RoomGoneAnswer = 'end' | 'taken_over' | { quiet: boolean };
 
 /** Everything one attempt has opened, so one function can release it all, safely more than once. */
 export interface Session {
@@ -323,6 +345,13 @@ export interface Session {
   videoTracks: MediaStreamTrack[];
   timers: ReturnType<typeof setTimeout>[];
   detach: (() => void)[];
+  /** P1908: the listeners on the engine room in use; a move between rooms lets go of these and keeps `detach`. */
+  roomDetach: (() => void)[];
+  /** P1908: the chat and the call of this attempt's pass, for the pass of a move. */
+  conversationId: string | null;
+  callId: string | null;
+  place: CallPlace;
+  moving: boolean;
   audio: Map<RemoteAudio, HTMLMediaElement>;
   /** Cancels this attempt's pass request and its retries. */
   abort: AbortController;
@@ -370,7 +399,8 @@ export interface Session {
 
 export function emptySession(): Session {
   return {
-    room: null, micStream: null, clone: null, videoTracks: [], timers: [], detach: [], audio: new Map(),
+    room: null, micStream: null, clone: null, videoTracks: [], timers: [], detach: [], roomDetach: [], audio: new Map(),
+    conversationId: null, callId: null, place: MAIN_PLACE, moving: false,
     abort: new AbortController(), release: null, ending: null, target: 'idle', cameraBusy: false, micBusy: false, muted: false, spare: null,
     shareTracks: [], shareStartedAt: null, shareSeen: new Map(), shareBusy: false, shareAllowed: false,
     meetingLatestEndMs: null, ownTimeEndsMs: null,

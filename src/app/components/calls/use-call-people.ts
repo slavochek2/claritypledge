@@ -17,6 +17,8 @@ export interface CallPerson {
   avatarUrl: string | null;
   avatarColor: string | null;
   hasPledged: boolean;
+  /** P1908: the breakout room, or the main call, where this person is when it is not yours. */
+  where?: string;
 }
 
 export function filterPeople(people: CallPerson[], query: string): CallPerson[] {

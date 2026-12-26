@@ -9,18 +9,20 @@ import { useAuth } from '@/auth';
 import { isHeldSession } from '@/app/data/guest-account';
 import { announceCallStarting, setCallHoldsMic } from '@/lib/audio/mic-owner';
 import { EVEN_HIDDEN, requestCallPass } from '@/lib/calls/call-pass';
-import { ROOM_CALL_MAX_MS, useCall, type JoinOptions, type UseCall, type UseCallDeps } from '@/lib/calls/use-call';
+import { ROOM_CALL_MAX_MS, useCall, type JoinOptions, type UseCall, type UseCallDeps, type UseCallOptions } from '@/lib/calls/use-call';
 import { startVisiblePoll } from '@/lib/visible-poll';
 import { oneReadAtATime } from '@/lib/one-read-at-a-time';
-import { getRunningCall, onChatCall, type ChatCall, type ChatCallEndReason } from '@/app/data/chat-calls';
+import { onChatCall, type ChatCallEndReason } from '@/app/data/chat-calls';
 import { getChatLiveTranscription, type ChatLiveTranscription } from '@/app/data/chat-live-transcription';
 import { primeCallSound } from '@/lib/calls/call-sounds';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { CallContext, callBusy, type CallContextValue } from './call-context';
 import { useCloseScreenWhenShut, useReportCallPresent, useReportCallShown } from './call-presence';
+import { useRunningCalls } from './use-running-calls';
 import { useServerEndReason } from './use-server-end-reason';
 import { useConfirmRemoval } from './use-removed-by-host';
 import { ringLive } from './direct-call-shared';
+import { aloneCheckCall, useBreakouts, useTellLeft } from './use-breakouts';
 import { useCallSignals, useDirectWiring } from './use-direct-wiring';
 import { useAfterLeave } from './use-after-leave';
 import { useReportJoinFailure } from './use-report-join-failure';
@@ -34,69 +36,6 @@ import { useStartRoom } from './use-start-room';
 
 /** How often the call bar's transcribing line re-reads while visible (D10: the chat's own poll stops off screen). */
 const LIVE_POLL_MS = 15_000;
-
-/** The running calls this tab knows of, kept current from chat-open reads and the chat channel's events. Cleared whenever the
- *  account changes, signed out or another account signed in (review round 14, Opus M1). */
-function useRunningCalls(account: string | null) {
-  const [running, setRunning] = useState<ReadonlyMap<string, ChatCall>>(new Map());
-  // Review round 10 (Codex 5): a read that answers after a newer read started, or after a call STARTED in that chat, is
-  // older than what the tab knows and is dropped. Review round 11 (Codex 8): an END only drops a read that returns that
-  // same call; an end for some other call says nothing about the read. One counter for all chats, so clearing the map
-  // on sign-out drops every read still pending (none can refill the cleared list).
-  const seq = useRef(0);
-  const revs = useRef(new Map<string, number>());
-  const ended = useRef(new Set<string>());
-  const bumpRev = useCallback((id: string) => {
-    const n = ++seq.current;
-    revs.current.set(id, n);
-    return n;
-  }, []);
-  const put = useCallback((conversationId: string, call: ChatCall | null) => {
-    // Review round 12 (Codex 7): a call this tab has seen end never comes back as running, whichever read is late.
-    if (call && !call.endedAt && ended.current.has(call.id)) return;
-    if (call?.endedAt) ended.current.add(call.id);
-    else bumpRev(conversationId);
-    setRunning((prev) => {
-      const had = prev.get(conversationId);
-      if (!call || call.endedAt) {
-        if (!had || (call && had.id !== call.id)) return prev;
-        const next = new Map(prev);
-        next.delete(conversationId);
-        return next;
-      }
-      if (had?.id === call.id) return prev;
-      return new Map(prev).set(conversationId, call);
-    });
-  }, [bumpRev]);
-  useEffect(() => {
-    // A read still pending for the previous account finds no matching revision and is dropped.
-    revs.current.clear();
-    ended.current.clear();
-    setRunning((prev) => (prev.size ? new Map() : prev));
-    if (!account) return;
-    return onChatCall((call) => put(call.conversationId, call));
-  }, [account, put]);
-  const readChat = useCallback((conversationId: string) => {
-    const rev = bumpRev(conversationId);
-    void getRunningCall(conversationId).then((answer) => {
-      if (revs.current.get(conversationId) !== rev || answer === undefined) return; // a failed read changes nothing
-      // Review round 12 (Gemini 1): a call that ended while the read was out counts as no call, so it also clears a
-      // stale entry the tab still had for this chat (one whose end event never arrived).
-      const call = answer && ended.current.has(answer.id) ? null : answer;
-      // A read with no running call clears what this tab had (ended, a block, access gone).
-      setRunning((prev) => {
-        if (!call) {
-          if (!prev.has(conversationId)) return prev;
-          const next = new Map(prev);
-          next.delete(conversationId);
-          return next;
-        }
-        return prev.get(conversationId)?.id === call.id ? prev : new Map(prev).set(conversationId, call);
-      });
-    });
-  }, [bumpRev]);
-  return { running, put, readChat };
-}
 
 /** P1857 (D70, D73): the call you are in is always known, with its start. Someone let in from a meeting link may have opened
  *  no chat that read it: one read per call, and none when the chat already had it. */
@@ -233,8 +172,8 @@ function useBarLive(conversationId: string | null, up: boolean, panelShown: stri
 /** The call pass request, noting the call each pass is for (the server's end reason is read for it). */
 function usePassRequest(onRemoved: () => void) {
   const callIdRef = useRef<string | null>(null);
-  const requestPass = useCallback<UseCallDeps['requestPass']>(async (id, signal, evenHidden) => {
-    const result = await requestCallPass(id, { signal, ...(evenHidden && EVEN_HIDDEN) });
+  const requestPass = useCallback<UseCallDeps['requestPass']>(async (id, signal, evenHidden, room, once) => {
+    const result = await requestCallPass(id, { signal, room, ...(evenHidden && EVEN_HIDDEN), ...(once && { attempts: 1 }) });
     if (signal?.aborted) return result; // an abandoned attempt names no call and marks no removal for the next one
     if (result.ok) callIdRef.current = result.pass.callId ?? null;
     else if (result.reason === 'removed') onRemoved(); // P1865: the server itself says the host removed this person
@@ -255,6 +194,29 @@ function useTargetForAccount(account: string | null): [string | null, (id: strin
   return [target, setTarget];
 }
 
+/** The call itself. `roomGone`: what it asks when its engine room is gone, filled by use-breakouts.ts (P1908). */
+function useProviderCall(signedIn: boolean, requestPass: UseCallDeps['requestPass'], recordingTap: RecordingTap | null) {
+  const roomGone = useRef<NonNullable<UseCallOptions['onRoomGone']>>(() => 'end');
+  const call = useReportCallQuality(useReportJoinFailure(useCall({ signedIn, maxCallMs: ROOM_CALL_MAX_MS, hiddenMaxMs: null, requestPass, recordingTap, onRoomGone: (why, place) => roomGone.current(why, place) })));
+  return [call, roomGone] as const;
+}
+
+function useKept<T>(ref: MutableRefObject<T>, value: T) {
+  useEffect(() => { ref.current = value; }, [ref, value]);
+}
+
+/** What the recording notice's Join and Leave do for a direct call (split from CallProvider, quality ratchet). Returns what
+ *  use-after-leave.ts fills: a Leave there also forgets the wish to rejoin. */
+function useNoticeAnswers(confirm: DirectWiring['askJoin']['current'], leaveDirect: DirectWiring['direct']['leaveDirect'], askJoin: DirectWiring['askJoin'], declineJoin: DirectWiring['declineJoin']) {
+  const forgetWish = useRef<() => void>(() => {});
+  useEffect(() => {
+    askJoin.current = confirm;
+    declineJoin.current = () => { forgetWish.current(); leaveDirect('decline'); }; // P1920: P1793's leave, unchanged
+  }, [confirm, leaveDirect, askJoin, declineJoin]);
+  return forgetWish;
+}
+type DirectWiring = ReturnType<typeof useDirectWiring>;
+
 export function CallProvider({ children }: { children: ReactNode }) {
   // Review round 15 (Opus L1): the session's person, never the cached profile, which AuthContext keeps for the previous
   // person until the next one's arrives (chat-provider.tsx keys on the session the same way).
@@ -267,13 +229,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const targetCallRef = useRef<string | null>(null);
   // P1799: the recording tap is this device's recording controller while a call has one (useCallRecording sets it).
   const [recordingTap, setRecordingTap] = useState<RecordingTap | null>(null);
-  const call = useReportCallQuality(useReportJoinFailure(useCall({ signedIn, maxCallMs: ROOM_CALL_MAX_MS, hiddenMaxMs: null, requestPass, recordingTap })));
+  const [call, roomGone] = useProviderCall(signedIn, requestPass, recordingTap);
   // The chat the last Call press was for. Read as "this call's chat" only while the call holds the microphone.
   const [target, setTarget] = useTargetForAccount(account);
   const [endReason, setEndReason] = useState<ChatCallEndReason | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const { panelShown, showPanel, barSlots, registerBarSlot } = usePanelAndBarSlots();
-  const { running, put, readChat } = useRunningCalls(account);
+  const calls = useRunningCalls(account);
+  const { running, put, readChat, inRoom } = calls;
   const busy = useReportCallPresent(callBusy(call.status));   // also keeps the chat list on over full-screen pages
   const conversationId = busy ? target : null;
   useKnowOwnCall(call.status === 'in-call' ? conversationId : null, !!conversationId && running.has(conversationId), readChat);
@@ -315,6 +278,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const mine = ++attempt.current;
     announceCallStarting(); // D2: a dictation or voice note recording stops first
     if (busy) await leaveCall(); // "switch to this call"
+    const where = await inRoom(id, opts); // P1908: the breakout room they were in, if any
     if (attempt.current !== mine) return;
     // Review round 14 (Gemini 1): only a switch that goes ahead clears the last end message and its dismissal.
     setEndReason(null);
@@ -324,8 +288,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     targetCallRef.current = want;
     setTarget(id);
     setScreenOpen(true); // D24: a call opens on the call screen
-    await join(id, opts);
-  }, [account, busy, call.status, conversationId, join, leaveCall, callIdRef, setTarget]);
+    await join(id, where);
+  }, [account, busy, call.status, conversationId, join, leaveCall, callIdRef, setTarget, inRoom]);
 
   useConfirmRemoval(call.status, call.failure, callIdRef, setRemovedByHost); // P1865
   // D8: why the server ended the call, for the end message, and its dismissal (review rounds 67 and 69).
@@ -346,17 +310,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // asks before joining a recording (use-start-room.ts). Leave in the recording notice of a direct call (Accept, Call or
   // Rejoin into a call already recording) keeps P1793's leave: the notice shows only for a call someone is recording, so
   // it goes on for them.
-  const forgetWishRef = useRef<() => void>(() => {});
   const { startRoom, tryStartRoom, joinNotice, starting } = useStartRoom(account, attempt, closeOutgoing, leaveDirect, start);
-  useEffect(() => {
-    askJoin.current = joinNotice.confirm;
-    declineJoin.current = () => { forgetWishRef.current(); leaveDirect('decline'); }; // P1920: P1793's leave, unchanged
-  }, [joinNotice.confirm, leaveDirect, askJoin, declineJoin]);
+  const forgetWishRef = useNoticeAnswers(joinNotice.confirm, leaveDirect, askJoin, declineJoin);
 
   // P1777 D3: a Leave pressed on the call screen keeps the screen, with Rejoin (use-after-leave.ts).
-  const { left: leftCall, rejoin, closeLeft, leave, forgetWish } = useAfterLeave(call, running, readChat, tryStartRoom, screenOpen, account, conversationId, attempt, closeOutgoing, direct, dismiss);
-  useEffect(() => { forgetWishRef.current = forgetWish; }, [forgetWish]);
-  useCallSignals(direct, call, conversationId, leave); // P1949: the red button's leave, never the engine's alone
+  const { left: leftCall, rejoin, closeLeft, leave: leaveRoom, forgetWish } = useAfterLeave(call, running, readChat, tryStartRoom, screenOpen, account, conversationId, attempt, closeOutgoing, direct, dismiss);
+  useKept(forgetWishRef, forgetWish);
 
   // The screen closes once nothing is open any more (ended, left, declined and closed).
   // D24: an abnormal end shows on the call screen with OK, so the screen stays open until it is dismissed.
@@ -366,15 +325,18 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const upload = useUploadView(uploads.progress, busy, recording.snapshot.mine.kind === 'recording');
   const callId = busy ? callIdRef.current : null; // P1865: read at render (a status change re-renders this); null out of a call
+  const breakouts = useBreakouts(call, calls, { me: account, conversationId, callId, roomGone });
+  const leave = useTellLeft(leaveRoom, callIdRef, breakouts);
+  useCallSignals(direct, call, conversationId, leave); // P1949: the red button's leave, never the engine's alone
   const value = useMemo<CallContextValue>(
-    () => ({ call: shownCall, account, held, conversationId, lastConversationId: target, endReason, callId, removedByHost, running, readChat, start: startRoom, leave, left: leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen: screenOpen || opening !== null, opening, setScreenOpen, recording, uploads: uploads.progress, upload }),
-    [shownCall, account, held, conversationId, target, endReason, callId, removedByHost, running, readChat, startRoom, leave, leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, opening, recording, uploads.progress, upload],
+    () => ({ call: shownCall, account, held, conversationId, lastConversationId: target, endReason, callId, removedByHost, running, readChat, start: startRoom, leave, left: leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen: screenOpen || opening !== null, opening, setScreenOpen, breakouts, recording, uploads: uploads.progress, upload }),
+    [shownCall, account, held, conversationId, target, endReason, callId, removedByHost, running, readChat, startRoom, leave, leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, opening, breakouts, recording, uploads.progress, upload],
   );
   return (
     <CallContext.Provider value={value}>
       {children}
       <CallRecordingLayer uploads={uploads.progress} joinNotice={joinNotice} onPhone={recording.onPhone} held={held} />
-      <AloneCheckDialog call={call} conversationId={conversationId} onLeave={leave} />
+      <AloneCheckDialog call={aloneCheckCall(call, breakouts)} conversationId={conversationId} onLeave={leave} />
     </CallContext.Provider>
   );
 }

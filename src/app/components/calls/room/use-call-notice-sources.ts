@@ -50,8 +50,9 @@ export function useMessageNotice(chat: ChatSummary | undefined, chatOpen: boolea
   const userId = useContext(ChatContext)?.userId ?? null;
   const arrived = useArrivedMessage(chat, chatOpen);
   const last = chat?.lastMessage;
-  // A round's own line in the chat is not a message from someone: the round itself is already on the call screen.
-  const isMessage = Boolean(last) && !last?.isDeleted && !isListeningRoundSystemKind(last?.systemKind);
+  // A round's own line in the chat is not a message from someone: the round itself is already on the call screen. Nor is a
+  // breakout room's thread (P1908): the invitation says it, and opening six rooms would say it six times.
+  const isMessage = Boolean(last) && !last?.isDeleted && !isListeningRoundSystemKind(last?.systemKind) && last?.systemKind !== 'breakout_room';
   const line = chat && arrived && isMessage ? listPreview(chat, userId) : null;
   const text = line ? `${line.prefix}${line.text}` : null;
   const said = useRef<string | null>(null);

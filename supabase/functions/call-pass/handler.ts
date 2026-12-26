@@ -3,7 +3,7 @@
  * fakes (handler.test.ts, sweep.test.ts). index.ts owns env, clients and the database calls.
  *
  * Two modes, told apart by the body:
- *   { conversationId }  a pass. Gates, every one failing closed:
+ *   { conversationId, room? }  a pass (P1908: `room` names a breakout room of the running call; without it, the main call). Gates, every one failing closed:
  *     method → env (503) → Bearer JWT resolves to a user and carries a login session (401) → body is a conversation id
  *     (400) → the DATABASE issues the pass or refuses with its own reason (403) → the engine room exists (500 on error)
  *     → profile name read (500 on error) → token for THIS call's room, valid 5 minutes or until the call's end.
@@ -51,7 +51,14 @@ export type PassRefusal =
   // P1892: the host has no meeting hours left. `share_used` is the same limit told to the host.
   | 'host_hours_used'
   // P1865: the host removed this person from the call.
-  | 'removed';
+  | 'removed'
+  // P1908: that breakout room is closed, gone, or not this person's.
+  | 'room_closed';
+
+/** P1908: `room` is where this pass goes (null: the main call); `muted`: the host muted this person on their way here;
+ *  `until` (unix seconds): when the rooms close, as set at this moment. `seat`: the number of this person's pass in this
+ *  opening of the rooms (`session`), so a browser can tell its own pass from one another device took later. */
+export interface PassBreakout { room: string | null; muted: boolean; until: number | null; session: string; seat: number }
 
 export type IssuedPass =
   /** `meetingLatestEnd` (P1787, unix seconds): an event meeting's latest possible end; absent for any other call. */
@@ -59,7 +66,9 @@ export type IssuedPass =
       /** P1822 (unix seconds): the end of this person's 5-minute grace in a Free host's call; absent when none applies. */
       graceUntil?: number;
       /** P1892: whole minutes of the host's own month left, when the call can outlast them; only ever sent to the host. */
-      hostMinutesLeft?: number }
+      hostMinutesLeft?: number;
+      /** P1908: present only while the call's breakout rooms are open. */
+      breakout?: PassBreakout }
   | { kind: 'refused'; reason: PassRefusal };
 
 export interface HandlerDeps {
@@ -68,7 +77,7 @@ export interface HandlerDeps {
   config: CallConfig | null;
   getUserId: (token: string) => Promise<string | null>;
   /** Database: issue a pass (starting the call if none runs) or refuse with a reason. THROW for anything else. */
-  issuePass: (userId: string, conversationId: string, sessionId: string) => Promise<IssuedPass>;
+  issuePass: (userId: string, conversationId: string, sessionId: string, room: string | null) => Promise<IssuedPass>;
   /** Database: report a pass whose room, name or token failed; ends a call made only for it. The pass stays counted
    *  by the rate rule (P1711 r4). */
   refundPass: (passId: number, userId: string) => Promise<void>;
@@ -107,6 +116,7 @@ const REFUSALS: Record<string, PassRefusal> = {
   CC015: 'meeting_not_open',
   CC030: 'upgrade_needed',
   CC031: 'host_hours_used',
+  CC040: 'room_closed',
 };
 
 /**
@@ -222,12 +232,26 @@ function readConversationId(body: unknown): string | null {
   return typeof conversationId === 'string' && UUID_RE.test(conversationId) ? conversationId.toLowerCase() : null;
 }
 
+/** P1908: the breakout room a pass is asked for; null for the main call, undefined for anything that is not a room id. */
+function readRoom(body: unknown): string | null | undefined {
+  const room = (body as { room?: unknown } | null | undefined)?.room;
+  if (room === undefined || room === null) return null;
+  return typeof room === 'string' && UUID_RE.test(room) ? room.toLowerCase() : undefined;
+}
+
+/** The last second a pass may be used: the call's end, this person's own time (P1822), and a room's closing (P1908). */
+function lastSecond(pass: Extract<IssuedPass, { kind: 'ok' }>): number {
+  const roomUntil = pass.breakout?.room ? pass.breakout.until : null;
+  return Math.min(pass.endsAt, pass.graceUntil ?? Infinity, roomUntil ?? Infinity);
+}
+
 /** The parts of the answer that only some passes have; an absent one is left out, never sent as null. */
-function onlyWhenSet({ meetingLatestEnd, graceUntil, hostMinutesLeft }: Extract<IssuedPass, { kind: 'ok' }>): Record<string, number> {
+function onlyWhenSet({ meetingLatestEnd, graceUntil, hostMinutesLeft, breakout }: Extract<IssuedPass, { kind: 'ok' }>): Record<string, unknown> {
   return {
     ...(meetingLatestEnd !== undefined ? { meetingLatestEnd } : {}),
     ...(graceUntil !== undefined ? { graceUntil } : {}),
     ...(hostMinutesLeft !== undefined ? { hostMinutesLeft } : {}),
+    ...(breakout ? { breakout } : {}),
   };
 }
 
@@ -252,11 +276,12 @@ async function handlePass(req: Request, deps: HandlerDeps, config: CallConfig, r
   if (isHostBody(body)) return await handleHost(body, userId, deps, config, reply);
 
   const conversationId = readConversationId(body);
-  if (!conversationId) return reply(400, { error: 'bad_request' });
+  const breakoutRoom = readRoom(body);
+  if (!conversationId || breakoutRoom === undefined) return reply(400, { error: 'bad_request' });
 
   let pass: IssuedPass;
   try {
-    pass = await deps.issuePass(userId, conversationId, sessionId);
+    pass = await deps.issuePass(userId, conversationId, sessionId, breakoutRoom);
   } catch (err) {
     // A malformed answer means the database already counted the pass but no pass id came back to refund it. Answering 500
     // would make the client retry and spend more of the person's 6 passes (review round 6, Opus L2), so it is final.
@@ -269,7 +294,8 @@ async function handlePass(req: Request, deps: HandlerDeps, config: CallConfig, r
   }
   if (pass.kind === 'refused') return reply(403, { error: 'refused', reason: pass.reason });
 
-  const room = callRoomName(config.callEnv, pass.callId);
+  // P1908: a breakout room is an engine room of its own, named by its id, which the sweep resolves to its call.
+  const room = callRoomName(config.callEnv, breakoutRoom ?? pass.callId);
   let token: string;
   let share = false;
   try {
@@ -289,8 +315,7 @@ async function handlePass(req: Request, deps: HandlerDeps, config: CallConfig, r
       name,
       room,
       now: deps.now(),
-      // P1822: never past the end of this person's grace either.
-      notAfter: pass.graceUntil !== undefined ? Math.min(pass.endsAt, pass.graceUntil) : pass.endsAt,
+      notAfter: lastSecond(pass),
       attributes: { session: sessionId },
       share,
     });

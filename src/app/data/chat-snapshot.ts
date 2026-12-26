@@ -18,7 +18,7 @@ export type ChatKind = (typeof KNOWN_CHAT_KINDS)[number];
 export const DELETED_USER_NAME = 'Deleted user';
 
 /** P1592: the title-only root of a thread the server opens: a round table's thread, or the event's "Outside rounds" thread. */
-export type ChatSystemKind = 'round_thread' | 'outside_rounds' | 'call' | 'call_unread' | 'listening_round' | 'circle_event';
+export type ChatSystemKind = 'round_thread' | 'outside_rounds' | 'call' | 'call_unread' | 'listening_round' | 'circle_event' | 'breakout_room';
 
 export interface ForwardThreadEntry {
   authorName: string;
@@ -57,7 +57,7 @@ function asString(v: unknown): string | null {
 }
 
 export function asSystemKind(v: unknown): ChatSystemKind | null {
-  return v === 'round_thread' || v === 'outside_rounds' || v === 'call' || v === 'call_unread' || v === 'listening_round' ? v : null;
+  return v === 'round_thread' || v === 'outside_rounds' || v === 'call' || v === 'call_unread' || v === 'listening_round' || v === 'breakout_room' ? v : null;
 }
 
 function mapThread(raw: unknown): ForwardThreadEntry[] {
@@ -66,7 +66,7 @@ function mapThread(raw: unknown): ForwardThreadEntry[] {
     const entry = (e ?? {}) as Record<string, unknown>;
     return {
       authorName: asString(entry.author_name) ?? DELETED_USER_NAME,
-      body: displaySystemBody(asString(entry.body), asString(entry.system_kind)),
+      body: displaySystemBody(asString(entry.body), asString(entry.system_kind), asString(entry.created_at)),
       createdAt: asString(entry.created_at) ?? '',
       isTranscription: entry.is_transcription === true,
       systemKind: asSystemKind(entry.system_kind),
@@ -87,7 +87,7 @@ export function mapForwardSnapshot(raw: Record<string, unknown> | null): Forward
   const kind = asString(raw.conversation_kind);
   return {
     authorName: asString(raw.author_name) ?? DELETED_USER_NAME,
-    body: displaySystemBody(asString(raw.body), asString(raw.system_kind)),
+    body: displaySystemBody(asString(raw.body), asString(raw.system_kind), asString(raw.created_at)),
     createdAt: asString(raw.created_at) ?? '',
     conversationKind: kind === 'dm' || kind === 'group' || kind === 'event' || kind === 'mirror' || kind === 'circle' ? kind : null,
     conversationTitle: asString(raw.conversation_title),

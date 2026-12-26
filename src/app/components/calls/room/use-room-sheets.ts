@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { PeopleWiring } from '../use-call-screen-actions';
 import type { RecordPanelWiring } from '../use-record-panel';
 
-export type RoomSheet = 'more' | 'devices' | 'rounds';
+export type RoomSheet = 'more' | 'devices' | 'rounds' | 'breakouts';
 
 export interface RoomSheets {
   open: RoomSheet | null;

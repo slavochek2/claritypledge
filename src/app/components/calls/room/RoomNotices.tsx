@@ -36,7 +36,7 @@ export function RoomNotices({ step, game, userId, knock, isDesktop, panelOpen, c
   knock: ReturnType<typeof useMeetingKnock>;
   isDesktop: boolean;
   panelOpen: boolean;
-  call: Pick<UseCall, 'tiles' | 'status' | 'hostHoursLeft'>;
+  call: Pick<UseCall, 'tiles' | 'status' | 'hostHoursLeft'> & Partial<Pick<UseCall, 'place' | 'moving'>>;
   live: CallContextValue['live'];
   model: Pick<ScreenModel, 'chat' | 'direct'>;
   /** While the chat is open, or a phone's sheet covers the call, a message that arrives is only counted. */
@@ -45,7 +45,7 @@ export function RoomNotices({ step, game, userId, knock, isDesktop, panelOpen, c
 }) {
   useReminderNotice(game, userId);
   useNotNowNotice(game.listening.rounds, userId, game.authorNames);
-  usePeopleNotices(call.tiles, call.status === 'in-call' && !model.direct);
+  usePeopleNotices(call.tiles, call.status === 'in-call' && !model.direct && !call.moving, call.place?.room ?? null);
   useTranscribeNotice(live, call.tiles, call.status === 'in-call');
   useHostHoursNotice(call);
   useMessageNotice(model.chat, chatOpen || (!isDesktop && panelOpen));

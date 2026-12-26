@@ -12,6 +12,7 @@ import { CallScreen } from '@/app/components/calls/CallScreen';
 import { CallFloatingWindowHost } from '@/app/components/calls/CallFloatingWindowHost';
 import { AppCallWindow } from '@/app/components/calls/AppCallWindow';
 import { CallAutoTranscribe } from '@/app/components/calls/CallAutoTranscribe';
+import { BreakoutOverPages } from '@/app/components/calls/breakout/BreakoutLayer';
 import { IncomingCall } from '@/app/components/calls/IncomingCall';
 import { MeetingWaitingWatcher } from '@/app/pages/chat/meeting/MeetingWaitingWatcher';
 import { CallNotifyCard } from '@/app/pages/chat/call/CallNotifyCard';
@@ -30,6 +31,8 @@ export default function CallLayerOverlays() {
       <AppCallWindow />
       {/* P1825: the host's waiting list for the whole meeting call, screen open, minimised or popped out. */}
       <MeetingWaitingWatcher />
+      {/* P1908: breakout rooms: the invitation, the way back, a room that asks for help. */}
+      <BreakoutOverPages />
       <IncomingCall />
       {/* P1770: after a connected call ends, the one question about call notifications. */}
       <CallNotifyCard />

@@ -252,3 +252,14 @@ def test_post_ids_limit_who_is_transcribed_but_every_mic_still_competes():
                          lambda wav: calls.append(len(wav)) or "words", post_ids={"b"})
     assert list(res.texts) == ["b"] and res.texts["b"] == []     # b hears a: its masked track is silent, no call made
     assert calls == []
+
+
+def test_the_trailing_part_second_is_scored_so_words_before_a_room_move_survive():
+    # P1908: 2.4 s. B owns the last 0.4 s; before, nobody did and it was silenced beyond A's half-second reach.
+    n = int(2.4 * SR)
+    a, b = np.full(n, 1000.0, np.float32), np.full(n, 100.0, np.float32)
+    a[2 * SR:], b[2 * SR:] = 50.0, 4000.0
+    m = rc.loudest_masks({"a": a, "b": b})
+    assert m["b"][2 * SR:].all()
+    # shorter than one second in all: still heard
+    assert rc.loudest_masks({"a": a[:SR // 2], "b": b[:SR // 2]})["a"].all()

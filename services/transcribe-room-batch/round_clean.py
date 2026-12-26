@@ -188,7 +188,8 @@ def loudest_masks(tracks: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     Per whole second, dBFS RMS per mic; the single loudest owns that second (ties: first id in sorted
     order, via argmax). Each owned second opens [s-0.5, s+1.5) s on that mic only. A second where every
     mic is exactly digital silence is owned by nobody (the benchmark gave it to the first mic, which
-    only matters for synthetic zeros). The trailing partial second is not scored, as in the benchmark.
+    only matters for synthetic zeros). The trailing partial second is scored like a whole one (P1908: a cut
+    at a room move falls anywhere in a second, and the words just before it would be lost).
     """
     ids = sorted(tracks)
     if not ids:
@@ -196,11 +197,14 @@ def loudest_masks(tracks: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     length = len(tracks[ids[0]])
     if any(len(tracks[i]) != length for i in ids):
         raise ValueError("tracks must be aligned to equal length")
-    n = length // SR
+    n = -(-length // SR)
     masks = {i: np.zeros(length, np.float32) for i in ids}
     if n == 0:
         return masks
     power = second_power(tracks)
+    if length % SR:
+        tail = [[np.mean(tracks[i][length // SR * SR:] ** 2)] for i in ids]
+        power = np.concatenate([power, np.array(tail, power.dtype)], axis=1)
     db = 10 * np.log10(power / 32768 ** 2 + _DB_FLOOR_POWER)
     owner = np.argmax(db, axis=0)
     audible = power.max(axis=0) > 0

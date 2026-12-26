@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
     isLoading: false,
     sessionChecked: true,
   },
-  call: { status: 'idle' as string, failure: null, tiles: [] as unknown[], join: vi.fn(), leave: vi.fn() },
+  call: { status: 'idle' as string, failure: null, tiles: [] as unknown[], place: { room: null, session: null, seat: 0 }, moving: null, join: vi.fn(), leave: vi.fn() },
   registerThisPhone: vi.fn(async () => 'registered'),
 }));
 vi.mock('@/auth', async (ia) => ({ ...(await ia<typeof import('@/auth')>()), useAuth: () => h.auth }));

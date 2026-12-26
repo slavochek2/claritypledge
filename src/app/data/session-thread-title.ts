@@ -45,8 +45,10 @@ export function sessionThreadTitle(body: string | null | undefined, opts: TitleO
   return root ? `${TITLE_PREFIX} ${sessionRootMeta(root, opts)}` : null;
 }
 
-/** The body to SHOW: the title for a session root, every other body unchanged. */
-export function displaySystemBody(body: string | null, systemKind: string | null | undefined): string | null {
+/** The body to SHOW: the title for a session root, a breakout room's name with the time its thread began (P1908), every
+ *  other body unchanged. */
+export function displaySystemBody(body: string | null, systemKind: string | null | undefined, createdAt?: string | null): string | null {
+  if (systemKind === 'breakout_room') return body && createdAt ? `${body}, opened ${viewerTime(createdAt)}` : body;
   if (systemKind !== 'outside_rounds') return body;
   return sessionThreadTitle(body) ?? body;
 }

@@ -116,6 +116,20 @@ export async function releaseCamera(s: Session, room: CallRoom | null = s.room):
   await boundedBy(Promise.allSettled(steps), RELEASE_TIMEOUT_MS);
 }
 
+/** The page's side of the engine room in use: its listeners and the sound elements of the people in it. */
+export function letGoOfRoom(s: Session): void {
+  for (const d of s.roomDetach.splice(0)) d();
+  for (const [track, el] of s.audio) {
+    try {
+      track.detach(el);
+    } catch {
+      // the element is removed below either way
+    }
+    el.remove();
+  }
+  s.audio.clear();
+}
+
 /** The synchronous half of a teardown: safe to run again, so a stream that arrives late is still stopped. */
 function stopLocal(s: Session): void {
   // P1799: the recording's copies stop first, in the same step as the call's tracks below.
@@ -132,15 +146,7 @@ function stopLocal(s: Session): void {
   s.abort.abort();
   for (const t of s.timers.splice(0)) clearTimeout(t);
   for (const d of s.detach.splice(0)) d();
-  for (const [track, el] of s.audio) {
-    try {
-      track.detach(el);
-    } catch {
-      // the element is removed below either way
-    }
-    el.remove();
-  }
-  s.audio.clear();
+  letGoOfRoom(s);
   s.clone?.stop();
   s.micStream?.getTracks().forEach((t) => t.stop());
   s.spare?.clone.stop();

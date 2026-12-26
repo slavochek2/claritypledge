@@ -15,6 +15,8 @@ export type HostActResult = { outcome: 'ok' | 'partial' | 'not_host' | 'failed';
 export interface HostView {
   isHost: boolean;
   removed: { id: string; name: string }[];
+  /** P1908: breakout rooms can be opened in this call, or its plan does not have them. */
+  breakout?: 'ok' | 'upgrade';
 }
 
 const NOT_HOST: HostView = { isHost: false, removed: [] };
@@ -65,14 +67,14 @@ export async function readHostView(callId: string): Promise<HostView> {
   try {
     const { data, error } = await supabase.rpc('chat_call_host_view', { p_call: callId });
     if (error || !data || typeof data !== 'object') return NOT_HOST;
-    const view = data as { is_host?: unknown; removed?: unknown };
+    const view = data as { is_host?: unknown; removed?: unknown; breakout?: unknown };
     if (view.is_host !== true) return NOT_HOST;
     const removed = Array.isArray(view.removed)
       ? (view.removed as { id?: unknown; name?: unknown }[])
           .filter((r) => typeof r?.id === 'string')
           .map((r) => ({ id: r.id as string, name: typeof r.name === 'string' ? r.name : '' }))
       : [];
-    return { isHost: true, removed };
+    return { isHost: true, removed, ...(view.breakout === 'ok' || view.breakout === 'upgrade' ? { breakout: view.breakout } : {}) };
   } catch {
     return NOT_HOST;
   }

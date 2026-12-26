@@ -12,7 +12,8 @@ export type HostAction = (typeof HOST_ACTIONS)[number];
 
 /** What the database said. `refused` is 42501 (not the host), `malformed` is 22023. Any other error is thrown. */
 export type HostActResult =
-  | { kind: 'ok'; guest?: boolean }
+  /** `rooms` (P1908): the call's open breakout rooms; the person may be in any of them. */
+  | { kind: 'ok'; guest?: boolean; rooms?: string[] }
   | { kind: 'refused' }
   | { kind: 'malformed' };
 
@@ -49,6 +50,10 @@ export function parseHostRequest(body: unknown): HostRequest | null {
 /** At most this many engine requests are in flight at once during a mute. */
 export const MUTE_CONCURRENCY = 8;
 
+/** P1908: a mute looks this many times more for someone between two rooms, this long apart. */
+export const MOVING_LOOKS = 2;
+export const MOVING_WAIT_MS = 1500;
+
 /** Runs `jobs` with at most `limit` in flight; every job runs; resolves to how many failed. Logs at most ONE line per
  *  call, however many jobs fail: the spec's cost budget is one log line per failed press (review round 1, Codex). */
 async function runLimited(jobs: Array<() => Promise<void>>, limit: number): Promise<number> {
@@ -72,6 +77,33 @@ async function runLimited(jobs: Array<() => Promise<void>>, limit: number): Prom
   return failed;
 }
 
+async function removeEverywhere(target: string, engine: HostEngineDeps, rooms: string[]): Promise<void> {
+  const steps = await Promise.allSettled(rooms.map((r) => engine.removeParticipant(r, target)));
+  const bad = steps.find((s): s is PromiseRejectedResult => s.status === 'rejected');
+  if (bad) console.error('[call-pass] host remove: engine step failed:', bad.reason instanceof Error ? bad.reason.name : typeof bad.reason);
+}
+
+/** Mutes every open microphone of the target, or of everyone but the host, in every room of the call. Returns how many failed.
+ *  P1908: someone moving between rooms is in none of them for a moment, holding a pass from before the press (a later pass
+ *  tells them itself). While rooms are open the rooms are listed again for whoever was missing: a person already seen
+ *  is left alone, so turning their own microphone back on holds. */
+async function muteWanted(req: HostRequest, userId: string, engine: HostEngineDeps, rooms: string[], wait: (ms: number) => Promise<void>): Promise<number> {
+  const wanted = (id: string) => (req.action === 'mute' ? id === req.target : id !== userId.toLowerCase());
+  const seen = new Set<string>();
+  let failed = 0;
+  for (let look = 0; look <= (rooms.length > 1 ? MOVING_LOOKS : 0); look++) {
+    if (look > 0) {
+      if (req.action === 'mute' && seen.has(req.target as string)) break;
+      await wait(MOVING_WAIT_MS);
+    }
+    const listed = await Promise.all(rooms.map(async (r) => ((await engine.listParticipants(r)) ?? []).map((p) => ({ r, p }))));
+    const here = listed.flat().filter(({ p }) => wanted(p.identity.toLowerCase()) && !seen.has(p.identity.toLowerCase()));
+    here.forEach(({ p }) => seen.add(p.identity.toLowerCase()));
+    failed += await runLimited(here.flatMap(({ r, p }) => (p.mics ?? []).map((sid) => () => engine.muteTrack(r, p.identity, sid))), MUTE_CONCURRENCY);
+  }
+  return failed;
+}
+
 export interface HostReply { status: number; body: Record<string, unknown> }
 
 export async function runHostAction(
@@ -80,35 +112,23 @@ export async function runHostAction(
   hostAct: HostActFn,
   engine: HostEngineDeps,
   room: (callId: string) => string,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
 ): Promise<HostReply> {
   const result = await hostAct(userId, req.callId, req.action, req.target);
   if (result.kind === 'refused') return { status: 403, body: { error: 'refused', reason: 'not_host' } };
   if (result.kind === 'malformed') return { status: 400, body: { error: 'bad_request' } };
 
-  const roomName = room(req.callId);
+  const rooms = [req.callId, ...(result.rooms ?? [])].map(room);
 
   if (req.action === 'let_in') return { status: 200, body: { ok: true } };
 
   if (req.action === 'remove') {
     // The removal is already written; a failed disconnect is covered by the one-minute check (spec section 4).
-    try {
-      await engine.removeParticipant(roomName, req.target as string);
-    } catch (e) {
-      console.error('[call-pass] host remove: engine step failed:', e instanceof Error ? e.name : typeof e);
-    }
+    await removeEverywhere(req.target as string, engine, rooms);
     return { status: 200, body: { ok: true, guest: result.guest === true } };
   }
 
-  // mute / mute_all: list the room once, then mute every open microphone of the target (or of everyone but the host).
-  const people = await engine.listParticipants(roomName);
-  const jobs: Array<() => Promise<void>> = [];
-  for (const p of people ?? []) {
-    const id = p.identity.toLowerCase();
-    const wanted = req.action === 'mute' ? id === req.target : id !== userId.toLowerCase();
-    if (!wanted) continue;
-    for (const sid of p.mics ?? []) jobs.push(() => engine.muteTrack(roomName, p.identity, sid));
-  }
-  const failed = await runLimited(jobs, MUTE_CONCURRENCY);
+  const failed = await muteWanted(req, userId, engine, rooms, wait);
   if (failed === 0) return { status: 200, body: { ok: true } };
   return req.action === 'mute_all'
     ? { status: 502, body: { error: 'partial' } }

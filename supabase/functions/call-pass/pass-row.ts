@@ -1,4 +1,4 @@
-import { named, type IssuedPass } from './handler.ts';
+import { named, type IssuedPass, type PassBreakout } from './handler.ts';
 
 const unixSeconds = (v: unknown): number | undefined => {
   const ms = Date.parse(String(v ?? ''));
@@ -6,6 +6,16 @@ const unixSeconds = (v: unknown): number | undefined => {
 };
 const wholeFrom = (v: unknown, least: number): number | undefined =>
   typeof v === 'number' && Number.isSafeInteger(v) && v >= least ? v : undefined;
+
+/** P1908: where the pass goes while breakout rooms are open; undefined when none are. */
+function breakoutFrom(v: unknown): PassBreakout | undefined {
+  if (typeof v !== 'object' || v === null) return undefined;
+  const b = v as Record<string, unknown>;
+  return {
+    room: typeof b.room === 'string' ? b.room : null, muted: b.muted === true, until: unixSeconds(b.until) ?? null,
+    session: String(b.session ?? ''), seat: wholeFrom(b.seat, 1) ?? 0,
+  };
+}
 
 /** What chat_call_issue_pass answered, as a pass. Without a call, a pass id or an end it throws: the pass was counted. */
 export function passFrom(data: unknown): IssuedPass {
@@ -22,5 +32,6 @@ export function passFrom(data: unknown): IssuedPass {
     graceUntil: unixSeconds(row.grace_until),
     // P1892: the host's own minutes left this month, only when the call can outlast them; null otherwise.
     hostMinutesLeft: wholeFrom(row.host_minutes_left, 0),
+    breakout: breakoutFrom(row.breakout),
   };
 }

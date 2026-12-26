@@ -67,11 +67,13 @@ Deno.serve((req: Request) =>
     },
 
     // A known refusal code is an answer; anything else (transport, unknown error) throws, and the handler answers 500.
-    issuePass: async (userId, conversationId, sessionId): Promise<IssuedPass> => {
+    issuePass: async (userId, conversationId, sessionId, room): Promise<IssuedPass> => {
       const { data, error } = await service().rpc('chat_call_issue_pass', {
         p_uid: userId,
         p_conversation: conversationId,
         p_session: sessionId,
+        // P1908: left out for the main call, so this function also runs before that migration.
+        ...(room ? { p_room: room } : {}),
       });
       if (error) return { kind: 'refused', reason: refusalFromError(error) };
       return passFrom(data);
@@ -100,7 +102,8 @@ Deno.serve((req: Request) =>
         if (error.code === '22023') return { kind: 'malformed' };
         throw named('HostActError');
       }
-      return { kind: 'ok', guest: (data as { guest?: unknown } | null)?.guest === true };
+      const row = data as { guest?: unknown; rooms?: unknown } | null;
+      return { kind: 'ok', guest: row?.guest === true, rooms: Array.isArray(row?.rooms) ? row.rooms.filter((r) => typeof r === 'string') : [] };
     },
 
     hostEngine: engine ?? undefined,

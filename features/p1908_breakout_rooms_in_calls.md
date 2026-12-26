@@ -209,7 +209,7 @@ Desktop and phone get every host and participant action. There is no desktop-onl
 ### Each breakout room is a thread
 
 - **Each room has a stable id and one thread root**, a server-written system message in the call's
-  chat (room name and opening time), the way a transcription session's root is (`system_kind`,
+  chat (room name; the page adds the opening time from the message's own time), the way a transcription session's root is (`system_kind`,
   `transcribe_session_threads`). A room added while rooms are open gets its root when it is added.
   Renaming retitles the root through one title function. Deleting a room keeps its thread and what
   was said there; deleting and re-adding makes a new room with a new thread. Each opening of rooms
@@ -295,7 +295,7 @@ Desktop and phone get every host and participant action. There is no desktop-onl
    current room is the main room, and their assignment becomes the room they were in, which the next setup shows. Each client that is in a breakout room
    moves itself there with its mic muted (the device stays open, decision 8) and its camera off, really stopped, and shows
    the back-in-the-main-room dialog. Anyone already in the main room sees only the ending banner: no
-   mute, no dialog. Within two sweep runs the server removes anyone still connected to a breakout engine room. A hidden tab or a sleeping phone is in the main room when it next becomes visible.
+   mute, no dialog. Within two sweep runs the server removes anyone still connected to a breakout engine room (a connection whose pass is under a minute old waits one more run: the engine's list may be older than the pass). A hidden tab or a sleeping phone is in the main room when it next becomes visible.
 7. **The host leaving closes the rooms, and the server has to be told.** No server leave path
    exists today (`call-pass` has none, and leaving only disconnects). This spec adds one: the call's
    leave button tells the server, which sets the host-departure deadline to now + 30 s. A lost
@@ -323,14 +323,14 @@ Desktop and phone get every host and participant action. There is no desktop-onl
 12. **P1865's controls act on the room a person is in.** P1908 lands after P1865, so it owns this:
     mute and remove target the engine room of the person's current room, and Mute all covers every
     room of the call. A remove is stored and refuses
-    the next pass. A mute is stored on the person's place for a minute: a pass granted in that time says so,
+    the next pass. A mute is stored on the person's place: a pass granted in the next 20 seconds says so,
     and the client arrives muted.
 13. **Server actions** (names provisional; `/dev` may rename them and update this spec):
     `chat_call_breakout_open`, `chat_call_breakout_edit`, `chat_call_breakout_close` (with `now`),
     `chat_call_breakout_prompt` (Not now), `chat_call_breakout_help` (ask and cancel: only a person in that
     room; it clears when the host arrives, or when the room empties or closes), `chat_call_leave` (decision
     7), and `call-pass` requests `{ conversationId, room }`,
-    where a missing `room` means the main room. Refusals return named reason codes.
+    where the running call's own id names its main room (the way back: it never starts a call, and is not refused for a late sweep), and a missing `room` is a join that names no place: it lands in the main room and, if the person has a room, invites them to it. `chat_call_leave` carries the number of the pass it was pressed on; one overtaken by a later pass changes nothing. Refusals return named reason codes.
 14. **Older clients.** A client without this release ignores the session and stays in the main
     room. The host sees them in Main call, with a yellow dot if placed. They see a room's thread root as a plain
     line of text, so its body is readable as it stands. A second device of the same person that joins the main call takes over: the server's
@@ -441,7 +441,7 @@ Draft copy, Meet's wording adapted; `'<room>'` is the room's current name.
 | Buttons | Shuffle · Clear · Cancel · Open rooms · Join · Leave · Edit rooms · Save changes · Close rooms · Close rooms now · Move to · Main call |
 | Room delete icon (screen-reader label) | Delete '<room>' |
 | Host banner | Breakout rooms are in session · Ending in N minutes / Breakout rooms are ending in N seconds |
-| Invite banner + dialog | You're invited to '<room>' · Join / Join a breakout room · You've been invited to join '<room>'. You can return to the main call at any time. · Not now · Join |
+| Invite banner + dialog | You're invited to '<room>' · Ending in N minutes (with a timer) · Join / Join a breakout room · You've been invited to join '<room>'. You can return to the main call at any time. · Not now · Join |
 | Joining screen | Joining '<room>' |
 | In-room banner | In '<room>' · Ending in N minutes · Ask for help · Return to main call |
 | Help states | Asked for help · Cancel / Cancel request for help / The host is here |
@@ -449,7 +449,7 @@ Draft copy, Meet's wording adapted; `'<room>'` is the room's current name.
 | Close dialog | Close all breakout rooms? · Everyone will be returned to the main room in N seconds (N = 30, or the timer's remaining seconds if fewer) · Cancel · Close all rooms |
 | Last 30 s banner | In '<room>' · N · When the rooms close, you'll move to the main room and your mic and camera will be turned off · Return to main call |
 | Back dialog | You're back in the main room · Your breakout room has closed and you've been moved to the main room. Your microphone and camera are turned off. · Got it |
-| Thread root | '<room>' · breakout room, opened HH:MM |
+| Thread root | '<room>' · breakout room, opened HH:MM (the stored text has no time, so an older client shows '<room>' · breakout room) |
 
 Banner colours follow Meet: grey for the host in the main call, yellow in a room with a timer,
 blue in a room without one, red in the last 30 seconds, using our design-system tokens.
@@ -482,7 +482,7 @@ blue in a room without one, red in the last 30 seconds, using our design-system 
       and its thread keeps what was said.
 - [ ] Close rooms shows the dialog with 30 seconds (or the timer's remaining seconds when fewer). The
       banners count down and turn red over the last 30 seconds. At the deadline the server refuses
-      room passes, and within 10 seconds of it everyone who was in a room is connected to the main
+      room passes, and within 10 seconds of it everyone who was in a room, with the page visible, is connected to the main
       room without pressing anything, mic muted and camera off, with the Got it dialog. People already
       in the main room keep their mic and camera and see no dialog. Words said in the main room right after a close post where main-room words go. Close rooms now sets the deadline
       to the press. A timer closes the rooms the same way.
@@ -542,15 +542,15 @@ estimate for one session: 14 people (the host and 13 spread as 3, 2, 2, 2, 2, 2 
 | LiveKit participant-minutes | 14 × 15 = 210, the same as one room | A double connection during a move would add minutes; it is tested |
 | LiveKit downstream data | Each person receives at most 3 streams, the visiting host included, instead of 13 | Lower than staying in one room |
 | Supabase function calls | Open: 13 room passes; host visits: 6 × 2 = 12; close: 13 main passes; total = 38 | Moves and retries add to this; no polling |
-| Realtime messages | One session update, 6 thread roots and one assignment row per person on open (1 + 6 + 13 = 20), and the same order on close and on each edit | Rides the chat channel already subscribed |
+| Realtime messages | One update of the call's row per pass and per host action (38 + about 5), and 6 thread roots on open: about 49 changes, each delivered to up to 14 people, so about 690 deliveries | Rides the chat channel already subscribed |
 | Engine reads (sweep) | 7 room listings per call per sweep run instead of 1, which is 6 × 15 ≈ 90 extra listings per session at one run per minute; at most 16 per run with 15 rooms | Server-to-engine requests, unmetered on LiveKit's plans as read |
 | Transcription | Unchanged: microphones × minutes (P1742); rooms change where lines are posted, not how many. A session with rooms always takes the paid cleanup, also once P1861's live text is on | — |
 
 ## Pre-deploy Checklist
 
-- [ ] P1865's migration is on prod first. P1908's own migration, applied by `/push` before the
-      `call-pass` deploy, redefines `_chat_call_host_of` from P1865's latest body with the `group` arm
-      and `host_revoked_at`, and adds the breakout session, rooms and thread roots, assignments, room
+- [ ] P1865's migration is on prod first. P1908's own five migrations, applied by `/push` in order before the
+      `call-pass` deploy, redefine `_chat_call_host_of` from P1865's latest body with the `group` arm
+      and `host_revoked_at`, and add the breakout session, rooms and thread roots, assignments, room
       history, the three deadlines, the leave action, the breakout branch of the cleanup's poster and its segments, and the sweep and pass changes.
 - [ ] `call-pass` redeployed with the target-room pass path and the sweep's room handling.
 - [ ] The transcript cleanup worker (`services/transcribe-room-batch`) redeployed: a round job reads its `segments` when it has them, so an event

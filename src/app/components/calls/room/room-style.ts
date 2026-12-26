@@ -56,6 +56,8 @@ export const ROUND_CARD_HEIGHT = 'max-h-[max(calc(100%-var(--pair-room,40%)),11.
  *  who cannot end it has no question, so closing the point gives all the room back (D102; review r2). */
 export const SHEET_FRAME = {
   phone: `${PHONE_SHEET} bottom-0`,
+  /** P1908: as tall as the screen, its footer above the phone's own bar. */
+  phoneTall: `${PHONE_SHEET} bottom-0 !top-[max(0.5rem,env(safe-area-inset-top))]`,
   phoneAboveTray: `${PHONE_SHEET} ${ABOVE_TRAY} ${HUGS_THE_PICK}`,
   phoneRound: `absolute inset-x-0 ${ABOVE_TRAY} z-40 flex [&_[data-round-area]]:min-h-[11.25rem] [--round-room:calc(100%-var(--tray)-max(0.5rem,env(safe-area-inset-top))-15.125rem-var(--join-line,0px))] [@media(min-height:720px)]:[--round-room:calc(100%-var(--tray)-max(0.5rem,env(safe-area-inset-top))-17.375rem-var(--join-line,0px))] max-h-[max(var(--round-room),11.75rem)] has-[[data-round-area]]:max-h-[max(var(--round-room),16.625rem)] flex-col overflow-hidden rounded-t-2xl bg-background text-foreground shadow-2xl outline-none [@media(max-height:500px)]:top-12 [@media(max-height:500px)]:!max-h-none`,
   desktop: 'my-2 mr-2 flex w-[380px] shrink-0 flex-col overflow-hidden rounded-2xl bg-background text-foreground shadow-2xl outline-none',

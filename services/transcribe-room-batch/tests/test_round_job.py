@@ -479,3 +479,35 @@ def test_presence_reads_each_mic_on_the_aligned_clock(monkeypatch):
         "A": round_clean.Offset(0, 1.0, True), "B": round_clean.Offset(0, 0.9, True)})
     plain = round_clean.clean_round({"A": a, "B": b}, ws, we, lambda wav: "")
     assert plain.present_member_ids == ["A"]
+
+
+# --- P1908: a round cut by breakout room -------------------------------------
+
+def _cut(a, b, ids):
+    return {"start": f"2026-11-01T10:00:{a:02d}+00:00", "end": f"2026-11-01T10:00:{b:02d}+00:00", "member_ids": ids, "compare_ids": ids}
+
+
+def test_two_breakout_rooms_talking_at_once_both_keep_their_words(monkeypatch):
+    log = wire(monkeypatch)
+    run(job(segments=[_cut(0, 20, [A]), _cut(0, 20, [B])]))
+    assert sorted(i["member_id"] for i in log["posted"][0][1]) == [A, B]
+    log = wire(monkeypatch)   # control: the same audio compared as one table keeps only the louder
+    run(job())
+    assert [i["member_id"] for i in log["posted"][0][1]] == [A]
+
+
+def test_a_round_whose_first_piece_is_silent_is_not_an_empty_table(monkeypatch):
+    log = wire(monkeypatch)
+    late = {A: [(END, pcm(10, 6000))], B: [(END, pcm(10, 6000))]}
+    monkeypatch.setattr(pipeline, "load_member_runs", lambda code, mid, refs, lo, hi, heads: late[mid] if hi == END else [])
+    run(job(segments=[_cut(0, 10, [A, B]), _cut(10, 20, [A]), _cut(10, 20, [B])]))
+    assert sorted(i["member_id"] for i in log["posted"][0][1]) == [A, B]
+    assert log["partial"] == 1        # half of each person's round is missing, and the thread says so
+
+
+def test_completeness_is_each_persons_own_time_over_all_pieces():
+    segs = [{"start_ms": 0, "end_ms": 10_000, "member_ids": [A, B]}, {"start_ms": 10_000, "end_ms": 20_000, "member_ids": [A]},
+            {"start_ms": 10_000, "end_ms": 20_000, "member_ids": [B]}]
+    full, half = [(20_000, pcm(20, 100))], [(10_000, pcm(10, 100))]
+    got = pipeline.person_coverage(segs, [{A: full, B: half}, {A: full}, {}], {}, 20_000)
+    assert got == {A: 1.0, B: 0.5}
