@@ -1,7 +1,7 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-26
+Last updated: 2026-12-27
 
 ---
 
@@ -295,6 +295,7 @@ Last updated: 2026-12-26
 - **P968** (Jun 28) Prepare-letter prediction walk reuses reading components (finishes P665) — Radix `DialogOverlay` is null under `modal={false}` so a dimmed scrim needs `modal` (reverses P688 for the recipient dialog, which now overlays the draft page via compose's `location.state` contract instead of a blank `/compose` page); one primary action per view → Seal in `FixedBottomBar`, Preview demoted to outline; renaming a CTA label ("Next Story"→"Continue") breaks `getByRole` selectors — sweep E2E specs
 
 ## Navigation & Routing
+- **P1939** (Dec 27) My Profile / You lit on anyone's profile — one rule (shell-nav `ownProfileRest`) compares the address with your handle (any case) or id; every menu calls it, no inline copy
 - **P1899** (Dec 26) The Android app says where to upgrade — name the page in plain text, never a link; check signed out and signed in on a real phone
 - **P1897** (Dec 22) Support in the Android app gives no buying steps — a prompt rule is not a guarantee; check question, answer and the model's flag
 - **P1840** (Dec 14) No payment offers inside the Android app — search shared menu data too, not only the component in the bug report
@@ -342,6 +343,7 @@ Last updated: 2026-12-26
 - **P1903** (Dec 23) "Get the app" in the public menu — check each menu: logged out, signed in, phone, computer
 
 ## UI / Design System
+- **P1938** (Dec 27) Long name/handle cut off by the profile card on phones — a flex row needs `min-w-0`; only `overflow-wrap:anywhere` (not `break-words`) lets a flex item shrink below its longest word
 - **P1905** (Dec 23) Phone bottom sheets close by swipe — a drawn drag handle is not a gesture; dismissible sheets use vaul at every width
 
 - **P1863** (Dec 26) The call bar is full width and says "Return to call" — while minimised and transcribed one bar only; fold by the capture's own status, never a list of states
