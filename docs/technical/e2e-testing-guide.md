@@ -124,6 +124,8 @@ TEST calls run on **our own LiveKit server**, a container on the self-hosted TES
 
 The switch holds every TEST slot, so say so to other sessions first. It goes back by itself when the proof fails.
 
+**Open every page a call test will visit before the call starts (P1937).** On the local dev server, the first visit to a lazy route that needs a dependency Vite has not optimised yet reloads every open page, and a reload ends the calls in them. A test that opens a profile or a meeting page mid-call can then fail as if the app had dropped the call. Warm those routes in a separate browser context first, with no console listener, as `e2e/p1937-reproduce.spec.ts` does. A page marker (`window.__p1937`) that is gone after the step tells a reload apart from a real drop.
+
 ---
 
 ## Is TEST serving this branch's functions? (P1312)
