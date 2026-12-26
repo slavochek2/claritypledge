@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 465
 severity: high
@@ -11,8 +11,15 @@ exec_model: opus
 exec_effort: high
 tags: [calls, people-panel, profile-link, takeover]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: reproduce
+pipeline_ran: [create-bug, reproduce]
+reproduce_artifact:
+  test_file: e2e/p1937-reproduce.spec.ts
+  root_cause: "Mechanism on prod not reproduced (new tab, hidden call tab, group chat and circle meeting all keep the call on TEST). The name is a target=_blank link, so a second tab of the app is opened during a call; founder decision: open the profile in the same window, where the call screen already minimises to the call bar."
+  confidence: medium
+  surfaces_in_scope: [call-people-panel]
+  surfaces_deferred: []
+  reproduced_at: 2026-12-26
 ---
 
 # P1937: Clicking a name in a call's People panel makes you leave the call
@@ -23,11 +30,15 @@ In a running call, clicking a person's name in the People panel opens their prof
 
 ## Root Cause
 
-Under investigation. The name is a link with `target="_blank"` (`CallPeoplePanel.tsx` lines 45-53), so the call's own tab should not navigate away.
+**The prod mechanism is not reproduced (confidence: medium).** What is known:
 
-Hypothesis (UNVERIFIED): the new tab loads the app signed in as the same account and joins the same call with the same identity. The call engine then reports `taken_over`, and the original tab lets go of the call (`use-direct-leave.ts`, the takeover effect at about line 88).
+- The founder's call was a **circle meeting** (`chat_calls` e33b77c4, 15:26:55-15:35 UTC; 22:28 is UTC+7), not a one-on-one. Its connection log shows the host dropped and rejoined twice and the member once inside two minutes.
+- The name in People is a `target="_blank"` link (`CallPeoplePanel.tsx` 45-53), so every click opens a second tab of the app during the call.
+- The takeover hypothesis is **killed**: no page load joins or resumes a call (the only automatic join is `MeetingLinkPage`, on `/m/<code>`), and a second tab never produced `taken_over` on TEST.
+- On TEST, with the real call engine, none of these dropped the call: a new profile tab in an organisation group chat (headless and headed); the same with the call's tab forced hidden (Playwright keeps a covered tab `visible`, measured, so it is hidden by hand); a circle meeting with the member clicking the host and the host clicking the member.
+- A **page reload** of the call's tab does drop the call: seen on TEST when the dev server reloaded every open page as the profile route first loaded (dev-only; a warmed dev server shows no reload, marker-checked). No prod cause of a reload was found: no deploy that day after 02:01 UTC, the service worker's controller change only checks for an update, the update toast is hidden during a call and never reloads by itself, and Sentry has no errors 15:20-15:40 UTC (control: the same query returns the previous day's errors).
 
-Cheapest disproof: open a profile link in a new tab during a call on TEST, then check whether the original tab's engine failure is `taken_over`, or whether that tab navigated.
+**Fix shape (founder decision, 2026-12-26):** the name still opens the profile, but **in the same window**; the call goes on under the call bar, which returns to the call as everywhere else. Moving to another page already minimises the call screen (`useMinimiseOnNavigation`, `CallScreen.tsx`). No second tab is opened, whatever its effect on prod was.
 
 ## Reproduction Steps
 
@@ -40,7 +51,7 @@ Cheapest disproof: open a profile link in a new tab during a call on TEST, then 
 
 ## Expected Behavior
 
-The call goes on in the call's tab. [FOUNDER DECISION: should the name still open the profile in a new tab, or should the row stop being a link during a call?]
+The name opens the profile in the same window; the call goes on for both under the call bar, and Return to call brings the call screen back (founder decision, 2026-12-26: "still open - maybe not in tab but in same window with opportunity to go back to the call via top bar as everywhere else").
 
 ## Actual Behavior
 
@@ -62,7 +73,7 @@ Reproduce first. If the takeover hypothesis holds, the fix is that opening any p
 
 ## Acceptance Criteria
 
-- [ ] In a running call, clicking a name in People leaves the clicker in the call, and the other person still hears them
+- [ ] In a running call, clicking a name in People opens the profile in the same window; the clicker stays in the call under the call bar, the other person still has them in the call, and Return to call brings the call screen back
 - [ ] Opening any app page in a second tab of the same browser during a call does not end or take over the call in the first tab
-- [ ] Regression test passes: `e2e/p1937-*.spec.ts`
+- [ ] Regression test passes: `e2e/p1937-reproduce.spec.ts` (circle meeting, both directions, plus a hidden second tab)
 - [ ] No console errors during the flow
