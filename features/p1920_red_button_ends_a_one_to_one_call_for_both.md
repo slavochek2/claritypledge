@@ -292,7 +292,7 @@ Added at code review round 3 (Codex 1).
 | Path | Requests per occurrence | Note |
 |---|---|---|
 | End call in a one-to-one (screen, bar, window) | 1 `hang_up` RPC + 1 engine disconnect; when that try fails, 1 retry (after 0.5 to 1.5 s, and only once the tab is shown); while it is owed (until the retry settles), a page close or sign-out sends it once more (P1793's owed-request takeover). At most 3 `hang_up` per press and the failed try's server log line (rules 4 and 5, code review round 6, Codex 3) | Replaces P1793's leave (1 engine disconnect + 1 chat read). The other person no longer sits alone for up to 5 participant-minutes (P1793's alone tail), and a running transcript stops with the call: a saving. |
-| Starting or joining a group or event call from a one-to-one (D3) | +1 `hang_up` RPC, +1 retry when it fails (as above) | Before, the one-to-one was left with an alone tail. |
+| Starting or joining a group, event or meeting call from a one-to-one (D3) | +1 `hang_up` RPC, sent at once even if the tab was hidden while the recording question was answered (rule 3's sixth exception); retry and takeover as above, at most 3 `hang_up` per press | Before, the one-to-one was left with an alone tail. |
 | The held "left the call" line | 0 | A local wait; the screen already ticks once a second. |
 | The floating window's clock | 0 | A 1 s local re-render while a one-to-one departure is held (at most 5 s); no request. |
 | e2e: `expectNoRunningCall` (4 sites) | 1 REST read each when the call has ended; at most 34 over its 30 s poll (Playwright's 100, 250, 500, 1000 ms steps, then 1 s) | Per run: 4 typical, 136 at worst. |

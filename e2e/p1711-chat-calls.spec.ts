@@ -1100,7 +1100,9 @@ test('P1920: A presses End call in the floating window: the call ends for both; 
   await pageA.evaluate(() => {
     const w = window as unknown as { __p1920PressedAt: number | null; documentPictureInPicture: { window: Window | null } };
     w.__p1920PressedAt = null;
-    w.documentPictureInPicture.window?.document.addEventListener('click', (e) => {
+    const pipWindow = w.documentPictureInPicture.window; // review round 11 (Gemini 3): fail here, not after the press
+    if (!pipWindow) throw new Error('p1920: the floating window closed before the press listener was installed');
+    pipWindow.document.addEventListener('click', (e) => {
       if (w.__p1920PressedAt === null && (e.target as Element | null)?.closest?.('[data-testid="floating-call-end"]')) w.__p1920PressedAt = Date.now();
     }, true);
   });

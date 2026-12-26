@@ -58,14 +58,32 @@ describe('P1920 D3: starting another call ends the one-on-one for both', () => {
 
   // New (P1920 D3, founder decision 2026-12-26, metered-services rule 3's sixth exception): the start is the person's own
   // press, so the one-on-one's hang-up goes out even with the tab hidden by the time it is sent.
-  it('a confirmed start while the tab is hidden still sends its one hang-up at once', async () => {
+  // Round 11 (Gemini 2): the tab is hidden while the recording question is up, as the exception describes, and a failed
+  // first try is retried only once the tab is shown.
+  it('a start answered with the tab hidden: one hang-up at once, a failed try retried only once shown', async () => {
     const was = Object.getOwnPropertyDescriptor(document, 'visibilityState');
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    let state = 'visible';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    h.getLiveRecording.mockResolvedValue({ id: 'rec-1' });
+    h.respondCall.mockReset()
+      .mockResolvedValueOnce({ ok: false, reason: 'failed' })
+      .mockResolvedValue({ ok: true, state: { id: 'd1' } });
     try {
       const { hook, start } = mount();
-      await act(async () => { await hook.result.current.room.startRoom('group-1'); });
-      expect(h.respondCall.mock.calls).toEqual([['d1', 'hang_up']]);
+      let done: Promise<void> = Promise.resolve();
+      act(() => { done = hook.result.current.room.startRoom('group-1'); });
+      await waitFor(() => expect(hook.result.current.room.joinNotice.ask).not.toBeNull());
+      state = 'hidden';
+      act(() => hook.result.current.room.joinNotice.answer(true));
+      await act(async () => { await done; });
       expect(start).toHaveBeenCalledTimes(1);
+      await act(async () => { await new Promise((r) => setTimeout(r, 1800)); }); // past the longest retry wait
+      expect(h.respondCall.mock.calls).toEqual([['d1', 'hang_up']]);
+      state = 'visible';
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      await waitFor(() => expect(h.respondCall).toHaveBeenCalledTimes(2));
+      await act(async () => { await new Promise((r) => setTimeout(r, 1800)); });
+      expect(h.respondCall.mock.calls).toEqual([['d1', 'hang_up'], ['d1', 'hang_up']]);
     } finally {
       if (was) Object.defineProperty(document, 'visibilityState', was);
       else delete (document as unknown as Record<string, unknown>).visibilityState;
