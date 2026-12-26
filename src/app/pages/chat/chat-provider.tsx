@@ -42,7 +42,7 @@ import { emitChatResync } from '@/app/data/chat-calls';
 import { useChatNavigate } from './chat-hooks';
 import { useUserScopedReset } from './use-user-scoped-reset';
 import { ChatContext, type ChatContextValue, type ChatEvent, type LocalMessage, type SendInput } from './chat-state';
-import { chatErrorText, compareTimestamps, HOME, unreadChatCount } from './chat-view-model';
+import { chatErrorText, compareTimestamps, routeLevel, unreadChatCount } from './chat-view-model';
 import { MirrorProvider } from './mirror-provider';
 import { AUTHOR_RETRIES, AUTHOR_RETRY_MS, AUTHOR_SOFT_MS, LIST_POLL_MS, REFRESH_DEBOUNCE_MS, SAFETY_POLL_MS } from './chat-timing';
 
@@ -82,7 +82,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   // A different person is a different provider (key = epoch): nothing carries over.
   return (
-    <ChatProviderInner key={current.epoch} userId={userId} enabled={!embedded} listShown={pathname === HOME}>
+    <ChatProviderInner key={current.epoch} userId={userId} enabled={!embedded} listShown={routeLevel(pathname) === 'list'}>
       {/* P1520: the mirror's replies and face, for the same signed-in user */}
       <MirrorProvider enabled={!!userId && !embedded}>{children}</MirrorProvider>
     </ChatProviderInner>

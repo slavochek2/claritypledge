@@ -1,7 +1,7 @@
 /**
  * @file ChatList.tsx
  * @description P1512/P1751/P1852: the chat list — search, a "+" for a new message, the Meeting button, the
- * Inbox / Unread / Partners / Channels tabs, the collapsed Archived row (P1929: first), and the rows.
+ * Inbox / Unread / Partners / Channels tabs, the Archived row (P1929: first in the Inbox; it opens the Archived page here), and the rows.
  * P1801: with no chat besides the mirror, Inbox shows ChatsEmptyState (the signed-in landing has to be worth landing on).
  *
  * Search looks across your own chats by title, exact @handle (findProfileByHandle), connected
@@ -14,9 +14,11 @@ import { AtSign, Plus, Search, X } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { isChatUnread, type ChatSummary } from '@/app/data/chat-service';
-import { ArchivedChats } from './ArchivedChats';
+import { ArchivedPage, ArchivedRow } from './ArchivedChats';
 import { ChatRowMenu } from './ChatRowMenu';
 import { ChatListSearch } from './ChatListSearch';
+import { archivedChats } from './archived-chats';
+import { useArchiveView } from './use-archive-view';
 import { useClarifyChat } from './use-clarify-chat';
 import { useRowLongPress } from './use-row-long-press';
 import { ChannelMark, CountBadge, FOCUS_RING, HOVER, InlineError, ListSkeleton, MirrorMark, PersonMark } from './chat-kit';
@@ -126,6 +128,13 @@ function ChatRow({ chat, active, viewerId, onOpen, onClarify }: { chat: ChatSumm
 // ---------------------------------------------------------------------------
 // The list
 // ---------------------------------------------------------------------------
+/** What stands in for the rows until the chats are read; null once they are. */
+function listStandIn({ status, refresh }: Pick<ReturnType<typeof useChat>, 'status' | 'refresh'>) {
+  if (status === 'loading') return <ListSkeleton />;
+  if (status === 'error') return <InlineError what="your chats" onRetry={() => void refresh()} />;
+  return null;
+}
+
 export function ChatList({ activeId }: { activeId: string | null }) {
   const chat = useChat();
   const go = useChatNavigate();
@@ -133,26 +142,20 @@ export function ChatList({ activeId }: { activeId: string | null }) {
   const clarifyChat = useClarifyChat();
   const [tab, setTab] = useState<ChatTab>('inbox');
   const [query, setQuery] = useState('');
-  const [archivedOpen, setArchivedOpen] = useState(false);
+  const archive = useArchiveView();
   const [composing, setComposing] = useState(false);
   const [meetingOpen, setMeetingOpen] = useState(false);
   const newMessageButton = useRef<HTMLButtonElement>(null);
   const meetingButton = useRef<HTMLButtonElement>(null);
-  const scroller = useRef<HTMLDivElement>(null);
 
   const { chats } = chat;
   const split = useMemo(() => splitChats(chats, tab), [chats, tab]);
+  const archived = useMemo(() => archivedChats(chats), [chats]);
   const unreadTotal = useMemo(() => unreadChatCount(chats), [chats]);
   // The mirror is always there, so "no chats" means no chat besides it.
   const hasOtherChat = chats.some((c) => c.kind !== 'mirror');
   const q = query.trim();
   const emptyScreen = !q && chat.status === 'ready' && tab === 'inbox' && !hasOtherChat;
-
-  const toggleArchived = () => {
-    // P1929: closed from part way down, the chats under the finger vanish; land on the row, not somewhere in the active chats.
-    if (archivedOpen && scroller.current) scroller.current.scrollTop = 0;
-    setArchivedOpen(!archivedOpen);
-  };
 
   // From the list a chat is pushed; with a chat already open beside it (desktop) the new one swaps in its place (chatNav).
   const open = (c: ChatSummary, messageId?: string) => {
@@ -160,6 +163,18 @@ export function ChatList({ activeId }: { activeId: string | null }) {
     // P1521: straight to the thread of an unseen tag; by way of the chat, it would look for the reply among its own messages and report it missing.
     go(chatPath(c.conversationId, messageId ? { messageId } : threadTagToOpen(c)));
   };
+
+  const rows = (list: ChatSummary[]) =>
+    list.map((c) => <ChatRow key={c.conversationId} chat={c} active={c.conversationId === activeId} viewerId={chat.userId} onOpen={open} onClarify={clarifyChat} />);
+  const notReady = listStandIn(chat);
+
+  if (archive.shown) {
+    return (
+      <ArchivedPage pressedAt={archive.pressedAt} onBack={archive.close} ready={!notReady} empty={archived.length === 0}>
+        {notReady ?? <ul aria-label="Archived chats">{rows(archived)}</ul>}
+      </ArchivedPage>
+    );
+  }
 
   return (
     <section aria-label="Chats" className="flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="chat-list">
@@ -224,27 +239,13 @@ export function ChatList({ activeId }: { activeId: string | null }) {
         )}
       </div>
 
-      <div ref={scroller} className={cn('min-h-0 flex-1 overflow-y-auto', archivedOpen && 'scroll-pt-11')} data-testid="chat-list-scroll">
+      <div className="min-h-0 flex-1 overflow-y-auto" data-testid="chat-list-scroll">
         {q ? (
           <ChatListSearch query={q} chats={chats} onOpen={open} onClearSearch={() => setQuery('')} />
-        ) : chat.status === 'loading' ? (
-          <ListSkeleton />
-        ) : chat.status === 'error' ? (
-          <InlineError what="your chats" onRetry={() => void chat.refresh()} />
         ) : (
-          <>
-            {split.archived.length > 0 && (
-              <ArchivedChats count={split.archived.length} open={archivedOpen} onToggle={toggleArchived}>
-                {split.archived.map((c) => (
-                  <ChatRow key={c.conversationId} chat={c} active={c.conversationId === activeId} viewerId={chat.userId} onOpen={open} onClarify={clarifyChat} />
-                ))}
-              </ArchivedChats>
-            )}
-            <ul aria-label="Chats">
-              {split.active.map((c) => (
-                <ChatRow key={c.conversationId} chat={c} active={c.conversationId === activeId} viewerId={chat.userId} onOpen={open} onClarify={clarifyChat} />
-              ))}
-            </ul>
+          notReady ?? <>
+            {tab === 'inbox' && archived.length > 0 && <ArchivedRow ref={archive.row} count={archived.length} onOpen={archive.open} />}
+            <ul aria-label="Chats">{rows(split.active)}</ul>
             {/* P1801: only once the list has loaded (this branch), so a returning person never sees it flash. */}
             {emptyScreen ? (
               <ChatsEmptyState onNewMeeting={() => setMeetingOpen(true)} />

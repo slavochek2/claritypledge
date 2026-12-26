@@ -24,67 +24,77 @@ In Chats, the "Archived (n)" section is the last thing in the list, under every 
 
 > Founder, 2026-12-26: "archived is not at the bottom of all chats, but actually at the top. Should we do the same? If so, please take it on. Let's orient ourselves on one of them, whatever is best fitting in terms of design"
 
+> Founder, 2026-12-26, after trying the first version (which opened the archive in place): "it cannot expand if they can have like many many chats so it's a separate page"
+
 ## Appetite
 
-Blast radius: low, one section of one component (`ChatList.tsx`). Reversibility: git revert, no data change. Decision density: zero left open; the founder delegated which app to follow.
+Blast radius: low, the list column of Chats and one new address under it. Reversibility: git revert, no data change. Decision density: zero left open; the founder chose a separate page and delegated the rest.
 
 ## Solution
 
-Follow WhatsApp: one slim, quiet row above the first chat. Telegram's version is a full-height row with a message preview and a badge, which competes with real chats.
+Follow WhatsApp: one slim, quiet row above the first chat, which opens a page of its own. Telegram's row is full height with a message preview and a badge, which competes with real chats.
 
-- The row is the first thing in the scrolling list, above every active chat, in every tab that has archived chats. Closed, it scrolls away with the list.
-- Left to right: an archive-box icon centred in the same column as the chat avatars, the word "Archived" starting where chat names start, the number of archived chats as plain grey text, and a small chevron.
-- Tapping it opens the archived chats in place, directly under the row, as today; tapping again closes them. It starts closed when Chats is opened, and keeps its open or closed state across tabs, as today.
-- While open, the row stays pinned to the top of the list until its last archived chat has scrolled past, so closing a long archive never needs a scroll back up. It is opaque: chats scrolling under it never show through. Closing it returns the list to the top, with the row in view. The archived chats have a light grey background, behind the rows, so the open chat's blue tint still shows, and a line under the last one, so they are not mistaken for the active chats that now follow them.
-- With no archived chats in the tab, there is no row and no gap.
-- With only archived chats in the tab, today's empty line (or the empty Chats screen) comes after the row, and after the archived chats when they are open.
+**The row**
+- First thing in the Inbox list, above every active chat; it scrolls away with the list. Other tabs do not show it: the page behind it holds every archived chat, not one tab's.
+- Left to right: an archive-box icon centred in the avatars' column, the word "Archived" starting where chat names start, the number of archived chats as plain grey text, a small chevron.
+- With nothing archived there is no row and no gap. With only archived chats, today's empty line (or the empty Chats screen) comes after it.
+
+**The Archived page**
+- A Back arrow and the title "Archived" in place of search, tabs and list; under it one grey line, then every archived chat, newest activity first, with the same rows and row menus as the list.
+- With no chat open it is an address, `/chats/archived`. Back (the arrow, and the browser's or phone's own) goes archived chat, Archived, Chats. Opened directly by its address, the arrow goes to Chats.
+- On desktop it fills the list's column. Beside an open chat the address keeps naming that chat, so opening or closing the archive never closes the chat. A chat opened from the archive keeps the archive beside it.
+- A double press on the row opens the page only; the second press never opens a chat in it.
+- When the last chat is unarchived the page stays and says it is empty.
 
 ## UI Contract
 
 | Element | Value |
 |---|---|
-| Label | `Archived` (unchanged word) |
-| Count | total archived chats in this tab, grey text, no blue badge |
-| Accessible name | `Archived (n)` (unchanged, set as the button's label since the brackets are no longer drawn) |
+| Row label and count | `Archived`, total of all archived chats, grey text, no blue badge |
+| Row accessible name | `Archived (n)` |
 | Row height | at least 44px, shorter than the chat rows (68px minimum) |
+| Page title / Back name | `Archived` / `Back to chats` |
+| Line under the title | `These chats stay archived when new messages arrive.` |
+| Empty page | `No archived chats.` |
 
 ## Alternatives Considered
 
+- **Opening in place under the row** (built first): rejected by the founder, a long archive does not fit in a list.
+- **WhatsApp's "Keep chats archived" setting:** not built. Ours already behaves as that switch turned on: only Archive and Unarchive change a chat's archived mark (`set_chat_state`), a new message never does, and archived chats send no message alerts. The line under the title says so. Turning it off would be new behaviour nobody has asked for.
 - **Telegram's full row with preview:** rejected, too heavy for something people set aside on purpose.
-- **A separate Archived screen (what both apps do on tap):** not in this change. It needs its own phone Back behaviour, and on desktop it must not close the open chat. Opening in place already works.
-- **WhatsApp's count (archived chats with unread messages):** rejected. Our number has always been the total, and changing its meaning was not asked.
+- **WhatsApp's count (archived chats with unread messages):** rejected. Our number has always been the total.
 
 ## Invariants
 
-- The Archived row comes first, then the active chats (P1503 ruled this for the prototype; production has it last until this ships). The order of the active chats does not change.
+- The Archived row comes first, then the active chats (P1503 ruled this for the prototype). The order of the active chats does not change.
 - Unread totals (the Unread tab badge and the Home entry) keep ignoring archived chats.
+- `/chats/archived` counts as the list in the history rules (`routeLevel`) and for the list's own refresh timer.
 
 ## Risks / Non-Goals
 
 | Risk | Label | Note |
 |---|---|---|
-| Opening a long archive pushes active chats down | MITIGATE | Starts closed; the pinned row closes it from anywhere in the archive |
 | Archiving the first chat adds a row at the top and moves the list down by one slim row | ACCEPT | Happens once, and shows where the chat went |
+| Desktop: the archive opened beside a chat is not in the address, so a reload shows the list | ACCEPT | The open chat, which the address names, is what must survive |
 
-- Do NOT change what can be archived, the row menus, search, or the tabs.
-- Do NOT pin or re-sort active chats.
-- Do NOT add a route or a setting.
+- Do NOT change what can be archived, the row menus, search (it still finds archived chats), or the tabs.
+- Do NOT add a setting, or search inside the archive.
 
 ## Done-When
 
-- [x] With archived and active chats, the Archived row comes before the first active chat; the test for it fails on the current code
-- [x] Opening shows the archived chats between the row and the first active chat; closing hides them
-- [x] A tab with no archived chats shows no Archived row
-- [x] A tab whose only chats are archived shows the row, then its empty line; opened, the archived chats come between the two
-- [x] The existing archive and unarchive tests pass unedited
-- [x] In a real browser at 320px, 375px and 1280px: the icon's centre is within 1px of the avatars' centre and the label starts within 1px of the chat names; with 20 archived chats open, the row stays at the top of the list while they scroll, and closing it there returns the list to the top
+- [x] With archived and active chats, the row comes first in the Inbox; it is absent in other tabs, while searching, and with nothing archived
+- [x] Pressing it opens the page with every archived chat and no active one; Back returns to the list
+- [x] The browser's own Back goes archived chat, Archived (at the same scroll position), Chats
+- [x] Desktop: with a chat open, opening and closing the archive leaves that chat open
+- [x] The archive refreshes on the list's timer
+- [x] In a real browser at 320px, 375px and 1280px: the row's icon and word align with the avatars and names within 1px; with 20 archived chats the last one can be reached and the Back arrow stays on screen
 
-## Evidence (2026-12-26)
+## Evidence (2026-12-26, the separate page)
 
-- `src/tests/p1929-archived-row-at-top.test.tsx`: 5 of the first 6 tests failed on the old code; all 7 pass now. `src/tests/p1512-chat-ui.test.tsx` passes unedited.
-- `e2e/p1929-archived-row-at-top.spec.ts`: 3 of 3 (320, 375, 1280), with the chat list's answer replaced by 20 archived and 12 active chats.
-- Separate visual review of the screenshots: no defect in the Archived row. The edge between the last archived and the first active chat was then looked at in its own screenshots (320, 375).
-- Known limitation (code review, LOW, not fixed): with the archive open, a tab without archived chats keeps 44px of keyboard-scroll margin at the top.
+- `src/tests/p1929-archived-row-at-top.test.tsx`: 10 of the 14 rewritten tests failed on the first version; all 15 pass now. `src/tests/p1512-chat-ui.test.tsx` passes with one new test (the refresh timer) and one changed: its two lines that expected the archive to open in place (`aria-expanded`) now expect the page, as the founder decided.
+- `e2e/p1929-archived-row-at-top.spec.ts`: 6 of 6 (320, 375, 1280). The double press opened a chat at every width before the fix.
+- Separate visual review of the screenshots: no defect in the row or the page. Not checked on a real phone.
+- Known, not fixed (LOW): after the last chat is unarchived, Back leaves the keyboard focus nowhere; the browser's Forward into Archived puts it on the Back arrow; an archive opened beside a chat closes when that chat is archived or marked unread.
 
 ## Related
 

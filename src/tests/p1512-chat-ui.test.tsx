@@ -396,7 +396,7 @@ describe('chat list', () => {
     expect(screen.queryByText('Old Night')).not.toBeInTheDocument();
   });
 
-  it('archives a chat through the service and moves it to the collapsed Archived section', async () => {
+  it('archives a chat through the service and moves it to the Archived page (P1929)', async () => {
     renderChat('/chats', chats);
     await screen.findByText('Linus Torvalds', { selector: '[data-testid="row-title"]' });
     fireEvent.contextMenu(rowButton('Linus Torvalds'));
@@ -404,9 +404,8 @@ describe('chat list', () => {
     expect(svc.setChatState).toHaveBeenCalledWith('dm2', { archived: true });
     await waitFor(() => expect(screen.queryByText('Linus Torvalds', { selector: '[data-testid="row-title"]' })).not.toBeInTheDocument());
 
-    const toggle = screen.getByRole('button', { name: /Archived \(1\)/ });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: /Archived \(1\)/ }));
+    expect(await screen.findByRole('heading', { name: 'Archived' })).toBeInTheDocument();
     fireEvent.contextMenu(rowButton('Linus Torvalds'));
     expect(await screen.findByRole('menuitem', { name: 'Unarchive' })).toBeInTheDocument();
   });
@@ -2087,6 +2086,15 @@ describe('final batch', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
     expect(svc.getMyChats.mock.calls.length).toBe(base + 1);
     expect(svc.listMessages.mock.calls.length).toBe(msgBase);
+  });
+
+  it('G (P1929): the Archived page is the list too: it refreshes on the same timer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderChat('/chats/archived', [mirror(), { ...dmChat, archived: true }]);
+    await screen.findByText('Ada Lovelace', { selector: '[data-testid="row-title"]' });
+    const base = svc.getMyChats.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIST_POLL_MS + 1000); });
+    expect(svc.getMyChats.mock.calls.length).toBe(base + 1);
   });
 
   it('G: no list timer on other pages, and none while the tab is hidden', async () => {

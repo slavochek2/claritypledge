@@ -1,5 +1,5 @@
 /**
- * P1929: the Archived row's place, alignment and pinning, measured in a real browser at 320, 375 and 1280.
+ * P1929: the Archived row's place and alignment, and the Archived page it opens, in a real browser at 320, 375 and 1280.
  * A real signed-in member; only the chat list's answer is replaced (20 archived chats and 12 active ones), so
  * nothing is written to the test database beyond the member.
  */
@@ -42,13 +42,17 @@ const shot = async (page: Page, name: string) => {
   if (SHOT_DIR) await page.screenshot({ path: `${SHOT_DIR}/${name}.png` });
 };
 
+const openChats = async (page: Page, width: number, height: number) => {
+  await page.setViewportSize({ width, height });
+  await setTestSession(page, member.email);
+  await page.route('**/rest/v1/rpc/get_my_chats*', (r) =>
+    r.request().method() === 'OPTIONS' ? r.continue() : r.fulfill({ json: ROWS, headers: { 'access-control-allow-origin': '*' } }));
+  await page.goto('/chats');
+};
+
 for (const [width, height] of [[320, 640], [375, 812], [1280, 800]] as const) {
-  test(`${width}px: first in the list, in the rows' columns, pinned while open, back to the top on close`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await setTestSession(page, member.email);
-    await page.route('**/rest/v1/rpc/get_my_chats*', (r) =>
-      r.request().method() === 'OPTIONS' ? r.continue() : r.fulfill({ json: ROWS, headers: { 'access-control-allow-origin': '*' } }));
-    await page.goto('/chats');
+  test(`${width}px: first in the list, in the rows' columns; opens the Archived page, and Back walks chat, Archived, Chats`, async ({ page }) => {
+    await openChats(page, width, height);
 
     const row = page.getByRole('button', { name: 'Archived (20)' });
     const list = page.getByTestId('chat-list-scroll');
@@ -72,35 +76,74 @@ for (const [width, height] of [[320, 640], [375, 812], [1280, 800]] as const) {
     expect(Math.abs(label.x - name.x), 'word above the names').toBeLessThanOrEqual(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'no sideways scroll').toBeLessThanOrEqual(0);
 
+    const heading = page.getByRole('heading', { name: 'Archived' });
+    const stored = page.getByRole('list', { name: 'Archived chats' }).locator('[data-chat]');
+    const back = page.getByRole('button', { name: 'Back to chats' });
     await row.click();
-    await expect(page.locator(`[data-chat="${uuid(101)}"]`)).toBeVisible();
-    await shot(page, `${width}-open`);
-
-    await list.evaluate((el) => { el.scrollTop = 700; });
-    await expect.poll(async () => Math.abs((await box(row)).y - (await box(list)).y), 'pinned while the archive scrolls').toBeLessThanOrEqual(1);
-    // What is painted at the row's middle is the row, not a chat sliding under it.
-    const onTop = await row.evaluate((el) => {
-      const b = el.getBoundingClientRect();
-      return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
-    });
-    expect(onTop).toBe(true);
+    await expect(page).toHaveURL(/\/chats\/archived$/);
+    await expect(heading).toBeVisible();
+    await expect(stored).toHaveCount(20);
+    await expect(firstActive).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'no sideways scroll').toBeLessThanOrEqual(0);
     await page.mouse.move(0, 0);
-    await shot(page, `${width}-open-scrolled`);
+    await shot(page, `${width}-archive`);
 
-    // Keyboard: a chat focused from below comes to rest under the pinned row, not behind it.
-    const focused = page.locator(`[data-chat="${uuid(103)}"]`);
-    await focused.getByRole('button').first().focus();
-    const pinned = await box(row);
-    expect((await box(focused)).y, 'a focused chat is not hidden').toBeGreaterThanOrEqual(pinned.y + pinned.height - 1);
+    // The last archived chat can be reached, and the way back stays on screen.
+    const scroller = page.getByTestId('archived-scroll');
+    await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await expect(stored.last()).toBeInViewport({ ratio: 1 });
+    await expect(back).toBeInViewport({ ratio: 1 });
+    const scrolled = await scroller.evaluate((el) => el.scrollTop);
+    expect(scrolled).toBeGreaterThan(0);
+    await shot(page, `${width}-archive-end`);
 
-    await list.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-    await expect.poll(async () => (await box(row)).y < (await box(list)).y, 'gone once past the archive').toBe(true);
-    await shot(page, `${width}-open-end`);
+    // An archived chat, then the browser's (the phone's) own Back twice.
+    await stored.last().getByRole('button').first().click();
+    await expect(page).toHaveURL(/\/chats\/c\//);
+    if (width >= 1024) await expect(heading, 'the archive stays beside the chat').toBeVisible();
+    else await expect(heading).toBeHidden();
+    await expect(page.getByTestId('no-chat-selected'), 'the chat itself is open').toHaveCount(0);
+    await shot(page, `${width}-archived-chat`);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/chats\/archived$/);
+    await expect(heading).toBeVisible();
+    expect(await scroller.evaluate((el) => el.scrollTop), 'back where the person was in the archive').toBe(scrolled);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/chats$/);
+    await expect(firstActive).toBeVisible();
 
-    await list.evaluate((el) => { el.scrollTop = 700; });
-    await row.click();
-    await expect(row).toHaveAttribute('aria-expanded', 'false');
-    expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
-    await expect(firstActive).toBeInViewport();
+    if (width >= 1024) {
+      // Beside an open chat the archive opens in the column and the chat stays open.
+      await firstActive.getByRole('button').first().click();
+      const open = new RegExp(`/chats/c/${uuid(1)}$`);
+      await expect(page).toHaveURL(open);
+      await row.click();
+      await expect(heading).toBeVisible();
+      await expect(page).toHaveURL(open);
+      await shot(page, `${width}-archive-beside-chat`);
+      await back.click();
+      await expect(firstActive).toBeVisible();
+      await expect(page).toHaveURL(open);
+    }
+  });
+}
+
+for (const [width, height] of [[320, 640], [375, 812], [1280, 800]] as const) {
+  test(`${width}px: a double press on the row opens the Archived page, not a chat in it`, async ({ page }) => {
+    await openChats(page, width, height);
+    const row = page.getByRole('button', { name: 'Archived (20)' });
+    await expect(row).toBeVisible({ timeout: 20_000 });
+    // The lower part of the row, where the page's first chat comes to stand.
+    const r = await box(row);
+    const at = [r.x + r.width / 2, r.y + r.height - 4] as const;
+    await page.mouse.click(...at);
+    await page.waitForTimeout(150); // a person's gap: the page is already there when the second press lands
+    await page.mouse.click(...at, { clickCount: 2 });
+    await expect(page.getByRole('heading', { name: 'Archived' })).toBeVisible();
+    await page.waitForTimeout(500); // a chat opened by the second press would have taken the address by now
+    await expect(page).toHaveURL(/\/chats\/archived$/);
+    // A press after that opens a chat as usual.
+    await page.locator(`[data-chat="${uuid(101)}"]`).getByRole('button').first().click();
+    await expect(page).toHaveURL(new RegExp(`/chats/c/${uuid(101)}$`));
   });
 }

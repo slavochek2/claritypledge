@@ -287,7 +287,7 @@ export default function ClarityPledgeApp() {
           element={<HomeRedirect />}
         />
 
-        {/* P1512/P1545: the chat list (/chats), /chats/c/:id a conversation, /chats/c/:id/t/:id a thread.
+        {/* P1512/P1545: the chat list (/chats), /chats/archived its archive (P1929), /chats/c/:id a conversation, /chats/c/:id/t/:id a thread.
             Signed-out visitors are sent to the feed. */}
         <Route
           path="/chats/*"

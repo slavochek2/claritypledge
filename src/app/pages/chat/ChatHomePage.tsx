@@ -4,6 +4,7 @@
  *
  * The URL says what is open, so Back works and a link opens the same view:
  *   /chats                          the list (desktop: with an empty right pane)
+ *   /chats/archived                 the archived chats, in the list's place (P1929)
  *   /chats/c/:conversationId        a conversation (phone: full screen with its own header)
  *   /chats/c/:conversationId/t/:id  a thread in any chat (P1546: 1:1s and the mirror too) (right panel; full screen on a phone)
  *

@@ -5,7 +5,7 @@
 
 import { EVENT_GRACE_HOURS } from '@/app/data/event-grace';
 import { moreAdvancedVoice } from './voice-view';
-import { parseChatRoute } from './chat-route';
+import { isArchivedPath, parseChatRoute } from './chat-route';
 import { isChatUnread, type ChatMessage, type ChatSummary } from '@/app/data/chat-mappers';
 
 export type ChatTab = 'inbox' | 'unread' | 'partners' | 'channels';
@@ -20,7 +20,7 @@ export const CHAT_TABS: Array<{ id: ChatTab; label: string }> = [
 export const isChannel = (c: Pick<ChatSummary, 'kind'>) => c.kind === 'group' || c.kind === 'event';
 
 // ---------------------------------------------------------------------------
-// Routes: /chats, /chats/c/:conversationId, /chats/c/:conversationId/t/:rootId
+// Routes: /chats, /chats/archived, /chats/c/:conversationId, /chats/c/:conversationId/t/:rootId
 // ---------------------------------------------------------------------------
 export const HOME = '/chats';
 /** Where "Invite a Clarity Partner" goes (the new-message picker, the list's empty hint). */
@@ -49,9 +49,9 @@ export interface ChatNavState {
 }
 type RouteLevel = 'list' | 'chat' | 'thread';
 
-/** What a chat-area path is: the list, a chat (the mirror included), a thread; null anywhere else. */
+/** What a chat-area path is: the list (its Archived page included), a chat (the mirror included), a thread; null anywhere else. */
 export function routeLevel(pathname: string): RouteLevel | null {
-  if (pathname === HOME || pathname === `${HOME}/`) return 'list';
+  if (pathname === HOME || pathname === `${HOME}/` || isArchivedPath(pathname)) return 'list';
   const r = parseChatRoute(pathname);
   if (!r.conversationId) return null;
   return r.rootId ? 'thread' : 'chat';
