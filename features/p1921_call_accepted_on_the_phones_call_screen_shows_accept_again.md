@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 453
 severity: medium
@@ -193,10 +193,17 @@ returned no ruling on what the page shows during a hand-over (both logs searched
 
 ## Acceptance Criteria
 
-- [ ] On a real Android phone with the app, a call accepted on the locked phone's call screen never shows
+- [x] On a real Android phone with the app, a call accepted on the locked phone's call screen never shows
       an Accept button or "is calling you..." in the app afterwards, unless the hand-over failed (AC 4).
-- [ ] From the first screen after unlocking, the app shows the call connecting, not the chat.
-- [ ] The call connects as before, with the microphone asked first when it was not yet allowed.
+      (2026-12-26, S22 Ultra, test app built from main, page = this branch on the test host as build Q;
+      three calls accepted by the founder on the locked phone: the page was read 6 times a second over
+      the WebView debug socket, and `incoming-accept` and `incoming-call` were never present.)
+- [x] From the first screen after unlocking, the app shows the call connecting, not the chat.
+      (Calls 2 and 3: the first visible state was `incoming-connecting` reading "TP Test Partner
+      Connecting… Leave", 15:32:23 and 15:36:01 UTC, then the call screen.)
+- [x] The call connects as before, with the microphone asked first when it was not yet allowed.
+      (Call 1 on a fresh install with the microphone not allowed: Android asked, the founder allowed it
+      (`RECORD_AUDIO` granted, `USER_SET`), and both sides showed two people; calls 2 and 3 connected too.)
 - [x] If the hand-over fails (the caller cancelled meanwhile, or the microphone is refused), the person
       sees what happened and is not left on a connecting screen: the end note for a call that is gone or
       was answered elsewhere, the ordinary card with its microphone help for a refused microphone.
@@ -209,10 +216,17 @@ returned no ruling on what the page shows during a hand-over (both logs searched
       clicks Leave; flow test: giving up before the list loads sends the decline.)
 - [x] Regression test passes for the page half (hand-over set: no Accept in the page). (THE REGRESSION
       test: Accept pressed while the microphone is asked keeps the connecting view.)
-- [ ] No console errors during the flow.
-- [ ] Browser check owed: `/chats/c/<chat>` in the Android app, right after Accept on the locked phone's
+- [x] No console errors during the flow. (The phone WebView's buffered console after calls 1 and 2:
+      no errors or exceptions; warnings only, LiveKit's on hang-up and one realtime channel warning
+      before the call. The caller's page logged no errors in any call.)
+- [x] Browser check owed: `/chats/c/<chat>` in the Android app, right after Accept on the locked phone's
       own call screen — the connecting screen (caller name and picture, "Connecting…", one red Leave, no
       Accept, no rings), then the call screen; and Leave on it declines the call.
+      — seen 2026-12-26 on the S22 Ultra: the connecting screen as described (the test caller has no
+      photo, so the picture is the "TP" initials), no Accept, no rings, then the call screen. Leave on it
+      was not caught on the phone: the screen lasted 1 to 6 s before the call opened, one automatic press
+      came 0.2 s late, and one try hit a leftover call. Founder: close it with that part proven by the
+      tests only (the rendering test clicks Leave; the flow test sends the decline).
 
 ## Related
 
