@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 465
 severity: low
@@ -10,7 +10,6 @@ exec_model: sonnet
 exec_effort: medium
 tags: [profile, mobile, layout]
 disclosure: public
-delivery_stage: fix
 date_resolved: '2026-12-27'
 root_cause: "The header row holding the avatar and the text column was a flex row without min-w-0, so it never shrank to the card, and the name, role and handle could not wrap; the card's overflow-hidden then cut them off"
 resolution: "min-w-0 on the header row; overflow-wrap:anywhere on the name and the role; the handle text in its own wrapping span inside a button that may shrink, with the copy icon kept at full size"
@@ -21,6 +20,7 @@ reproduce_artifact:
   confidence: high
   surfaces_in_scope: [profile-header-name, profile-header-handle]
   reproduced_at: 2026-12-27
+completed_at: 2026-12-26
 ---
 
 # P1938: A profile's name and handle run past the card edge on phones
