@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-26 [product]: The red button ends an answered one-on-one call for both people; other calls keep Leave (P1920)
+
+**Context:** P1793 made the red button Leave in every call. In a one-on-one that left the other person alone in a call that was over in practice, waiting minutes for the server's alone rule to end it.
+**Decision:** (founder, D1 to D3) In an answered one-on-one the red button reads "End call" and ends the call for both; in group, event and meeting calls it reads "Leave" and keeps Rejoin. Closing or reloading the page still only leaves (the 5-minute alone rule covers a dropped connection). Starting or joining another call from a one-on-one ends the one-on-one for both. The hang-up is sent at once, retried once only when the tab is shown, and resent once on page close or sign-out: at most 3 requests per press.
+**Alternatives rejected:** Keep Leave everywhere (the other person sits alone in a finished call). End for both on page close too (a reload or a crash would end the call for the other person).
+**Consequences:** The press-driven hang-ups are rule 3's sixth exception in `docs/technical/metered-services.md`. Open, in the task inbox: the two older hidden-tab hang-ups (INBOX-647), a hang-up from the Android system or a headset, which still only leaves (INBOX-633), and the other side's occasional connection errors as the call ends (INBOX-646).
+**References: [P1920](../features/done/2026-06-10/p1920_red_button_ends_a_one_to_one_call_for_both.md), [P1793](../features/done/2026-06-10/p1793_red_button_leaves_every_call.md), `src/app/contexts/use-direct-leave.ts`, `src/app/contexts/use-start-room.ts`, `e2e/p1711-chat-calls.spec.ts`
+
 ## 2026-12-26 [product]: Leaving the Android app during a video call keeps the other person in Android's own floating window, and closing that window does not end the call (P1910). Founder decision
 
 **Context:** On a phone, leaving a call to look at a map or a message lost the other person's face. Measured on the published app: your picture froze for the other person for about 6 seconds, then your camera stayed off after you came back while its button said it was on. A phone test with set pass criteria came before any building, because nobody knew whether a web view keeps video running in Android's picture-in-picture. It does: 3 of 3 runs of five minutes, with sound and picture both ways.
@@ -63,7 +71,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Decision:** Founder decision: the press sends its one `hang_up` at once from the hidden tab; the retry after a failed try still waits until the tab is shown. Rule 3 gains a sixth exception. A press is a person present, which the rule (written against background polling) does not aim at.
 **Alternatives rejected:** Waiting for the tab: the window's End call would only leave, and the other person would sit alone in the call until the tab came back or the server's alone rule ended it, which is the behaviour P1920 removes everywhere else.
 **Consequences:** One request per press, the cost the call screen and the call bar already have. The exception covers the press only: two older hang-ups that also go out from a hidden tab (a failed join, a switch to another one-on-one) are left for a separate decision (INBOX-647). Extended by the founder on 2026-12-26 (code review round 10, Codex 1) to the press that starts a group, event or meeting call from inside a one-on-one (D3): its hang-up goes out once the other call's recording check (and, for a recorded call, its question) has settled, even if the tab was hidden in between.
-**References:** [P1920](../features/p1920_red_button_ends_a_one_to_one_call_for_both.md), [metered-services.md](technical/metered-services.md) rule 3
+**References:** [P1920](../features/done/2026-06-10/p1920_red_button_ends_a_one_to_one_call_for_both.md), [metered-services.md](technical/metered-services.md) rule 3
 
 ## 2026-12-25 [product]: The call's buttons are one dock from ringing to the call, and the sounds are louder (P1918, founder-tested)
 
@@ -1863,6 +1871,7 @@ entries were not reached in this run. What the check found for the entries that 
 
 ## 2026-12-04 [product]: The red button leaves every call, one-on-one included (P1793)
 
+**Reversed in part 2026-12-26, see "The red button ends an answered one-on-one call for both people; other calls keep Leave".** Still in force: Leave with Rejoin in group, event and meeting calls, and the 5-minute alone rule for a dropped connection.
 **Context:** After P1777, Leave in a group or event call keeps the screen with Rejoin, but End call in a one-on-one call (P1711 D23) still hangs up for both, with no Rejoin. The founder asked for one behaviour.
 **Decision:** Founder chose option A: the red button means Leave in every call. Spec P1793. Verified against the code while reviewing it: the server already ends an answered one-on-one call once one person has been alone for 60 seconds (checked once a minute, so 60 to 120 seconds in practice); closing the tab, signing out and starting another call still send a hang-up for both; P1777's Rejoin goes through the group join path, which the one-on-one connect does not accept as is.
 **Alternatives rejected:** Keep End call for one-on-one (two meanings for one button).
