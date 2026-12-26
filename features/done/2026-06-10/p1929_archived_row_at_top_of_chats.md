@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 457
 workstream: chat
 created_date: '2026-12-26'
 tags: [chat, ui, archive]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: medium
 driver: heuristic
 spec_review_hash: 33d03d60490050d7b14405f674c08a760a7e6b1512572d9441e2e4f1d8873fd0
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-26
 ---
 
 # P1929: Archived chats sit at the top of the chat list
