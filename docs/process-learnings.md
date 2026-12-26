@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 657
+**Next ID:** 658
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6279,5 +6279,16 @@ Found while running the P1529 suites for P1927. e2e/p1529-publish-return.spec.ts
 **due:** week
 
 Seen in a P1927 browser check (a test event in the America/Los_Angeles zone): at 320 px wide the second date line '2:57 PM (UTC-8 Los Angeles)' ends about 10 px past the details card's right border on /events/<slug>; at 375 it fits. P1927 does not change the date line. Fix with a wrap or min-w-0 on that row. Done when a 320 px screenshot with a long zone label keeps the text inside the card.
+
+---
+
+## Tell a third person who joins a Free call that the Free plan is why their time is limited
+
+**ID:** INBOX-657
+**Date:** 2026-12-26
+**Status:** proposed
+**due:** week
+
+Left open by P1899 (decision 2026-12-26 in docs/decisions.md). A person who joins a Free host's call as the third reads when the call ends for them, but not that the host's Free plan is the reason. Needs one sentence from the founder, then a small change to that notice. Drop it if the founder is happy with the notice as it is.
 
 ---
