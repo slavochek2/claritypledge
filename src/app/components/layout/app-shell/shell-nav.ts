@@ -60,7 +60,6 @@ function isUnder(pathname: string, prefix: string): boolean {
 /** A sent letter's overview and a letter's results: both are reached from, and go back to, Artifacts. */
 const LETTER_ARTIFACT_PATH = /^\/letter\/[^/]+\/(overview|results)\/?$/;
 
-/** Active rule per entry. Pure, so it can be tested without rendering. */
 /**
  * P1939: the rest of the address after your own profile (`""`, `"/stories"`, `"/partners/"`), or null when the address
  * is not your own profile. The profile segment is compared with your handle without regard to case, as the router and
@@ -75,13 +74,14 @@ function ownProfileRest(pathname: string, slug: string | null, ownId: string | n
   } catch {
     return null;
   }
-  const mine = (slug !== null && segment.toLowerCase() === slug.toLowerCase()) || (ownId !== null && segment === ownId);
+  const mine = (slug !== null && segment.toLowerCase() === slug.toLowerCase()) || (ownId !== null && segment.toLowerCase() === ownId.toLowerCase());
   return mine ? (m[2] ?? '') : null;
 }
 
 /** "/partners", "/partners/" or below: the Partners entry's page. */
-const PARTNERS_REST = /^\/partners(\/|$)/;
+const PARTNERS_REST = /^\/partners(\/|$)/i;
 
+/** Active rule per entry. Pure, so it can be tested without rendering. */
 export function isShellEntryActive(id: ShellEntryId, pathname: string, slug: string | null, ownId: string | null = null): boolean {
   switch (id) {
     case 'feed':
@@ -106,7 +106,7 @@ export function isShellEntryActive(id: ShellEntryId, pathname: string, slug: str
     case 'profile': {
       // Your own profile only (P1939): another person's profile is no entry's page. Partners pages belong to the
       // Partners entry and a canvas page to Artifacts.
-      if (pathname === '/me' || pathname === '/me/') return true;
+      if (/^\/me\/?$/i.test(pathname)) return true;
       const rest = ownProfileRest(pathname, slug, ownId);
       return rest !== null && !PARTNERS_REST.test(rest) && !isCanvasPathname(pathname);
     }

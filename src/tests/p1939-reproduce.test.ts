@@ -39,6 +39,12 @@ describe('P1939: the profile entry is lit only on your own profile', () => {
     expect(isShellEntryActive('partners', '/p/tom/partners', 'ana')).toBe(false);
     expect(isShellEntryActive('profile', '/p/tom/partners', 'ana')).toBe(false);
   });
+  it('letter case does not matter for the Partners page, /me or your profile id', () => {
+    expect(isShellEntryActive('partners', '/p/ana/Partners', 'ana')).toBe(true);
+    expect(isShellEntryActive('profile', '/p/ana/Partners', 'ana')).toBe(false);
+    expect(isShellEntryActive('profile', '/ME', 'ana')).toBe(true);
+    expect(isShellEntryActive('profile', '/p/USER-ID-1234', 'ana', 'user-id-1234')).toBe(true);
+  });
   it('a malformed address lights nothing', () => {
     expect(isShellEntryActive('profile', '/p/%E0%A4%A', 'ana')).toBe(false);
   });

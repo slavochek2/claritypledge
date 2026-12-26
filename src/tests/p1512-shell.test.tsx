@@ -1080,4 +1080,20 @@ describe('P1939: My Profile and You are lit on your own profile only, in every m
     const link = within(topNav(container) as HTMLElement).getByRole('link', { name: 'My Profile' });
     expect(link.className.includes('text-primary')).toBe(lit);
   });
+  it.each([
+    ['/p/ada/partners', true],
+    ['/p/ada/partners/', true], // trailing slash
+    ['/p/u1/partners', true], // your own Partners page by your profile id
+    ['/p/tom/partners', false], // someone else's
+  ])('the top navigation on %s: Partners lit=%s', (route, lit) => {
+    const { container } = render(
+      <MemoryRouter initialEntries={[route]}>
+        <EventLinksMenu enabled>
+          <SimpleNavigation />
+        </EventLinksMenu>
+      </MemoryRouter>,
+    );
+    const link = within(topNav(container) as HTMLElement).getByRole('link', { name: /Partners/ });
+    expect(link.className.includes('text-primary')).toBe(lit);
+  });
 });

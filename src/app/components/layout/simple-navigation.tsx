@@ -298,6 +298,11 @@ function loginInPhoneHeader(showUserMenu: boolean, isProfilePending: boolean, ha
 }
 
 /** P1939: the shell's rule for "My Profile" (your own profile only), from the signed-in person. */
+/** P1939: the shell's rule for Partners (your own Partners pages, by handle or id, in any letter case). */
+function isMyPartnersPage(pathname: string, slug: string | null, user: { id: string } | null): boolean {
+  return isShellEntryActive("partners", pathname, slug, user ? user.id : null);
+}
+
 function isMyProfilePage(pathname: string, slug: string | null, user: { id: string } | null): boolean {
   return isShellEntryActive("profile", pathname, slug, user ? user.id : null);
 }
@@ -468,7 +473,7 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
         <Link
           to={`${profilePath(partnersSlug)}/partners`}
           className={`flex flex-col items-center justify-center px-4 py-2 min-w-[80px] rounded-md transition-colors ${
-            location.pathname === `${profilePath(partnersSlug)}/partners`
+            isMyPartnersPage(location.pathname, partnersSlug, user)
               ? "text-primary"
               : "text-muted-foreground hover:text-foreground hover:bg-accent"
           }`}
