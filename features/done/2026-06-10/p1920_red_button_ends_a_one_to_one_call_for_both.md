@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: change-request
 drafted_by: fable
 exec_model: opus
@@ -14,16 +14,16 @@ tags:
   - direct-call
 created_date: '2026-12-25'
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [change-request, dev, ship]
 driver: anomaly
 spec_review_hash: 10e0b0d55757ecfb3a43246a2cdf148b84b298bfc0c538efdec63a6a26c471d6
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-26
 ---
 
 # P1920: The red button ends a one-to-one call for both people
 
-> **Redesign of:** [P1793: The red call button means "leave" in every call](done/2026-06-10/p1793_red_button_leaves_every_call.md)
+> **Redesign of:** [P1793: The red call button means "leave" in every call](p1793_red_button_leaves_every_call.md)
 > **What was wrong:** P1793 made the red button mean "leave" in a one-to-one call, as in a meeting. When one
 > person presses it, only that person goes. The other stays in the call alone, reads "{name} left the call.
 > You're the only one here.", and the server ends the call 5 to 6 minutes later. A one-to-one call with one
@@ -50,7 +50,7 @@ evidence of 2026-12-10 was a Wi-Fi switch that ended the call. That case keeps P
 connection is not a hang-up, and the person can rejoin.
 
 This spec reverses the founder's decision of 2026-12-04
-([decisions.md](../docs/decisions.md), "The red button leaves every call, one-on-one included") for a
+([decisions.md](../../../docs/decisions.md), "The red button leaves every call, one-on-one included") for a
 deliberate press of the red button. Before P1793 a one-to-one call ended for both (P1711 D23).
 
 ## Jobs To Be Done
@@ -374,4 +374,4 @@ Verdict: fits; no new recurring request. Per e2e run: about 22 requests typical,
 
 - P1793 (predecessor), P1711 (D23: End call hangs up for both), P1777 (Leave and Rejoin in group calls).
 - P1918 (the dock and the call's sounds): the end sound plays for both people once this spec is built.
-- [decisions.md](../docs/decisions.md) 2026-12-04 [product], "The red button leaves every call, one-on-one included".
+- [decisions.md](../../../docs/decisions.md) 2026-12-04 [product], "The red button leaves every call, one-on-one included".
