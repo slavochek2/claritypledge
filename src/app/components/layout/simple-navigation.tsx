@@ -297,6 +297,11 @@ function loginInPhoneHeader(showUserMenu: boolean, isProfilePending: boolean, ha
   return !showUserMenu && !isProfilePending && !(hasSession && isLoading) && !compact;
 }
 
+/** P1939: the shell's rule for "My Profile" (your own profile only), from the signed-in person. */
+function isMyProfilePage(pathname: string, slug: string | null, user: { id: string } | null): boolean {
+  return isShellEntryActive("profile", pathname, slug, user ? user.id : null);
+}
+
 export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { compact?: boolean; logoOnly?: boolean; publicSite?: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -673,7 +678,7 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
                   <Link
                     to={slug ? profilePath(slug) : "/me"}
                     className={`flex flex-col items-center justify-center px-4 py-2 min-w-[80px] rounded-md transition-colors ${
-                      isShellEntryActive("profile", location.pathname, slug)
+                      isMyProfilePage(location.pathname, slug, user)
                         ? "text-primary"
                         : "text-muted-foreground hover:text-foreground hover:bg-accent"
                     }`}

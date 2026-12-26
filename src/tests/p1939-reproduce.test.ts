@@ -26,6 +26,22 @@ describe('P1939: the profile entry is lit only on your own profile', () => {
     expect(isShellEntryActive('profile', '/p/ana/partners', 'ana')).toBe(false);
     expect(isShellEntryActive('profile', '/p/ana/canvas/q4_plan', 'ana')).toBe(false);
   });
+  it('your own profile by its id, or with different letter case, is still yours', () => {
+    expect(isShellEntryActive('profile', '/p/user-id-1234', 'ana', 'user-id-1234')).toBe(true);
+    expect(isShellEntryActive('profile', '/p/ANA', 'ana')).toBe(true);
+    expect(isShellEntryActive('profile', '/P/ana', 'ana')).toBe(true);
+    expect(isShellEntryActive('profile', '/me/', 'ana')).toBe(true);
+  });
+  it('Partners owns its page with a trailing slash and below; another person\'s Partners page is nobody\'s', () => {
+    expect(isShellEntryActive('profile', '/p/ana/partners/', 'ana')).toBe(false);
+    expect(isShellEntryActive('partners', '/p/ana/partners/', 'ana')).toBe(true);
+    expect(isShellEntryActive('partners', '/p/user-id-1234/partners', 'ana', 'user-id-1234')).toBe(true);
+    expect(isShellEntryActive('partners', '/p/tom/partners', 'ana')).toBe(false);
+    expect(isShellEntryActive('profile', '/p/tom/partners', 'ana')).toBe(false);
+  });
+  it('a malformed address lights nothing', () => {
+    expect(isShellEntryActive('profile', '/p/%E0%A4%A', 'ana')).toBe(false);
+  });
   it('nothing is lit on a profile while your own handle is unknown', () => {
     expect(isShellEntryActive('profile', '/p/tom', null)).toBe(false);
   });

@@ -1045,3 +1045,39 @@ describe('P1512 review round 2 — the phone Me sheet and the Tools sheet', () =
     expect(menu.className).toContain('max-h-[var(--radix-dropdown-menu-content-available-height)]');
   });
 });
+
+describe('P1939: My Profile and You are lit on your own profile only, in every menu that draws them', () => {
+  const profileRowLit = (container: HTMLElement) =>
+    within(sidebar(container)!).getByRole('link', { name: 'My Profile' }).getAttribute('aria-current') === 'page';
+  // You covers your profile and your Partners (bottom-nav meActive), so it is lit on both.
+  const youTabLit = () => screen.getByTestId('bottom-nav-me').className.includes('text-blue-600');
+
+  it.each([
+    ['/p/tom', false, false],
+    ['/p/tom/stories', false, false],
+    ['/p/tom/partners', false, false],
+    ['/p/ada', true, true],
+    ['/p/ADA', true, true],
+    ['/p/u1', true, true], // your own profile by its id
+    ['/p/ada/partners/', false, true], // your Partners page, trailing slash and all: You, not My Profile
+  ])('on %s: sidebar My Profile lit=%s, phone You lit=%s', (route, profileLit, youLit) => {
+    const { container } = renderLayout(route);
+    expect(profileRowLit(container)).toBe(profileLit);
+    expect(youTabLit()).toBe(youLit);
+  });
+
+  it.each([
+    ['/p/tom', false],
+    ['/p/ada', true],
+  ])('the top navigation on %s: My Profile lit=%s', (route, lit) => {
+    const { container } = render(
+      <MemoryRouter initialEntries={[route]}>
+        <EventLinksMenu enabled>
+          <SimpleNavigation />
+        </EventLinksMenu>
+      </MemoryRouter>,
+    );
+    const link = within(topNav(container) as HTMLElement).getByRole('link', { name: 'My Profile' });
+    expect(link.className.includes('text-primary')).toBe(lit);
+  });
+});

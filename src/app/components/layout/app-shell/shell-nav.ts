@@ -61,7 +61,28 @@ function isUnder(pathname: string, prefix: string): boolean {
 const LETTER_ARTIFACT_PATH = /^\/letter\/[^/]+\/(overview|results)\/?$/;
 
 /** Active rule per entry. Pure, so it can be tested without rendering. */
-export function isShellEntryActive(id: ShellEntryId, pathname: string, slug: string | null): boolean {
+/**
+ * P1939: the rest of the address after your own profile (`""`, `"/stories"`, `"/partners/"`), or null when the address
+ * is not your own profile. The profile segment is compared with your handle without regard to case, as the router and
+ * the profile lookup treat it, or with your profile id, since some links still address a profile by id.
+ */
+function ownProfileRest(pathname: string, slug: string | null, ownId: string | null): string | null {
+  const m = /^\/p\/([^/]+)(\/.*)?$/i.exec(pathname);
+  if (!m) return null;
+  let segment: string;
+  try {
+    segment = decodeURIComponent(m[1]);
+  } catch {
+    return null;
+  }
+  const mine = (slug !== null && segment.toLowerCase() === slug.toLowerCase()) || (ownId !== null && segment === ownId);
+  return mine ? (m[2] ?? '') : null;
+}
+
+/** "/partners", "/partners/" or below: the Partners entry's page. */
+const PARTNERS_REST = /^\/partners(\/|$)/;
+
+export function isShellEntryActive(id: ShellEntryId, pathname: string, slug: string | null, ownId: string | null = null): boolean {
   switch (id) {
     case 'feed':
       return pathname === FEED_PATH;
@@ -78,12 +99,17 @@ export function isShellEntryActive(id: ShellEntryId, pathname: string, slug: str
       return isUnder(pathname, ARTIFACTS_PATH) || isCanvasPathname(pathname) || LETTER_ARTIFACT_PATH.test(pathname);
     case 'events':
       return isUnder(pathname, '/events');
-    case 'partners':
-      return !!slug && pathname === `${profilePath(slug)}/partners`;
-    case 'profile':
-      // Your own profile only (P1939): another person's profile is no entry's page. /p/:slug/partners belongs to the
+    case 'partners': {
+      const rest = ownProfileRest(pathname, slug, ownId);
+      return rest !== null && PARTNERS_REST.test(rest);
+    }
+    case 'profile': {
+      // Your own profile only (P1939): another person's profile is no entry's page. Partners pages belong to the
       // Partners entry and a canvas page to Artifacts.
-      return pathname === '/me' || (!!slug && isUnder(pathname, profilePath(slug)) && !pathname.endsWith('/partners') && !isCanvasPathname(pathname));
+      if (pathname === '/me' || pathname === '/me/') return true;
+      const rest = ownProfileRest(pathname, slug, ownId);
+      return rest !== null && !PARTNERS_REST.test(rest) && !isCanvasPathname(pathname);
+    }
   }
 }
 
@@ -96,7 +122,8 @@ export function isShellEntryActive(id: ShellEntryId, pathname: string, slug: str
  */
 export function useShellEntries(): ShellEntry[] {
   const { pathname } = useLocation();
-  const { slug, isProfilePending } = useNavAuthState();
+  const { slug, isProfilePending, user } = useNavAuthState();
+  const ownId = user?.id ?? null;
   // P1545: the Artifacts badge is unread "Shared with you" (letters sent to you + canvases shared with you).
   const { count: unreadShared } = useUnreadSharedCount();
   const { invite } = useOpenLiveInvite();
@@ -115,7 +142,7 @@ export function useShellEntries(): ShellEntry[] {
     Icon: LucideIcon,
     badge = 0,
     badgeNoun = 'unread',
-  ): ShellEntry => ({ id, label, to, Icon, active: to !== null && isShellEntryActive(id, pathname, slug) && !(id === 'events' && onTodays), badge, badgeNoun });
+  ): ShellEntry => ({ id, label, to, Icon, active: to !== null && isShellEntryActive(id, pathname, slug, ownId) && !(id === 'events' && onTodays), badge, badgeNoun });
 
   // P1801: Chats first, then Feed (a newspaper, not RSS); each surface still picks its own ids and order below.
   const entries: ShellEntry[] = [
