@@ -4,7 +4,7 @@
  * gets a full-screen "please update" screen with the Google Play link. It never covers a call (P1928): it is away
  * from the first ring until the call screen is closed, and it lies under the incoming call card (z-[80]), so a call
  * the page learns about late still shows. It stays off /live and /transcribe, as the site's own update notice does.
- * [DRAFT COPY: awaiting founder approval.]
+ * Text approved by the founder, 2026-12-26.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -39,7 +39,7 @@ export function StoreAppUpdateGate() {
         Update the app
       </h1>
       <p className="max-w-sm text-base text-gray-700">
-        This version is no longer supported.
+        This version no longer works with ClarityPledge. Update it to continue. You won&apos;t lose anything.
       </p>
       <Button asChild size="lg" className="min-h-10">
         <a href={storeListingUrl()}>Update in Google Play</a>

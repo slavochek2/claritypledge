@@ -67,8 +67,7 @@ It must be on main before version 4 (P1910) is built, or that version too calls 
 - Both read as a problem (exit 1). When no release is owed, `/push` gets the state `force-waiting` or `stuck`: it reports the line, and for `stuck` proposes `--force-update off` and a push at once.
 
 **6. The screen** stays hidden from the first ring, in either direction, until the call screen is closed, including a call accepted on the phone's own screen while the page still loads. It uses a signal of its own: the existing one also steers the chat list, answering and the website's update notice. It is also drawn below the call screens, so a call the page learns about late appears over it. It stays off `/live` and `/transcribe`, as the website's update notice does. Its text:
-- Now (draft): "Update the app" / "This version is no longer supported." / button "Update in Google Play".
-- [FOUNDER DECISION: approve or change this text]
+- "Update the app" / "This version no longer works with ClarityPledge. Update it to continue. You won't lose anything." / button "Update in Google Play" (founder, 2026-12-26).
 
 **Not covered by the founder's words, decided here:** a public file says which version is required, never why. If the reason is a security problem, the reason stays out of the commit too.
 
@@ -80,6 +79,9 @@ It must be on main before version 4 (P1910) is built, or that version too calls 
 | The minimum is edited by hand, past the check | MITIGATE | `/day` compares it with Google's live version |
 | A page already open keeps the old minimum | ACCEPT | It applies at the next page load |
 | The founder says force, then nobody pushes | MITIGATE | `/day` keeps showing it |
+| The push after a raise fails, and Google withdraws the version before the next one | MITIGATE | `--prepare` asks Google again while the raise is not on origin/main, and puts the wait back |
+| A lifted forced update is never pushed | MITIGATE | `/day` says people are still asked to update |
+| A fully released version is halted by hand in Play Console after the minimum is live | ACCEPT | Known limitation: `--check` does not read the rollout percentage, which would cost four more requests every time. Whoever halts it runs `--force-update off` |
 | A second forced version replaces the first, which then never applies alone | ACCEPT | The newer one covers it; the command says what it replaced |
 
 **Non-Goals**
@@ -87,6 +89,20 @@ It must be on main before version 4 (P1910) is built, or that version too calls 
 - Do NOT use Google's in-app update dialog.
 - Do NOT force versions 2 and 3 off as part of this work.
 - Do NOT change the website's own new-version prompt (P1416).
+
+## Cost Budget
+
+Google Play Developer API (registry row in [metered-services.md](../docs/technical/metered-services.md)). It costs no money. All calls come from a command somebody runs, never from a user's phone, a timer or a retry.
+
+| Measure | Per user | Per hour | Per script run |
+|---|---|---|---|
+| Listing releases (own, unpublished limit) | 0 | 0 on its own | `--prepare`: 1 while a force waits or is not pushed yet, else 0. `--check`: 1, as before |
+| Other publishing calls | 0 | 0 on its own | `--prepare`: 1 draft + 2 reads + 1 delete = 4 for the raise, and 4 more when the version step asks: 8. `--check`: up to 4, as before |
+| Egress, log lines | 0 | 0 | a few kB of JSON; none of our own logs |
+
+1. **Fits today?** Yes against the published limit: one `/push` is at most 1 + 8 + 1 + 4 = 14 calls, the limit is 3,000 a minute. For listing, `2 x pushes + 1 x /day runs` a month, and the first term is 1 instead of 2 unless a force waits. Google publishes no figure for it, so a refusal is planned for: the raise waits for the next push, and nothing is retried.
+2. **Fits at 10x?** The same: 140 calls a minute against 3,000. Listing degrades to waiting longer, never to a wrong raise.
+3. **Upgrade:** none needed; Google raises limits on request, free.
 
 ## Alternatives Considered
 
@@ -106,10 +122,10 @@ It must be on main before version 4 (P1910) is built, or that version too calls 
 - [ ] Recording a forced update is refused for versions 2 and 3 and for one never uploaded; `none` takes back a waiting one and an unpushed raise; after `off`, the next `--prepare` raises nothing
 - [ ] `/day` says "Forced update waiting" from the decision until the raised minimum is on the live main, also with Google unreadable, and stops then; a minimum above the live version reads as people being stuck
 - [ ] Each new rule of the release script was seen to fail its test when removed (`scripts/test-p1925-android-release.sh --mutants`), and each rule of the screen likewise in its own test
-- [ ] The founder saw and approved the `/push` and `/day` changes before they were applied
+- [x] The founder saw and approved the `/push` and `/day` changes before they were applied
 - [ ] On a real phone, test app on the test site with the minimum raised there: a build named 1.0 gets the screen and its button opens Google Play; a build named 1.4 does not get it
 - [ ] On a real phone, the old test build, started from closed by a ring: the call can be answered and runs without the screen, which comes back after it; the same for an outgoing call
-- [ ] The founder approved the screen's text, and the draft mark is gone from the code
+- [x] The founder approved the screen's text, and the draft mark is gone from the code
 - [ ] The P1910 session was told that version 4 may be built
 
 ## Related
