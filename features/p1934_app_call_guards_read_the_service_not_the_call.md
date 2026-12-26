@@ -29,7 +29,7 @@ The page tells the app a call connected or ended (`StoreShellPlugin.callState`).
 - `MainActivity.openCallChat`: a chat notification during a call only brings the app forward `if (OngoingCallService.isRunning())`, same gap.
 - `MainActivity` `shouldOverrideUrlLoading`: the Google sign-in Custom Tab rule "not during a call" reads `isRunning()`.
 
-Separately, when the WebView loads a new document during a call (the page reloads itself, or fails and shows Retry), the page that held the call is gone and never says "ended": `currentConv` and, if it started, the service and its notification stay for the rest of the process. `callView.forget()` runs then; nothing clears the call.
+Separately, a call can be recorded for a page that no longer exists. P1933 ends the call's record when a new top-level page starts (`onPageStarted`), but a `callState("connected")` already on its way from the old page can be handled after that (plugin calls reach the UI thread later), so `currentConv`, the service and its notification stay for the rest of the process, and the phone's Back stays held.
 
 UNVERIFIED on a phone: how often the service is refused in practice.
 
@@ -43,7 +43,7 @@ UNVERIFIED on a phone: how often the service is refused in practice.
 1. Android 12 or later, test app. Start a call, put the app in the background before it connects, so the service is refused (logcat: "call service not started").
 2. With the call connected, open a claritypledge.com link from another app.
 3. Observe: the page reloads and the call drops.
-4. Separately: during a call, make the page reload (or lose the network until Retry shows). Observe: the call notification stays, and the app still treats a call as on.
+4. Separately (a race, hard to hit by hand): the page reports "connected" while a new top-level page is starting. Observe: the call notification stays, and the app still treats a call as on.
 
 **Reproduction rate:** read from the code; not yet driven on a phone.
 
@@ -66,10 +66,10 @@ As in Root Cause.
 
 ## Fix Approach
 
-Read `OngoingCallService.callOn()` in the three guards. On a new top-level document in `onPageStarted` while a call is on, end it as "ended" does (`OngoingCallService.stop`). Lands after P1933 (which adds `callOn()`), and coordinates with P1930, which also edits `openCallChat`.
+Read `OngoingCallService.callOn()` in the three guards. Ignore a `callState` that arrives from a page already replaced (for example a page generation number the app hands the page with each load and checks on each call). Lands after P1933 (which adds `callOn()` and ends the record in `onPageStarted`), and coordinates with P1930, which also edits `openCallChat`.
 
 ## Acceptance Criteria
 
 - [ ] With the service refused, a link or a chat notification during a call does not reload the page; the call goes on.
-- [ ] After the page holding a call reloads, the call notification is gone and the phone's Back goes back a page again.
+- [ ] A "connected" that arrives after its page was replaced does not record a call: no notification, and the phone's Back goes back a page.
 - [ ] A JVM test for each decision, failing before the fix.
