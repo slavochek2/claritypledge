@@ -6,11 +6,11 @@
  * the page learns about late still shows. It stays off /live and /transcribe, as the site's own update notice does.
  * Text approved by the founder, 2026-12-26.
  */
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useCallPresent, useCallShown } from '@/app/contexts/call-presence';
-import { isStoreAppTooOld, refreshStoreAppVersion, storeListingUrl } from '@/lib/store-app';
+import { isStoreAppTooOld, refreshStoreAppVersion, storeListingUrl, subscribeStoreApp } from '@/lib/store-app';
 import { handedOverCall, subscribeHandover } from '@/lib/store-app-calls';
 
 export function StoreAppUpdateGate() {
@@ -20,14 +20,10 @@ export function StoreAppUpdateGate() {
   const handedOver = useSyncExternalStore(subscribeHandover, handedOverCall, () => null);
   const { pathname } = useLocation();
   // The Capacitor app reports its version only when asked; redraw once the answer is in.
-  const [, setAsked] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void refreshStoreAppVersion().then(() => { if (live) setAsked(true); });
-    return () => { live = false; };
-  }, []);
+  const tooOld = useSyncExternalStore(subscribeStoreApp, () => isStoreAppTooOld(), () => false);
+  useEffect(() => { void refreshStoreAppVersion(); }, []);
   if (inCall || callShown || handedOver !== null || /^\/(live|transcribe)(\/|$)/.test(pathname)) return null;
-  if (!isStoreAppTooOld()) return null;
+  if (!tooOld) return null;
   return (
     <div
       role="dialog"

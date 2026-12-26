@@ -89,6 +89,13 @@ export function detectStoreApp(): StoreAppInfo | null {
 }
 
 let cached: StoreAppInfo | null | undefined;
+const listeners = new Set<() => void>();
+
+/** Tells when the app has named its version (P1928): what depends on it is drawn again. */
+export function subscribeStoreApp(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
 
 export function getStoreAppInfo(): StoreAppInfo | null {
   if (cached === undefined) cached = detectStoreApp();
@@ -115,6 +122,7 @@ export async function refreshStoreAppVersion(): Promise<StoreAppInfo | null> {
     if (typeof version === 'string' && VERSION_RE.test(version)) {
       cached = { shell: 'capacitor', version };
       persist(cached);
+      listeners.forEach((l) => l());
     }
   } catch { /* plugin refused or missing: version stays as it was */ }
   return getStoreAppInfo();

@@ -482,7 +482,9 @@ def live_version(states):
 def force_waits(tip):
     """(version, what a forced update or its lifting still waits for), or None. The decision is read from the main checkout (it is made
     after a push), whether it is done from origin/main."""
-    (low, waiting), (tip_low, _) = minimum_at("HEAD"), minimum_at(tip)
+    (low, waiting), (tip_low, tip_waiting) = minimum_at("HEAD"), minimum_at(tip)
+    if (low, waiting) == minimum_at(git("merge-base", "HEAD", tip).strip()):  # nothing decided here, only behind the live main
+        low, waiting = tip_low, tip_waiting
     if below(low, tip_low):
         return int(tip_low.split(".")[-1]), f"Forced update to version {tip_low} is lifted here, but people are still asked to update until the next /push"
     if waiting is not None and below(tip_low, name_for(waiting)):
@@ -574,7 +576,9 @@ def changes():
 def not_yet(waiting):
     """Why a forced update to this version cannot take effect now, or None: nobody may be stuck behind it (R11)."""
     google = Google()
-    live = live_version(google.states())
+    # The tracks first: a change to "everyone" sent between the two reads then shows as not complete, or as in review.
+    (tracks, why), states = ask_tracks(), google.states()
+    live = live_version(states)
     if live < waiting:
         return f"Google has not published version {waiting} yet, live is {live}"
     rec, name = releases_known(None), name_for(waiting)
@@ -584,7 +588,6 @@ def not_yet(waiting):
         raise Refused(f"live version {live} calls itself {version_name(rec[live])}, so a minimum of {name} would lock out everyone")
     if live in google.pending:  # published to a percentage, and "to everyone" is what the draft would show already
         return f"a change to version {live} is still in review at Google"
-    tracks, why = ask_tracks()
     if why:
         raise Unproven(why)
     if tracks[PRODUCTION].get(live) != "completed":  # a release to a percentage is published too

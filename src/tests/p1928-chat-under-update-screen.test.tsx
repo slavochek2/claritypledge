@@ -95,6 +95,15 @@ describe('a chat under the update screen', () => {
     expect(setChatInView.mock.calls.map((c) => c[0].conversationId)).not.toContain(A);
   });
 
+  it('is no longer in view once the app names its old version, although nothing else redraws the chat', async () => {
+    app('0.5');
+    render(page(ready, false));
+    expect(setChatInView.mock.calls.at(-1)?.[0].conversationId).toBe(A);
+    await settle();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(setChatInView.mock.calls.at(-1)?.[0].conversationId).toBeNull();
+  });
+
   it('is read as before in an app that is new enough', async () => {
     app('99.0');
     render(page(ready, false));

@@ -63,6 +63,8 @@ muts={
  "R11-raised-early":('    if live < waiting:\n','    if False:\n'),
  "R11-percentage-is-enough":('    if tracks[PRODUCTION].get(live) != "completed":','    if False:'),
  "R11-rollout-still-with-google":('    if live in google.pending:','    if False:'),
+ "R11-reads-in-the-wrong-order":('(tracks, why), states = ask_tracks(), google.states()','states, (tracks, why) = google.states(), ask_tracks()'),
+ "R11-behind-reads-as-lifted":('        low, waiting = tip_low, tip_waiting\n','        pass\n'),
  "R11-live-name-unchecked":('    if below(version_name(rec[live]), name):\n','    if False:\n'),
  "R11-unrecorded-live":('    if live not in rec:\n        raise Unproven(f"version {live} is live, but {RECORD} does not say which commit it is")\n','    if live not in rec:\n        rec[live] = "HEAD"\n'),
  "R11-wait-kept-after-raise":('else name, None, f"feat','else name, waiting, f"feat'),
@@ -157,6 +159,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if e and s.command=="GET": return s.out(200,{"track":e.group(1),"releases":[{"versionCodes":[c],"status":"inProgress" if c in g.get("partial",[]) else "completed"} for c in g.get(e.group(1),{})]})
         if s.command=="DELETE": return s.out(200,{})
         if m and m.group(1) in g.get("quota",[]): return s.out(403,{"error":{"message":"Listing releases quota exceeded."}})
+        if m and g.get("submitted"): json.dump(g["submitted"],open(T+"/google.json","w")) # someone sends a change right after this answer
         if m: return s.out(200,{"releases":[{"releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_"+st,"activeArtifacts":[{"versionCode":int(c)}]} for c,sts in g.get(m.group(1),{}).items() for st in sts.split()]})
         if s.path.endswith("/edits"): return s.out(200,{"id":"e1"})
         if "/bundles" in s.path: return s.out(200,{"versionCode":g["uploads_as"]})
@@ -412,6 +415,7 @@ google '{"down":true}'; OUT="$(prep)"; is "Google unreadable: not raised" "1 4" 
 waits "Google unreadable" unknown
 google '{"production":{"4":"PUBLISHED"},"partial":["4"]}'; prep > /dev/null; is "published to a percentage: not raised" "1 4" "$(low)"
 for st in IN_REVIEW QUEUED APPROVED_NOT_PUBLISHED; do google "{\"production\":{\"4\":\"PUBLISHED $st\"}}"; prep > /dev/null; is "to a percentage, everyone $st: not raised" "1 4" "$(low)"; done
+google '{"production":{"4":"PUBLISHED"},"partial":["4"],"submitted":{"production":{"4":"PUBLISHED IN_REVIEW"}}}'; prep > /dev/null; is "everyone sent between the two reads: not raised" "1 4" "$(low)"
 waits "published, nothing owed" force-waiting
 google '{"production":{"9":"PUBLISHED"}}'; prep > /dev/null; is "a live version nobody recorded: not raised" "1 4" "$(low)"; waits "and the wait is still shown" force-waiting
 google '{"production":{"4":"PUBLISHED"}}'; OUT="$(prep)"; is "published: raised, with no app change" "1.4 None" "$(low)"; has "and the push says so" "$OUT" "FORCED UPDATE"
@@ -427,6 +431,7 @@ google '{"production":{"2":"PUBLISHED"}}'; has "a minimum above the live version
 google '{"production":{"3":"PUBLISHED"}}'; has "also when our record does not know the live version" "$(day_says)" "PEOPLE ARE STUCK"
 google '{"production":{"4":"PUBLISHED"}}'; has "none does not lift a live one" "$(force none)" "nothing waits"; is "it stays" "1.4 None" "$(low)"
 rm -f "$COMMON"/cp-android-live.json; echo '{"live": 2}' > "$COMMON/cp-android-live.json"; google '{"down":true}'; hasnt "an old answer never says stuck" "$(day_says)" "STUCK"
+H=$(git rev-parse HEAD); git reset -q --hard "$W"; google '{"production":{"4":"PUBLISHED"}}'; hasnt "a checkout behind the live main lifts nothing" "$(day_says)" "lifted here"; git reset -q --hard "$H"
 google '{"production":{"4":"PUBLISHED"}}'; has "off lifts it" "$(force off)" "lifted"; has "until it is pushed /day says so" "$(day_says)" "CHECK cp.android problem Forced update to version 1.4 is lifted here"; prep > /dev/null; is "and the same push raises nothing" "1 None" "$(low)"; git push -q origin main; quiet "lifted"
 has "off again has nothing to do" "$(force off)" "nobody is forced"
 git reset -q --hard "$W"; git push -qf origin main; has "none takes back a waiting one" "$(force none)" "taken back"; is "and nothing waits" "1 None" "$(low)"
