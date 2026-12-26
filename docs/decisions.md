@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-25 [technical]: A reminder the cron reaches late is sent once, up to 2 h after its time, while it is still the day before the event (P1922)
+
+**Context:** The event-email dispatcher runs every 30 minutes and only took reminder times still in the future. A registration made inside the last half hour before its reminder time, an edit, an uncancel or a failed send in that half hour left a reminder that no tick could ever pick up, and the daily overdue check counted it forever. One prod row hit it in 120 days; the person had the confirmation email.
+**Decision:** The dispatcher also takes a reminder time up to 2 hours past and sends it at once, while it is still the day before the event in the event's time zone. Before a late send it reads the send log (written before the message id is stored), so a reminder Mailgun already accepted is never sent twice, whichever writer stored the time. Times only a few seconds past (5 s margin) are queued for their time as before, not treated as late.
+**Alternatives rejected:** Not storing a reminder time when it is less than one tick away (the first plan): it left the edit, uncancel and failed-send paths broken and dropped reminders people were promised. A per-minute cron: more invocations for one row in four months.
+**Consequences:** Late reminders arrive up to 30 minutes after their time instead of never. The overdue check should only see real failures. The one stuck prod row was cleared by hand on 2026-12-25.
+**References:** [p1922 spec](../features/done/2026-06-10/p1922_late_rsvp_reminder_falls_between_cron_ticks.md), `supabase/functions/_shared/event-dispatch.ts`
+
 ## 2026-12-26 [product]: A host's Remove takes a person out of this call only; the registration and the chat stay, and only the host lets them back in (P1865)
 
 **Context:** P1865 gives a meeting or event host three call controls: mute one person, mute all, remove from the call. Removing someone from an event already existed on the event page (P1700, P1703), where it cancels the registration. The founder questioned whether a call removal should do the same.
