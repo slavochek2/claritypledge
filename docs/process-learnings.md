@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 652
+**Next ID:** 657
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6037,18 +6037,7 @@ On the Android store app, a one-to-one call ended from the system or a headset b
 
 ---
 
-## Publish Android app build 3 on Google Play, and make /push notice when an app release is owed
-
-**ID:** INBOX-634
-**Date:** 2026-12-25
-**Status:** proposed
-**due:** week
-
-The fix for Back after Google sign-in (P1913, commit 05d099e7a) is on main but not in the Play Store app, which is still build 2. Nothing tells the founder when app code is merged but not released: /push and /day do not look at `android/app/`. Founder asked for both on 2026-12-25: publish it, and fix the procedure so it cannot be forgotten.
-
-Proposed: record the commit of each Play release; /push compares `android/app/` with it, builds and uploads a new version, and asks once before it goes to everyone; /day keeps showing a release that is owed until Google has published it. Done when build 3 is live on Google Play and a test shows /push and /day both report an unreleased app change.
-
----
+<!-- Resolved 2026-12-26: "Publish Android app build 3 on Google Play, and make /push notice when an app release is owed": Google reports version 3 live; P1925 is on origin/main -->
 
 ## Run the two call tests changed by P1894 on the shared TEST server
 
@@ -6169,5 +6158,126 @@ On a phone, when the other person leaves a video call and your own camera is on,
 **due:** month
 
 A dismissible notice for people on an older app version, next to the blocking "Update the app" screen. Left out of the forced-update work on purpose (founder, 2026-12-25): worth building once the app has more users. Drop it if Google Play's automatic updates turn out to bring nearly everyone to the newest version within days.
+
+---
+
+## P1920: the other person's call sometimes logs LiveKit data-channel errors when a one-on-one is ended for both
+
+**ID:** INBOX-646
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+Seen once in about ten TEST runs of the P1920 End call e2e (2026-12-25, branch feature/p1920-end-call-for-both): B's page logged six LiveKit console errors ("publisher data channel closed unexpectedly", "User-Initiated Abort") for the ended call's room, so the test's no-console-errors check failed, although B read the end in 0.56 s. Hypothesis, unconfirmed: the once-a-minute call-pass sweep's orphan step removed B from the ended call's room before B's own disconnect (it has no grace period), and the SDK logs a server removal as unexpected. Cheapest disproof: the call-pass function log for the minute of a failing run shows a removal for that room. Done when confirmed and fixed (a few seconds' grace for rooms of just-ended calls, or a filter if it is harmless) or dropped if it does not recur in 20 runs.
+
+---
+
+## Two older one-on-one hang-ups go out from a hidden tab without a press: decide whether metered-services rule 3 covers them
+
+**ID:** INBOX-647
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+Found by P1920 code review round 9 (Gemini 1, Codex 1). The shared hang-up path (hangUpOwed) sends its first try at once with no visibility gate, by design since P1793 review round 5n. Besides End call (covered by rule 3's sixth exception, P1920 D4), two older callers use it from a hidden tab: an answered one-on-one whose join failed while hidden ends the call for both (use-direct-call-flow.ts, the engine-failure branch), and accepting or calling back while in another one-on-one ends the old one (connectTo). Neither is listed among rule 3's exceptions. Decide: add them as an exception (each is one bounded request, and waiting leaves the other person alone), or gate their first try on the tab being shown. Drop if the founder rules they fall under the fourth exception (P1847's hidden join).
+
+---
+
+## Release Android app version 4 (P1910, floating call window): S25 check, then the founder's yes
+
+**ID:** INBOX-648
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+P1910's app code is on main but does nothing for people until version 4 is on Google Play. Before it is built: version 3 is published and P1928 (each build gets its own version name) is on main. Then /push builds and uploads it to internal testing (P1925). Before production: install it on the S25 from Google Play and check Home during a video call, the enlarge button, the cross, and lock and unlock; then the founder's yes; afterwards see that the same version arrives from Google Play. With the release, tell the support guide (docs/support-guide.md, Calls) about the small floating window; today it only says the camera is off while you are away. Done when version 4 is published; droppable only if the floating window is given up.
+
+---
+
+## p1757-same-day-and-duplicate.test.tsx fails when the suite runs across midnight
+
+**ID:** INBOX-649
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** month
+
+Two tests in src/tests/p1757-same-day-and-duplicate.test.tsx failed in a pre-commit run that started at 23:57 and crossed midnight (2026-12-25 to 26, P1920 branch, which does not touch them): "Event must start in the future" was not shown. Run alone minutes later they pass, 11 of 11. The test builds a past time from the local date, so the day it reads can change mid-test. Done when the test pins the clock (vi.setSystemTime) or builds its times from one captured now; drop if it never recurs.
+
+---
+
+## git-ops commit-to-main: take its own files out of the index again when it refuses
+
+**ID:** INBOX-650
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+When the staged set does not match, commit-to-main refuses (right) but leaves the files it staged itself in the shared index. The next session's commit then refuses too, and leaves its files as well. On 2026-12-26 this blocked four sessions for about 25 minutes, until one of them unstaged the others' files by hand. Same after a failed pre-commit check. Fix: on any refusal, reset exactly the paths this call staged, and only if their index entry is still the one it wrote; add the case to scripts/test-p1279-commit-to-main-index-race.sh. Droppable if commits to main stop going through one shared index.
+
+---
+
+## Recheck a P1865 removal after the lock inside chat_call_issue_pass
+
+**ID:** INBOX-651
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+chat_call_issue_pass runs chat_call_check_join (which refuses a person removed from the running call) before taking pg_advisory_xact_lock and never rechecks, so a Join racing a host Remove can still get a fresh pass; the removed person is then in the call until the one-minute sweep. Fix: recheck the removal (public._chat_call_removed for the running call) after the lock. Was waiting on P1892, which owned that function; P1892 is now on main. Found in P1865 review round 5. Done when a test races Join against Remove and the Join is refused.
+
+---
+
+## Registering after an event is over is not refused by most registration RPCs
+
+**ID:** INBOX-652
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+Found while building P1927. register_for_event, register_with_meeting_answers, rsvp_to_event_by_slug and the one-tap insert accept a registration after start + grace; only register_for_hike, join_waiting_list and host_add_from_waitlist refuse it ('past'). The page hides the buttons on past events, so this needs a direct RPC call. Decide whether the database should refuse it too (one check per RPC, same hint 'past'), or drop this note if a late registration is harmless.
+
+---
+
+## The P1763 restriction guard does not cover event_meeting_answers
+
+**ID:** INBOX-653
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+Found while building P1927. P1763's a_restrict trigger list (20261204015720_p1763_report_restrict.sql) predates event_meeting_answers (P1819), so a restricted person can still write its free text (own_meetings, from P1858) and linkedin through register_with_meeting_answers. P1927 put event_waitlist's own_meetings and help_other under the guard; this table needs the same one-line trigger. Done when a restricted person's meeting answers are refused like their waiting-list answers.
+
+---
+
+## The host's event page reads the waiting list on every event
+
+**ID:** INBOX-654
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** month
+
+P1927 shows the host the waiting list even on an event with no limit (people a promotion passed over stay listed after a limit is removed), so every host page view makes two extra reads: the list and the answers. Check the request count after a month of real use; if it matters, read the list only when the event has a limit or a list entry exists. Drop this note if host page views stay low.
+
+---
+
+## The P1529 publish-return test no longer reaches the canvas step
+
+**ID:** INBOX-655
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+Found while running the P1529 suites for P1927. e2e/p1529-publish-return.spec.ts seeds steps_done ['story','principle','cmp7'] and expects /events/<slug>/prepare to open on the canvas step (prep-canvas-step). The page opens on step 2 of 5, the Listening Game, so all four routes fail. The preparation steps changed on main after the test was written (2026-11-16, P1900 and others), and P1927 changes no preparation file. The test is pinned to the old self-hosted server URL, so it does not run in a normal run. Done when the seed matches today's step ids and the four routes pass, or the test is retired.
+
+---
+
+## At 320 px the event card's date line runs past the card's right edge
+
+**ID:** INBOX-656
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+Seen in a P1927 browser check (a test event in the America/Los_Angeles zone): at 320 px wide the second date line '2:57 PM (UTC-8 Los Angeles)' ends about 10 px past the details card's right border on /events/<slug>; at 375 it fits. P1927 does not change the date line. Fix with a wrap or min-w-0 on that row. Done when a 320 px screenshot with a long zone label keeps the text inside the card.
 
 ---
