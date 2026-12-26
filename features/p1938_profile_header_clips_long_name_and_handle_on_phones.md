@@ -59,6 +59,26 @@ Hard clip at the card edge, no ellipsis; the copy icon is cut off (from the P193
 
 Let both wrap: `break-words` (or `[overflow-wrap:anywhere]`) on the name heading; on the handle button `min-w-0 max-w-full`, with the handle text in its own span that breaks anywhere and the icon `shrink-0` so it stays visible.
 
+## Cost Budget
+
+`e2e/p1938-reproduce.spec.ts` creates and deletes test users and loads profile pages against TEST, so rule 6 applies
+(docs/technical/metered-services.md). The app change itself is CSS only and adds no traffic. Measured on one full run
+of the spec (2 tests: 375 and 320 px):
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Requests | n/a (no new app traffic) | n/a | browser: 255 measured (2 tests x about 128 each, each test opening 3 pages) + users: 2 created + 2 deleted + 1 ledger + 2 sweep = about 262 |
+| Egress (bytes) | n/a | n/a | 59 KB measured (response bodies + headers of the 255 browser requests) |
+| Log lines | n/a | n/a | 2 generate-banner 500s (1 per test, the P1565 non-prod refusal for a new profile's banner) + the requests above |
+| Service unit | n/a | n/a | 2 test users (MAU) per run; about 2 edge function invocations (generate-banner) per run |
+
+1. **Fits the plan limit today?** Yes. Against the Supabase Free row (test organisation): egress 59 KB x runs per month,
+   MAU 2 x runs per month against 50,000, edge function invocations 2 x runs per month against 500,000. This spec
+   runs only when someone runs it or the e2e suite runs, so runs per month is the e2e suite's run count; each line is
+   far below its limit at that count.
+2. **Fits at 10x?** Yes: 590 KB, 20 MAU and 20 invocations per 10 runs remain small against each limit.
+3. Neither answer is no, so no upgrade is needed.
+
 ## Acceptance Criteria
 
 - [ ] At 375 and 320 px, a profile with a long name and a long handle shows both in full, wrapped inside the card, with no part past the card edge and no sideways scroll

@@ -17,8 +17,9 @@ const LinkedInBrandIcon = ({ size = 14 }: { size?: number }) => (
 export function ProfileRoleLine({ name, role, linkedinUrl }: { name: string; role?: string | null; linkedinUrl?: string | null }) {
   if (!role && !linkedinUrl) return null;
   return (
-    <div className="flex items-center gap-1.5">
-      {role && <p className="text-sm text-muted-foreground break-words">{role}</p>}
+    <div className="flex min-w-0 items-center gap-1.5">
+      {/* P1938: a long one-word role wraps inside the profile card instead of being cut off. */}
+      {role && <p className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">{role}</p>}
       {linkedinUrl && (
         <TooltipProvider delayDuration={300}>
           <Tooltip>

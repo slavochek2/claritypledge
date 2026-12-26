@@ -916,7 +916,7 @@ export function ProfilePageV2() {
           {!isOwner && <FocusHeader fallback="/events" />}
 
           {/* P510: Profile header card — banner + avatar overlap + name beside avatar */}
-          <div className="bg-card rounded-lg border border-border shadow-sm overflow-hidden">
+          <div data-testid="profile-card" className="bg-card rounded-lg border border-border shadow-sm overflow-hidden">
             {/* P510: Banner with visible gradient fallback, custom height */}
             <BannerDisplay
               bannerUrl={banner.bannerUrl}
@@ -1014,6 +1014,8 @@ export function ProfilePageV2() {
                           identity, and the one a reader is likeliest to mistake for the subject's
                           own account. `h2` is kept for the heading semantics the page outline and
                           screen-reader rotor depend on; the size lives on the byline. */}
+                      {/* P1938: a person's name uses overflow-wrap:anywhere, not break-words, because only it lets a flex
+                          item shrink below its longest word; an agent's byline truncates its name instead. */}
                       {isAgent ? (
                         <h2 className="min-w-0">
                           <AgentByline name={profile.name} size="lg" />
