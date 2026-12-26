@@ -8,6 +8,7 @@ vi.mock('@/app/data/chat-ui-helpers', () => ({ getChatAuthors: (...a: unknown[])
 
 import { useCallPeople, filterPeople, type CallPerson } from '@/app/components/calls/use-call-people';
 import { CallPeoplePanel } from '@/app/components/calls/CallPeoplePanel';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
 const tile = (identity: string, name: string, over: Partial<CallTile> = {}): CallTile =>
   ({ identity, name, isLocal: false, micMuted: false, ...over }) as CallTile;
@@ -102,15 +103,25 @@ describe('filterPeople', () => {
 describe('CallPeoplePanel', () => {
   const person = (over: Partial<CallPerson>): CallPerson => ({ identity: 'x', name: 'Xena', isLocal: false, micMuted: false, slug: null, avatarUrl: null, avatarColor: null, hasPledged: false, ...over });
 
-  it('row with slug is a new-tab link; row without slug has none', () => {
-    render(<CallPeoplePanel onClose={() => {}} people={[person({ identity: 'a', name: 'Amy', slug: 'amy lee' }), person({ identity: 'b', name: 'Bob' })]} />);
-    const link = screen.getByRole('link', { name: "Open Amy's profile in a new tab" });
+  // P1937 (founder decision, replacing P1777's new tab): the profile opens in this window; the call goes on under the call bar.
+  it('row with slug is a link to the profile in this window; row without slug has none', () => {
+    const people = [person({ identity: 'a', name: 'Amy', slug: 'amy lee' }), person({ identity: 'b', name: 'Bob' })];
+    render(
+      <MemoryRouter initialEntries={['/chats/c/x']}>
+        <Routes>
+          <Route path="/chats/c/x" element={<CallPeoplePanel onClose={() => {}} people={people} />} />
+          <Route path="/p/:slug" element={<p>profile page</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const link = screen.getByRole('link', { name: "Open Amy's profile" });
     expect(link.getAttribute('href')).toBe('/p/amy%20lee');
-    expect(link.getAttribute('target')).toBe('_blank');
-    expect(link.getAttribute('rel')).toContain('noopener');
+    expect(link.getAttribute('target')).toBeNull();
     const rows = screen.getAllByTestId('call-people-row');
     expect(rows[1]?.querySelector('a')).toBeNull();
     expect(screen.getByText('People (2)')).toBeTruthy();
+    fireEvent.click(link);
+    expect(screen.getByText('profile page')).toBeTruthy();
   });
 
   it('shows You and the mic-off marker', () => {

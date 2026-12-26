@@ -3,7 +3,7 @@
  * @description P1777: in a real group call between two people on TEST, against the real call engine:
  * - device choice: the microphone menu lists Chromium's stand-in microphones, a switch keeps the other person hearing
  *   sound within 3 seconds, a muted person stays muted, and choosing a camera while it is off keeps it off;
- * - the people list: both people, search, a profile link opening in a new tab while the call goes on;
+ * - the people list: both people, search, a profile link opening in this window while the call goes on (P1937);
  * - after Leave: "You left the call" with Rejoin, no microphone or camera held, and Rejoin returns to the same call.
  * Chromium's fake devices are the people's microphones and cameras. It spends real engine participant-minutes.
  *
@@ -141,7 +141,7 @@ test('smoke: page loads and has no console errors', async () => {
   expect(consoleErrors.filter((e) => !/fetch failed|favicon/i.test(e))).toEqual([]);
 });
 
-test('both join; the people list shows both, finds by name, and a profile opens in a new tab while the call goes on', async () => {
+test('both join; the people list shows both, finds by name, and a profile opens in this window while the call goes on', async () => {
   await joinCall(pageA);
   pageB = await openAs(browserRef, B, `/chats/c/${conv}`);
   await joinCall(pageB);
@@ -153,13 +153,16 @@ test('both join; the people list shows both, finds by name, and a profile opens 
   await pageA.getByTestId('call-people-search').fill('DevicesB');
   await expect(rows).toHaveCount(1);
   const link = rows.first().locator('a');
-  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).not.toHaveAttribute('target', '_blank');
   await expect(link).toHaveAttribute('href', /^\/p\//);
-  const [profile] = await Promise.all([pageA.context().waitForEvent('page'), link.click()]);
-  await profile.close();
-  await expect(screen(pageA)).toHaveAttribute('data-mode', 'group');
   await pageA.screenshot({ path: `${SHOTS}/people-1280.png` });
-  await pageA.getByTestId('call-people-close').click();
+  // P1937 (founder decision): the profile opens in this window; the call goes on under the call bar, which returns to it.
+  await link.click();
+  await expect(pageA).toHaveURL(/\/p\//);
+  await expect(pageA.getByTestId('call-bar-return')).toBeVisible({ timeout: 10_000 });
+  await pageA.getByTestId('call-bar-return').click();
+  await expect(screen(pageA)).toHaveAttribute('data-mode', 'group', { timeout: 10_000 });
+  if (await pageA.getByTestId('call-people-panel').isVisible()) await pageA.getByTestId('call-people-close').click();
   await expect(pageA.getByTestId('call-people-panel')).toHaveCount(0);
 });
 

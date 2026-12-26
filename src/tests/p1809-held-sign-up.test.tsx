@@ -301,13 +301,13 @@ describe('The host sees "guest"', () => {
 
   it('the people panel marks a guest, and a registered viewer still gets profile links', () => {
     auth.value = { session: { user: { id: 'r', is_anonymous: false } } };
-    render(<CallPeoplePanel people={[person('a', 'Ana', 'ana'), person('b', 'Bo', 'bo')]} guestIds={new Set(['a'])} onClose={vi.fn()} />);
+    render(<MemoryRouter><CallPeoplePanel people={[person('a', 'Ana', 'ana'), person('b', 'Bo', 'bo')]} guestIds={new Set(['a'])} onClose={vi.fn()} /></MemoryRouter>);
     expect(screen.getAllByTestId('guest-label')).toHaveLength(1);
     expect(screen.getAllByRole('link')).toHaveLength(2);
   });
 
   it('a guest viewing the people panel gets no profile links (they lead outside the meeting)', () => {
-    render(<CallPeoplePanel people={[person('a', 'Ana', 'ana'), person('b', 'Bo', 'bo')]} guestIds={new Set(['a'])} profileLinks={false} onClose={vi.fn()} />);
+    render(<MemoryRouter><CallPeoplePanel people={[person('a', 'Ana', 'ana'), person('b', 'Bo', 'bo')]} guestIds={new Set(['a'])} profileLinks={false} onClose={vi.fn()} /></MemoryRouter>);
     expect(screen.queryAllByRole('link')).toHaveLength(0);
     expect(screen.getByText('Bo')).toBeTruthy();
   });

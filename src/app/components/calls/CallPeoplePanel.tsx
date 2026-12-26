@@ -1,12 +1,15 @@
 /**
  * @file CallPeoplePanel.tsx
  * @description P1777: who is in the call. Side panel on desktop, full-height drawer on a phone.
- * A row with a profile address opens it in a new tab so the call goes on.
+ * A row with a profile address opens it in this window (P1937, founder decision): moving to another page minimises the
+ * call screen to the call bar (CallScreen's useMinimiseOnNavigation), so the call goes on and the bar returns to it. A new
+ * tab of the app during a call is never opened from here (a call was seen to drop after one; P1937).
  */
 import { SHEET_FRAME } from './room/room-style';
 import { useSheetAboveKeyboard } from './room/use-sheet-above-keyboard';
 import { profilePath } from '@/lib/profile-path';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { Input } from '@/components/ui/input';
 import { MicOff, X } from 'lucide-react';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
@@ -42,15 +45,13 @@ function PersonRow({ person, isGuest, linkable, trailing }: { person: CallPerson
   return (
     <li data-testid="call-people-row" data-identity={person.identity} className={trailing ? 'flex items-center' : undefined}>
       {person.slug && linkable ? (
-        <a
-          href={profilePath(person.slug)}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Open ${person.name}'s profile in a new tab`}
+        <Link
+          to={profilePath(person.slug)}
+          aria-label={`Open ${person.name}'s profile`}
           className={`${ROW} group hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${trailing ? 'min-w-0 flex-1' : ''}`}
         >
           {content}
-        </a>
+        </Link>
       ) : (
         <div className={`${ROW} ${trailing ? 'min-w-0 flex-1' : ''}`}>{content}</div>
       )}

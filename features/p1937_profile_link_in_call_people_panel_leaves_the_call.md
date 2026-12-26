@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: high
 tags: [calls, people-panel, profile-link, takeover]
 disclosure: public
-delivery_stage: reproduce
-pipeline_ran: [create-bug, reproduce]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: e2e/p1937-reproduce.spec.ts
   root_cause: "Mechanism on prod not reproduced (new tab, hidden call tab, group chat and circle meeting all keep the call on TEST). The name is a target=_blank link, so a second tab of the app is opened during a call; founder decision: open the profile in the same window, where the call screen already minimises to the call bar."

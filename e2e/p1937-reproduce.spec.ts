@@ -88,6 +88,7 @@ async function profileFromPeopleKeepsTheCall(clicker: Page, other: Page, name: s
   clicker.context().off('page', onPage);
   expect(popup, 'the profile opens in the same window, not a new tab').toBeNull();
   await expect(clicker.getByTestId('call-bar-return')).toBeVisible();
+  await openPeople(other); // its rows exist only while the list is open
   await expect(other.getByTestId('call-people-row').filter({ hasText: clickerName })).toBeVisible({ timeout: 10_000 });
   await clicker.getByTestId('call-bar-return').click();
   await expect(screen(clicker)).toBeVisible({ timeout: 10_000 });
@@ -176,6 +177,7 @@ test('a second tab of the app opened during the call (hidden behind it) ends not
   await setHidden(pageM, false);
   await second.close();
   await expect(inCall(pageM)).toBeVisible();
+  await openPeople(pageH);
   await expect(pageH.getByTestId('call-people-row').filter({ hasText: MEMBER })).toBeVisible({ timeout: 10_000 });
   await expectNoReload();
 });
