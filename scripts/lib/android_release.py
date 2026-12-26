@@ -373,12 +373,14 @@ class Google:
         releases quota exceeded", seen 2026-12-25, limit undocumented): --check asks once,
         --prepare once and only while a forced update waits or is not pushed yet."""
         d = self.call("GET", f"/androidpublisher/v3/applications/{PACKAGE}/tracks/{PRODUCTION}/releases")
-        out = {}
+        out, self.pending = {}, set()  # pending: a change to the version that is still with Google
         for r in d.get("releases", []):
             state = r.get("releaseLifecycleState", "").replace("RELEASE_LIFECYCLE_STATE_", "")
             state = state if state in FURTHEST else "UNSPECIFIED"
             for a in r.get("activeArtifacts", []):
                 code = int(a["versionCode"])
+                if state in IN_REVIEW + ("APPROVED_NOT_PUBLISHED",):
+                    self.pending.add(code)
                 if code not in out or FURTHEST.index(state) < FURTHEST.index(out[code]):
                     out[code] = state
         return out
@@ -571,7 +573,8 @@ def changes():
 
 def not_yet(waiting):
     """Why a forced update to this version cannot take effect now, or None: nobody may be stuck behind it (R11)."""
-    live = live_version(Google().states())
+    google = Google()
+    live = live_version(google.states())
     if live < waiting:
         return f"Google has not published version {waiting} yet, live is {live}"
     rec, name = releases_known(None), name_for(waiting)
@@ -579,6 +582,8 @@ def not_yet(waiting):
         raise Unproven(f"version {live} is live, but {RECORD} does not say which commit it is")
     if below(version_name(rec[live]), name):
         raise Refused(f"live version {live} calls itself {version_name(rec[live])}, so a minimum of {name} would lock out everyone")
+    if live in google.pending:  # published to a percentage, and "to everyone" is what the draft would show already
+        return f"a change to version {live} is still in review at Google"
     tracks, why = ask_tracks()
     if why:
         raise Unproven(why)

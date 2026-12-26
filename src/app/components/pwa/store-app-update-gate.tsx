@@ -12,7 +12,6 @@ import { Button } from '@/components/ui/button';
 import { useCallPresent, useCallShown } from '@/app/contexts/call-presence';
 import { isStoreAppTooOld, refreshStoreAppVersion, storeListingUrl } from '@/lib/store-app';
 import { handedOverCall, subscribeHandover } from '@/lib/store-app-calls';
-import { useReportUpdateScreenShown } from './update-screen-shown';
 
 export function StoreAppUpdateGate() {
   const inCall = useCallPresent();
@@ -27,10 +26,8 @@ export function StoreAppUpdateGate() {
     void refreshStoreAppVersion().then(() => { if (live) setAsked(true); });
     return () => { live = false; };
   }, []);
-  const away = inCall || callShown || handedOver !== null || /^\/(live|transcribe)(\/|$)/.test(pathname);
-  const shows = !away && isStoreAppTooOld();
-  useReportUpdateScreenShown(shows);
-  if (!shows) return null;
+  if (inCall || callShown || handedOver !== null || /^\/(live|transcribe)(\/|$)/.test(pathname)) return null;
+  if (!isStoreAppTooOld()) return null;
   return (
     <div
       role="dialog"

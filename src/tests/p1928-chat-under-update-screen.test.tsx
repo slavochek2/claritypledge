@@ -7,13 +7,22 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatSummary } from '@/app/data/chat-service';
+import type { CallContextValue } from '@/app/contexts/call-context';
+
+const h = vi.hoisted(() => ({ ctx: null as unknown }));
+vi.mock('@/app/contexts/call-context', async (importActual) => ({
+  ...(await importActual<typeof import('@/app/contexts/call-context')>()),
+  useRoomCall: () => h.ctx as CallContextValue | null,
+}));
+
 import { StoreAppUpdateGate } from '@/app/components/pwa/store-app-update-gate';
 import { useReportCallShown } from '@/app/contexts/call-presence';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 import { useConversationRead } from '@/app/pages/chat/use-conversation-read';
 import { useThreadMentionsRead } from '@/app/pages/chat/use-thread-mentions-read';
 import type { useConversationMessages } from '@/app/pages/chat/use-conversation';
-import { __resetStoreAppForTests } from '@/lib/store-app';
+import { __resetStoreAppForTests, refreshStoreAppVersion } from '@/lib/store-app';
+import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
 
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 type Conv = ReturnType<typeof useConversationMessages>;
@@ -48,7 +57,7 @@ const app = (version: string) => {
 };
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
-beforeEach(() => { sessionStorage.clear(); vi.clearAllMocks(); });
+beforeEach(() => { h.ctx = null; sessionStorage.clear(); vi.clearAllMocks(); });
 afterEach(() => { cleanup(); delete (window as unknown as W).Capacitor; __resetStoreAppForTests(); });
 
 describe('a chat under the update screen', () => {
@@ -62,12 +71,28 @@ describe('a chat under the update screen', () => {
     expect(markThreadMentions).not.toHaveBeenCalled();
     expect(setChatInView.mock.calls.map((c) => c[0].conversationId)).not.toContain(A);
 
+    h.ctx = fakeCtx({ call: fakeCall({ status: 'in-call' }) });
     view.rerender(page(ready, true));
     await settle();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(markRead).toHaveBeenCalled();
     expect(markThreadMentions).toHaveBeenCalled();
     expect(setChatInView.mock.calls.map((c) => c[0].conversationId)).toContain(A);
+  });
+
+  it('is not marked read when it was already loaded before the screen came, nor as a call over it ends', async () => {
+    app('0.5');
+    await refreshStoreAppVersion();
+    const view = render(page(ready, false));
+    await settle();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    view.rerender(page(ready, true)); // a ring, or the call screen after the call
+    await settle();
+    view.rerender(page(ready, false));
+    await settle();
+    expect(markRead).not.toHaveBeenCalled();
+    expect(markThreadMentions).not.toHaveBeenCalled();
+    expect(setChatInView.mock.calls.map((c) => c[0].conversationId)).not.toContain(A);
   });
 
   it('is read as before in an app that is new enough', async () => {

@@ -62,6 +62,7 @@ muts={
  "R10-wrong-name-uploaded":('    if version_name(sha) != name_for(code):  # R10\n','    if False:\n'),
  "R11-raised-early":('    if live < waiting:\n','    if False:\n'),
  "R11-percentage-is-enough":('    if tracks[PRODUCTION].get(live) != "completed":','    if False:'),
+ "R11-rollout-still-with-google":('    if live in google.pending:','    if False:'),
  "R11-live-name-unchecked":('    if below(version_name(rec[live]), name):\n','    if False:\n'),
  "R11-unrecorded-live":('    if live not in rec:\n        raise Unproven(f"version {live} is live, but {RECORD} does not say which commit it is")\n','    if live not in rec:\n        rec[live] = "HEAD"\n'),
  "R11-wait-kept-after-raise":('else name, None, f"feat','else name, waiting, f"feat'),
@@ -410,6 +411,7 @@ waits "a draft at Google" prepared
 google '{"down":true}'; OUT="$(prep)"; is "Google unreadable: not raised" "1 4" "$(low)"; has "and it says why" "$OUT" "still waiting"
 waits "Google unreadable" unknown
 google '{"production":{"4":"PUBLISHED"},"partial":["4"]}'; prep > /dev/null; is "published to a percentage: not raised" "1 4" "$(low)"
+for st in IN_REVIEW QUEUED APPROVED_NOT_PUBLISHED; do google "{\"production\":{\"4\":\"PUBLISHED $st\"}}"; prep > /dev/null; is "to a percentage, everyone $st: not raised" "1 4" "$(low)"; done
 waits "published, nothing owed" force-waiting
 google '{"production":{"9":"PUBLISHED"}}'; prep > /dev/null; is "a live version nobody recorded: not raised" "1 4" "$(low)"; waits "and the wait is still shown" force-waiting
 google '{"production":{"4":"PUBLISHED"}}'; OUT="$(prep)"; is "published: raised, with no app change" "1.4 None" "$(low)"; has "and the push says so" "$OUT" "FORCED UPDATE"
