@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 466
 severity: low
@@ -10,7 +10,6 @@ exec_model: sonnet
 exec_effort: medium
 tags: [navigation, profile, shell]
 disclosure: public
-delivery_stage: fix
 date_resolved: '2026-12-27'
 root_cause: "isShellEntryActive('profile') lit every /p/ address without comparing it with the signed-in person's handle or id; the top navigation repeated the same test inline"
 resolution: "One rule in shell-nav.ts decides from the address whether a profile is yours (your handle in any letter case, or your profile id); the sidebar, the phone bar and both top-navigation links (My Profile, Partners) use it"
@@ -21,6 +20,7 @@ reproduce_artifact:
   confidence: high
   surfaces_in_scope: [app-shell-sidebar, bottom-nav-you, simple-navigation-my-profile]
   reproduced_at: 2026-12-27
+completed_at: 2026-12-26
 ---
 
 # P1939: "My Profile" and "You" are lit while you look at someone else's profile
