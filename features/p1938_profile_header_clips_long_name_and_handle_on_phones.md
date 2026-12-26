@@ -67,16 +67,16 @@ of the spec (2 tests: 375 and 320 px):
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | n/a (no new app traffic) | n/a | browser: 255 measured (2 tests x about 128 each, each test opening 3 pages) + users: 2 created + 2 deleted + 1 ledger + 2 sweep = about 262 |
-| Egress (bytes) | n/a | n/a | 59 KB measured (response bodies + headers of the 255 browser requests) |
-| Log lines | n/a | n/a | 2 generate-banner 500s (1 per test, the P1565 non-prod refusal for a new profile's banner) + the requests above |
-| Service unit | n/a | n/a | 2 test users (MAU) per run; about 2 edge function invocations (generate-banner) per run |
+| Requests | n/a (no new app traffic) | n/a | browser: 420 measured (2 tests x about 210 each, each test opening 4 pages) + users: 2 created + 2 deleted + 1 ledger + 2 sweep = about 427 |
+| Egress (bytes) | n/a | n/a | 97 KB measured (response bodies + headers of the 420 browser requests) |
+| Log lines | n/a | n/a | at most 4 generate-banner 500s (up to one per visit to a new profile, 2 visits per test; the P1565 non-prod refusal) + the requests above |
+| Service unit | n/a | n/a | 2 test users (MAU) per run; at most 4 edge function invocations (generate-banner) per run |
 
-1. **Fits the plan limit today?** Yes. Against the Supabase Free row (test organisation): egress 59 KB x runs per month,
-   MAU 2 x runs per month against 50,000, edge function invocations 2 x runs per month against 500,000. This spec
+1. **Fits the plan limit today?** Yes. Against the Supabase Free row (test organisation): egress 97 KB x runs per month,
+   MAU 2 x runs per month against 50,000, edge function invocations 4 x runs per month against 500,000. This spec
    runs only when someone runs it or the e2e suite runs, so runs per month is the e2e suite's run count; each line is
    far below its limit at that count.
-2. **Fits at 10x?** Yes: 590 KB, 20 MAU and 20 invocations per 10 runs remain small against each limit.
+2. **Fits at 10x?** Yes: 970 KB, 20 MAU and 40 invocations per 10 runs remain small against each limit.
 3. Neither answer is no, so no upgrade is needed.
 
 ## Acceptance Criteria

@@ -75,6 +75,7 @@ function expectInside(result: { parts: Record<string, Part>; pageScrollsSideways
 for (const [width, height] of [[375, 812], [320, 700]] as const) {
   test(`at ${width}px a long name, role and handle stay inside the profile card, and the copy button copies`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height } });
+    const sizing: Promise<void>[] = [];
     try {
       await context.grantPermissions(['clipboard-read', 'clipboard-write']);
       const page = await context.newPage();
@@ -83,7 +84,7 @@ for (const [width, height] of [[375, 812], [320, 700]] as const) {
       page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200)); });
       page.on('response', (r) => { if (r.status() >= 500) serverErrors.push(`${r.status()} ${r.url().slice(0, 160)}`); });
       // Cost Budget measurement: requests and bytes this page sends to TEST's database server.
-      page.on('requestfinished', (r) => { if (SUPABASE_URL && r.url().startsWith(SUPABASE_URL)) { traffic.requests += 1; void r.sizes().then((z) => { traffic.bytes += z.responseBodySize + z.responseHeadersSize; }).catch(() => undefined); } });
+      page.on('requestfinished', (r) => { if (SUPABASE_URL && r.url().startsWith(SUPABASE_URL)) { traffic.requests += 1; sizing.push(r.sizes().then((z) => { traffic.bytes += z.responseBodySize + z.responseHeadersSize; }, () => undefined)); } });
       await page.goto('/');
       await setTestSession(page, viewer.email);
 
@@ -96,17 +97,30 @@ for (const [width, height] of [[375, 812], [320, 700]] as const) {
       await page.getByTestId('profile-handle').click();
       await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`@${target.slug}`);
 
-      // Your own profile: the handle sits beside the My code button.
+      // Your own profile, short name: the handle sits beside the My code button.
       await page.goto(profilePath(viewer.slug));
       await expect(page.getByTestId('profile-handle')).toBeVisible({ timeout: 30_000 });
       const own = await measure(page, {});
       console.log(`p1938 ${width} own: ${JSON.stringify(own)}`);
       expectInside(own);
 
+      // Your own profile with the long name, role and handle, beside My code.
+      await setTestSession(page, target.email);
+      await page.goto(profilePath(target.slug));
+      await expect(page.getByRole('button', { name: /my code/i })).toBeVisible({ timeout: 30_000 });
+      const ownLong = await measure(page, { name: LONG_NAME, role: LONG_ROLE });
+      console.log(`p1938 ${width} own long: ${JSON.stringify(ownLong)}`);
+      expectInside(ownLong);
+
       // TEST refuses AI banner generation by design (P1565): a new profile's banner request answers 500 there, and only that.
-      expect(serverErrors.filter((e) => !/\/functions\/v1\/generate-banner/.test(e))).toEqual([]);
-      expect(consoleErrors.filter((e) => !(serverErrors.length > 0 && /status of 500/.test(e)))).toEqual([]);
+      const bannerFailures = serverErrors.filter((e) => /\/functions\/v1\/generate-banner/.test(e)).length;
+      expect(serverErrors.length - bannerFailures, serverErrors.join('\n')).toBe(0);
+      // The browser logs one "status of 500" console line per failed request: allow exactly that many.
+      const console500 = consoleErrors.filter((e) => /status of 500/.test(e));
+      expect(console500.length).toBeLessThanOrEqual(bannerFailures);
+      expect(consoleErrors.filter((e) => !/status of 500/.test(e))).toEqual([]);
     } finally {
+      await Promise.all(sizing);
       await context.close();
     }
   });
