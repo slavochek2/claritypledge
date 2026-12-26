@@ -9,6 +9,7 @@ vi.mock('@/app/data/chat-ui-helpers', () => ({ getChatAuthors: (...a: unknown[])
 import { useCallPeople, filterPeople, type CallPerson } from '@/app/components/calls/use-call-people';
 import { CallPeoplePanel } from '@/app/components/calls/CallPeoplePanel';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { CallContext, type CallContextValue } from '@/app/contexts/call-context';
 
 const tile = (identity: string, name: string, over: Partial<CallTile> = {}): CallTile =>
   ({ identity, name, isLocal: false, micMuted: false, ...over }) as CallTile;
@@ -122,6 +123,42 @@ describe('CallPeoplePanel', () => {
     expect(screen.getByText('People (2)')).toBeTruthy();
     fireEvent.click(link);
     expect(screen.getByText('profile page')).toBeTruthy();
+  });
+
+  // P1937 review round 1: a plain click closes the list and minimises the call screen itself (the same profile may already
+  // be the page under the call, so no route change would do it); a Ctrl or Cmd click is left to the browser; a guest's
+  // panel has no link even when the caller forgets to say so.
+  function withCall(held: boolean, onClose = vi.fn()) {
+    const setScreenOpen = vi.fn();
+    const people = [person({ identity: 'a', name: 'Amy', slug: 'amy' })];
+    render(
+      <CallContext.Provider value={{ held, setScreenOpen } as unknown as CallContextValue}>
+        <MemoryRouter initialEntries={['/p/amy']}>
+          <CallPeoplePanel onClose={onClose} people={people} />
+        </MemoryRouter>
+      </CallContext.Provider>,
+    );
+    return { setScreenOpen, onClose };
+  }
+
+  it('a plain click on a name closes the list and minimises the call screen, even on that profile already', () => {
+    const { setScreenOpen, onClose } = withCall(false);
+    fireEvent.click(screen.getByRole('link', { name: "Open Amy's profile" }));
+    expect(setScreenOpen).toHaveBeenCalledWith(false);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('a Ctrl or Cmd click is left to the browser: the call screen and the list stay', () => {
+    const { setScreenOpen, onClose } = withCall(false);
+    fireEvent.click(screen.getByRole('link', { name: "Open Amy's profile" }), { ctrlKey: true });
+    fireEvent.click(screen.getByRole('link', { name: "Open Amy's profile" }), { metaKey: true });
+    expect(setScreenOpen).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('a guest (held account) gets no profile link even with profileLinks left on', () => {
+    withCall(true);
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 
   it('shows You and the mic-off marker', () => {

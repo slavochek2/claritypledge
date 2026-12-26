@@ -36,12 +36,17 @@ let pageH: Page;
 let pageM: Page;
 const contexts: BrowserContext[] = [];
 const consoleErrors: string[] = [];
+const traffic = { requests: 0, bytes: 0 };
 
 async function openAs(user: TestUser, path: string): Promise<Page> {
   const context = await browserRef.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['microphone', 'camera'] });
   contexts.push(context);
   const page = await context.newPage();
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200)); });
+  // TEST answers an occasional 500 under load; its address is printed so a console error in this run can be traced.
+  page.on('response', (r) => { if (r.status() >= 500) console.log(`p1937: ${r.status()} ${r.request().method()} ${r.url().slice(0, 160)}`); });
+  // Cost Budget measurement: the requests and bytes this page sends to TEST's database server.
+  page.on('requestfinished', (r) => { if (SUPABASE_URL && r.url().startsWith(SUPABASE_URL)) { traffic.requests += 1; void r.sizes().then((z) => { traffic.bytes += z.responseBodySize + z.responseHeadersSize; }).catch(() => undefined); } });
   await setTestSession(page, user.email);
   await page.goto(path);
   return page;
@@ -75,7 +80,7 @@ async function expectNoReload() {
 }
 
 /** P1937 (founder decision): the name opens the profile in this window, the call screen gives way to the call bar, the
- *  call goes on for both, and the call bar's Return to call brings the call screen back. */
+ *  call goes on for both, and the call bar's Return to call brings the call screen back with the list closed. */
 async function profileFromPeopleKeepsTheCall(clicker: Page, other: Page, name: string, clickerName: string) {
   await openPeople(clicker);
   await markCallPages();
@@ -84,6 +89,7 @@ async function profileFromPeopleKeepsTheCall(clicker: Page, other: Page, name: s
   clicker.context().on('page', onPage);
   await clicker.getByTestId('call-people-row').filter({ hasText: name }).locator('a').click();
   await expect(clicker).toHaveURL(/\/p\//, { timeout: 15_000 });
+  await expect(clicker.getByRole('heading', { name: new RegExp(name) }).first()).toBeVisible({ timeout: 15_000 });
   await clicker.waitForTimeout(10_000);
   clicker.context().off('page', onPage);
   expect(popup, 'the profile opens in the same window, not a new tab').toBeNull();
@@ -92,7 +98,17 @@ async function profileFromPeopleKeepsTheCall(clicker: Page, other: Page, name: s
   await expect(other.getByTestId('call-people-row').filter({ hasText: clickerName })).toBeVisible({ timeout: 10_000 });
   await clicker.getByTestId('call-bar-return').click();
   await expect(screen(clicker)).toBeVisible({ timeout: 10_000 });
+  await expect(clicker.getByTestId('call-people-panel')).toHaveCount(0);
+  // Review round 1 (Gemini 1, Codex 1): back in the call over the same profile, the same name opens it again: the call
+  // screen gives way to the call bar although the address does not change.
+  await openPeople(clicker);
+  await clicker.getByTestId('call-people-row').filter({ hasText: name }).locator('a').click();
+  await expect(clicker.getByTestId('call-bar-return')).toBeVisible({ timeout: 10_000 });
+  await expect(screen(clicker)).toHaveCount(0);
+  await clicker.getByTestId('call-bar-return').click();
+  await expect(screen(clicker)).toBeVisible({ timeout: 10_000 });
   await expectNoReload();
+  expect(consoleErrors).toEqual([]);
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -114,6 +130,7 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   test.setTimeout(120_000);
+  console.log(`p1937: browser traffic to TEST's database server: ${traffic.requests} requests, ${Math.round(traffic.bytes / 1024)} KB`);
   for (const c of contexts) await c.close().catch(() => undefined);
   const ids = [H, M].filter(Boolean).map((u) => u.user.id);
   if (conv) {
@@ -180,4 +197,5 @@ test('a second tab of the app opened during the call (hidden behind it) ends not
   await openPeople(pageH);
   await expect(pageH.getByTestId('call-people-row').filter({ hasText: MEMBER })).toBeVisible({ timeout: 10_000 });
   await expectNoReload();
+  expect(consoleErrors).toEqual([]);
 });

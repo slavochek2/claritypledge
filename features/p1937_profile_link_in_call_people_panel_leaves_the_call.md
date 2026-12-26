@@ -69,7 +69,24 @@ The name opens the profile in the same window; the call goes on for both under t
 
 ## Fix Approach
 
-Reproduce first. If the takeover hypothesis holds, the fix is that opening any page in a second tab never joins or takes over a call already live in another tab. Fixing only this link is not enough: any second tab would do the same. Check the same pattern for other in-call links (chat messages, Add people).
+The founder's decision, as built (`CallPeoplePanel.tsx`): the name is an in-app link. A plain click closes the People list and minimises the call screen to the call bar, then opens the profile in the same window. The minimise is done by the click, not only by the route change, because after Return to call the same profile is already the page under the call (review round 1: that click did nothing). A Ctrl or Cmd click is left to the browser. A guest's panel never shows a link, read from the call itself as well as from the caller.
+
+Other in-call links: only the People row linked a profile (`grep target="_blank"\|profilePath(` over `components/calls`, `pages/chat/call`, `pages/chat/meeting`). Calendar links lead to outside sites and chat-message links may too, so both keep opening a new tab. A second tab of the app during a call stays covered by the canary's hidden-tab test, which passes: no second tab was found to end a call on TEST.
+
+## Cost Budget
+
+Assumption: the canary runs as part of the full e2e run, at most 30 full runs a month, plus about 10 targeted runs while the area is worked on. The change itself adds no request: a click that opened a new tab (a full page load) now changes route in the same window. That removes one full app boot per click.
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Requests (app) | 0 new; minus 1 page load per name click | 0 | measured on the canary (its browsers' requests to TEST's database server, counted by the spec): 310 per run; plus 2 test users created and deleted by the admin client |
+| Egress (bytes) | 0 new | 0 | measured: 70 KB per run (response bodies and headers as the browser reports them) |
+| Log lines | 0 provoked | 0 | 0 provoked failures |
+| Call minutes | 0 new | 0 | TEST calls run on our own LiveKit server (registry row "Our own LiveKit server", P1882): no minute fee. 2 people x about 1.5 minutes = 3 participant-minutes of audio only (fake devices, cameras off). Machine egress: 2 received streams x 32 kbit/s (Opus voice, an assumption) x 90 s = 5,760 kbit, about 0.7 MB per run, taken as 1 MB below |
+
+1. **Fits the plan limit today?** Yes. Supabase TEST (Free plan row: 5 GB egress, no request cap): (30 + 10) runs x 310 = 12,400 requests and 40 x 70 KB = 2.8 MB a month, 0.06% of the egress. Test users: 2 per run, deleted in the same run, so monthly active users stay far below 50,000. Call minutes: none against LiveKit Cloud (TEST uses our own server); its egress is billed at the Compute Engine row: 40 x 1 MB = 40 MB a month, inside the standard tier's free 200 GiB.
+2. **Fits at 10x?** Yes: 124,000 requests and 28 MB of Supabase egress (0.6%), 400 MB of server egress.
+3. No upgrade needed.
 
 ## Acceptance Criteria
 

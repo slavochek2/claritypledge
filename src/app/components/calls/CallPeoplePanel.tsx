@@ -1,15 +1,16 @@
 /**
  * @file CallPeoplePanel.tsx
  * @description P1777: who is in the call. Side panel on desktop, full-height drawer on a phone.
- * A row with a profile address opens it in this window (P1937, founder decision): moving to another page minimises the
- * call screen to the call bar (CallScreen's useMinimiseOnNavigation), so the call goes on and the bar returns to it. A new
- * tab of the app during a call is never opened from here (a call was seen to drop after one; P1937).
+ * A row with a profile address opens it in this window (P1937, founder decision): the list closes and the call screen
+ * gives way to the call bar, so the call goes on and the bar returns to it. A plain click opens no second tab of the app
+ * (a precaution: a call was reported to drop after one, never reproduced); a Ctrl or Cmd click still does, by choice.
  */
 import { SHEET_FRAME } from './room/room-style';
 import { useSheetAboveKeyboard } from './room/use-sheet-above-keyboard';
 import { profilePath } from '@/lib/profile-path';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { useRoomCall } from '@/app/contexts/call-context';
 import { Input } from '@/components/ui/input';
 import { MicOff, X } from 'lucide-react';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
@@ -20,8 +21,11 @@ import type { HostPeople } from './use-host-controls';
 const HEAD_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 const ROW = 'flex min-h-11 items-center gap-3 rounded-md px-3 py-1.5';
 
+/** A plain left click, which the router handles in this window; a modified or other-button click is the browser's. */
+const plainClick = (e: MouseEvent<HTMLAnchorElement>) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+
 /** P1865: the host's controls sit to the right of the name, outside the profile link, so the link area shrinks to leave room. */
-function PersonRow({ person, isGuest, linkable, trailing }: { person: CallPerson; isGuest: boolean; linkable: boolean; trailing?: ReactNode }) {
+function PersonRow({ person, isGuest, linkable, onOpen, trailing }: { person: CallPerson; isGuest: boolean; linkable: boolean; onOpen: () => void; trailing?: ReactNode }) {
   const content = (
     <>
       <GravatarAvatar
@@ -48,6 +52,7 @@ function PersonRow({ person, isGuest, linkable, trailing }: { person: CallPerson
         <Link
           to={profilePath(person.slug)}
           aria-label={`Open ${person.name}'s profile`}
+          onClick={(e) => { if (plainClick(e)) onOpen(); }}
           className={`${ROW} group hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${trailing ? 'min-w-0 flex-1' : ''}`}
         >
           {content}
@@ -67,8 +72,16 @@ function PersonRow({ person, isGuest, linkable, trailing }: { person: CallPerson
  */
 export function CallPeoplePanel({ people, onClose, mobileDrawer, action, waiting, waitingShown = false, guestIds, profileLinks = true, host = null }: { people: CallPerson[]; onClose: () => void; mobileDrawer?: boolean; action?: ReactNode; waiting?: ReactNode; waitingShown?: boolean; guestIds?: ReadonlySet<string>; profileLinks?: boolean; host?: HostPeople | null }) {
   const [query, setQuery] = useState('');
-  // P1809 D4: a guest's held account has nowhere to go outside its meeting, so its panel is given no profile links.
-  const linkable = profileLinks;
+  // P1809 D4: a guest's held account has nowhere to go outside its meeting, so its panel is given no profile links. Read
+  // here too (review round 1): a guest's call screen never minimises, so a link would change the address unseen.
+  const ctx = useRoomCall();
+  const linkable = profileLinks && ctx?.held !== true;
+  // P1937 review round 1 (Gemini 1, Codex 1): the screen is minimised here, not only on the route change, because the
+  // same person's profile may already be the page under the call (Return to call keeps the address).
+  const openProfile = () => {
+    onClose();
+    ctx?.setScreenOpen(false);
+  };
   const shown = filterPeople(people, query);
   const root = useRef<HTMLElement>(null);
   // Focus moves into the list when it opens (review: Codex 10): on a phone it covers the call, so Tab and Escape act here.
@@ -120,7 +133,7 @@ export function CallPeoplePanel({ people, onClose, mobileDrawer, action, waiting
           <ul className="flex flex-col gap-0.5">
             {shown.map((p) => {
               const guest = guestIds?.has(p.identity) === true;
-              return <PersonRow key={p.identity} person={p} isGuest={guest} linkable={linkable} trailing={host && !p.isLocal ? <HostRowControls person={p} host={host} guest={guest} /> : undefined} />;
+              return <PersonRow key={p.identity} person={p} isGuest={guest} linkable={linkable} onOpen={openProfile} trailing={host && !p.isLocal ? <HostRowControls person={p} host={host} guest={guest} /> : undefined} />;
             })}
           </ul>
         )}

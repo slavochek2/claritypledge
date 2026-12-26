@@ -153,17 +153,22 @@ test('both join; the people list shows both, finds by name, and a profile opens 
   await pageA.getByTestId('call-people-search').fill('DevicesB');
   await expect(rows).toHaveCount(1);
   const link = rows.first().locator('a');
-  await expect(link).not.toHaveAttribute('target', '_blank');
+  await expect(link).not.toHaveAttribute('target');
   await expect(link).toHaveAttribute('href', /^\/p\//);
   await pageA.screenshot({ path: `${SHOTS}/people-1280.png` });
   // P1937 (founder decision): the profile opens in this window; the call goes on under the call bar, which returns to it.
   await link.click();
   await expect(pageA).toHaveURL(/\/p\//);
+  await expect(pageA.getByRole('heading', { name: /DevicesB/ }).first()).toBeVisible({ timeout: 15_000 });
   await expect(pageA.getByTestId('call-bar-return')).toBeVisible({ timeout: 10_000 });
+  // B still has A in the call while A reads the profile.
+  await pageB.getByTestId('call-people').click();
+  await expect(pageB.getByTestId('call-people-row').filter({ hasText: 'DevicesA' })).toBeVisible({ timeout: 10_000 });
+  await pageB.getByTestId('call-people-close').click();
   await pageA.getByTestId('call-bar-return').click();
   await expect(screen(pageA)).toHaveAttribute('data-mode', 'group', { timeout: 10_000 });
-  if (await pageA.getByTestId('call-people-panel').isVisible()) await pageA.getByTestId('call-people-close').click();
-  await expect(pageA.getByTestId('call-people-panel')).toHaveCount(0);
+  await expect(pageA.getByTestId('call-people-panel')).toHaveCount(0); // the name closed the list (P1937)
+  expect(consoleErrors).toEqual([]);
 });
 
 test('A switches microphone: B still hears A within 3 seconds; muted stays muted; a camera chosen while off stays off', async () => {
