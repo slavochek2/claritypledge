@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 453
 severity: medium
@@ -11,10 +11,10 @@ exec_model: opus
 exec_effort: high
 tags: [calls, android-app, incoming-call, hand-over]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, dev, ship]
 spec_review_hash: 4282859a8d6a4404e52b32b8aa50cc289393d85b1d2ad80bdb4de014ebd1aa5b
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-26
 ---
 
 # P1921: A call accepted on the phone's call screen shows Accept again in the app
