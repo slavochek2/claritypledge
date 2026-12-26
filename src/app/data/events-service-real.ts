@@ -11,7 +11,8 @@ import { slugifyName } from './api';
 import { orgIdOf, readEventOrganizer, readEventOrgFooterNote, readOrganizationById, readRsvpGate, selectEventRowBySlug } from './event-slug-and-group-reads';
 import { hiddenSlugEnding } from './event-hidden-slug';
 import { rsvpToHiddenEvent } from './event-hidden-rsvp';
-import { rsvpErrorResult, type RsvpResult } from './rsvp-result';
+import { type RsvpResult } from './rsvp-result';
+import { insertOwnRsvp } from './rsvp-insert';
 import { eventIsFull, eventPlacesLeft } from '@/app/utils/event-places';
 import { columnsWithValuesBefore, limitChanged, updateNeedsEmail } from './event-update-changes';
 import { eventFlowFields, type EventFlowRow } from './event-flow-row';
@@ -790,35 +791,8 @@ export const realEventsService: EventsService = {
       return 'cancelled';
     }
 
-    // P1441: never insert as anyone but `profileId` — an anonymous insert fails RLS and reads to
-    // the person as "event full". Checked right before the insert, and the server's 401 answer is
-    // mapped too, since the session can still vanish in between.
-    // The caller turns SessionMismatchError into "please sign in again".
-    if (!(await guardSeatWrite(profileId))) return 'failed';
-
-    // Insert RSVP
-    let inserted;
-    try {
-      inserted = await supabase
-        .from('event_rsvps')
-        .insert({
-          event_id: eventId,
-          profile_id: profileId,
-        });
-    } finally {
-      clearListReturnCache(); // P1515: admission to a canvas follows this row; Back must not serve a canvas read under the old one (success or failure)
-    }
-    const { error, status } = inserted;
-
-    if (isAnonymousRlsDenial(error, status)) throw new SessionMismatchError(profileId);
-
-    if (error) {
-      // P897: a duplicate (23505), a full event and a removal are expected answers, classified BEFORE logDbError so
-      // none of them ships a Sentry event. Only an unknown error is reported.
-      const result = rsvpErrorResult(error);
-      if (result === 'failed') logDbError('rsvpToEvent', error);
-      return result;
-    }
+    const result = await insertOwnRsvp(eventId, profileId, 'rsvpToEvent'); // P1441, P897 (rsvp-insert.ts)
+    if (result !== 'ok') return result;
 
     // Fire-and-forget: send confirmation + schedule the reminder email
     invokeEventEmails('rsvp', eventId, profileId);

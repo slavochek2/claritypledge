@@ -26,7 +26,8 @@ import { logDbError } from './db-error-logger';
 import { clientHasSession, clientHoldsUser, guardSeatWrite, isAnonymousRlsDenial, SessionMismatchError } from '@/lib/session-guard';
 import { readRsvpGate, selectEventRowBySlugWith } from './event-slug-and-group-reads';
 import { rsvpToHiddenEvent } from './event-hidden-rsvp';
-import { rsvpErrorResult, type RsvpResult } from './rsvp-result';
+import { type RsvpResult } from './rsvp-result';
+import { insertOwnRsvp } from './rsvp-insert';
 import { getSeatSecret, setSeatSecret, clearSeatSecret, restoreSeatSecret } from './seat-secret';
 import { mapApiEventFromDb, buildApiEventInsert, buildApiEventUpdate, type ApiCreateEventInput, type ApiUpdateEventInput } from './event-api-mapping';
 import type { AuthError } from '@supabase/supabase-js';
@@ -4062,23 +4063,7 @@ export async function rsvpToEvent(eventId: string, profileId: string, slug?: str
   if (event.is_hidden) return rsvpToHiddenEvent(eventId, profileId, slug, false); // P1603: the link is the proof
   if (event.status !== 'upcoming') return 'cancelled';
 
-  // P1441: never insert as anyone but `profileId`; the caller turns SessionMismatchError into "please sign in again".
-  if (!(await guardSeatWrite(profileId))) return 'failed';
-  let inserted;
-  try {
-    inserted = await supabase.from('event_rsvps').insert({ event_id: eventId, profile_id: profileId });
-  } finally {
-    clearListReturnCache(); // P1515: admission to a canvas follows this row; Back must not serve a canvas read under the old one (success or failure)
-  }
-  const { error, status } = inserted;
-  if (isAnonymousRlsDenial(error, status)) throw new SessionMismatchError(profileId);
-  if (error) {
-    // P1441, P897: reported like the manual path; the expected answers (duplicate, full, removed) stay quiet.
-    const result = rsvpErrorResult(error);
-    if (result === 'failed') logDbError('rsvpToEvent', error);
-    return result;
-  }
-  return 'ok';
+  return insertOwnRsvp(eventId, profileId, 'rsvpToEvent');
 }
 
 /**
