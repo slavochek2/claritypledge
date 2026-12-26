@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 456
 workstream: infrastructure
 created_date: '2026-12-25'
 tags: [android, google-play, push, day]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, finish, ship]
 drafted_by: opus
 exec_model: opus
@@ -15,6 +14,7 @@ driver: anomaly
 related: [p1738, p1925, p1910]
 spec_review_hash: 6f450929fcc6060f59a9c2b88b2cc9825ad215346e923a279a0c8ae29c5e30fa
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-26
 ---
 
 # P1928: The Android app's forced update can be used, and never strands anyone
@@ -92,7 +92,7 @@ It must be on main before version 4 (P1910) is built, or that version too calls 
 
 ## Cost Budget
 
-Google Play Developer API (registry row in [metered-services.md](../docs/technical/metered-services.md)). It costs no money. All calls come from a command somebody runs, never from a user's phone, a timer or a retry.
+Google Play Developer API (registry row in [metered-services.md](../../../docs/technical/metered-services.md)). It costs no money. All calls come from a command somebody runs, never from a user's phone, a timer or a retry.
 
 | Measure | Per user | Per hour | Per script run |
 |---|---|---|---|
@@ -130,9 +130,9 @@ Google Play Developer API (registry row in [metered-services.md](../docs/technic
 
 ## Related
 
-- [P1738](done/2026-06-10/p1738_android_app_with_ringing_calls.md): the screen and the version report (Solution 7)
-- [P1925](done/2026-06-10/p1925_android_release_cannot_be_forgotten.md): the release script this extends
-- [P1910](done/2026-06-10/p1910_android_floating_call_window.md): the next app version
+- [P1738](p1738_android_app_with_ringing_calls.md): the screen and the version report (Solution 7)
+- [P1925](p1925_android_release_cannot_be_forgotten.md): the release script this extends
+- [P1910](p1910_android_floating_call_window.md): the next app version
 
 ## Not yet seen on a phone
 
