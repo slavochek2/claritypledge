@@ -14,6 +14,7 @@ vi.mock('sonner', () => ({ toast: { error: h.error } }));
 vi.mock('@/app/data/chat-ui-helpers', async (ia) => ({ ...(await ia<object>()), getChatAuthors: vi.fn(async (ids: string[]) => ids.map((id) => ({ id, name: `Person ${id}`, avatarUrl: null, avatarColor: null, hasPledged: false }))) }));
 
 import { BreakoutPanel } from '@/app/components/calls/breakout/BreakoutPanel';
+import { useRoomThread } from '@/app/components/calls/breakout/use-room-thread';
 import { useBreakoutGate } from '@/app/components/calls/breakout/use-breakout-gate';
 import { askBreakoutHelp, closeBreakouts, dismissBreakoutPrompt, editBreakouts, openBreakouts, tellServerLeft } from '@/app/data/call-breakouts';
 
@@ -93,6 +94,31 @@ describe('P1908 the plan', () => {
     fireEvent.change(screen.getByTestId('breakout-minutes'), { target: { value: '5' } });
     await press('breakout-save');
     expect(h.rpc.mock.calls[0]?.[1]).toMatchObject({ p_seconds: 300 });
+  });
+  it('the minutes can be emptied and typed again: nothing is wrong, and nothing changes, until a number is there', async () => {
+    panel(fakeBreakouts({ isHost: true }));
+    await press('breakout-set-up');
+    await press('breakout-add-timer');
+    const minutes = screen.getByTestId('breakout-minutes');
+    fireEvent.change(minutes, { target: { value: '' } });
+    expect(minutes).toHaveValue('');
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.change(minutes, { target: { value: '15' } });
+    expect(minutes).toHaveValue('15');
+    fireEvent.change(minutes, { target: { value: '' } });
+    fireEvent.blur(minutes);
+    expect(minutes).toHaveValue('15');
+  });
+  it("Back stays on the call's chat in this room; coming back to the room later opens its thread", () => {
+    const chat = {} as Parameters<typeof useRoomThread>[0];
+    const { result, rerender } = renderHook(({ root }: { root: string | null }) => useRoomThread(chat, root, true), { initialProps: { root: 'm1' as string | null } });
+    act(() => result.current!.onBack());
+    rerender({ root: 'm1' });
+    expect(result.current).toBeNull();
+    rerender({ root: 'm2' });
+    expect(result.current?.rootId).toBe('m2');
+    rerender({ root: 'm1' });
+    expect(result.current?.rootId).toBe('m1');
   });
   it('a refusal keeps the plan and says why; the plan refusal shows the upgrade line', async () => {
     h.rpc.mockResolvedValueOnce({ data: null, error: { code: 'CC041' } });

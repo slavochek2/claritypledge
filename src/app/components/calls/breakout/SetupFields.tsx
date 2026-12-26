@@ -32,6 +32,7 @@ const clock = (s: number) => `${Math.floor(s / 60)} : ${String(s % 60).padStart(
 
 /** `left`: the running timer of open rooms, shown until the host edits it. */
 export function RoomTimer({ plan, left, onPlan }: { plan: Plan; left: number | null; onPlan: (plan: Plan) => void }) {
+  const [typed, setTyped] = useState<string | null>(null); // the minutes while they are typed, an empty box included
   const running = !plan.timerChanged && left !== null;
   if (plan.timer === null && !running) {
     return <Button variant="outline" className="min-h-10 self-start" data-testid="breakout-add-timer" onClick={() => onPlan(withTimer(plan, TIMER_DEFAULT_S))}>{COPY.addTimer}</Button>;
@@ -50,7 +51,7 @@ export function RoomTimer({ plan, left, onPlan }: { plan: Plan; left: number | n
           </>
         ) : (
           <>
-            <Input inputMode="numeric" aria-label={COPY.minutes} aria-invalid={wrong} data-testid="breakout-minutes" value={Math.floor(seconds / 60)} onChange={(e) => set(whole(e.target.value), seconds % 60)} className="h-10 w-16 text-center tabular-nums" />
+            <Input inputMode="numeric" aria-label={COPY.minutes} aria-invalid={wrong} data-testid="breakout-minutes" value={typed ?? Math.floor(seconds / 60)} onChange={(e) => { setTyped(e.target.value); if (e.target.value.trim()) set(whole(e.target.value), seconds % 60); }} onBlur={() => setTyped(null)} className="h-10 w-16 text-center tabular-nums" />
             <span aria-hidden="true">:</span>
             <Input inputMode="numeric" aria-label={COPY.seconds} data-testid="breakout-seconds" value={String(seconds % 60).padStart(2, '0')} onFocus={(e) => e.target.select()} onChange={(e) => set(Math.floor(seconds / 60), whole(e.target.value))} className="h-10 w-14 text-center tabular-nums" />
             <button type="button" aria-label={COPY.removeTimer} title={COPY.removeTimer} data-testid="breakout-remove-timer" onClick={() => onPlan(withTimer(plan, null))} className={`${ICON_BTN} ml-auto`}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>

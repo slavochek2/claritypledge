@@ -5,6 +5,11 @@ import type { ScreenModel } from '../call-screen-model';
 
 export function useRoomThread(summary: ScreenModel['chat'], rootId: string | null, chatsPlace: boolean) {
   const [left, setLeft] = useState<string | null>(null);
+  const [room, setRoom] = useState(rootId);
+  if (room !== rootId) { // another room, or this one again: its thread opens
+    setRoom(rootId);
+    setLeft(null);
+  }
   const onBack = useCallback(() => setLeft(rootId), [rootId]);
   return summary && rootId && chatsPlace && left !== rootId ? { summary, rootId, onBack } : null;
 }
