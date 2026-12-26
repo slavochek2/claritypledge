@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 458
 workstream: clarity-chat
 created_date: '2026-12-26'
 tags: [android, app, notifications, chat]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 877ebb684f29e1d768dea6c31d4b77912cbb08d8f87066618284a591a3ca2e36
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-26
 ---
 
 # P1930: Message notifications in the Android app
