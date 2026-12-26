@@ -125,6 +125,7 @@ Last updated: 2026-12-26
 - **P1804** (Dec 08) Point embed crashed on a row without statement — treat as not found, report key names only to Sentry; same shape as P1795
 - **P1521** (Dec 26) @mentions in chats: edits carry exact tag markers; erasure cleans every copy a reader sees, incl. Clarify split text
 - **P1921** (Dec 26) Call accepted on the phone's call screen showed Accept again — a confirmed native hand-over shows "Connecting…" and the page answers it; the screen lasts 1–6 s, so phone checks of its Leave need tests
+- **P1930** (Dec 26) Message notifications in the Android app — ringing and showing messages are separate answers; a card over a chat means unread
 
 ## Clarity Docs
 

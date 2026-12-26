@@ -13,7 +13,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Alternatives rejected:** A separate rule or job for the app (two copies of who may see a message). One "can receive pushes" flag (a caller would be told a phone rang that cannot). Loading the chat's address on every tap (it drops a running call).
 **Consequences:** Any new full-screen surface over a chat in the app must also say that it covers the chat (`src/app/pages/chat/use-call-card-over.ts`): P1921's connecting card landed the same day, and until the two were joined a hidden chat was marked read and its notification removed. The same holds for the native side: a page load is refused while an accepted call is being handed over. People get this only with the next Google Play version; the server half can be live before it and sends nothing until a phone reports that it takes messages. Checked on one phone (Galaxy S22 Ultra, Android 16).
 **Falsifier:** people with the app and Chrome on two different Android phones report missing messages on the second one, or a notification appears for a chat the person is looking at.
-**References:** [P1930](../features/p1930_message_notifications_in_the_android_app.md) · 2026-12-16 (P1812) · 2026-12-26 (P1921) · [P1934](../features/p1934_app_call_guards_read_the_service_not_the_call.md)
+**References:** [P1930](../features/done/2026-06-10/p1930_message_notifications_in_the_android_app.md) · 2026-12-16 (P1812) · 2026-12-26 (P1921) · [P1934](../features/p1934_app_call_guards_read_the_service_not_the_call.md)
 
 ## 2026-12-26 [technical]: A call answered on the phone's own call screen shows "Connecting…" in the app, never Accept again (P1921)
 
