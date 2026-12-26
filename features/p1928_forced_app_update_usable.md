@@ -6,8 +6,8 @@ workstream: infrastructure
 created_date: '2026-12-25'
 tags: [android, google-play, push, day]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev, finish]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, finish, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -133,3 +133,7 @@ Google Play Developer API (registry row in [metered-services.md](../docs/technic
 - [P1738](done/2026-06-10/p1738_android_app_with_ringing_calls.md): the screen and the version report (Solution 7)
 - [P1925](done/2026-06-10/p1925_android_release_cannot_be_forgotten.md): the release script this extends
 - [P1910](done/2026-06-10/p1910_android_floating_call_window.md): the next app version
+
+## Not yet seen on a phone
+
+The phone check of 2026-12-26 came before the last review fixes: a chat under the update screen stays unread, a minimised call that drops keeps Rejoin, and the screen stays away while a group call is being joined. These have tests only. None of it can show while the minimum is `1`. Repeat the phone check before the first forced update is recorded.
