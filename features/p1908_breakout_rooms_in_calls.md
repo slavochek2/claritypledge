@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 444
 workstream: live
 created_date: '2026-12-23'
 tags: [calls, breakout-rooms, host, premium]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -210,18 +210,22 @@ Desktop and phone get every host and participant action. There is no desktop-onl
   Renaming retitles the root through one title function. Deleting a room keeps its thread and what
   was said there; deleting and re-adding makes a new room with a new thread. Each opening of rooms
   makes new rooms and threads; a second round does not reuse the first round's.
-- **Speech in a room goes to that room's thread. This is new transcript routing, not a branch of
-  an existing one.** Today a chat call's speech goes into its transcription session's thread, and
-  only an event's speech can be routed further, by `_transcribe_decide_destination` (P1592), which
-  returns nothing outside events. Its stored destination allows only `channel`, `round` and `none`,
-  and the poster and its retry read those kinds. This spec adds a breakout-room destination
-  (conversation, breakout room id, thread root) through the destination check, the poster and the
-  retry.
-- **A line belongs to the room it was recorded in.** A line's `spoken_at` is the time it was stored,
-  not spoken, so it cannot decide the room. Instead a room move ends the current audio slice early,
-  so no slice spans two rooms, and each slice carries the engine room it was recorded in. The server
-  accepts that room only if the speaker's room history (decision 3) shows them there during the
-  slice, and otherwise posts to the session thread.
+- **Speech in a room goes to that room's thread, through the cleanup job.** Corrected at `/dev`
+  2026-12-26: the first draft routed lines through `_transcribe_decide_destination`, the poster and
+  its retry, but P1596 retired live posting (`record_transcribe_slice` posts nothing,
+  `_transcribe_retry_one` only returns). Chat text is posted by `_post_clean_round_item` when the
+  session or round has ended, per speaker and recording time. That one function gains a lookup, before
+  its round, session and outside-rounds branches: a speaker whose room history (decision 3) has them
+  in a breakout room at that time posts to that room's thread. As today, the words appear once the
+  transcription is cleaned, not while people speak.
+- **A line belongs to the room it was recorded in.** The posting key is the recording time, not the
+  time a line was stored. The audio the cleanup reads is cut at each room move, so no posted piece
+  spans two rooms. A time the room history does not cover goes where it goes today.
+- **The loudest-microphone rule applies inside one room only.** The cleanup keeps, each second, only
+  the loudest microphone of those it compares (`loudest_masks`, `round_clean.py`). Compared across
+  the whole call, rooms talking at the same time would erase each other's words. While rooms are open
+  the session's segments are therefore split at every move and per room, each with only that room's
+  people in `compare_ids`. Found at `/dev` 2026-12-26.
 - **In an event call** while rooms are open, a speaker in a breakout room posts to that room's thread
   instead of a round or table thread. A speaker in the main room is routed as today.
 - **Posting follows the existing switches.** If posting or capture is off, nothing is posted, as
@@ -365,7 +369,8 @@ any of them.
 | A person stays connected to two engine rooms after a move | MITIGATE | Leave before join; e2e counts connections from the engine's own participant listing, not from audio |
 | Audio leaks between rooms | MITIGATE | e2e plays a known tone in room 1 and checks room 2 receives none, with a positive control in room 1 |
 | A move drops the mic on Android (the P1688 failure class) | MITIGATE | e2e counts microphone openings across moves with the P1688 harness, which already wraps `getUserMedia`; on a real Android phone a person is heard before and after a move |
-| A transcript line lands in the wrong room's thread around a move | MITIGATE | A move ends the slice; each slice carries its room, checked against room history; e2e speaks right up to a move and checks both threads |
+| A transcript line lands in the wrong room's thread around a move | MITIGATE | Segments are cut at each move and the line's recording time is looked up in the room history; a test speaks right up to a move and checks both threads |
+| Rooms talking at once erase each other's words in the cleanup | MITIGATE | Microphones are compared only within one room; a test with two rooms speaking in the same seconds keeps both |
 | The sweep's time budget cannot cover 16 rooms on a busy minute | MITIGATE | At most 16 rooms per call per run; unreached rooms wait for the next run; a test with 15 open rooms holds the budget |
 | Bottom banner and footer hidden under a phone's toolbar | MITIGATE | `scripts/phone-check-android.mjs` on a real device per `visual-qa.md` (P1830), not emulation |
 | 30 return passes at once queue on one lock | ACCEPT | 30 passes inside the 30-second close window; measure in e2e before tuning |
@@ -524,6 +529,7 @@ estimate for one session: 30 people (the host and 29 spread as 5, 5, 5, 5, 5, 4 
 - [ ] P1865's migration is on prod first. P1908's own migration, applied by `/push` before the
       `call-pass` deploy, redefines `_chat_call_host_of` from P1865's latest body with the `group` arm
       and `host_revoked_at`, and adds the breakout session, rooms and thread roots, assignments, room
-      history, the three deadlines, the leave action, the breakout transcript destination (check,
-      poster and retry), and the sweep and pass changes.
+      history, the three deadlines, the leave action, the breakout branch of the cleanup's poster and its segments, and the sweep and pass changes.
 - [ ] `call-pass` redeployed with the target-room pass path and the sweep's room handling.
+- [ ] The transcript cleanup worker (`services/transcribe-room-batch`) redeployed: a round job reads its `segments` when
+      it has them, so an event round is split per breakout room. Chat sessions need no worker change.
