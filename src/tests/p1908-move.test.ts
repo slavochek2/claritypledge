@@ -113,6 +113,16 @@ describe('P1908 a move between rooms', () => {
     expect(r.log.slice(3)).toEqual(['disconnect 2', 'pass call1', 'connect 3']); // the call's own id: never starts another call
     expect(r.acquireMic).toHaveBeenCalledTimes(1);
   });
+  it('a screen share ends on a move: stopped, and not sent to the next room', async () => {
+    const r = rig();
+    const { result } = await inCall(r);
+    const share = new FakeTrack('video');
+    await r.rooms[0]?.room.localParticipant.publishTrack(share, { source: 'screen_share' });
+    expect(share.readyState).toBe('live');
+    await act(async () => { await result.current.moveTo('r1'); });
+    expect(share.readyState).toBe('ended');
+    expect(r.rooms[1]?.sent.map((s) => s.source)).toEqual(['microphone']);
+  });
   it('takes the camera along without opening it again', async () => {
     const r = rig();
     const { result } = await inCall(r);

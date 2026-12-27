@@ -46,6 +46,10 @@ export interface Breakouts {
 
 const seatIn = (b: Breakout, place: CallPlace) => (place.session === b.session ? place.seat : 0);
 
+/** The host brings someone to the main call while they are not looking at the page: more people would hear and see them than they
+ *  know of, so they arrive as when the rooms close, muted and with the camera off. */
+const unseen = () => document.visibilityState === 'hidden';
+
 /** What the page has to do about the latest copy. A copy of another opening of the rooms than the one this page is in may be
  *  one from before it: it is waited out unless this page has already seen its own (`outdated`). Exported for its tests. */
 export function dueMove(b: Breakout | null, me: string | null, place: CallPlace, now: number, outdated = false): 'none' | 'closed' | 'moved' | 'taken_over' {
@@ -66,7 +70,7 @@ export function answerRoomGone(why: 'ended' | 'removed', b: Breakout | null, me:
   if (place.room === null) return 'end';
   if (!breakoutOpen(b, now) || b.session !== place.session) return { quiet: true };
   // Deleted while it is still in the plan: the rooms closed and this page has not heard. Not in the plan: the host deleted it.
-  return { quiet: why === 'ended' && roomOf(b, place.room) !== null };
+  return { quiet: unseen() || (why === 'ended' && roomOf(b, place.room) !== null) };
 }
 
 /** Renders again at the rooms' end, and when the page is shown again (a hidden page's timers wait). */
@@ -121,7 +125,7 @@ function useMoves({ status, place, moving, moveTo, takenOver }: MovingCall, copy
   const due = settled ? dueMove(copy, me, place, now, seen.current === place.session) : 'none';
   useEffect(() => {
     if (due === 'taken_over') void takenOver();
-    else if (due === 'moved') void moveTo(null);
+    else if (due === 'moved') void moveTo(null, { quiet: unseen() });
     else if (due === 'closed') void moveTo(null, { quiet: true });
   }, [due, moveTo, takenOver]);
 

@@ -383,6 +383,38 @@ BEGIN
   PERFORM pg_temp.is('15 three minutes later it is a join like any other', pg_temp.pass(15, c, k) ->> 'err', 'CC003');
   UPDATE public.chat_call_sweep_state SET last_ok_at = now() WHERE id;
 
+  -- 16. Recording stops when rooms open; in an event with a round, words follow the place they were said in.
+  c := pg_temp.circle(17, ARRAY[18]); PERFORM pg_temp.premium(17); PERFORM pg_temp.join_(c, 17, 18); k := pg_temp.k(c);
+  PERFORM pg_temp.is('16 a recording starts', pg_temp.by(17, format('SELECT public.call_recording_start(%L)', c)), 'ok');
+  PERFORM pg_temp.is('16 and runs', (SELECT count(*) FROM public.call_recordings WHERE call_id = k AND stopped_at IS NULL)::text, '1');
+  PERFORM pg_temp.open_(17, c, 2);
+  PERFORM pg_temp.is('16 opening rooms stops it', (SELECT string_agg((stopped_at IS NOT NULL)::text, ',') FROM public.call_recordings WHERE call_id = k), 'true');
+
+  PERFORM pg_temp.premium(19); c := pg_temp.event(19, ARRAY[20]); SELECT event_id INTO x FROM public.chat_conversations WHERE id = c;
+  UPDATE public.chat_conversations SET created_at = now() - interval '1 day' WHERE id = c;
+  PERFORM pg_temp.join_(c, 19, 20); PERFORM pg_temp.open_(19, c, 2, pg_temp.ppl(20,1)); r1 := (pg_temp.b(c) #>> '{rooms,0,root}')::uuid;
+  PERFORM pg_temp.pass(20, c, pg_temp.r(c, 1)); PERFORM pg_temp.age(c, '60 seconds'); PERFORM pg_temp.pass(20, c); PERFORM pg_temp.age(c, '60 seconds');
+  t0 := now() - interval '120 seconds';  -- 20 is in room 1 for the first minute; 19 is in the main room throughout
+  INSERT INTO public.transcribe_rooms(code, event_id) VALUES (public._transcribe_new_room_code(), x) RETURNING id INTO sess;
+  INSERT INTO public.clarity_sessions(code, creator_name, creator_profile_id) SELECT upper(substr(md5(random()::text), 1, 8)), 'x', pg_temp.u(v) FROM generate_series(19, 20) v;
+  WITH a AS (INSERT INTO public.transcribe_room_members(room_id, session_id, profile_id, display_name, consent_given_at)
+      SELECT sess, s.id, s.creator_profile_id, 'x', now() FROM public.clarity_sessions s WHERE s.creator_profile_id IN (pg_temp.u(19), pg_temp.u(20)) RETURNING id, profile_id)
+    SELECT array_agg(a.id ORDER BY me.i) INTO m FROM a JOIN me ON me.id = a.profile_id;
+  INSERT INTO public.transcribe_round_clean_jobs(kind, place, event_id, room_id, seats, window_start, window_end, not_before)
+    VALUES ('room', 'before', x, sess, (SELECT jsonb_agg(jsonb_build_object('member_id', v, 'room_id', sess)) FROM unnest(m) v), t0, now(), now()) RETURNING id INTO job;
+  PERFORM public._post_clean_round_item(job, m[2], (extract(epoch FROM t0 + interval '10 seconds') * 1000)::bigint, 'early in room 1');
+  PERFORM public._post_clean_round_item(job, m[1], (extract(epoch FROM t0 + interval '10 seconds') * 1000)::bigint, 'early in the main room');
+  INSERT INTO public.event_rounds(event_id, round_no, group_size, started_at) VALUES (x, 1, 2, t0 + interval '20 seconds') RETURNING id INTO k;
+  INSERT INTO public.transcribe_round_clean_jobs(kind, event_id, round_id, table_no, seats, window_start, window_end, not_before)
+    VALUES ('round', x, k, 1, (SELECT jsonb_agg(jsonb_build_object('member_id', v, 'room_id', sess)) FROM unnest(m) v), t0 + interval '20 seconds', now(), now()) RETURNING id INTO job;
+  PERFORM public._post_clean_round_item(job, m[2], (extract(epoch FROM t0 + interval '40 seconds') * 1000)::bigint, 'round, in room 1');
+  PERFORM public._post_clean_round_item(job, m[1], (extract(epoch FROM t0 + interval '40 seconds') * 1000)::bigint, 'round, in the main room');
+  PERFORM public._post_clean_round_item(job, m[2], (extract(epoch FROM t0 + interval '90 seconds') * 1000)::bigint, 'round, back in the main room');
+  SELECT string_agg(CASE WHEN g.thread_root_id = r1 THEN 'room' ELSE root.system_kind END || '=' || g.body, ' | ' ORDER BY g.body) INTO txt
+    FROM public.chat_messages g JOIN public.chat_messages root ON root.id = g.thread_root_id WHERE g.conversation_id = c AND g.is_transcription;
+  PERFORM pg_temp.is('16 an event with a round: room words to the room, the others as today', txt,
+    'room=early in room 1 | outside_rounds=early in the main room | round_thread=round, back in the main room | room=round, in room 1 | round_thread=round, in the main room');
+
   -- 13. A browser reaches the actions, not the tables.
   PERFORM pg_temp.is('13 tables', pg_temp.by(6, 'SELECT 1 FROM public.chat_breakout_people'), '42501');
   PERFORM pg_temp.is('13 helpers', pg_temp.by(6, format('SELECT public._chat_breakout_shut(%L, now())', k)), '42501');

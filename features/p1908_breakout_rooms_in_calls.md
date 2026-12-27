@@ -315,7 +315,7 @@ Desktop and phone get every host and participant action. There is no desktop-onl
    run's room listing, so they can be up to one sweep run out of date.
 10. Default names are "Breakout 1…N", renamable. Deleting an occupied room while open moves its
     people to Main call at once, with no prompt, no mute and no dialog; so does the host placing someone in
-    Main call. Someone moved from one room to another stays where they are, with the prompt, until they press Join. Setup after a close keeps the names and puts each person where they were
+    Main call. A person whose page is not on screen at that moment arrives as after a close: mic muted, camera off, with the dialog (security review 2026-12-27). Someone moved from one room to another stays where they are, with the prompt, until they press Join. Setup after a close keeps the names and puts each person where they were
     when the rooms closed (main or room), without the timer.
     Screen-share size (≤10 people, decisions.md P1780 entry) is still counted on the whole call.
 11. **Recording:** none inside breakout rooms (Meet does the same). Opening rooms stops a running

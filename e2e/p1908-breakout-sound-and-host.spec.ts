@@ -189,8 +189,11 @@ test('Shuffle needs two others; it spreads them; on a phone a tap moves one pers
   await expect(host.getByTestId('breakout-plan-main').getByTestId('breakout-chip')).toHaveCount(1); // the host
   await host.setViewportSize({ width: 375, height: 812 });
   const chip = host.getByTestId('breakout-setup').getByTestId('breakout-chip').filter({ hasText: M[2].first });
-  await chip.getByRole('button').first().click();
-  await host.getByTestId('breakout-move-to').filter({ hasText: 'Breakout 2' }).click();
+  // By way of the main call: the menu never offers the room they are in, and the shuffle may have picked room 2.
+  for (const to of ['Main call', 'Breakout 2']) {
+    await chip.getByRole('button').first().click();
+    await host.getByTestId('breakout-move-to').filter({ hasText: to }).click();
+  }
   await expect(planRoom(1).getByTestId('breakout-chip').filter({ hasText: M[2].first })).toBeVisible();
   await host.setViewportSize({ width: 1280, height: 800 });
   await place(M[0].first, 0);
@@ -230,17 +233,41 @@ test('the host mutes someone in a room from the main call, and removes them from
   await expect(banner(member[1])).toContainText("In 'Breakout 1'");
 });
 
+/** The third member's page goes off the screen, or comes back to it. */
+const show = (state: string) => member[2].evaluate((v) => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => v === 'hidden' });
+  document.dispatchEvent(new Event('visibilitychange'));
+}, state);
+
+test('the host deletes a room: a hidden page comes back muted and is told; control: a page on screen keeps its microphone', async () => {
+  await expect(member[2].getByRole('button', { name: 'Mute', exact: true }).first()).toBeVisible();
+  await show('hidden');
+  await openPanel();
+  await host.getByTestId('breakout-edit').click();
+  await host.getByTestId('breakout-delete-room').nth(1).click();
+  await host.getByTestId('breakout-save').click();
+  await expect(member[2].getByTestId('breakout-back')).toBeVisible({ timeout: 30_000 });
+  await member[2].getByTestId('breakout-got-it').click();
+  await expect(member[2].getByRole('button', { name: 'Unmute', exact: true }).first()).toBeVisible();
+  await expect(banner(host)).toContainText('Breakout rooms are in session', { timeout: 30_000 }); // the host was in that room too
+  await expect(host.getByRole('button', { name: 'Mute', exact: true }).first()).toBeVisible();
+  await expect(host.getByTestId('breakout-back')).toHaveCount(0);
+  await show('visible');
+  await openPanel(); // for the next step: a room again
+  await host.getByTestId('breakout-edit').click();
+  await place(M[2].first, 0);
+  await host.getByTestId('breakout-save').click();
+  await member[2].getByTestId('breakout-invite-join').click({ timeout: 15_000 });
+  await expect(banner(member[2])).toContainText("In 'Breakout 1'", { timeout: 30_000 });
+});
+
 test('the host leaves: the rooms close 30 seconds later, also for a hidden page and for one frozen in the background', async () => {
   const cdp = await member[1].context().newCDPSession(member[1]);
   await cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
   await host.getByRole('button', { name: 'Leave', exact: true }).first().click();
   await expect(member[2].locator('[data-testid="breakout-banner"][data-tone="red"]')).toBeVisible({ timeout: 15_000 });
   // Not on screen while the rooms close: it comes back by itself, still hidden (founder decision 2026-12-27).
-  const show = (state: string) => member[2].evaluate((v) => {
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
-    Object.defineProperty(document, 'hidden', { configurable: true, get: () => v === 'hidden' });
-    document.dispatchEvent(new Event('visibilitychange'));
-  }, state);
   await show('hidden');
   await expect(member[2].getByTestId('breakout-back')).toBeVisible({ timeout: 45_000 });
   expect(await member[2].evaluate(() => document.visibilityState)).toBe('hidden');

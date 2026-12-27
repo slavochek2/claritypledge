@@ -1,5 +1,5 @@
 /** P1908: the browser's copy of the breakout rooms, and what a page does about it. */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { breakoutOpen, deadlineOf, isNewerBreakout, noteServerTime, readBreakout, resetServerClockForTests, roomToRejoin, secondsLeft, serverNow, type Breakout } from '@/lib/calls/breakout';
 import { answerRoomGone, dueMove, placesOf } from '@/app/contexts/use-breakouts';
 import { displaySystemBody } from '@/app/data/session-thread-title';
@@ -111,6 +111,15 @@ describe('P1908 the engine room is gone', () => {
     expect(answerRoomGone('ended', copy(here), 'me', at('r1'), T0)).toEqual({ quiet: true });
     expect(answerRoomGone('ended', copy(here), 'me', at('gone'), T0)).toEqual({ quiet: false });
     expect(answerRoomGone('removed', copy(here), 'me', at('r1'), T0)).toEqual({ quiet: false });
+  });
+  it('is quiet whatever the reason while the page is not on screen', () => {
+    const here = { people: { me: person({ current: 'r1', assigned: 'r1', seat: 1 }) } };
+    const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      expect(answerRoomGone('ended', copy(here), 'me', at('gone'), T0)).toEqual({ quiet: true });
+      expect(answerRoomGone('removed', copy(here), 'me', at('r1'), T0)).toEqual({ quiet: true });
+    } finally { seen.mockRestore(); }
+    expect(answerRoomGone('ended', copy(here), 'me', at('gone'), T0)).toEqual({ quiet: false });
   });
   it('yields to another device', () => {
     expect(answerRoomGone('removed', copy({ people: { me: person({ seat: 5 }) } }), 'me', at('r1'), T0)).toBe('taken_over');
