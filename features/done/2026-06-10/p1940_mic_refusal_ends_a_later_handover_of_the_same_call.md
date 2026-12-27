@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 465
 severity: medium
@@ -10,11 +10,11 @@ exec_model: opus
 exec_effort: medium
 tags: [calls, android-app, handover, microphone]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, fix]
 date_resolved: 2026-12-27
 root_cause: the hand-over ended on any micBlocked for its call, including one left from an earlier in-app Accept
 resolution: only a refusal from this hand-over's own Accept (started.current === id) ends it, and that clears the mark; an older refusal lets the gone check run
+completed_at: 2026-12-27
 ---
 
 # P1940: An earlier microphone refusal ends a later hand-over of the same call
