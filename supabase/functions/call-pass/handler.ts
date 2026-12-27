@@ -76,8 +76,9 @@ export interface HandlerDeps {
   /** null when any secret is missing or CALL_ENV is not `test` or `live`. */
   config: CallConfig | null;
   getUserId: (token: string) => Promise<string | null>;
-  /** Database: issue a pass (starting the call if none runs) or refuse with a reason. THROW for anything else. */
-  issuePass: (userId: string, conversationId: string, sessionId: string, room: string | null) => Promise<IssuedPass>;
+  /** Database: issue a pass (starting the call if none runs) or refuse with a reason. THROW for anything else.
+   *  `missed` (P1908): the main room, by its call's id, after a breakout room that could not be entered. */
+  issuePass: (userId: string, conversationId: string, sessionId: string, room: string | null, missed: boolean) => Promise<IssuedPass>;
   /** Database: report a pass whose room, name or token failed; ends a call made only for it. The pass stays counted
    *  by the rate rule (P1711 r4). */
   refundPass: (passId: number, userId: string) => Promise<void>;
@@ -239,6 +240,10 @@ function readRoom(body: unknown): string | null | undefined {
   return typeof room === 'string' && UUID_RE.test(room) ? room.toLowerCase() : undefined;
 }
 
+/** P1908: the page came back from a room it could not enter; only the exact value counts, and only with a room named. */
+const readMissed = (body: unknown, room: string | null): boolean =>
+  room !== null && (body as { missed?: unknown }).missed === true;
+
 /** The last second a pass may be used: the call's end, this person's own time (P1822), and a room's closing (P1908). */
 function lastSecond(pass: Extract<IssuedPass, { kind: 'ok' }>): number {
   const roomUntil = pass.breakout?.room ? pass.breakout.until : null;
@@ -281,7 +286,7 @@ async function handlePass(req: Request, deps: HandlerDeps, config: CallConfig, r
 
   let pass: IssuedPass;
   try {
-    pass = await deps.issuePass(userId, conversationId, sessionId, breakoutRoom);
+    pass = await deps.issuePass(userId, conversationId, sessionId, breakoutRoom, readMissed(body, breakoutRoom));
   } catch (err) {
     // A malformed answer means the database already counted the pass but no pass id came back to refund it. Answering 500
     // would make the client retry and spend more of the person's 6 passes (review round 6, Opus L2), so it is final.

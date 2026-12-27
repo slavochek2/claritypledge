@@ -292,6 +292,18 @@ test('the host moves people from inside a room: they are asked, and go', async (
   await place(M[1].first, 2);
   await place(M[0].first, 0);
   await host.getByTestId('breakout-save').click();
+  // The first Join of one of them does not get in: a card says so, alone on the screen, and after it they are asked again.
+  const [p, card] = [member[1], member[1].getByTestId('breakout-join-failed')];
+  const third = (await copyOf()).rooms.find((r) => r.name === 'Breakout 3')?.id;
+  await p.route('**/functions/v1/call-pass*', (route) => ((route.request().postData() ?? '').includes(String(third))
+    ? route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"error":"engine"}' }) : route.continue()));
+  await p.getByTestId('breakout-invite-join').click({ timeout: 15_000 });
+  await expect(card).toContainText("'Breakout 3'", { timeout: 40_000 });
+  await expect(p.getByTestId('breakout-invite')).toHaveCount(0);
+  await shots(p, 'join-failed');
+  await p.unroute('**/functions/v1/call-pass*');
+  await card.getByRole('button', { name: 'Got it' }).click();
+  await expect(card).toHaveCount(0);
   for (const [i, room] of [[1, 'Breakout 3'], [0, 'Red']] as const) {
     await expect(member[i].getByTestId('breakout-invite')).toContainText(`'${room}'`, { timeout: 15_000 });
     await member[i].getByTestId('breakout-invite-join').click();

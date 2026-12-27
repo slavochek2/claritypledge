@@ -41,6 +41,15 @@ DECLARE r text := 'ok'; BEGIN
 CREATE FUNCTION pg_temp.pass(p_who int, p_conv uuid, p_room uuid DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql AS
   $f$ BEGIN RETURN public.chat_call_issue_pass(pg_temp.u(p_who), p_conv, (SELECT ses FROM me WHERE i = p_who), p_room);
   EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('err', SQLSTATE); END $f$;
+CREATE FUNCTION pg_temp.missed(p_who int, p_conv uuid, p_call uuid) RETURNS jsonb LANGUAGE plpgsql AS
+  $f$ BEGIN RETURN public.chat_call_issue_pass_missed(pg_temp.u(p_who), p_conv, (SELECT ses FROM me WHERE i = p_who), p_call);
+  EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('err', SQLSTATE); END $f$;
+-- Where someone is, the room they are given, and whether they are asked: 'main,2,true'.
+CREATE FUNCTION pg_temp.at_(p_conv uuid, p_who int) RETURNS text LANGUAGE sql AS
+  $f$ SELECT COALESCE((SELECT r.position::text FROM public.chat_breakout_rooms r WHERE r.id = p.current_room), 'main') || ','
+          || COALESCE((SELECT r.position::text FROM public.chat_breakout_rooms r WHERE r.id = p.assigned_room), 'none') || ',' || p.prompt
+        FROM public.chat_breakout_people p JOIN public.chat_breakout_sessions s ON s.id = p.session_id JOIN public.chat_calls c ON c.id = s.call_id
+       WHERE c.conversation_id = p_conv AND p.user_id = pg_temp.u(p_who) ORDER BY s.opened_at DESC LIMIT 1 $f$;
 CREATE FUNCTION pg_temp.k(uuid) RETURNS uuid LANGUAGE sql AS 'SELECT id FROM public.chat_calls WHERE conversation_id = $1 ORDER BY (ended_at IS NULL) DESC, started_at DESC LIMIT 1';
 CREATE FUNCTION pg_temp.b(uuid) RETURNS jsonb LANGUAGE sql AS 'SELECT breakout FROM public.chat_calls WHERE id = pg_temp.k($1)';
 CREATE FUNCTION pg_temp.r(p_conv uuid, p_n int) RETURNS uuid LANGUAGE sql AS 'SELECT CASE WHEN p_n > 0 THEN (pg_temp.b(p_conv) #>> ARRAY[''rooms'', (p_n - 1)::text, ''id''])::uuid END';
@@ -414,6 +423,24 @@ BEGIN
     FROM public.chat_messages g JOIN public.chat_messages root ON root.id = g.thread_root_id WHERE g.conversation_id = c AND g.is_transcription;
   PERFORM pg_temp.is('16 an event with a round: room words to the room, the others as today', txt,
     'room=early in room 1 | outside_rounds=early in the main room | round_thread=round, back in the main room | room=round, in room 1 | round_thread=round, in the main room');
+
+  -- 17. A room that could not be entered: back in the main call, still given the room, and asked again.
+  c := pg_temp.circle(21, ARRAY[22]); PERFORM pg_temp.premium(21); PERFORM pg_temp.join_(c, 21, 22); k := pg_temp.k(c);
+  PERFORM pg_temp.open_(21, c, 3, pg_temp.ppl(22,1)); PERFORM pg_temp.pass(22, c, pg_temp.r(c, 1));
+  PERFORM pg_temp.edit(21, c, pg_temp.keep(c), pg_temp.ppl(22,2));
+  PERFORM pg_temp.is('17 missed, before any pass for the room', pg_temp.missed(22, c, k) ->> 'err', NULL);
+  PERFORM pg_temp.is('17 in the main call, the room kept, asked again', pg_temp.at_(c, 22), 'main,2,true');
+  PERFORM pg_temp.is('17 the copy says so too', pg_temp.b(c) #>> ARRAY['people', pg_temp.u(22)::text, 'assigned'], pg_temp.r(c, 2)::text);
+  PERFORM pg_temp.pass(22, c, pg_temp.r(c, 2)); PERFORM pg_temp.missed(22, c, k);
+  PERFORM pg_temp.is('17 missed, after the pass was counted', pg_temp.at_(c, 22), 'main,2,true');
+  PERFORM pg_temp.pass(22, c, pg_temp.r(c, 2)); PERFORM pg_temp.pass(22, c, k);
+  PERFORM pg_temp.is('17 control: by their own press the room is given up', pg_temp.at_(c, 22), 'main,none,false');
+  PERFORM pg_temp.missed(22, c, k);
+  PERFORM pg_temp.is('17 nothing given, nothing kept', pg_temp.at_(c, 22), 'main,none,false');
+  PERFORM pg_temp.pass(21, c, pg_temp.r(c, 3)); PERFORM pg_temp.missed(21, c, k);
+  PERFORM pg_temp.is('17 the host is not invited', pg_temp.at_(c, 21), 'main,none,false');
+  PERFORM pg_temp.is('17 for a call that is not theirs it is refused as any pass', pg_temp.missed(23, c, k) ->> 'err', '42501');
+  PERFORM pg_temp.is('17 a browser cannot call it', pg_temp.by(22, format('SELECT public.chat_call_issue_pass_missed(%L, %L, %L, %L)', pg_temp.u(22), c, c, k)), '42501');
 
   -- 13. A browser reaches the actions, not the tables.
   PERFORM pg_temp.is('13 tables', pg_temp.by(6, 'SELECT 1 FROM public.chat_breakout_people'), '42501');

@@ -957,6 +957,15 @@ Deno.test('P1908: a pass for a breakout room: the database is asked for that roo
   assertEquals(ensured, [`test-call-${BR1}`, `test-call-${CALL}`]);
 });
 
+Deno.test('P1908: only `missed: true` with a room named says the page fell back from a room', async () => {
+  const seen: Array<[string | null, boolean]> = [];
+  const over: Partial<HandlerDeps> = {
+    issuePass: (_u, _c, _s, room, missed) => { seen.push([room, missed]); return Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: ENDS_AT }); },
+  };
+  for (const body of [{ room: CALL, missed: true }, { room: CALL }, { room: CALL, missed: 'true' }, { missed: true }]) await success(over, { conversationId: CONV, ...body });
+  assertEquals(seen, [[CALL, true], [CALL, false], [CALL, false], [null, false]]);
+});
+
 Deno.test('P1908: a room that is not an id is 400 and no pass is asked for', async () => {
   const issue = counter();
   for (const room of ['live-call-' + BR1, '', 7, {}, `${BR1}/x`]) {

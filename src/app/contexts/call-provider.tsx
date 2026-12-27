@@ -172,8 +172,8 @@ function useBarLive(conversationId: string | null, up: boolean, panelShown: stri
 /** The call pass request, noting the call each pass is for (the server's end reason is read for it). */
 function usePassRequest(onRemoved: () => void) {
   const callIdRef = useRef<string | null>(null);
-  const requestPass = useCallback<UseCallDeps['requestPass']>(async (id, signal, evenHidden, room, once) => {
-    const result = await requestCallPass(id, { signal, room, ...(evenHidden && EVEN_HIDDEN), ...(once && { attempts: 1 }) });
+  const requestPass = useCallback<UseCallDeps['requestPass']>(async (id, signal, evenHidden, room, once, missed) => {
+    const result = await requestCallPass(id, { signal, room, missed, ...(evenHidden && EVEN_HIDDEN), ...(once && { attempts: 1 }) });
     if (signal?.aborted) return result; // an abandoned attempt names no call and marks no removal for the next one
     if (result.ok) callIdRef.current = result.pass.callId ?? null;
     else if (result.reason === 'removed') onRemoved(); // P1865: the server itself says the host removed this person

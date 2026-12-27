@@ -226,7 +226,8 @@ export interface RemoteAudio {
 }
 
 export interface UseCallDeps {
-  requestPass: (conversationId: string, signal: AbortSignal, evenHidden?: boolean, room?: string, once?: boolean) => Promise<CallPassResult>;
+  /** `missed` (P1908): back to the main call from a room that could not be entered, so the person's place there is kept. */
+  requestPass: (conversationId: string, signal: AbortSignal, evenHidden?: boolean, room?: string, once?: boolean, missed?: boolean) => Promise<CallPassResult>;
   acquireMic: () => Promise<MediaStream>;
   openCamera: () => Promise<MediaStream>;
   createRoom: (options: RoomOptions) => CallRoom;

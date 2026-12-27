@@ -197,7 +197,8 @@ export function useBreakouts(call: MovingCall, { running, putBreakout }: { runni
   const { waiting, notNow } = useInvitation(copy, me, callId);
   const { wanted, later } = useHelpWanted(copy, open && isHost, place.room);
   const { join, returnToMain, gotIt, closeFailed } = moves;
-  const asked = settled && invitedTo !== null && waiting;
+  // Not over "Could not join": the dialog would hide that card. It asks again after Got it, and the banner's Join stays.
+  const asked = settled && invitedTo !== null && waiting && failedRoom === null;
   // One object until something in it changes: it is part of the call's context, which the whole app reads.
   return useMemo(() => ({
     copy, open, seat, isHost, room: roomOf(copy, place.room), invitedTo, asked, joining: nameOfMove(moving, copy), broughtBack, helpWanted: wanted, failedRoom: broughtBack ? null : failedRoom, othersPresent,

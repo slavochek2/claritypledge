@@ -67,8 +67,8 @@ Deno.serve((req: Request) =>
     },
 
     // A known refusal code is an answer; anything else (transport, unknown error) throws, and the handler answers 500.
-    issuePass: async (userId, conversationId, sessionId, room): Promise<IssuedPass> => {
-      const { data, error } = await service().rpc('chat_call_issue_pass', {
+    issuePass: async (userId, conversationId, sessionId, room, missed): Promise<IssuedPass> => {
+      const { data, error } = await service().rpc(missed ? 'chat_call_issue_pass_missed' : 'chat_call_issue_pass', {
         p_uid: userId,
         p_conversation: conversationId,
         p_session: sessionId,

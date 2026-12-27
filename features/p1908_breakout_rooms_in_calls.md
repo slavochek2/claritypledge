@@ -14,7 +14,7 @@ exec_effort: high
 driver: heuristic
 depends_on: [p1865, p1892]
 related: [p1688, p1711, p1746, p1748, p1787, p1822, p1825, p1827, p1865, p1337, p1592, p1742]
-spec_review_hash: b263c256f85645cec449a94d7947279cbddd0d9aad867e6aebe49540f35033cb
+spec_review_hash: b3adba92024d4b16f9b6158a5a34c4afeeaf364a02e6d4ac9972124e411c5cb4
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -308,7 +308,8 @@ Desktop and phone get every host and participant action. There is no desktop-onl
    disconnects from one engine room and connects to the next, keeping the mic owner's device open and
    the camera track. A screen share ends. It does not run the after-leave flow. One microphone
    opening per tab holds throughout (decisions.md 2026-11-17 [technical]). A failed connect retries
-   once, then falls back to the main room.
+   once, then falls back to the main room. The host's assignment stays: a card says the room could not be
+   joined, and after Got it the person is asked again.
 9. **State reaches clients the way call state does now**, on the chat's realtime channel plus a
    read on subscribe and resync. There is no polling (`src/app/data/chat-calls.ts:6`, "No client
    polls"). Presence dots come from the server's current-room record, corrected by each sweep
@@ -571,7 +572,7 @@ estimate for one session: 14 people (the host and 13 spread as 3, 2, 2, 2, 2, 2 
 
 ## Pre-deploy Checklist
 
-- [ ] P1865's migration is on prod first. P1908's own six migrations, applied by `/push` in order before the
+- [ ] P1865's migration is on prod first. P1908's own seven migrations, applied by `/push` in order before the
       `call-pass` deploy, redefine `_chat_call_host_of` from P1865's latest body with the `group` arm
       and `host_revoked_at`, and add the breakout session, rooms and thread roots, assignments, room
       history, the three deadlines, the leave action, the breakout branch of the cleanup's poster and its segments, and the sweep and pass changes.

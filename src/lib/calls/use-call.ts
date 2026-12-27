@@ -74,7 +74,7 @@ export type { CallFailure, CallPlace, RoomGoneAnswer, JoinOptions, CallStatus, C
 // The engine's log level is set in call-runtime.ts, when the engine loads.
 
 const defaultDeps: UseCallDeps = {
-  requestPass: (id, signal, evenHidden, room, once) => requestCallPass(id, { signal, room, ...(evenHidden && EVEN_HIDDEN), ...(once && { attempts: 1 }) }),
+  requestPass: (id, signal, evenHidden, room, once, missed) => requestCallPass(id, { signal, room, missed, ...(evenHidden && EVEN_HIDDEN), ...(once && { attempts: 1 }) }),
   acquireMic,
   // P1777: the remembered camera as a wish, the default if it is gone.
   openCamera: () => openWithWish('cam', CALL_CAMERA_CONSTRAINTS),

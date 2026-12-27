@@ -190,7 +190,8 @@ describe('P1908 a move that does not get there', () => {
     let p: Promise<unknown> = Promise.resolve();
     act(() => { p = result.current.moveTo('r1'); });
     await act(async () => { await vi.advanceTimersByTimeAsync(3_000); await p; });
-    expect(r.requestPass.mock.calls.slice(1).map((c) => c[3])).toEqual(['r1', 'r1', 'call1']);
+    // The last value: the main call was not their choice, so the server keeps their place in the room.
+    expect((r.requestPass.mock.calls.slice(1) as unknown[][]).map((c) => [c[3], c[5]])).toEqual([['r1', false], ['r1', false], ['call1', true]]);
     expect([result.current.status, result.current.place.room]).toEqual(['in-call', null]);
     expect(r.acquireMic).toHaveBeenCalledTimes(1);
   });
@@ -303,7 +304,7 @@ describe('P1908 review round 1', () => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
     await act(async () => { await result.current.moveTo(null, { quiet: true }); });
     expect([result.current.status, result.current.place.room, result.current.muted]).toEqual(['in-call', null, true]);
-    expect((r.requestPass.mock.calls.at(-1) as unknown[]).slice(2)).toEqual([true, 'call1', true]); // sent although hidden
+    expect((r.requestPass.mock.calls.at(-1) as unknown[]).slice(2)).toEqual([true, 'call1', true, false]); // sent although hidden, and by choice
     r.requestPass.mockClear();
     r.requestPass.mockResolvedValue({ ok: false, reason: 'failed' });
     let p: Promise<unknown> = Promise.resolve();

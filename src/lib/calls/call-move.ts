@@ -32,8 +32,9 @@ export interface MoveSteps {
   roomsClosed: (to: string, refused: boolean) => boolean;
   /** The rooms closed during the move: it goes on as a quiet one. */
   onQuiet: () => void;
-  /** One request each: the tries here are the retries. `room`: a breakout room's id, or the call's own id for its main room, which never starts another call. */
-  requestPass: (room: string) => Promise<CallPassResult>;
+  /** One request each: the tries here are the retries. `room`: a breakout room's id, or the call's own id for its main room, which never starts another call.
+   *  `missed`: the main room after a room that could not be entered, not by the person's choice. */
+  requestPass: (room: string, missed: boolean) => Promise<CallPassResult>;
   /** Creates the engine room and wires its events to this session. */
   openRoom: () => CallRoom;
   connect: (room: CallRoom, pass: CallPass) => Promise<void>;
@@ -102,7 +103,7 @@ function refusal(reason: Refused, to: string | null): MoveEnd | 'failed' | 'clos
 /** Connects to one place and sends what was being sent. */
 async function enter(m: MoveSteps, to: string | null, callId: string): Promise<MoveEnd | 'failed' | 'closed'> {
   const { s, live } = m;
-  const asked = await m.requestPass(to ?? callId);
+  const asked = await m.requestPass(to ?? callId, to === null && m.to !== null);
   if (!live()) return { kind: 'stale' };
   if (!asked.ok) return refusal(asked.reason, to);
   if (asked.pass.breakout?.muted) m.mute(true); // the host muted them while they were in no room

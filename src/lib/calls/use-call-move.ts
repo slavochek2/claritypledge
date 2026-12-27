@@ -77,7 +77,7 @@ export function useCallMove(refs: CallRefs, status: CallStatus, d: MoveDeps) {
     try {
       const end = await rt.moveSteps({
         s, to, quiet: opts?.quiet === true, live,
-        requestPass: (room) => depsRef.current.requestPass(conversationId, s.abort.signal, true, room, true),
+        requestPass: (room, missed) => depsRef.current.requestPass(conversationId, s.abort.signal, true, room, true, missed),
         roomsClosed: (room, refused) => {
           // This page's own pass is the newest there is, so the copy never reads as another device's.
           const answer = latest.current.onRoomGone?.(refused ? 'ended' : 'removed', { ...s.place, room, seat: Number.MAX_SAFE_INTEGER });

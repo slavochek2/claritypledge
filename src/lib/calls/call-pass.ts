@@ -93,7 +93,7 @@ export interface InvokeOutcome {
 export interface CallPassDeps {
   /** The signed-in user's access token, or null when signed out. */
   getToken: () => Promise<string | null>;
-  invoke: (conversationId: string, token: string, signal: AbortSignal, room?: string) => Promise<InvokeOutcome>;
+  invoke: (conversationId: string, token: string, signal: AbortSignal, room?: string, missed?: boolean) => Promise<InvokeOutcome>;
   /** Resolves after `ms`, or at once when `signal` aborts. */
   sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   random: () => number;
@@ -104,14 +104,16 @@ export interface CallPassDeps {
   signal?: AbortSignal;
   /** P1908: a breakout room, or the running call's own id for its main room; absent for an ordinary join. */
   room?: string;
+  /** P1908: back to the main room from a breakout room that could not be entered: the server keeps the person's place in it. */
+  missed?: boolean;
   /** P1908: a move between rooms asks once per try, as its own steps try again (call-move.ts). */
   attempts: number;
 }
 
 const defaultDeps: CallPassDeps = {
   getToken: async () => (await supabase.auth.getSession()).data.session?.access_token ?? null,
-  invoke: (conversationId, token, signal, room) =>
-    supabase.functions.invoke('call-pass', { body: { conversationId, ...(room && { room }) }, headers: { Authorization: `Bearer ${token}` }, signal }),
+  invoke: (conversationId, token, signal, room, missed) =>
+    supabase.functions.invoke('call-pass', { body: { conversationId, ...(room && { room }), ...(missed && { missed }) }, headers: { Authorization: `Bearer ${token}` }, signal }),
   sleep: (ms, signal) =>
     new Promise<void>((resolve) => {
       if (signal?.aborted) {
@@ -267,7 +269,7 @@ export async function requestCallPass(conversationId: string, overrides: Partial
     const { ctl, unlink } = linkAbort(deps);
     let outcome: InvokeOutcome;
     try {
-      outcome = await deps.invoke(conversationId, token, ctl.signal, deps.room);
+      outcome = await deps.invoke(conversationId, token, ctl.signal, deps.room, deps.missed);
     } catch {
       outcome = { data: null, error: {} };
     } finally {
