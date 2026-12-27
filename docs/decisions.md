@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-27 [technical]: A terms answer that reached the server is enough, because the Android app can lose the device's note of the tap (P1926)
+
+**Context:** A Continue on the terms notice saves the acceptance record first and moves the profile's version second. Closing the app between the two left the record saved and the profile behind, so the next opening asked again. The first fix remembered the tap in the page's `localStorage` and finished the save on the next opening. Unit tests passed; on a real phone (Galaxy S22, test app) the note was present right after the tap and gone after a force-stop and reopen, so the notice came back.
+**Decision:** `needsTermsAcceptance` treats a `terms_acceptances` row for the current version as the person's answer: it moves the profile up (only over the version it read; best effort, retried on the next opening) and does not ask. No row, or a failed lookup, asks as before. It never writes an acceptance. The device note stays as a second path, not the only one.
+**Alternatives rejected:** One database function writing the record and the profile together (needs a migration, and still leaves the record-saved, profile-behind rows already on prod unhealed). Asking again when the profile update fails (a reviewer's finding: no server rule reads the profile's version, so it would only cost the person a second tap).
+**Consequences:** A close before the tap reaches the server still asks again; nothing shows the person answered. Any "remember it on the device" fix in the Android app needs a real-device check: jsdom cannot model WebView storage durability, and the note can vanish on close. The letter stale-terms check reads the profile version itself and does not get this catch-up.
+**References:** [P1926](../features/done/2026-06-10/p1926_terms_answer_lost_when_app_closes_after_continue.md) · `src/app/data/terms-records.ts` · `src/tests/p1926-phone-heal.test.ts`
+
 ## 2026-12-27 [technical]: Forcing people onto a newer Android app is recorded first and takes effect only when Google itself says that version is out to everyone (P1928)
 
 **Context:** The full-screen "Update the app" (P1738) could not be used: every build called itself "1.0", nothing asked whether an old version may stay, and raising the minimum before Google had published the new version would have left people on a screen with nothing to update to.

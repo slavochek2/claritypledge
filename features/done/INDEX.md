@@ -446,6 +446,7 @@ Last updated: 2026-12-27
 - **P1778** (Dec 26) Listening rounds earn badge points + show in Session History — badge row has one source (session or round); server awards on agree at 10/10; round card shows no nested stories
 
 ## Auth & Verification
+- **P1926** (Dec 26) Terms asked again after Continue then closing the app — WebView localStorage lost on force-stop; trust the server record instead
 - **P1913** (Dec 26) Back after Google sign-in no longer shows Google — leave through `leaveForGoogle(url)`; check sign-in on a real phone, Chrome there can run two pages of one tab in different processes
 - **P1912** (Dec 26) Log out ends this device only — `auth.signOut()` without a scope ends every device; pass `local`
 - **P1086** (Dec 26) Email-link sign-in tests run again — open `/auth/verify`, never `generateLink`'s `action_link`; `REAL_MAIL=1` uses the sent email
