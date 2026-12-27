@@ -39,7 +39,7 @@ export function RoomSide({ ctx, model, userId, game, transcribe, panels, isDeskt
           and closed while a point or story is being chosen, so the choice is there again when the panel opens; D69: and
           while your own round is hidden, so it comes back as it was, a moved slider included. */}
       {(chatOpen || game.listening.drafting || roundKept) && (
-        <div className={covering || !chatOpen ? 'hidden' : 'contents'}><CallChatPanel {...chatProps} mobileDrawer={!isDesktop} covered={covering || !chatOpen} /></div>
+        <div className={covering || !chatOpen ? 'hidden' : 'contents'}><CallChatPanel {...chatProps} mobileDrawer={!isDesktop} covered={covering || !chatOpen} closed={!chatOpen} /></div>
       )}
       {people.open && <MeetingPeoplePanel people={people.list} onClose={people.close} mobileDrawer={!isDesktop} conversationId={model.conversationId} chat={model.chat} />}
       {record.open && ctx.recording && <CallRecordPanel conversationId={model.conversationId} recording={ctx.recording} transcribe={transcribe} onClose={record.close} asDialog={!isDesktop} />}

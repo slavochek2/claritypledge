@@ -270,20 +270,20 @@ export function judgeSilence(all: EnergySample[], loudRate: number, from: number
  * Throws when `say` is missing or writes something that is not that WAV: the speech tests then fail at setup, by name.
  * The file sits alone in a new temporary folder: the caller removes `path.dirname(file)` when done.
  */
-export function writeSpeechWav(): string {
+export function writeSpeechWav(script = SCRIPT): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p1688-speech-'));
   try {
-    return speechInto(dir);
+    return speechInto(dir, script);
   } catch (e) {
     fs.rmSync(dir, { recursive: true, force: true }); // a failed setup leaves nothing behind
     throw e;
   }
 }
 
-function speechInto(dir: string): string {
+function speechInto(dir: string, script: string): string {
   const text = path.join(dir, 'script.txt');
   const raw = path.join(dir, 'say.wav');
-  fs.writeFileSync(text, SCRIPT);
+  fs.writeFileSync(text, script);
   execFileSync('say', ['-o', raw, '--file-format=WAVE', '--data-format=LEI16@48000', '-f', text], { timeout: 60_000 });
   const buf = fs.readFileSync(raw);
   if (buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') throw new Error('say did not write a WAV');

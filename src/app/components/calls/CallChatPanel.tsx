@@ -284,13 +284,13 @@ function panelFrame(phone: boolean, choice: boolean, overKeyboard: boolean, roun
 }
 
 /** What the panel's parts are made of, from which view is on. */
-function usePanelParts(o: { breakoutRoot?: string | null; model: ScreenModel; callCount: number; flags: ReturnType<typeof resolvePanelViewFlags>; mirrorTab: boolean; showPoints: boolean; activeThreadId: string | null; ownRoundRoot: string | null }) {
+function usePanelParts(o: { breakoutRoot?: string | null; closed: boolean; model: ScreenModel; callCount: number; flags: ReturnType<typeof resolvePanelViewFlags>; mirrorTab: boolean; showPoints: boolean; activeThreadId: string | null; ownRoundRoot: string | null }) {
   const { model, flags, mirrorTab } = o;
   const roundRoot = useMountedRound(flags.showingRoundThread ? o.activeThreadId : null, o.ownRoundRoot);
   const plain = !flags.showingDraft && !flags.showingRoundThread;
   const activePoints = o.showPoints && !mirrorTab && plain;
   const chatsPlace = !mirrorTab && !flags.showingDraft && !(flags.showingRoundThread && model.chat);
-  const room = useRoomThread(model.chat, o.breakoutRoot ?? null, chatsPlace && !activePoints);
+  const room = useRoomThread(model.chat, o.breakoutRoot ?? null, chatsPlace && !activePoints, o.closed);
   return {
     call: `${model.conversationId}:${o.callCount}`,
     round: roundRoot && model.chat ? { rootId: roundRoot, summary: model.chat } : null,
@@ -320,7 +320,7 @@ function tabPress(choosing: boolean, showChat: () => void, onTab: (tab: ChatTab)
 
 export function CallChatPanel({
   model, callCount, mirror, isEventCall, userId, listening, tiles, authorNames,
-  activeThreadId, onOpenRoundThread, onCloseThread, onClose, mobileDrawer = false, covered = false, onAsk, tab, onTab, transcribe, trayHasClarify = false, ownRoundRoot = null, choosing = false, breakoutRoot,
+  activeThreadId, onOpenRoundThread, onCloseThread, onClose, mobileDrawer = false, covered = false, onAsk, tab, onTab, transcribe, trayHasClarify = false, ownRoundRoot = null, choosing = false, breakoutRoot, closed = false,
 }: {
   model: ScreenModel;
   callCount: number;
@@ -337,6 +337,8 @@ export function CallChatPanel({
   choosing?: boolean;
   /** P1908: the thread of the breakout room this person is in; it stands in the chat's place until Back. */
   breakoutRoot?: string | null;
+  /** Closed, though still mounted (a round or a choice is kept): not the same as covered by another panel. */
+  closed?: boolean;
   isEventCall: boolean;
   userId: string;
   listening?: ListeningGameState;
@@ -362,7 +364,7 @@ export function CallChatPanel({
   useFocusAfterMirror(aside, hasThread);
   const flags = resolvePanelViewFlags(isEventCall, mirrorTab, activeThreadId, choosing, listening);
   const { showingDraft, showingRoundThread, openRootId, returnStatus } = flags;
-  const { call, round, room, headed, activePoints, showsBody } = usePanelParts({ breakoutRoot, model, callCount, flags, mirrorTab, showPoints, activeThreadId, ownRoundRoot });
+  const { call, round, room, headed, activePoints, showsBody } = usePanelParts({ breakoutRoot, closed, model, callCount, flags, mirrorTab, showPoints, activeThreadId, ownRoundRoot });
   const barWord = mobileDrawer ? null : returnBarWord(returnStatus, listening, userId, authorNames);
   const { frame, aboveKeyboard } = usePanelFrame(aside, mobileDrawer, flags, covered);
   const [backUnder, setBackUnder] = useState(false);

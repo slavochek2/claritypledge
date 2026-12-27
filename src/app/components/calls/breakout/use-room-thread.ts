@@ -3,13 +3,14 @@
 import { useCallback, useState } from 'react';
 import type { ScreenModel } from '../call-screen-model';
 
-export function useRoomThread(summary: ScreenModel['chat'], rootId: string | null, chatsPlace: boolean) {
+export function useRoomThread(summary: ScreenModel['chat'], rootId: string | null, chatsPlace: boolean, closed: boolean) {
   const [left, setLeft] = useState<string | null>(null);
   const [room, setRoom] = useState(rootId);
   if (room !== rootId) { // another room, or this one again: its thread opens
     setRoom(rootId);
     setLeft(null);
   }
+  if (closed && left) setLeft(null); // the panel stays mounted when closed: opened again, it shows the room's thread
   const onBack = useCallback(() => setLeft(rootId), [rootId]);
   return summary && rootId && chatsPlace && left !== rootId ? { summary, rootId, onBack } : null;
 }

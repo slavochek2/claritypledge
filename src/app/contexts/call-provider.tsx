@@ -300,9 +300,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { ring: ringDirect, closeOutgoing, leaveDirect } = direct;
   const ring = useRing(busy, conversationId, call.status, direct.outgoing, ringDirect, setScreenOpen, attempt);
 
-  const ringingOut = direct.outgoing !== null;
   // D2: the microphone is the call's from the press of Call (or Accept) until the call has let go of it.
-  useMicHold(busy || ringingOut || direct.incoming?.answering === true);
+  useMicHold(busy || direct.outgoing !== null || direct.incoming?.answering === true);
 
   usePrimeSoundOnFirstPress();
 
@@ -319,7 +318,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   // The screen closes once nothing is open any more (ended, left, declined and closed).
   // D24: an abnormal end shows on the call screen with OK, so the screen stays open until it is dismissed.
-  const callOpen = useCloseScreenWhenShut(busy || ringingOut || (call.status === 'failed' && !!call.failure && !dismissed) || leftCall !== null, setScreenOpen);
+  const callOpen = useCloseScreenWhenShut(busy || direct.outgoing !== null || (call.status === 'failed' && !!call.failure && !dismissed) || leftCall !== null, setScreenOpen);
   useReportCallShown(callOpen, direct.incoming !== null, opening !== null, starting, screenOpen); // P1928: a minimised call's end message too
   const live = useBarLive(conversationId, call.status === 'in-call' || call.status === 'reconnecting', panelShown);
 

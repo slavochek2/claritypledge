@@ -111,12 +111,17 @@ describe('P1908 the plan', () => {
   });
   it("Back stays on the call's chat in this room; coming back to the room later opens its thread", () => {
     const chat = {} as Parameters<typeof useRoomThread>[0];
-    const { result, rerender } = renderHook(({ root }: { root: string | null }) => useRoomThread(chat, root, true), { initialProps: { root: 'm1' as string | null } });
+    const { result, rerender } = renderHook(({ root, closed = false }: { root: string | null; closed?: boolean }) => useRoomThread(chat, root, true, closed), { initialProps: { root: 'm1' as string | null } as { root: string | null; closed?: boolean } });
     act(() => result.current!.onBack());
     rerender({ root: 'm1' });
     expect(result.current).toBeNull();
     rerender({ root: 'm2' });
     expect(result.current?.rootId).toBe('m2');
+    rerender({ root: 'm1' });
+    expect(result.current?.rootId).toBe('m1');
+    act(() => result.current!.onBack());
+    expect(result.current).toBeNull();
+    rerender({ root: 'm1', closed: true }); // the panel closed, and opened again in the same room
     rerender({ root: 'm1' });
     expect(result.current?.rootId).toBe('m1');
   });
@@ -253,6 +258,12 @@ describe('P1908 the requests', () => {
     await result.current();
     expect(h.rpc.mock.calls).toEqual([['chat_call_leave', { p_call: 'call1', p_seat: 4 }]]);
     expect(leave).toHaveBeenCalledTimes(2);
+    // Control above: on screen it does tell. A page that is not on screen sends nothing, and still leaves.
+    const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await result.current();
+    seen.mockRestore();
+    expect(h.rpc).toHaveBeenCalledTimes(1);
+    expect(leave).toHaveBeenCalledTimes(3);
   });
   it("a person's own presses answer whether they landed", async () => {
     h.rpc.mockResolvedValue({ data: null, error: null });

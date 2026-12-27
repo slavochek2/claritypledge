@@ -32,6 +32,7 @@ const people: Person[] = [];
 const contexts: BrowserContext[] = [];
 let H: Person;
 let M: Person[] = [];
+let late: Person;
 let conv = '';
 let code = '';
 let browserRef: Browser;
@@ -103,6 +104,7 @@ test.beforeAll(async ({ browser }) => {
   browserRef = browser;
   H = await mk('Hosty');
   M = [await mk('Mone'), await mk('Mtwo'), await mk('Mthree')];
+  late = await mk('Mlate');
   const s = await signIn(H.u);
   const r = await ok<{ conversation_id: string; code: string }>(s.client.rpc('circle_create', {}), 'circle_create');
   [conv, code] = [r.conversation_id, r.code];
@@ -208,6 +210,18 @@ test("what is typed in a room goes to that room's thread, and stays readable in 
   const red = (await copyOf()).rooms.find((r) => r.name === 'Red');
   await expect.poll(async () => (await supabaseAdmin.from('chat_messages').select('thread_root_id').eq('conversation_id', conv).eq('body', `typed in red ${RUN}`).maybeSingle()).data?.thread_root_id, { timeout: 15_000 }).toBe(red?.root);
   await shots(p, 'room-thread');
+  // Back shows the call's chat, also after a look at the people; the chat closed and opened again is the room's thread.
+  const thread = p.getByTestId('call-panel-breakout');
+  await thread.getByRole('button', { name: 'Back to chat' }).click();
+  await expect(thread).toHaveCount(0);
+  await p.getByTestId('call-people').click();
+  await p.getByTestId('call-people-close').click();
+  if (await p.getByTestId('call-chat-close').isVisible()) {
+    await expect(thread).toHaveCount(0);
+    await p.getByTestId('call-chat-close').click();
+  }
+  await p.getByTestId('call-chat').click();
+  await expect(thread).toBeVisible({ timeout: 15_000 });
 });
 
 test('five moves open the microphone once; control: the counter does count', async () => {
@@ -246,6 +260,20 @@ test('a room asks for help; the host sees it and goes there', async () => {
   await card.getByRole('button', { name: 'Join' }).click();
   await expect(member[1].getByTestId('breakout-host-here')).toBeVisible({ timeout: 30_000 });
   await expect(sees(member[1], H)).toBeVisible({ timeout: 20_000 });
+});
+
+test('someone who asks to join the call reaches the host inside a room, and lands in the main call', async () => {
+  const p = await openAs(late.u, `/m/${code}`);
+  await p.getByRole('button', { name: 'Ask to join' }).click();
+  await expect(banner(host)).toContainText("In 'Red'");
+  await host.getByTestId('call-people').click();
+  await expect(host.getByTestId('call-waiting-row')).toContainText(late.first, { timeout: 30_000 });
+  await host.getByTestId('call-waiting-section').getByRole('button', { name: /^Admit/ }).first().click();
+  await expect(p.getByTestId('call-screen')).toBeVisible({ timeout: 45_000 });
+  await expect(banner(p)).toContainText('Breakout rooms are in session');
+  await expect(sees(p, M[2])).toBeVisible({ timeout: 20_000 });
+  await host.getByTestId('call-people-close').click();
+  await p.context().close();
 });
 
 test('Return to main call is not undone: no Join is offered until the host gives a room again', async () => {

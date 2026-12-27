@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({ status: 'idle', failure: null as object | null, di
 vi.mock('@/auth', () => ({ useAuth: () => ({ user: { id: 'u1' }, session: { user: { id: 'u1' } } }) }));
 vi.mock('@/lib/calls/use-call', async (importActual) => ({
   ...(await importActual<typeof import('@/lib/calls/use-call')>()),
-  useCall: () => ({ status: h.status, failure: h.failure, tiles: [], join: vi.fn(), leave: vi.fn(), endedByServer: vi.fn() }),
+  useCall: () => ({ status: h.status, failure: h.failure, tiles: [], place: { room: null, session: null, seat: 0 }, moving: null, moveTo: vi.fn(), takenOver: vi.fn(), join: vi.fn(), leave: vi.fn(), endedByServer: vi.fn() }),
 }));
 vi.mock('@/app/contexts/use-direct-wiring', async (importActual) => {
   const actual = await importActual<typeof import('@/app/contexts/use-direct-wiring')>();

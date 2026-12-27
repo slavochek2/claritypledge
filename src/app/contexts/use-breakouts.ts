@@ -208,7 +208,7 @@ export function useBreakouts(call: MovingCall, { running, putBreakout }: { runni
 /** The red button also tells the server while rooms are open: a host who leaves closes them (decision 7). */
 export function useTellLeft<A extends unknown[]>(leave: (...args: A) => Promise<void>, callId: MutableRefObject<string | null>, { open, seat }: Pick<Breakouts, 'open' | 'seat'>) {
   return useCallback((...args: A) => {
-    if (callId.current && open) void tellServerLeft(callId.current, seat);
+    if (callId.current && open && !unseen()) void tellServerLeft(callId.current, seat); // a hidden page sends nothing: the sweep sees it left
     return leave(...args);
   }, [leave, callId, open, seat]);
 }

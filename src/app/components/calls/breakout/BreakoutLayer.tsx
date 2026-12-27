@@ -63,7 +63,7 @@ export function BreakoutLayer({ b, tiles }: { b: Breakouts; tiles: readonly Call
       </Ask>
       {cards && createPortal(
         <div className="pointer-events-none fixed inset-x-2 top-[calc(max(0.5rem,env(safe-area-inset-top))+3.5rem)] z-[65] mx-auto flex max-w-sm flex-col gap-2">
-          {b.failedRoom !== null && <Card testId="breakout-join-failed"><p className="min-w-0 flex-1 break-words">{COPY.joinFailed(b.failedRoom)}</p><Button variant="ghost" className="min-h-10" onClick={b.closeFailed}>{COPY.gotIt}</Button></Card>}
+          {b.failedRoom !== null && <Card testId="breakout-join-failed"><p className="min-w-0 flex-1 break-words">{COPY.joinFailed(b.failedRoom)}</p><Button variant="outline" className="min-h-10" onClick={b.closeFailed}>{COPY.gotIt}</Button></Card>}
           <HelpCards b={b} tiles={tiles} />
         </div>, document.body)}
     </>
