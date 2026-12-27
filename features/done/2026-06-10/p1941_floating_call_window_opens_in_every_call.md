@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -10,15 +10,15 @@ changes: p1910
 tags: [redesign, p1910, calls, android, picture-in-picture]
 created_date: '2026-12-27'
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [change-request, dev]
 spec_review_hash: a426187733730c85ff216a4a357928d4b3d283086964904ce15666e4980ff4c3
 spec_review_vendors: [gemini]
+completed_at: 2026-12-27
 ---
 
 # P1941: The Android app's floating call window opens in every call with somebody else in it, whatever the cameras do
 
-> **Redesign of:** [P1910: Leaving the Android app during a video call keeps the other person in a small floating window](done/2026-06-10/p1910_android_floating_call_window.md)
+> **Redesign of:** [P1910: Leaving the Android app during a video call keeps the other person in a small floating window](p1910_android_floating_call_window.md)
 > **What was wrong:** The window opens only if the call has at least one picture: a camera, the person's own included, or a shared screen. So the person's own camera decides whether they get their partner's window, and a voice call gets none.
 
 ## Operating Mode
@@ -174,5 +174,5 @@ Not tested here: locking the phone, group calls, and a voice call left until the
 
 ## Related
 
-- [P1910](done/2026-06-10/p1910_android_floating_call_window.md) and `docs/decisions.md`, 2026-12-26 [product].
-- [P1933](p1933_phone_back_closes_the_android_app.md): Back in the app. During a call it leaves Back to P1910's rule, so the two do not conflict.
+- [P1910](p1910_android_floating_call_window.md) and `docs/decisions.md`, 2026-12-26 [product].
+- [P1933](../../p1933_phone_back_closes_the_android_app.md): Back in the app. During a call it leaves Back to P1910's rule, so the two do not conflict.
