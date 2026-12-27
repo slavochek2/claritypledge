@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 658
+**Next ID:** 660
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6183,16 +6183,7 @@ Found by P1920 code review round 9 (Gemini 1, Codex 1). The shared hang-up path 
 
 ---
 
-## Release Android app version 4 (P1910, floating call window): S25 check, then the founder's yes
-
-**ID:** INBOX-648
-**Date:** 2026-12-25
-**Status:** proposed
-**due:** week
-
-P1910's app code is on main but does nothing for people until version 4 is on Google Play. Before it is built: version 3 is published and P1928 (each build gets its own version name) is on main. Then /push builds and uploads it to internal testing (P1925). Before production: install it on the S25 from Google Play and check Home during a video call, the enlarge button, the cross, and lock and unlock; then the founder's yes; afterwards see that the same version arrives from Google Play. With the release, tell the support guide (docs/support-guide.md, Calls) about the small floating window; today it only says the camera is off while you are away. Done when version 4 is published; droppable only if the floating window is given up.
-
----
+<!-- Resolved 2026-12-27: "Android app version 4 (P1910, the floating call window)": live on Google Play for everyone (Google reports it live; the public store page shows 1.4), checked on the S22 Ultra from internal testing (founder), docs/support-guide.md updated. Not seen: an ordinary phone, outside internal testing, taking the update -->
 
 ## p1757-same-day-and-duplicate.test.tsx fails when the suite runs across midnight
 
@@ -6290,5 +6281,27 @@ Seen in a P1927 browser check (a test event in the America/Los_Angeles zone): at
 **due:** week
 
 Left open by P1899 (decision 2026-12-26 in docs/decisions.md). A person who joins a Free host's call as the third reads when the call ends for them, but not that the host's Free plan is the reason. Needs one sentence from the founder, then a small change to that notice. Drop it if the founder is happy with the notice as it is.
+
+---
+
+## Prod drift check calls a deployed function stale while its deploy record is not yet committed
+
+**ID:** INBOX-658
+**Date:** 2026-12-27
+**Status:** proposed
+**due:** month
+
+The prod drift check reads the deploy record from origin/main, so in the minutes after a deploy, before its record is committed and pushed, it reports FUNCTION_STALE instead of saying the function is deployed and its record is not pushed yet. On 2026-12-27 a push session deployed two functions and told the founder yes; a parallel session saw STALE and redeployed the same code. Done when the check names that state; drop it if it does not happen again by the next monthly review.
+
+---
+
+## Trim the support guide: it is at the support chat's size limit
+
+**ID:** INBOX-659
+**Date:** 2026-12-27
+**Status:** proposed
+**due:** week
+
+docs/support-guide.md leaves 2 of 15,000 estimated tokens free in the worst case (longest question, no history), measured 2026-12-27 while adding the floating call window. The limit is MAX_IN_TOKENS in supabase/functions/_shared/support-agent.ts; the 24,000 characters that scripts/support-guide.mjs checks is reached later, so that script says "ok" while src/tests/p1555-support-agent.test.ts fails and blocks the commit. Every new member-visible change needs a line in the guide, so the next one is blocked until something is cut. Done when the guide has room for several more changes without losing an answer members ask for, and support-guide.mjs checks the limit that really applies; drop it if the limit is raised instead (a cost decision for the founder).
 
 ---
