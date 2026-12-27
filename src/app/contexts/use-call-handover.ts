@@ -70,7 +70,8 @@ export function useCallHandover({ calls, endedCall, answering, started, setIncom
     if (!live) return;
     const { id } = live;
     if (mine) {
-      if (mine.micBlocked) endHandover(id); // the ordinary card shows the microphone help (P1711 D21)
+      // Only a refusal from this hand-over's own answer ends it; one left from an earlier Accept of the call does not (P1940).
+      if (mine.micBlocked && started.current === id) endHandover(id); // the ordinary card shows the microphone help (P1711 D21)
       return;
     }
     // The page's Accept resolved: joined (the call screen's Connecting… is up) or refused (its own note is up).
@@ -123,7 +124,7 @@ export function useCallHandover({ calls, endedCall, answering, started, setIncom
     declineCall(cur.id);
   }, [declineCall]);
 
-  const handover = live && !mine?.micBlocked ? viewOf(live, calls.get(live.id)) : null;
+  const handover = live && !(mine?.micBlocked && started.current === live.id) ? viewOf(live, calls.get(live.id)) : null;
   const handoverPending = h && !h.confirmed ? h.id : null;
   return { handover, handoverPending, giveUpHandover };
 }

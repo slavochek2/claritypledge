@@ -277,6 +277,25 @@ describe('P1921 the flow shows a handed-over call as connecting', () => {
     expect(s.flow().incoming?.micBlocked).toBe(true);
   });
 
+  it('P1940: a microphone refused earlier on the same call does not end a later hand-over of it', async () => {
+    holdMic();
+    const s = setup();
+    await emit(ringingRow());
+    act(() => s.flow().accept());
+    await flush();
+    await act(async () => { micDeferred.resolve(null); await vi.advanceTimersByTimeAsync(10); });
+    expect(s.flow().incoming?.micBlocked).toBe(true);
+    holdMic();
+    await handOver();
+    expect(s.flow().handover).not.toBeNull();
+    act(() => s.flow().accept()); // what the app's answer (useStoreAppCall) does
+    await flush();
+    expect(s.flow().handover).not.toBeNull();
+    await act(async () => { micDeferred.resolve(stream()); await vi.advanceTimersByTimeAsync(10); });
+    expect(sent('accept', CALL)).toHaveLength(1);
+    expect(s.flow().handover).toBeNull();
+  });
+
   it('the call ending before any Accept ends the hand-over with the ended note', async () => {
     const s = setup();
     await handOver();

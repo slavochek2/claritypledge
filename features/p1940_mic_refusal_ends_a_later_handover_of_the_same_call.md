@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 465
 severity: medium
@@ -10,8 +10,11 @@ exec_model: opus
 exec_effort: medium
 tags: [calls, android-app, handover, microphone]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, fix]
+date_resolved: 2026-12-27
+root_cause: the hand-over ended on any micBlocked for its call, including one left from an earlier in-app Accept
+resolution: only a refusal from this hand-over's own answer (started.current === id) ends it or hides the connecting view
 ---
 
 # P1940: An earlier microphone refusal ends a later hand-over of the same call
@@ -64,6 +67,6 @@ effect and the view.
 
 ## Acceptance Criteria
 
-- [ ] A call whose earlier in-app Accept was refused shows "Connecting…" after a lock-screen Accept and the app answers it.
-- [ ] A refusal during the hand-over's own answer still ends it with the microphone help (P1921 AC 4 unchanged).
-- [ ] Regression test passes: `src/tests/p1940-stale-mic-refusal-handover.test.tsx`.
+- [x] A call whose earlier in-app Accept was refused shows "Connecting…" after a lock-screen Accept and the app answers it. (Unit flow: the hand-over survives the old refusal, the app's Accept sends `accept`, the hand-over then ends on the join; fails on the old code.)
+- [x] A refusal during the hand-over's own answer still ends it with the microphone help (P1921 AC 4 unchanged). (P1921 test "a refused microphone ends the hand-over" still passes.)
+- [x] Regression test passes: the P1940 case in `src/tests/p1921-handover-connecting.test.tsx` (27 of 27; call suites 1988 of 1988).
