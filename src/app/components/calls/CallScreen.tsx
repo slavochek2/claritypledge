@@ -17,7 +17,8 @@ import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
 import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
 import { screenModel, type ScreenModel } from './call-screen-model';
 import { useCallCount, useCallTranscribe } from './use-call-transcribe';
-import { useNow, useWakeLock } from './call-ui-kit';
+import { useNow } from './call-ui-kit';
+import { useCallWakeLock } from './use-call-wake-lock';
 import { useBoundedCallLeave } from './use-call-screen-actions';
 import { useRoomParts } from './use-room-parts';
 import { chatPanelProps } from './call-chat-panel-props';
@@ -186,7 +187,7 @@ export function CallScreen() {
   const chats = useKeptChat(ctx, chat?.chats);
   const model = ctx && chat ? screenModel(ctx, chats, now) : null;
   const open = Boolean(ctx?.screenOpen && model);
-  useWakeLock(open && (model?.mode === 'ringing' || model?.mode === 'connecting' || model?.mode === 'direct' || model?.mode === 'group'));
+  useCallWakeLock(open ? model?.mode : undefined, ctx?.call);
   const recordingOff = useRecordingOff(open);
   if (!open || !ctx || !chat || !model || !recordingOff) return null;
   return createPortal(<Screen ctx={ctx} model={model} userId={chat.userId} authors={chat.authors} goToChat={chat.goToChat} />, document.body);
