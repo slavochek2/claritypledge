@@ -486,9 +486,9 @@
       "why": "Calls now says the red button is End call in an answered one-on-one and Leave with Rejoin elsewhere."
     },
     "2026-12-26 [product]: Leaving the Android app during a video call keeps the other person in Android's own floating window, and closing that window does not end the call (P1910). Founder decision": {
-      "at": "4de995e84593",
-      "guide": "no change",
-      "why": "The floating window reaches people only with app version 4, not yet published; the camera-off-while-away half is already in the guide."
+      "at": "d4ded188f1d5",
+      "guide": "changed",
+      "why": "Marked as changed in part by P1941. The guide describes the window for app 1.4+, now for every call."
     },
     "2026-12-26 [product]: Archived is a slim row at the top of the Inbox that opens its own page, and archived chats always stay archived (P1929). Founder decision": {
       "at": "145c209c5558",
@@ -569,6 +569,16 @@
       "at": "62d2c748594b",
       "guide": "no change",
       "why": "A bug fix so an earlier microphone refusal does not end a later call hand-over; the guide does not describe hand-over."
+    },
+    "2026-12-27 [product]: The Android app's floating call window opens in every call with somebody else in it, voice calls included (P1941). Founder decision": {
+      "at": "2b3237e45137",
+      "guide": "changed",
+      "why": "The guide said a video call; it now says a call, since voice calls get the window too."
+    },
+    "P1941": {
+      "at": "539af8db1f5b",
+      "guide": "changed",
+      "why": "Same change as the decision: the window opens in a call, not only a video call. The screen turning off as usual is not something the guide describes."
     }
   }
 }

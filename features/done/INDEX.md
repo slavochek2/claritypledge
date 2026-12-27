@@ -6,6 +6,7 @@ Last updated: 2026-12-27
 ---
 
 ## Live Session / Real-time
+- **P1941** (Dec 27) The Android floating window opens in voice calls too — a debugger attached to the app keeps the screen on; measure screen-awake detached
 - **P1920** (Dec 26) The red button ends a one-to-one call for both — one hang-up per press, retried only when shown; page close still just leaves
 - **P1910** (Dec 25) Leaving the Android app keeps the call in a floating window — a floating page reports visible; ask whether it floats before marking read, polling or ringing
 - **P1937** (Dec 26) A name in a call's People opens the profile in this window — the click minimises itself: a same-route link fires no route change; warm lazy routes in call e2e (dev reload drops calls)
