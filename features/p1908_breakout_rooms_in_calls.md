@@ -14,7 +14,7 @@ exec_effort: high
 driver: heuristic
 depends_on: [p1865, p1892]
 related: [p1688, p1711, p1746, p1748, p1787, p1822, p1825, p1827, p1865, p1337, p1592, p1742]
-spec_review_hash: b3adba92024d4b16f9b6158a5a34c4afeeaf364a02e6d4ac9972124e411c5cb4
+spec_review_hash: 6e8a8f0c562affff51ee4aecdea456f6bec87e036a1308a74a6aa0ba2b6f4ffa
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -179,6 +179,54 @@ part of P1908 and are built before it ships. Where a later section still describ
    the recording in a meeting or organisation call (`clarify_start_recording` and `_clarify_begin_recording`,
    `rec_kind = 'room'`), so words from another room get in. A defect; it must not ship.
 
+**How the changes are built** (settled at `/dev`, 2026-12-27, from the code):
+
+- **Messages (1).** Checked: a message in a thread does not reach the call's notice today. The chat list, which the notice
+  reads, ignores thread replies. The chat's own message feed delivers every message, so the notice listens to it: a person's
+  message in an open room's thread is announced to the host wherever the host is, and to the people who are in that room, with
+  the room's name ("Red · Anna: are we done?"). People in other rooms get nothing. Never your own message, a transcript line,
+  or a thread you have on screen. One notice per room: a newer message replaces only its own room's. Pressing the notice opens
+  that room's thread. The dot on the Chat button stays until each room's thread with a message you have not seen was opened.
+  After a dropped connection the open rooms' threads are read once, so a message sent meanwhile is announced too. While the
+  call is minimised, the host gets the same line as a card over the page, as the invitation is.
+- **Top bar (2).** The room's part is a button beside the people's part, and opens the rooms list. On a phone:
+  `Red · 18 min` and the people pill with its count; a long name is cut, the time never is; the call's own running time is not
+  shown there while rooms are open, but "Reconnecting…" is. In the main call it reads "Breakout rooms · 18 min". Red only
+  inside a room. The sentence about being moved is one of the call's notices, said once when the last 30 seconds begin. While
+  a phone's controls are hidden (P1909), a room's last 30 seconds bring them back. When a narrow phone has no space for all
+  of it, the room's name goes first, then the words "Breakout rooms" (its icon stays), then the people's count; never the
+  time, the transcription mark or the waiting guest.
+- **Rooms list (3, 4).** The same sheet as the host's. Your own room is marked, Return to main call stands on the Main call
+  box, only while you are in a room, and there is no separate Leave. A participant's sheet closes when the rooms close.
+- **The host's switch (4).** Stored on the breakout session (on by default) and published in the call's copy; the host sets it
+  in setup or in the open list, and a later setup starts from the last choice. The pass check asks for: the rule of the first
+  build, or the switch on and the person already in this call: present when the rooms opened, or arrived in the main call since
+  (`chat_breakout_people` has them). The sweep keeps the first build's rule, so nobody is put out by the switch. A room a
+  person chose is their assignment, as with any Join, so with the switch turned off they stay in it and a reconnect brings
+  them back to it. Return to main call gives the room up, as in the first build: with the switch off, only the host can place
+  them again. A copy without the field reads as off. A Join the server refuses while the rooms are open (the switch was just
+  turned off, the room was just deleted) leaves the person in the room they were in, microphone and camera as they were, and
+  says so; it is not shown as the rooms having closed.
+- **Transcription (6).** "Who is in the call" for the automatic join, the stop, the start notice, the Transcribe control and
+  the hidden-controls check becomes this page's own people plus everyone the copy shows present in another room.
+- **Clarify (7).** A press stores the breakout room the presser is in, from the server's record (none: the main call). Lines
+  are then kept only if their speaker was in that same place while the words were spoken. A live line is stored seconds after
+  it was spoken, so its stored time is not used. The device says with each live piece where the whole piece was recorded, and
+  the server keeps the line only if its own record of the speaker's stays agrees. A piece that spans a move or an interruption
+  has no known place. Such a piece, and one from a page that says nothing, is judged by time alone, with every doubt against
+  it: the server's ledger (P1861) gives the latest moment the audio can have ended, so it is taken to have begun at that
+  moment minus its length minus 15 seconds (the upload limit); without a ledger row, any time in the 5 minutes before it was
+  stored. "Not known" is never read as the main call: while rooms are open, a person who has been in a room and whose record
+  has a gap is left out. So up to about half a minute around a move can be missing from Clarify, but never appear in the wrong
+  room. This filter comes on top of today's rules, so an event call never reads more than it does now. A follow-up takes both
+  the place and the cutoff of the draft it is about, or of the newest finished one; a picked topic has those of the press that
+  found it, also after that press is deleted; when neither is known the follow-up is refused. A new press in another room does
+  not start from the earlier room's draft. The list of points already made, which tells Clarify what not to repeat, and the
+  owner's own typed directions still cover the whole call. Clarify on the whole chat is another button: it reads what is
+  posted in the chat, which everyone in it can read, and does not change.
+- **Help (1).** The page no longer uses `chat_call_breakout_help`, and nothing calls it. Removing it from the database
+  waits for the founder's OK; until then it stays, unused.
+
 **Still open for the founder:** whether the red Leave button in the floating window may send its one request while the
 call's tab is hidden (an exception to metered-services rule 3; without it the rooms close after two sweep runs, not 30
 seconds); and one word for the place everyone returns to ("main call" proposed; the copy now mixes it with "main room").
@@ -286,7 +334,7 @@ Desktop and phone get every host and participant action. There is no desktop-onl
    the parent call.
 2. **A pass names where it is for.** Today `call-pass` reads only `{ conversationId }` and derives
    one engine room per call (`callRoomName`, `handler.ts:145`). The request gains a target, either
-   the main room or room *n* of the running parent. The server grants a room pass to anyone in the call while the host lets people choose their room; with that switch off, only to the host, to a person assigned to that room, or to a
+   the main room or room *n* of the running parent. The server grants a room pass to anyone who has been in this call since the rooms opened while the host lets people choose their room; with that switch off, only to the host, to a person assigned to that room, or to a
    person whose current room it is (a refresh while a new prompt waits). Always only while the session is open and the room exists. It refuses with a new reason code
    otherwise (not a 500). A request for a room never starts a call: if the parent has ended, it is
    refused. The call's people cap (`_chat_call_limits`, 14 today) is checked across every room of the parent at the moment of the pass,
@@ -297,8 +345,8 @@ Desktop and phone get every host and participant action. There is no desktop-onl
    is written by the server when it grants a pass, and each stay is kept with its start and end
    times (the history transcript routing reads). A client leaves its old room first and asks for the pass
    after, so words said before a move belong to the old room. A failed connect ends in a main-room pass, which ends the stay. A refresh or a reconnect rejoins the current room,
-   so pressing Return to main call is never undone. A person's own Join, Leave or Return also sets
-   their assignment to where they went, so the host sees them there. The yellow dot is assignment
+   so pressing Return to main call is never undone. A person's own Join or Return also sets
+   their assignment to where they went, so the host sees them there. The hollow blue dot is assignment
    ≠ current. The prompt is a separate state per person: it shows when the host gives them a new
    room, Not now dismisses it until the host changes their room again (Join stays in the rooms list),
    and Join clears it.
@@ -360,11 +408,11 @@ Desktop and phone get every host and participant action. There is no desktop-onl
     and the client arrives muted.
 13. **Server actions** (names provisional; `/dev` may rename them and update this spec):
     `chat_call_breakout_open`, `chat_call_breakout_edit`, `chat_call_breakout_close` (with `now`),
-    `chat_call_breakout_prompt` (Not now), `chat_call_leave` (decision
+    `chat_call_breakout_prompt` (Not now), `chat_call_breakout_choose` (the host's switch), `chat_call_leave` (decision
     7), and `call-pass` requests `{ conversationId, room }`,
     where the running call's own id names its main room (the way back: it never starts a call, and is not refused for a late sweep while rooms are open or closed under 2 minutes ago), and a missing `room` is a join that names no place: it lands in the main room and, if the person has a room, invites them to it. `chat_call_leave` carries the number of the pass it was pressed on; one overtaken by a later pass changes nothing. Refusals return named reason codes.
 14. **Older clients.** A client without this release ignores the session and stays in the main
-    room. The host sees them in Main call, with a yellow dot if placed. They see a room's thread root as a plain
+    room. The host sees them in Main call, with a hollow blue dot if placed. They see a room's thread root as a plain
     line of text, so its body is readable as it stands. A second device of the same person that joins the main call takes over: the server's
     current room becomes main and the sweep removes the older connection.
 
@@ -418,7 +466,7 @@ any of them.
   the thread whose composer sent it.
 - A host removed from the chat stays removed as host for the rest of that call.
 - A knock to be let in (P1825) reaches the host in whichever room the host is in.
-- Clarify never reads words spoken in a room other than the one it is pressed in.
+- Clarify pressed in the call never reads as conversation words spoken in a room other than the one it is pressed in.
 
 ## Risks / Non-Goals
 
@@ -430,7 +478,9 @@ any of them.
 | A transcript line lands in the wrong room's thread around a move | MITIGATE | Segments are cut at each move and the line's recording time is looked up in the room history; a test speaks right up to a move and checks both threads |
 | Rooms talking at once erase each other's words in the cleanup | MITIGATE | Microphones are compared only within one room; a test with two rooms speaking in the same seconds keeps both |
 | The sweep's time budget cannot cover 16 rooms on a busy minute | MITIGATE | A call's rooms (at most 16) are listed in parallel, all or nothing; an unread call waits for the next run and nobody is marked gone; tests with 15 open rooms and with one failed listing |
-| Bottom banner and footer hidden under a phone's toolbar | MITIGATE | `scripts/phone-check-android.mjs` on a real device per `visual-qa.md` (P1830), not emulation |
+| Top bar and panel footer hidden under a phone's toolbar | MITIGATE | `scripts/phone-check-android.mjs` on a real device per `visual-qa.md` (P1830), not emulation |
+| Clarify gets a room's words through a line stored after its speaker moved | MITIGATE | The device states the place of each piece and the server's record must agree; anything unknown is left out. Tests: a short piece that arrives late, a gap in the record, a wrong claim |
+| With people choosing, a room fills past what the host wanted | ACCEPT | The host sees it and can move people or turn the switch off |
 | 14 return passes at once queue on one lock | ACCEPT | 14 passes inside the 30-second close window; measure in e2e before tuning |
 | Presence dots lag by up to one sweep run | ACCEPT | Prompts and moves do not depend on them |
 | Giving organisation calls a host also gives their starter P1865's mute and remove | ACCEPT | Founder chose it; the host rule stays in P1865's single function, so the two never disagree |
@@ -451,7 +501,7 @@ alone; rooms open with the host in the main call; host inside a room; a room wit
 assigned but not there (hollow blue dot, prompt pending or Not now); a participant's rooms list, with choosing on and off;
 the last 30 seconds; back in the main room (the Got it dialog); a person
 who joins the call while rooms are open (main call, under Main call); a refresh (rejoins the current
-room); the host leaving; an occupied room deleted in Edit rooms; a room join that fails (back to the
+room); the host leaving; the host's switch turned while people are in rooms; an occupied room deleted in Edit rooms; a room join that fails (back to the
 main room, with a line saying so); setup again after a close (names and places kept); a Free host (the
 upgrade prompt).
 
@@ -474,17 +524,20 @@ Draft copy, Meet's wording adapted; `'<room>'` is the room's current name.
 | Assign heading / hint | Assign rooms / Type a name or drag it to move it between breakout rooms |
 | Empty list | Type a name or drag it here |
 | Empty room (open) | No one is in the room |
-| Buttons | Shuffle · Clear · Cancel · Open rooms · Join · Leave · Edit rooms · Save changes · Close rooms · Close rooms now · Move to · Main call |
+| Buttons | Shuffle · Clear · Cancel · Open rooms · Join · Edit rooms · Save changes · Close rooms · Close rooms now · Move to · Main call |
 | Room delete icon (screen-reader label) | Delete '<room>' |
 | Top bar, in the main call | Breakout rooms · N min / N s (proposed) |
 | Invite dialog | Join a breakout room · You've been invited to join '<room>'. You can return to the main call at any time. · Not now · Join |
 | Joining screen | Joining '<room>' |
-| Top bar, in a room | <room> · people · N min (proposed) |
+| Top bar, in a room | <room> · N min, beside the people's part (proposed) |
 | Rooms list, for everyone | every room with its people · Join · Return to main call (proposed) |
 | Host's switch | Let people choose their room (proposed) |
 | Close dialog | Close all breakout rooms? · Everyone will be returned to the main room in N seconds (N = 30, or the timer's remaining seconds if fewer) · Cancel · Close all rooms |
-| Last 30 s, top bar | <room> · N, in red; the line "When the rooms close, you'll move to the main room and your mic and camera will be turned off" needs a place |
+| Last 30 s, top bar | <room> · N s, in red |
+| Last 30 s, the call's notice | When the rooms close, you'll move to the main room and your mic and camera will be turned off. |
+| Message notice from a room | <room> · <first name>: <message> (proposed) |
 | Back dialog | You're back in the main room · Your breakout room has closed and you've been moved to the main room. Your microphone and camera are turned off. · Got it |
+| Card, a Join refused by the switch | The host has turned off choosing a room. (proposed) |
 | Thread root | <room> · opened HH:MM · Open thread, in the transcript's row (proposed; the stored text has no time, so an older client shows '<room>' · breakout room) |
 
 The top bar keeps its own colours; only the last 30 seconds are red, using our design-system tokens.
@@ -509,15 +562,16 @@ The top bar keeps its own colours; only the last 30 seconds are red, using our d
       room 2.
       *Evidence: `e2e/p1908-breakout-rooms` step 3, `e2e/p1908-breakout-sound-and-host` step 3 (sound), `e2e/p1908-breakout-words` step 2 (the engine's listing as the sweep records it).*
 - [ ] In a room the call's own top bar names the room, its people and the time left, on one line at 320 px, with and
-      without a timer, and with transcription and recording on. There is no second bar above it. It turns red over the last 30 seconds.
+      without a timer, with transcription on, and for a host with a guest waiting. There is no second bar above it. It turns red over the last 30 seconds.
 - [ ] While rooms are open, a participant opens the rooms list from the top bar, sees every room and who is in it, and
       returns to the main call from there. Set up, Edit rooms and Close rooms are not offered to them.
 - [ ] A participant joins a room nobody assigned them to. With the host's switch off, the same press is not offered and
-      the server refuses a direct request; people already in a room stay there. Control: switched on again, it works.
-- [x] The host's panel shows a green dot for people where they are and a yellow dot for people assigned
+      the server refuses a direct request; people already in a room stay there. A Join refused because the switch was turned off at
+      that moment leaves the person in the room they were in, microphone as it was. Control: switched on again, it works.
+- [x] The host's panel shows a green dot for people where they are and a hollow blue dot for people assigned
       elsewhere, matching the engine's listing within one sweep run. A person who pressed Return to
-      main call shows green under Main call, with no yellow dot and no new dialog.
-      *Evidence: `e2e/p1908-breakout-words` step 2, `p1908-panel`, `scripts/test-p1908-breakouts.sh` 2 and 7. The dot for "assigned elsewhere" is a hollow blue one, not yellow (design system).*
+      main call shows green under Main call, with no hollow dot and no new dialog.
+      *Evidence: `e2e/p1908-breakout-words` step 2, `p1908-panel`, `scripts/test-p1908-breakouts.sh` 2 and 7.*
 - [x] With everyone in breakout rooms and the main room empty for 15 minutes, the parent call is
       still running, and the rooms close on the timer.
       *Evidence: `scripts/test-p1908-breakouts.sh` 7 and 5, with the clock moved in the database.*
@@ -545,13 +599,14 @@ The top bar keeps its own colours; only the last 30 seconds are red, using our d
       prompt waiting and refreshes is still in the room they were in.
       *Evidence: `e2e/p1908-breakout-rooms` steps 3 and "Return to main call is not undone", `scripts/test-p1908-breakouts.sh` 2.*
 - [ ] There is no Ask for help anywhere. A message written in a room's thread is announced to the host while the host is in
-      another room or in the main call. A knock to join the call also reaches the host in a room.
+      another room or in the main call, and to nobody in other rooms; one sent while the host was disconnected is announced when
+      the host is back. A knock to join the call also reaches the host in a room.
 - [ ] A room's line in the chat uses the transcript's row and opens its thread with one tap, also when it is empty, during the
       rooms and after them, for someone who was never in that room. After Back, a person returns to their room's thread the same way.
-- [ ] Transcription started by someone inside a room starts for the people in the main call and in every other room; a stop
-      pressed in any of them stops it everywhere. Each room's words still land in its own thread.
+- [ ] Transcription started by someone inside a room starts for the people in the main call and in every other room who are
+      unmuted with the call on screen; the others when they unmute or come back. A stop pressed in any of them stops it everywhere. Each room's words still land in its own thread.
 - [ ] Clarify pressed in a room draws only on words spoken in that room, and pressed in the main call only on words spoken there,
-      while other rooms talk. Same in an event call. Control: without breakout rooms it reads what it reads today.
+      while other rooms talk, including words said just before a move and stored after it, which may be missing but never read in the other place. Same in an event call. Control: without breakout rooms it reads what it reads today.
 - [x] With transcript posting on, opening rooms posts one thread per room in the call's chat. Words
       spoken in a room appear in that room's thread and in no other place, including words spoken in
       the second before a move. A message typed in a room appears in that room's thread; a draft left
@@ -591,7 +646,7 @@ The top bar keeps its own colours; only the last 30 seconds are red, using our d
 - [ ] On a real Android phone, a participant joins a room, speaks and is heard, returns, and is heard
       in the main room. `phone-check-android.mjs` shows the top bar and the panel footer clear of the
       browser toolbar.
-      *Evidence: `e2e/p1908-android` on a Galaxy S22 Ultra: sound from the phone arrives at the other side in the room and in the main call; banner and footer measured inside the visible area, screenshots taken on the phone.*
+      *Owed on the final code: the run before the changes measured the banner that is gone.*
 
 The acceptance criteria above are what ships. Meet is the reference for look and wording, not an
 extra test.
@@ -614,7 +669,7 @@ estimate for one session: 14 people (the host and 13 spread as 3, 2, 2, 2, 2, 2 
 
 ## Pre-deploy Checklist
 
-- [ ] P1865's migration is on prod first. P1908's own seven migrations, applied by `/push` in order before the
+- [ ] P1865's migration is on prod first. P1908's own migrations (seven from the first build and those of the changes), applied by `/push` in order before the
       `call-pass` deploy, redefine `_chat_call_host_of` from P1865's latest body with the `group` arm
       and `host_revoked_at`, and add the breakout session, rooms and thread roots, assignments, room
       history, the three deadlines, the leave action, the breakout branch of the cleanup's poster and its segments, and the sweep and pass changes.
