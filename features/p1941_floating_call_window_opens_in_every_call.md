@@ -12,8 +12,8 @@ created_date: '2026-12-27'
 disclosure: public
 delivery_stage: dev
 pipeline_ran: [change-request, dev]
-spec_review_hash: ef31c54e4f7040bb4aa8d10ed5e77ad81c3aaf019e3ce3490972bca610a64a63
-spec_review_vendors: [gemini, openrouter]
+spec_review_hash: f3d3cc6e96ac6db993bb550c6cddb3b4dc82ae25118366f0cf6b046a39350658
+spec_review_vendors: [gemini]
 ---
 
 # P1941: The Android app's floating call window opens in every call with somebody else in it, whatever the cameras do
