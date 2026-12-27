@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 465
 severity: medium
@@ -14,7 +14,7 @@ delivery_stage: fix
 pipeline_ran: [create-bug, fix]
 date_resolved: 2026-12-27
 root_cause: the hand-over ended on any micBlocked for its call, including one left from an earlier in-app Accept
-resolution: only a refusal from this hand-over's own answer (started.current === id) ends it or hides the connecting view
+resolution: only a refusal from this hand-over's own Accept (started.current === id) ends it, and that clears the mark; an older refusal lets the gone check run
 ---
 
 # P1940: An earlier microphone refusal ends a later hand-over of the same call
@@ -70,3 +70,11 @@ effect and the view.
 - [x] A call whose earlier in-app Accept was refused shows "Connecting…" after a lock-screen Accept and the app answers it. (Unit flow: the hand-over survives the old refusal, the app's Accept sends `accept`, the hand-over then ends on the join; fails on the old code.)
 - [x] A refusal during the hand-over's own answer still ends it with the microphone help (P1921 AC 4 unchanged). (P1921 test "a refused microphone ends the hand-over" still passes.)
 - [x] Regression test passes: the P1940 case in `src/tests/p1921-handover-connecting.test.tsx` (27 of 27; call suites 1988 of 1988).
+
+## Review
+
+Two rounds (Gemini both, DeepSeek round 1; Codex skipped on its weekly budget). Round 1 fixed: the mark of the
+hand-over's own Accept is cleared on its refusal, so a second hand-over of the same call is not ended by it; and an
+older refusal no longer stops the gone check (call ended or answered elsewhere). Written down, not fixed (LOW): the red
+button pressed during the microphone question leaves that mark set, which matters only if the decline fails and the app
+confirms the same declined call again. Tests: 29 of 29 in the hand-over file, 1990 of 1990 in the call suites.
