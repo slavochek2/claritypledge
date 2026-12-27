@@ -65,6 +65,38 @@ Judged on the S22 Ultra in a two-person call, from Android's own report plus wha
 
 The trial also records which of the three parties set the final route, because Part 1 is built on that one.
 
+## Trial results (2026-12-27)
+
+S22 Ultra, Android 16, web view 159, test app with the debug probe, a Bluetooth headset, and the Lark M2 on USB-C. Android lists the Lark as an input only. The web view does not list it by name.
+
+**Without a call**, each entry of the web view's microphone list is a pair, not a microphone:
+
+| Entry | Microphone recorded | Sound |
+|---|---|---|
+| Speakerphone | the phone's | phone speaker |
+| Headset earpiece | the Lark | phone earpiece |
+| Bluetooth headset | the headset's | the headset |
+
+Asking Android for the headset with the Lark open (`setCommunicationDevice`) moved the microphone too, and within 3 seconds the web view had put both back.
+
+**In real two-person calls** (`e2e/p1942-phone-route.spec.ts`), all as Android reported it:
+
+| Step | Microphone | Sound |
+|---|---|---|
+| As today, headset connected | headset | headset, call quality |
+| Telecom asked for the speaker | phone | phone speaker; held for the 8 s watched |
+| Microphone opened without voice processing, call still in Telecom | headset | headset, call quality |
+| The same, Telecom told earpiece | the Lark | phone earpiece |
+| **The same, call taken out of Telecom** | **the Lark** | **headset, as media** |
+
+The last row held for about 45 seconds, and the other side received sound (loudest sample 0.36).
+
+**Verdict: 3.** As a phone-type call the two cannot be separated: Telecom owns the route and moves both. The first alternative, playing the call to the headset as media, works, at these costs: the call is no longer in Telecom, so an incoming phone call no longer puts it on hold by itself (P1738 Solution 6), and the browser's echo and noise removal are off.
+
+**Not proven:** the tap test (one attempt gave no usable reading), a control with the Lark unplugged, 5 minutes in a call, sound delay in the headset, and what an incoming phone call does.
+
+[FOUNDER DECISION: build the split as media at those costs, or offer the speaker choice only.]
+
 ## Invariants
 
 - Choosing an output never mutes, ends or drops a call.

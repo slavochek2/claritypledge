@@ -19,6 +19,7 @@ import java.util.List;
  *   ... --es do telecom --ei route 2     (CallAudioState: 1 earpiece, 2 Bluetooth, 4 wired or USB, 8 speaker)
  *   ... --es do device --ei type 7       (AudioDeviceInfo type: 1 earpiece, 2 speaker, 7 Bluetooth call, 26 BLE headset)
  *   ... --es do clear
+ *   ... --es do leave                    (takes the call out of Telecom; the call itself goes on in the page)
  * Each request is reported at once and again after 1, 3 and 8 seconds, so a route taken back shows.
  * In the test app's debug build only. Nothing in the app calls it.
  */
@@ -34,6 +35,7 @@ public class RouteProbe extends BroadcastReceiver {
         if ("telecom".equals(what)) telecom(i.getIntExtra("route", 0));
         else if ("device".equals(what)) device(am, i.getIntExtra("type", 0));
         else if ("clear".equals(what) && Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
+        else if ("leave".equals(what)) CallConnection.endCurrent();
         else return;
         Handler h = new Handler(Looper.getMainLooper());
         for (int s : new int[] { 0, 1, 3, 8 }) h.postDelayed(() -> report(am, what + " +" + s + "s"), s * 1000L);
