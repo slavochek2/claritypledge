@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: bug
 rank: 455
 severity: medium
@@ -11,7 +11,6 @@ exec_model: opus
 exec_effort: high
 tags: [terms, android, consent, mobile]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: src/tests/p1926-reproduce.test.tsx
@@ -22,6 +21,7 @@ reproduce_artifact:
   reproduced_at: 2026-12-25
 spec_review_hash: 179512035569c872a4e8b23c910a7ec438df2676ac23ecd61ee7770c50c790c4
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-27
 ---
 
 # P1926: The terms notice is asked again when the app closes right after Continue
