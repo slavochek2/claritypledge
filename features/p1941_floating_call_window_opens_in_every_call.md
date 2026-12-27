@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -12,7 +12,7 @@ created_date: '2026-12-27'
 disclosure: public
 delivery_stage: dev
 pipeline_ran: [change-request, dev]
-spec_review_hash: f3d3cc6e96ac6db993bb550c6cddb3b4dc82ae25118366f0cf6b046a39350658
+spec_review_hash: a426187733730c85ff216a4a357928d4b3d283086964904ce15666e4980ff4c3
 spec_review_vendors: [gemini]
 ---
 
@@ -105,7 +105,7 @@ New:
 |---|---|---|
 | People who leave a voice call do not want a window over other apps | ACCEPT | Founder, 2026-12-27; the cross closes it and the sound goes on |
 | The web view itself still reports the page as visible while floating. `usePageVisible` and the ring know better (P1910); code that asks the browser directly does not: the 15 s recording and transcribing reads go on, and a transcription somebody else starts is joined while floating instead of on return, with its mark on the window | ACCEPT | As in video calls since P1910; changing it would change video calls too |
-| The call screen keeps the phone awake (`useWakeLock`), and a voice call left on the table now stays on the screen, so the phone may never sleep | MITIGATE | UNVERIFIED on Android's floating window. Measured in the phone check; if the phone stays awake, the lock is let go while a call floats without a picture |
+| The call screen keeps the phone awake (`useWakeLock`), and a voice call left on the table now stays on the screen, so the phone may never sleep | MITIGATE | Measured in the phone check: it did stay awake, so the lock is let go while a call floats without a picture |
 
 - Do NOT build a small movable video inside the app (founder, 2026-12-24: it covers the page on a phone).
 - Do NOT add buttons to the window.
@@ -118,36 +118,50 @@ No window while a call rings or connects, or when you are alone in a call; once 
 
 ## Surfaces in Scope
 
-**In scope:** `app-call-window-model.ts` and its comments; `src/tests/p1910-app-call-window.test.tsx`; `docs/support-guide.md`, Calls, and the file generated from it; the P1910 entry in `docs/decisions.md`. Only if AC 8 fails on the phone: where `CallScreen.tsx` asks for `useWakeLock`.
+**In scope:** `app-call-window-model.ts` and its comments; `src/tests/p1910-app-call-window.test.tsx`; `docs/support-guide.md`, Calls, and the file generated from it; the P1910 entry in `docs/decisions.md`. AC 8 failed on the phone at first, so also `use-call-wake-lock.ts` and its one line in `CallScreen.tsx`.
 
-**Out of scope:** everything under `android/`, `AppCallWindow.tsx`, the computer's floating window, the call screen.
+**Out of scope:** everything under `android/`, `AppCallWindow.tsx`, the computer's floating window, the rest of the call screen.
 
 ## Acceptance Criteria
 
-- [ ] AC 1. On a phone, pressing Home during a connected call opens the window in all four cases: both cameras off, only mine on, only theirs on, both on.
-- [ ] AC 2. With their camera off, the window shows their profile picture or initial; if they turn it on while the window is open, their video appears.
-- [ ] AC 3. In a voice call, closing the window with the cross keeps the sound and the call notification.
-- [ ] AC 4. While the only call is still ringing or connecting, leaving the app opens no window.
-- [ ] AC 5. Alone in a call, leaving the app opens no window.
+- [x] AC 1. On a phone, pressing Home during a connected call opens the window in all four cases: both cameras off, only mine on, only theirs on, both on.
+- [x] AC 2. With their camera off, the window shows their profile picture or initial; if they turn it on while the window is open, their video appears.
+- [x] AC 3. In a voice call, closing the window with the cross keeps the sound and the call notification.
+- [x] AC 4. While the only call is still ringing or connecting, leaving the app opens no window.
+- [x] AC 5. Alone in a call, leaving the app opens no window.
 - [x] AC 6. Tests cover the four camera cases, ringing and being alone. "Both off" fails with the old rule; ringing and being alone fail when their own condition is removed.
 - [x] AC 7. All existing tests in P1910's test files, `src/tests/p1910-off-switch.test.tsx` included, pass unchanged except the two that state the old rule: "needs a connected call, somebody else and one picture" and "once when a call may float...".
-- [ ] AC 8. A voice call left floating and untouched does not keep the phone's screen on past its own timeout.
+- [x] AC 8. A voice call left floating and untouched does not keep the phone's screen on past its own timeout.
 
 AC 1 to 5 and 8 are checked before the push with the test app (`android/app/README.md`, "Phone check of a page change"), because version 4 loads the live website. Installing it is announced to the founder first.
 
 ## Done-When
 
 - [x] The P1910 entry in `docs/decisions.md` is marked as changed in part and links here: voice calls get the window too.
-- [ ] The support guide says that the window opens in every connected call with somebody else in it, voice calls included, and no longer only "during a video call". (Version 4 went live for everyone on 2026-12-27, so the guide describes the window now.)
+- [x] The support guide says that the window opens in every connected call with somebody else in it, voice calls included, and no longer only "during a video call". (Version 4 went live for everyone on 2026-12-27, so the guide describes the window now.)
 
 **After the push, on the real app (version 4, named 1.4):** version 4 loads the live website, so the same checks are repeated on it once the website change is live, and the result is reported to the founder.
 
 ## Evidence so far (2026-12-27)
 
 - The two P1910 test files: 28 of 28 pass. With the old rule 2 fail ("both cameras off" and "once when a call may float..."); without the "somebody else" condition 2 fail; without the status condition 3 fail.
-- All unit tests: 24,757 passed, none failed.
-- Code review: two rounds, no serious finding. Written down, not changed: no page-level test for the other person leaving before the window opens (the rule itself is tested); the voice-call test shows the initial, not a picture (P1910's phone test showed the picture).
-- Open: the phone check, AC 1 to 5 and 8.
+- `src/tests/p1941-floating-call-wake-lock.test.tsx`: fails without the screen fix and when the picture is ignored.
+- All unit tests: 24,796 passed, none failed.
+- Code review: five rounds, no serious bug. Written down, not changed: a call minimised inside Clarity never kept the phone awake and still does not; the call screen's clock goes on ticking while it floats, as in video calls; no test of the wiring between the call screen and the screen-awake hook.
+
+**Phone check (Galaxy S22 Ultra, Android 16, test app, real one-on-one calls on the test server with a browser on the Mac as the second person).** "Window" is Android's own word for the app's state (`mode=pinned`); pictures were taken of the app's page only.
+
+| What was done | Result |
+|---|---|
+| Home while the call rings at the other end | No window |
+| Home, both cameras off | Window with their initials (the test account has no picture; P1910's phone test showed a picture) |
+| Their camera on, then off, with the window open | Their moving video, then the initials again |
+| Home, only mine on / both on / only theirs on | Window: initials / moving video / moving video |
+| Voice call, closed by the cross | Window gone, app stays in the background, call service and notification stay. The Mac heard the phone buzz, and the phone went on receiving the Mac's sound; the figures match those with the app in front. Coming back shows the running call |
+| Home when alone in the call | No window |
+| Screen kept on by Android's account (debugger detached) | No call: no. Voice call in front: yes. **Voice call floating: yes at first, no after the fix.** Video floating: yes |
+
+Not tested here: locking the phone, group calls, and a voice call left until the screen really goes dark (Android's own record that nothing holds the screen on was read instead).
 
 ## Cost Budget
 
