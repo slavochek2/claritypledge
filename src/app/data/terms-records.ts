@@ -81,12 +81,7 @@ export async function recordTermsAcceptance(
 
   const saved = profile?.accepted_terms_version ?? null;
   if (isTermsBehind(saved)) {
-    // Only over the version just read: another device may have saved a newer one in between.
-    const update = supabase.from('profiles').update({ accepted_terms_version: CURRENT_TERMS_VERSION }).eq('id', userId);
-    const { error: profileError } = await (saved === null
-      ? update.is('accepted_terms_version', null)
-      : update.eq('accepted_terms_version', saved));
-
+    const { error: profileError } = await moveProfileUp(userId, saved);
     if (profileError) {
       console.error('Failed to update profile terms version:', profileError);
       throw new Error('Failed to record terms acceptance');
@@ -112,6 +107,35 @@ export async function needsTermsAcceptance(userId: string): Promise<boolean> {
     .single();
 
   if (error || !data) return true;
+  if (!isTermsBehind(data.accepted_terms_version)) return false;
+  // P1926: their tap reached the server but the app closed before the profile was moved.
+  return !(await healFromRecord(userId, data.accepted_terms_version ?? null));
+}
 
-  return isTermsBehind(data.accepted_terms_version);
+/** Only over the version just read: another device may have saved a newer one in between. */
+function moveProfileUp(userId: string, saved: string | null) {
+  const update = supabase.from('profiles').update({ accepted_terms_version: CURRENT_TERMS_VERSION }).eq('id', userId);
+  return saved === null ? update.is('accepted_terms_version', null) : update.eq('accepted_terms_version', saved);
+}
+
+/**
+ * P1926: an acceptance of these terms already on record means the person answered; the device's
+ * own note of the tap can be lost when Android closes the app. Moves the profile up and returns
+ * true; any failure returns false, so they are asked rather than let through. Never records one.
+ */
+async function healFromRecord(userId: string, saved: string | null): Promise<boolean> {
+  try {
+    const { data, error } = await supabase
+      .from('terms_acceptances')
+      .select('terms_version')
+      .eq('user_id', userId)
+      .eq('terms_version', CURRENT_TERMS_VERSION)
+      .limit(1)
+      .maybeSingle();
+    if (error || !data) return false;
+    const { error: updateError } = await moveProfileUp(userId, saved);
+    return !updateError;
+  } catch {
+    return false;
+  }
 }
