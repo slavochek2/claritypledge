@@ -14,6 +14,7 @@ driver: heuristic
 spec_review_hash: d2d70022e4cee6c2124f5818b9fd48f28e8783f47c32ea6dc8d294a23adcb526
 spec_review_vendors: [gemini, openrouter]
 completed_at: 2026-12-25
+superseded_by: p1941
 ---
 
 # P1910: Leaving the Android app during a video call keeps the other person in a small floating window
