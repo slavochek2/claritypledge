@@ -559,6 +559,11 @@
       "at": "83bcb7c9994e",
       "guide": "no change",
       "why": "Only which menu entry is highlighted on someone else's profile; the guide does not describe highlighting."
+    },
+    "P1926": {
+      "at": "f0c05664a568",
+      "guide": "no change",
+      "why": "A bug fix so the terms notice is not asked again after a tap; the guide does not describe that notice."
     }
   }
 }
