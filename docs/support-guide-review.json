@@ -571,7 +571,7 @@
       "why": "A bug fix so an earlier microphone refusal does not end a later call hand-over; the guide does not describe hand-over."
     },
     "2026-12-27 [product]: The Android app's floating call window opens in every call with somebody else in it, voice calls included (P1941). Founder decision": {
-      "at": "2b3237e45137",
+      "at": "492dd7d2ed43",
       "guide": "changed",
       "why": "The guide said a video call; it now says a call, since voice calls get the window too."
     },
