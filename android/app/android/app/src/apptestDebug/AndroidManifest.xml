@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- P1942 Part 0: the trial's probe. In the test app's debug build only; only adb (which holds DUMP) can reach it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name="com.claritypledge.app.RouteProbe"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+    </application>
+</manifest>
