@@ -56,9 +56,9 @@ describe('P1926: the server record of a tap is enough', () => {
     expect(state.updates).toEqual([]);
   });
 
-  it('the update fails: asked rather than let through with the account still behind', async () => {
+  it('the catch-up update fails: still not asked, their answer is on record', async () => {
     state.records = [CURRENT_TERMS_VERSION]; state.updateFails = true;
     const { needsTermsAcceptance } = await import('@/app/data/api');
-    expect(await needsTermsAcceptance(ID)).toBe(true);
+    expect(await needsTermsAcceptance(ID)).toBe(false);
   });
 });

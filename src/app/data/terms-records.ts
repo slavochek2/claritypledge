@@ -120,8 +120,9 @@ function moveProfileUp(userId: string, saved: string | null) {
 
 /**
  * P1926: an acceptance of these terms already on record means the person answered; the device's
- * own note of the tap can be lost when Android closes the app. Moves the profile up and returns
- * true; any failure returns false, so they are asked rather than let through. Never records one.
+ * own note of the tap can be lost when Android closes the app. Returns true when that record is
+ * found (the profile is moved up, best effort); a failed or empty lookup returns false, so they
+ * are asked. Never records one.
  */
 async function healFromRecord(userId: string, saved: string | null): Promise<boolean> {
   try {
@@ -133,8 +134,10 @@ async function healFromRecord(userId: string, saved: string | null): Promise<boo
       .limit(1)
       .maybeSingle();
     if (error || !data) return false;
+    // They answered: catching the profile up is best effort, retried on the next open.
     const { error: updateError } = await moveProfileUp(userId, saved);
-    return !updateError;
+    if (updateError) console.error('Failed to catch the profile up to its terms record:', updateError.message);
+    return true;
   } catch {
     return false;
   }
