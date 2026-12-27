@@ -24,6 +24,9 @@ type Shell = {
   /** P1910 (store-app-call-view.ts). */
   setCallFloat?: (o: { on: boolean; wide: boolean }) => Promise<{ canFloat?: unknown }>;
   setStatusBar?: (o: { hidden: boolean }) => Promise<void>;
+  /** P1942 (store-app-call-sound.ts). */
+  getCallSound?: () => Promise<unknown>;
+  setCallSound?: (o: { output: string; split: boolean }) => Promise<unknown>;
   /** P1930 (store-app-messages.ts). */
   clearChat?: (o: { conversationId: string }) => Promise<void>;
   setChatInView?: (o: { conversationId: string | null }) => Promise<void>;

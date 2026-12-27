@@ -18,7 +18,8 @@ import { levelFromTimeDomain } from '@/lib/audio/audio-level';
 import { selectedId, useDeviceLists, type DeviceKind, type DeviceLists, type DeviceOption } from '@/lib/calls/call-devices';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { DEVICE_MENU_COPY, type DeviceActions } from './device-menu-model';
+import { useCallSound, type CallSound } from '@/lib/store-app-call-sound';
+import { DEVICE_MENU_COPY, soundOptions, type DeviceActions } from './device-menu-model';
 
 
 
@@ -130,6 +131,20 @@ function AskFirst({ kind, onAllowed }: { kind: Section; onAllowed: () => void })
   );
 }
 
+interface SoundLists { mics: DeviceOption[]; mic: string | null; speakers: DeviceOption[]; speaker: string | null }
+
+function browserLists(lists: DeviceLists, prefs: Partial<Record<DeviceKind, string>>, actions: DeviceActions): SoundLists {
+  return {
+    mics: lists.mic, mic: selectedId(lists.mic, actions.inUse?.('mic'), prefs.mic),
+    speakers: lists.speaker, speaker: selectedId(lists.speaker, null, prefs.speaker),
+  };
+}
+
+/** P1942: the check marks are what Android reports, and none when it does not say. */
+function appLists(app: CallSound): SoundLists {
+  return { mics: soundOptions(app.mics), mic: app.mic, speakers: soundOptions(app.outputs), speaker: app.output };
+}
+
 function MenuBody({ sections, lists, prefs, actions, refresh, open }: {
   sections: Section[];
   lists: DeviceLists;
@@ -143,17 +158,21 @@ function MenuBody({ sections, lists, prefs, actions, refresh, open }: {
   const busyRef = useRef(false);
   const showMic = sections.includes('mic');
   const micNamed = lists.named.mic;
-  const level = useMicLevel(open && showMic && micNamed, prefs.mic);
+  const reported = useCallSound();
+  const app = actions.pickSound ? reported : null; // P1942: the Android app's own lists, in a call
+  // During a pick there the level lets go of the microphone: a copy left open would hold the old device.
+  const level = useMicLevel(open && showMic && micNamed && !(app && busy), app ? `${app.mic}|${app.split}` : prefs.mic);
   const onPick = useCallback((kind: DeviceKind, id: string) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     setFailed(false);
-    void actions.pick(kind, id).then((ok) => setFailed(!ok), () => setFailed(true)).finally(() => {
+    void (app && actions.pickSound && kind !== 'cam' ? actions.pickSound(kind, id) : actions.pick(kind, id)).then((ok) => setFailed(!ok), () => setFailed(true)).finally(() => {
       busyRef.current = false;
       setBusy(false);
     });
-  }, [actions]);
+  }, [actions, app]);
+  const shown = app ? appLists(app) : browserLists(lists, prefs, actions);
   return (
     <div aria-busy={busy || undefined} data-testid="device-menu-body">
       {showMic && (
@@ -161,14 +180,14 @@ function MenuBody({ sections, lists, prefs, actions, refresh, open }: {
           <Heading>{DEVICE_MENU_COPY.microphone}</Heading>
           {micNamed ? (
             <>
-              <OptionList kind="mic" options={lists.mic} checked={selectedId(lists.mic, actions.inUse?.('mic'), prefs.mic)} onPick={(id) => onPick('mic', id)} />
+              <OptionList kind="mic" options={shown.mics} checked={shown.mic} onPick={(id) => onPick('mic', id)} />
               <LevelMeter level={level} />
             </>
           ) : <AskFirst kind="mic" onAllowed={refresh} />}
-          {micNamed && lists.speaker.length > 0 && (
+          {micNamed && shown.speakers.length > 0 && (
             <>
               <Heading>{DEVICE_MENU_COPY.speaker}</Heading>
-              <OptionList kind="speaker" options={lists.speaker} checked={selectedId(lists.speaker, null, prefs.speaker)} onPick={(id) => onPick('speaker', id)} />
+              <OptionList kind="speaker" options={shown.speakers} checked={shown.speaker} onPick={(id) => onPick('speaker', id)} />
             </>
           )}
         </>

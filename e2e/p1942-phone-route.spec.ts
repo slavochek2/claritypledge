@@ -7,17 +7,22 @@
  *   P1942_PHONE=<adb serial> P1942_WAY=call|music npx playwright test --project=chromium e2e/p1942-phone-route.spec.ts
  *
  * `call`: as the app is today. `music`: the microphone is opened without voice processing, then two ways to free the
- * headset from Android's calling system are tried, each followed by clearing the web view's own output request. The phone hosts the meeting; this computer joins with a stand-in microphone.
+ * headset from Android's calling system are tried, each followed by clearing the web view's own output request.
+ * `menu`: the finished feature. P1942_DIST=<built page> is served to the phone from this computer (nothing is deployed) and
+ * every choice is made in More, Devices. The phone hosts the meeting; this computer joins with a stand-in microphone.
  */
 // e2e-exclusive: the allow list and call rows are read by every run's call checks, and the call engine is shared.
 import { test, expect, chromium } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { makeWalk, DESKTOP, type Walk } from './helpers/p1857-walk';
 import { TEST_PASSWORD } from './helpers/test-user';
 import { anonClient } from './helpers/test-chat';
 
 const PHONE = process.env.P1942_PHONE ?? '';
 const WAY = process.env.P1942_WAY ?? 'call';
+const DIST = process.env.P1942_DIST ?? '';
 const APP = 'https://app-test.claritypledge.com';
 const PKG = 'com.claritypledge.app.test';
 const adb = (...a: string[]) => execFileSync('adb', ['-s', PHONE, ...a], { encoding: 'utf8', timeout: 20_000 });
@@ -41,13 +46,39 @@ test('where the call sounds and what it records', async ({ browser }) => {
   const wv = await chromium.connectOverCDP('http://127.0.0.1:9333');
   const phone = wv.contexts()[0]!.pages().find((p) => p.url().startsWith(APP))!;
   const tap = async (sel: string, ms = 40_000) => { await phone.waitForSelector(sel, { state: 'visible', timeout: ms }); await phone.evaluate((s) => (document.querySelector(s) as HTMLElement).click(), sel); };
+  /** Picks in the call's own Devices list, and prints what the list then shows checked. */
+  const pick = async (kind: 'mic' | 'speaker', id: string) => {
+    const t0 = Date.now();
+    await tap(`[data-testid="device-option-${kind}"][data-device-id="${id}"]`);
+    await phone.waitForFunction(() => document.querySelector('[data-testid="device-menu-body"]')?.getAttribute('aria-busy') !== 'true', undefined, { timeout: 20_000 });
+    const shown = await phone.evaluate(() => ({ checked: [...document.querySelectorAll('[data-testid="device-menu-body"] [role="radio"][aria-checked="true"]')].map((e) => e.textContent), error: !!document.querySelector('[data-testid="device-menu-failed"]') }));
+    await probe(`picked ${kind} ${id} in ${Date.now() - t0} ms: ${JSON.stringify(shown)}`);
+    return shown;
+  };
   try {
+    if (WAY === 'menu') {
+      expect(existsSync(join(DIST, 'index.html')), 'P1942_DIST').toBe(true);
+      // The app's service worker would answer with the page it kept, past the route below.
+      const cdp = await phone.context().newCDPSession(phone);
+      await cdp.send('Network.enable');
+      await cdp.send('Network.setBypassServiceWorker', { bypass: true });
+      await phone.route(`${APP}/**`, async (route) => {
+        const { pathname } = new URL(route.request().url());
+        const file = join(DIST, pathname);
+        if (pathname === '/sw.js' || pathname === '/registerSW.js') return route.abort();
+        if (pathname !== '/' && existsSync(file) && statSync(file).isFile()) return route.fulfill({ path: file });
+        if (route.request().resourceType() !== 'document') return route.continue();
+        const live = await route.fetch();
+        return route.fulfill({ response: live, path: join(DIST, 'index.html') });
+      });
+    }
     walk = await makeWalk('p1942', browser, { phone: 'Phone Example', mac: 'Mac Example' }, APP);
     const { data } = await anonClient().auth.signInWithPassword({ email: walk.people.phone!.email, password: TEST_PASSWORD });
     expect(data.session).toBeTruthy();
     const key = `sb-${new URL(process.env.VITE_SUPABASE_URL!).hostname.split('.')[0]}-auth-token`;
     await phone.evaluate(([k, s]) => localStorage.setItem(k!, s!), [key, JSON.stringify(data.session)]);
     await phone.goto(`${APP}/chats/c/${walk.conv}`);
+    if (WAY === 'menu') expect(await phone.evaluate(() => /proof build [A-Z]/.exec(document.documentElement.outerHTML)?.[0]), 'the page from P1942_DIST').toBe('proof build M');
     await phone.evaluate(async (music) => {
       await navigator.wakeLock.request('screen').catch(() => undefined);
       if (!music) return;
@@ -64,7 +95,23 @@ test('where the call sounds and what it records', async ({ browser }) => {
     await expect(mac.getByTestId('call-screen')).toBeVisible({ timeout: 60_000 });
     await pause(5000);
     await probe('in the call, nothing chosen');
-    if (WAY === 'music') {
+    if (WAY === 'menu') {
+      await tap('[data-testid="call-more"]');
+      await tap('[data-testid="more-devices"]');
+      await phone.waitForSelector('[data-testid="device-option-speaker"]', { timeout: 15_000 });
+      console.log(`[P1942 menu] list: ${JSON.stringify(await phone.evaluate(() => [...document.querySelectorAll('[data-testid="device-menu-body"] [role="radio"]')].map((e) => `${e.getAttribute('data-testid')}:${e.textContent}`)))}`);
+      await phone.screenshot({ path: 'test-results/p1942-menu-start.png' });
+      await pick('speaker', 'speaker');
+      await pick('speaker', 'headset');
+      await pick('mic', 'usb');
+      await phone.screenshot({ path: 'test-results/p1942-menu-split.png' });
+      await pause(30_000);
+      await probe('split, 30 seconds later');
+      await pick('speaker', 'speaker');
+      await pick('speaker', 'headset');
+      await pick('mic', 'headset');
+      await pick('mic', 'usb');
+    } else if (WAY === 'music') {
       await probe('1. calling system told: earpiece', ['telecom', '--ei', 'route', '1'], 4500);
       await probe('1. then the web view\'s request cleared', ['clear'], 9500);
       await probe('2. call taken out of the calling system', ['leave'], 4500);
@@ -90,7 +137,9 @@ test('where the call sounds and what it records', async ({ browser }) => {
     throw e;
   } finally {
     await phone.evaluate(() => { [...document.querySelectorAll<HTMLElement>('[data-testid="call-leave"]')][0]?.click(); }).catch(() => undefined);
-    await pause(1500);
+    await pause(3000);
+    await probe('after the call').catch(() => undefined);
+    await phone.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
     await phone.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.endsWith('-auth-token')) localStorage.removeItem(k); location.href = '/feed'; }).catch(() => undefined);
     await walk?.cleanup();
   }

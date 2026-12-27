@@ -101,12 +101,43 @@ let switching: Promise<boolean> | null = null;
  * and lets go of its old copy, so no silent copy stays on the old device. True when the device opened and no consumer
  * refused; the choice is remembered only then. No consumer: only the choice is remembered (the next opening uses it).
  */
-export async function switchMic(deviceId: string): Promise<boolean> {
+export function switchMic(deviceId: string): Promise<boolean> {
+  return moveMic(() => navigator.mediaDevices.getUserMedia({ audio: exactConstraints(deviceId) }), () => rememberDevice('mic', deviceId));
+}
+
+/** Silence that ends for everyone holding a copy when `end` is called. Null where the browser has no such track (it is Chromium's). */
+function silence(): { stream: MediaStream; end: () => void } | null {
+  const Generator = (globalThis as { MediaStreamTrackGenerator?: new (o: { kind: 'audio' }) => MediaStreamTrack & { writable: WritableStream } }).MediaStreamTrackGenerator;
+  if (typeof Generator !== 'function') return null;
+  const track = new Generator({ kind: 'audio' });
+  const writer = track.writable.getWriter();
+  return { stream: new MediaStream([track]), end: () => void writer.close().catch(() => undefined) };
+}
+
+/**
+ * P1942: the microphone is let go of completely and only then opened again, the way a new opening would now. The Android web
+ * view keeps the phone in call mode until no microphone is open at all, so opening the new one first (as `switchMic` does)
+ * keeps the old route. Every consumer holds silence meanwhile. `released` waits until the device is free. When it does not
+ * open, `undo` puts back what the opening before was made with, and that is opened; when nothing opens, the silence ends and
+ * the call says its microphone is lost.
+ */
+export async function reopenMic(released: () => Promise<void>, undo: () => void): Promise<boolean> {
+  const gap = silence();
+  if (!gap || !(await moveMic(async () => gap.stream))) return false;
+  await released();
+  const open = () => moveMic(() => openWithWish('mic'));
+  if (await open()) return true;
+  undo();
+  if (!(await open()) && !(await open())) gap.end();
+  return false;
+}
+
+async function moveMic(open: () => Promise<MediaStream>, moved?: () => void): Promise<boolean> {
   while (switching) await switching.catch(() => false);
   const run = (async () => {
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: exactConstraints(deviceId) });
+      stream = await open();
     } catch {
       return false;
     }
@@ -128,7 +159,7 @@ export async function switchMic(deviceId: string): Promise<boolean> {
     // The copies hold the device open; the opening itself is let go (a source is released once every track on it stops).
     stream.getTracks().forEach((t) => t.stop());
     const ok = results.every(Boolean);
-    if (ok) rememberDevice('mic', deviceId);
+    if (ok) moved?.();
     return ok;
   })();
   switching = run;

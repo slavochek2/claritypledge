@@ -76,12 +76,24 @@ export function cameraBusy(e: unknown): boolean {
   return CAMERA_BUSY.has((e as { name?: string } | null)?.name ?? '');
 }
 
+/** P1942: the microphone is opened without the browser's voice processing, and on no device in particular. Set only while
+ *  a call in the Android app plays in the headset and records another microphone (store-app-call-sound.ts). */
+const RAW_MIC: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+let rawMic = false;
+export function setMicRaw(on: boolean): void {
+  rawMic = on;
+}
+export function micIsRaw(): boolean {
+  return rawMic;
+}
+
 /**
  * Opens with the remembered device as a wish; if that request fails, once more with no device id (the browser's default).
  * A refusal of the permission itself fails both, and is reported as the second one.
  */
 export async function openWithWish(kind: 'mic' | 'cam', base?: MediaTrackConstraints): Promise<MediaStream> {
   const md = navigator.mediaDevices;
+  if (kind === 'mic' && rawMic) return md.getUserMedia({ audio: RAW_MIC });
   const wish = wishConstraints(kind, base);
   const key = kind === 'mic' ? 'audio' : 'video';
   if (wish === true || !('deviceId' in wish)) return md.getUserMedia({ [key]: wish });

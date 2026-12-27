@@ -38,6 +38,7 @@ public class OngoingCallService extends Service {
 
     static void start(Context c, String conv) {
         currentConv = conv;
+        CallSound.callStarted(c); // P1942
         Intent i = new Intent(c, OngoingCallService.class).putExtra(EXTRA_CONV, conv);
         try {
             c.startForegroundService(i);
@@ -51,6 +52,7 @@ public class OngoingCallService extends Service {
     static void stop(Context c, String conv) {
         if (conv != null && currentConv != null && !conv.equals(currentConv)) return; // another call's late end
         currentConv = null;
+        CallSound.callStopped();
         CallView.callStopped(); // P1910: no call, so nothing floats and the status bar is back
         CallConnection.endCurrent();
         c.stopService(new Intent(c, OngoingCallService.class));
@@ -91,16 +93,16 @@ public class OngoingCallService extends Service {
             return START_NOT_STICKY;
         }
         running = true;
-        placeInTelecom();
+        if (!CallSound.isSplit()) placeInTelecom(this); // P1942: a split call stays out of it
         Log.i(CallRing.TAG, "call service in foreground");
         return START_NOT_STICKY;
     }
 
-    private void placeInTelecom() {
+    static void placeInTelecom(Context c) {
         if (CallConnection.current() != null) return;
         try {
-            TelecomManager tm = getSystemService(TelecomManager.class);
-            PhoneAccountHandle handle = account(this);
+            TelecomManager tm = c.getSystemService(TelecomManager.class);
+            PhoneAccountHandle handle = account(c);
             tm.registerPhoneAccount(PhoneAccount.builder(handle, "ClarityPledge")
                 .setCapabilities(PhoneAccount.CAPABILITY_SELF_MANAGED)
                 .build());

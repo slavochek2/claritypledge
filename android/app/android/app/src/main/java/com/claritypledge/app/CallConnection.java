@@ -1,5 +1,6 @@
 package com.claritypledge.app;
 
+import android.telecom.CallAudioState;
 import android.telecom.Connection;
 import android.telecom.DisconnectCause;
 import android.util.Log;
@@ -28,6 +29,14 @@ final class CallConnection extends Connection {
         if (c == null) return;
         c.setDisconnected(new DisconnectCause(DisconnectCause.LOCAL));
         c.destroy();
+    }
+
+    /** P1942: the route moved, by us or by Android. */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onCallAudioStateChanged(CallAudioState state) {
+        CallSound s = CallSound.current();
+        if (s != null) s.changed();
     }
 
     @Override

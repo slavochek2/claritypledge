@@ -12,6 +12,7 @@ import {
   onCallEndedBySystem, onCallHold, reportCallState, takeAnswerMarker, confirmAnswerWithApp, confirmHandover, currentHandover, endHandover,
   subscribeHandover, type Handover,
 } from '@/lib/store-app-calls';
+import { watchCallSound } from '@/lib/store-app-call-sound';
 
 interface Args {
   incomingCallId: string | null;
@@ -80,7 +81,11 @@ export function useStoreAppCall({ incomingCallId, accept, connected, conversatio
   useEffect(() => {
     if (!connected || !conversationId) return;
     void reportCallState('connected', conversationId);
-    return () => { void reportCallState('ended', conversationId); };
+    const stopSound = watchCallSound(); // P1942
+    return () => {
+      stopSound();
+      void reportCallState('ended', conversationId);
+    };
   }, [connected, conversationId]);
 
   // Hold: mute what was not muted, and bring back only that.
