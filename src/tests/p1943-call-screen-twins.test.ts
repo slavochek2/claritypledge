@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 import colors from 'tailwindcss/colors';
 import { describe, expect, it } from 'vitest';
 import { INCOMING_COPY } from '@/app/pages/chat/call/call-screen-copy';
+import { getInitials } from '@/lib/utils';
 
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
 const APP = 'android/app/android/app/src/main';
@@ -17,6 +18,11 @@ const page = read('src/app/components/calls/IncomingCall.tsx');
 const button = read('src/app/components/calls/RoundButton.tsx');
 const rings = read('src/app/components/calls/CallRings.tsx');
 const avatar = read('src/components/ui/person-avatar.tsx');
+
+/** The names and letters the app's own test holds the native rule to (CallScreenTest.java, the first test). */
+const initials = [...read('android/app/android/app/src/test/java/com/claritypledge/app/CallScreenTest.java')
+  .split('public void aLetterOutsideTheBasicPlane')[0]
+  .matchAll(/assertEquals\("([^"]*)", CallScreen\.initials\("([^"]*)"\)\)/g)].map(([, letters, name]) => [name, letters]);
 
 const word = (name: string) => strings.match(new RegExp(`<string name="${name}">([^<]*)</string>`))?.[1];
 const native = (name: string) => {
@@ -50,5 +56,10 @@ describe('the locked phone and the page show one call screen', () => {
   ])('the colour of %s is the page\'s', (name, colour) => {
     expect(colour).toMatch(/^#[0-9a-f]{6}$/);
     expect(native(name)).toBe(colour);
+  });
+
+  it('a caller without a picture has the same letters on both', () => {
+    expect(initials.length).toBeGreaterThanOrEqual(4);
+    for (const [name, letters] of initials) expect(getInitials(name)).toBe(letters);
   });
 });

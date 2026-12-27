@@ -88,11 +88,8 @@ public class IncomingCallActivity extends Activity {
         ring = r;
         handler.removeCallbacks(expire);
         handler.postDelayed(expire, Math.max(0, r.deadline - System.currentTimeMillis()));
-        if (ACTION_ANSWER.equals(intent.getAction())) {
-            answer();
-        } else if (newCall) {
-            show();
-        }
+        if (newCall) show(); // also behind the unlock question, when Accept was pressed on the notification
+        if (ACTION_ANSWER.equals(intent.getAction())) answer();
     }
 
     private int dp(int v) {
@@ -102,6 +99,7 @@ public class IncomingCallActivity extends Activity {
     /** The screen's ground reaches every edge; the phone's bars are see-through over it, with white icons. */
     @SuppressWarnings("deprecation") // the bar colours: from Android 15 on the bars are always see-through
     private void drawBehindTheBars() {
+        getWindow().getDecorView(); // makes the window read its theme now, which would otherwise undo what follows
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
@@ -117,6 +115,7 @@ public class IncomingCallActivity extends Activity {
     }
 
     private void show() {
+        setTitle(getString(R.string.incoming_from, ring.caller)); // what a screen reader says as the screen opens
         screen = new CallScreen(this, ring.caller, ring.video, this::decline, this::answer);
         setContentView(screen);
         loadPhoto(ring.photo, ring.callId, screen);

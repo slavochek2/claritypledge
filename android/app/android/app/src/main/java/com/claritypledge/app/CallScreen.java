@@ -109,11 +109,11 @@ final class CallScreen extends FrameLayout {
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
         if (brand == null) return;
-        // The product's name takes no room from the caller: where the two would touch, it is not shown.
+        // The product's name takes no room from the caller: where it would touch the picture's rings, it is not shown.
         int[] mine = new int[2], theirs = new int[2];
         brand.getLocationInWindow(mine);
         callerBlock.getLocationInWindow(theirs);
-        brand.setVisibility(mine[1] + brand.getHeight() <= theirs[1] ? VISIBLE : INVISIBLE);
+        brand.setVisibility(mine[1] + brand.getHeight() <= theirs[1] - dp(RING_ROOM_DP) ? VISIBLE : INVISIBLE);
     }
 
     /** The caller centred in the room above the dock; that room scrolls when large text does not fit. */
@@ -174,7 +174,9 @@ final class CallScreen extends FrameLayout {
         block.setClipChildren(false);
 
         TextView name = text(caller, 20, 28, Color.WHITE);
-        name.setTypeface(Build.VERSION.SDK_INT >= 28 ? Typeface.create(Typeface.SANS_SERIF, 600, false) : Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        // Made from the view's own font: some phones have one that Typeface.DEFAULT does not name.
+        if (Build.VERSION.SDK_INT >= 28) name.setTypeface(Typeface.create(name.getTypeface(), 600, false));
+        else name.setTypeface(name.getTypeface(), Typeface.BOLD);
         name.setMaxWidth(dp(288));
         name.setMaxLines(2);
         name.setContentDescription(getContext().getString(R.string.incoming_from, caller));
@@ -207,7 +209,7 @@ final class CallScreen extends FrameLayout {
             letters.setText(initials(caller));
             letters.setTextColor(Color.WHITE);
             letters.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 30); // dp: the circle does not grow with the text size
-            letters.setTypeface(Typeface.DEFAULT_BOLD);
+            letters.setTypeface(letters.getTypeface(), Typeface.BOLD);
             letters.setGravity(Gravity.CENTER);
             letters.setIncludeFontPadding(false);
             content = letters;
