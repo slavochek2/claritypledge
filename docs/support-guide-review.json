@@ -564,6 +564,11 @@
       "at": "f0c05664a568",
       "guide": "no change",
       "why": "A bug fix so the terms notice is not asked again after a tap; the guide does not describe that notice."
+    },
+    "P1940": {
+      "at": "62d2c748594b",
+      "guide": "no change",
+      "why": "A bug fix so an earlier microphone refusal does not end a later call hand-over; the guide does not describe hand-over."
     }
   }
 }
