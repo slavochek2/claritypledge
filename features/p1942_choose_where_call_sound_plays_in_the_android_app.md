@@ -95,7 +95,7 @@ The last row held for about 45 seconds, and the other side received sound (loude
 
 **Not proven:** the tap test (one attempt gave no usable reading), a control with the Lark unplugged, 5 minutes in a call, sound delay in the headset, and what an incoming phone call does.
 
-[FOUNDER DECISION: build the split as media at those costs, or offer the speaker choice only.]
+**Founder decision, 2026-12-27: "yes"**, build it: the Speaker list, and headset sound with a separate microphone, at those costs. The costs apply only while a person uses the split.
 
 ## Invariants
 
