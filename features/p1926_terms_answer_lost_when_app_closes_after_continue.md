@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: high
 tags: [terms, android, consent, mobile]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: src/tests/p1926-reproduce.test.tsx
   root_cause: "nothing on the device remembers the tap, and recordTermsAcceptance can be cut off before the profile update (app closed: A, B) or resolve without changing it (signed out mid-save: C), so the next opening asks again"
