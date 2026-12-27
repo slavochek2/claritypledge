@@ -17,7 +17,7 @@ export interface AppCallWindow {
 const LIVE: readonly CallStatus[] = ['in-call', 'reconnecting'];
 
 /**
- * A connected call with somebody else in it and at least one picture. Once it floats it stays until the call ends: a camera
+ * A connected call with somebody else in it, whatever the cameras do (P1941). Once it floats it stays until the call ends: a camera
  * switched off, or the other person leaving, does not make the window vanish under the person's eyes.
  */
 export function appCallWindow(call: { status: CallStatus; tiles: readonly CallTile[]; share: CallShare | null }, memory: SpeakerMemory, floating: boolean): AppCallWindow {
@@ -25,6 +25,5 @@ export function appCallWindow(call: { status: CallStatus; tiles: readonly CallTi
   const share = call.share && !call.share.isLocal && call.share.video ? call.share : null;
   // P1796's choice, but a person whose camera is on goes before one whose camera is off.
   const person = pickShownTile(others.filter((t) => t.video), memory) ?? pickShownTile(others, memory);
-  const pictures = Boolean(call.share?.video) || call.tiles.some((t) => t.video);
-  return { mayFloat: LIVE.includes(call.status) && (floating || (others.length > 0 && pictures)), share, person };
+  return { mayFloat: LIVE.includes(call.status) && (floating || others.length > 0), share, person };
 }

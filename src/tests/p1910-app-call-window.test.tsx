@@ -88,13 +88,26 @@ describe('which call may float, and what the small window shows', () => {
     appCallWindow({ status: 'in-call', tiles, share: null, ...over } as never, rememberSpeakers(EMPTY_SPEAKER_MEMORY, tiles, 1), floating);
   const cam = { video: track() };
 
-  it('needs a connected call, somebody else and one picture', () => {
-    expect(win([me(), tile('Ann', cam)]).mayFloat).toBe(true);
-    expect(win([me(cam), tile('Ann')]).mayFloat).toBe(true);
-    expect(win([me(), tile('Ann')]).mayFloat).toBe(false);
+  it.each([
+    ['both cameras off', {}, {}],
+    ['only mine on', cam, {}],
+    ['only theirs on', {}, cam],
+    ['both on', cam, cam],
+  ])('a connected call with somebody else in it may float: %s (P1941)', (_, mine, theirs) => {
+    const shown = win([me(mine), tile('Ann', theirs)]);
+    expect(shown.mayFloat).toBe(true);
+    expect(shown.person?.identity).toBe('Ann');
+  });
+
+  it('needs a connected call and somebody else', () => {
+    expect(win([me()]).mayFloat).toBe(false);
     expect(win([me(cam)]).mayFloat).toBe(false);
-    for (const status of ['idle', 'joining', 'leaving', 'failed']) expect(win([me(), tile('Ann', cam)], { status }).mayFloat).toBe(false);
+    for (const status of ['idle', 'joining', 'leaving', 'failed']) {
+      expect(win([me(), tile('Ann')], { status }).mayFloat).toBe(false);
+      expect(win([me(), tile('Ann', cam)], { status }).mayFloat).toBe(false);
+    }
     expect(win([me(), tile('Ann', cam)], { status: 'reconnecting' }).mayFloat).toBe(true);
+    expect(win([me(), tile('Ann')], { status: 'reconnecting' }).mayFloat).toBe(true);
   });
 
   it('stays while it floats, also with every camera off or everybody gone, and not after the call', () => {
@@ -125,8 +138,10 @@ describe('what the app is told', () => {
 
   it('once when a call may float, again for a shared screen without a "no" between, and "no" at the end', async () => {
     const app = installApp();
-    const view = await show(inCall([me(), tile('Ann')]));
+    const view = await show(inCall([me()]));
     expect(app.setCallFloat).not.toHaveBeenCalled();
+    await view.become(inCall([me(), tile('Ann')])); // a voice call may float (P1941); her camera changes nothing
+    expect(app.setCallFloat.mock.calls).toEqual([[{ on: true, wide: false }]]);
     const a = ann();
     await view.become(inCall([me(), a]));
     await view.become(inCall([me(), a]));
@@ -186,6 +201,19 @@ describe('the small window', () => {
     expect(small()!.querySelector('video')).toBeNull();
     await view.become(inCall([me()]));
     expect(screen.getByTestId('app-call-window-alone').textContent).toBe('Waiting for others to join');
+  });
+
+  it('in a voice call shows their profile picture, and their video once their camera goes on (P1941)', async () => {
+    installApp();
+    const view = await show(inCall([me(), tile('Ann')]));
+    tell('callFloating', { floating: true });
+    expect(screen.getByTestId('app-call-window-person').textContent).toContain('A');
+    await view.become(inCall([me(), tile('Ann', { video: track() })]));
+    expect(small()!.querySelectorAll('video')).toHaveLength(1);
+    expect(screen.queryByTestId('app-call-window-person')).toBeNull();
+    await view.become(inCall([me(), tile('Ann')]));
+    expect(small()!.querySelector('video')).toBeNull();
+    expect(screen.getByTestId('app-call-window-person')).toBeTruthy();
   });
 
   it('keeps the signs: you muted, they muted, transcribing by you or by another, recording', async () => {
