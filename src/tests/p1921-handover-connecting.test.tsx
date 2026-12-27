@@ -296,6 +296,46 @@ describe('P1921 the flow shows a handed-over call as connecting', () => {
     expect(s.flow().handover).toBeNull();
   });
 
+  /** An in-app Accept of the call whose microphone is refused, before any hand-over. */
+  async function refuseFirst() {
+    holdMic();
+    const s = setup();
+    await emit(ringingRow());
+    act(() => s.flow().accept());
+    await flush();
+    await act(async () => { micDeferred.resolve(null); await vi.advanceTimersByTimeAsync(10); });
+    expect(s.flow().incoming?.micBlocked).toBe(true);
+    return s;
+  }
+
+  it('P1940 review: after an earlier refusal, the call ending during Connecting ends the hand-over with the ended note', async () => {
+    const s = await refuseFirst();
+    await handOver();
+    expect(s.flow().handover).not.toBeNull();
+    await emit(ringingRow({ endedAt: iso(T0 + 1000), endReason: 'cancelled' }));
+    expect(s.flow().handover).toBeNull();
+    expect(s.flow().incomingClosed).toBe('ended');
+  });
+
+  it('P1940 review: a hand-over whose own Accept was refused does not end a second hand-over of the same call', async () => {
+    holdMic();
+    const s = setup();
+    await handOver();
+    await emit(ringingRow());
+    act(() => s.flow().accept());
+    await flush();
+    await act(async () => { micDeferred.resolve(null); await vi.advanceTimersByTimeAsync(10); });
+    expect(s.flow().handover).toBeNull();
+    holdMic();
+    await handOver();
+    expect(s.flow().handover).not.toBeNull();
+    act(() => s.flow().accept());
+    await flush();
+    await act(async () => { micDeferred.resolve(stream()); await vi.advanceTimersByTimeAsync(10); });
+    expect(sent('accept', CALL)).toHaveLength(1);
+    expect(s.flow().handover).toBeNull();
+  });
+
   it('the call ending before any Accept ends the hand-over with the ended note', async () => {
     const s = setup();
     await handOver();

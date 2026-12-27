@@ -6,7 +6,8 @@
  * has loaded it shows from the marker alone. The incoming call itself is still built, so use-store-app-call.ts still
  * answers it. The hand-over ends, and the person sees what became of the call, when:
  * - the page's Accept resolved: joined (the call screen's Connecting… takes over) or refused (Accept's own note);
- * - the microphone was refused: the ordinary card, with its microphone help, so they can allow it and press Accept;
+ * - the microphone was refused for that Accept: the ordinary card, with its microphone help, so they can allow it and press
+ *   Accept (a refusal left from an earlier Accept of the same call does not end a later hand-over, P1940);
  * - the call ended, or was answered on another device, before the page's Accept started: the short note (from the call
  *   list, or from the hand-over's own read and row events when the list never held the call);
  * - it lapsed before the page's Accept started (the call never showed): the end note, unless the call now rings.
@@ -69,12 +70,10 @@ export function useCallHandover({ calls, endedCall, answering, started, setIncom
   useEffect(() => {
     if (!live) return;
     const { id } = live;
-    if (mine) {
-      // Only a refusal from this hand-over's own answer ends it; one left from an earlier Accept of the call does not (P1940).
-      if (mine.micBlocked && started.current === id) endHandover(id); // the ordinary card shows the microphone help (P1711 D21)
-      return;
-    }
-    // The page's Accept resolved: joined (the call screen's Connecting… is up) or refused (its own note is up).
+    if (mine && !mine.micBlocked) return; // the page's Accept is under way
+    // This hand-over's own Accept resolved: joined (the call screen's Connecting… is up), refused (its own note is up), or
+    // the microphone was refused (the ordinary card shows its help, P1711 D21). A refusal left from an earlier Accept of
+    // the call is not this hand-over's: it neither ends it nor keeps the gone check below from running (P1940).
     if (started.current === id) {
       started.current = null;
       endHandover(id);
@@ -90,7 +89,7 @@ export function useCallHandover({ calls, endedCall, answering, started, setIncom
   // The call list may never hold the call: the caller hung up before this page loaded (no event will come), or its end
   // arrived before the list held it (the list ignores an end for a call it never had). So the hand-over reads its own
   // call once and hears its own row events, until it ends. Read-only, and only while the list does not hold the call.
-  const watched = live && !started.current && !calls.has(live.id) ? live.id : null;
+  const watched = live && started.current !== live.id && !calls.has(live.id) ? live.id : null;
   useEffect(() => {
     if (!watched) return;
     let on = true;
@@ -124,7 +123,7 @@ export function useCallHandover({ calls, endedCall, answering, started, setIncom
     declineCall(cur.id);
   }, [declineCall]);
 
-  const handover = live && !(mine?.micBlocked && started.current === live.id) ? viewOf(live, calls.get(live.id)) : null;
+  const handover = live ? viewOf(live, calls.get(live.id)) : null;
   const handoverPending = h && !h.confirmed ? h.id : null;
   return { handover, handoverPending, giveUpHandover };
 }
