@@ -102,8 +102,14 @@ const recordsOf = (id: string) => server.records.filter((r) => r.user_id === id)
 /** The person answers, and the app is closed before the save comes back. */
 async function answerAndClose(app: Awaited<ReturnType<typeof openApp>>, cutOff: typeof server.cutOff) {
   server.cutOff = cutOff;
+  const id = auth.user?.id ?? '';
+  const before = { records: recordsOf(id).length, saved: server.saved.get(id) };
   await act(async () => { answer(); });
   app.unmount();
+  // The close landed where it says: the record first, and never the profile before it (P1768).
+  if (cutOff === 'before-record') expect(recordsOf(id)).toHaveLength(before.records);
+  if (cutOff === 'after-record') expect(recordsOf(id)).toHaveLength(before.records + 1);
+  if (cutOff === 'before-record' || cutOff === 'after-record') expect(server.saved.get(id)).toBe(before.saved);
   server.cutOff = 'none'; // the next opening has a working connection
 }
 
