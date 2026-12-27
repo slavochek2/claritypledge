@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -10,8 +10,8 @@ changes: p1910
 tags: [redesign, p1910, calls, android, picture-in-picture]
 created_date: '2026-12-27'
 disclosure: public
-delivery_stage: change-request
-pipeline_ran: [change-request]
+delivery_stage: dev
+pipeline_ran: [change-request, dev]
 spec_review_hash: ef31c54e4f7040bb4aa8d10ed5e77ad81c3aaf019e3ce3490972bca610a64a63
 spec_review_vendors: [gemini, openrouter]
 ---
@@ -118,7 +118,7 @@ No window while a call rings or connects, or when you are alone in a call; once 
 
 ## Surfaces in Scope
 
-**In scope:** `app-call-window-model.ts` and its comments; `src/tests/p1910-app-call-window.test.tsx`; the version 4 note, INBOX-648, in the task inbox (`docs/process-learnings.md`; it owns the support-guide text); the P1910 entry in `docs/decisions.md`.
+**In scope:** `app-call-window-model.ts` and its comments; `src/tests/p1910-app-call-window.test.tsx`; `docs/support-guide.md`, Calls, and the file generated from it; the P1910 entry in `docs/decisions.md`. Only if AC 8 fails on the phone: where `CallScreen.tsx` asks for `useWakeLock`.
 
 **Out of scope:** everything under `android/`, `AppCallWindow.tsx`, the computer's floating window, the call screen.
 
@@ -129,18 +129,25 @@ No window while a call rings or connects, or when you are alone in a call; once 
 - [ ] AC 3. In a voice call, closing the window with the cross keeps the sound and the call notification.
 - [ ] AC 4. While the only call is still ringing or connecting, leaving the app opens no window.
 - [ ] AC 5. Alone in a call, leaving the app opens no window.
-- [ ] AC 6. Tests cover the four camera cases, ringing and being alone. "Both off" fails with the old rule; ringing and being alone fail when their own condition is removed.
-- [ ] AC 7. P1910's tests, `src/tests/p1910-off-switch.test.tsx` included, pass unchanged except the two that state the old rule: "needs a connected call, somebody else and one picture" and "once when a call may float...".
+- [x] AC 6. Tests cover the four camera cases, ringing and being alone. "Both off" fails with the old rule; ringing and being alone fail when their own condition is removed.
+- [x] AC 7. All existing tests in P1910's test files, `src/tests/p1910-off-switch.test.tsx` included, pass unchanged except the two that state the old rule: "needs a connected call, somebody else and one picture" and "once when a call may float...".
 - [ ] AC 8. A voice call left floating and untouched does not keep the phone's screen on past its own timeout.
 
 AC 1 to 5 and 8 are checked before the push with the test app (`android/app/README.md`, "Phone check of a page change"), because version 4 loads the live website. Installing it is announced to the founder first.
 
 ## Done-When
 
-- [ ] The P1910 entry in `docs/decisions.md` is marked as changed in part and links here: voice calls get the window too.
-- [ ] The task-inbox note that owns the version 4 release (INBOX-648) says that the support guide must describe the window as opening in every connected call with somebody else in it, voice calls included, and must replace the sentence that says the camera is off while the app is away. The guide gets that text with the release and not before: until then only testers have the window.
+- [x] The P1910 entry in `docs/decisions.md` is marked as changed in part and links here: voice calls get the window too.
+- [ ] The support guide says that the window opens in every connected call with somebody else in it, voice calls included, and no longer only "during a video call". (Version 4 went live for everyone on 2026-12-27, so the guide describes the window now.)
 
 **After the push, on the real app (version 4, named 1.4):** version 4 loads the live website, so the same checks are repeated on it once the website change is live, and the result is reported to the founder.
+
+## Evidence so far (2026-12-27)
+
+- The two P1910 test files: 28 of 28 pass. With the old rule 2 fail ("both cameras off" and "once when a call may float..."); without the "somebody else" condition 2 fail; without the status condition 3 fail.
+- All unit tests: 24,757 passed, none failed.
+- Code review: two rounds, no serious finding. Written down, not changed: no page-level test for the other person leaving before the window opens (the rule itself is tested); the voice-call test shows the initial, not a picture (P1910's phone test showed the picture).
+- Open: the phone check, AC 1 to 5 and 8.
 
 ## Cost Budget
 

@@ -6,6 +6,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-27 [product]: The Android app's floating call window opens in every call with somebody else in it, voice calls included (P1941). Founder decision
+
+**Context:** P1910 opened the window only when the call had a picture: a camera, your own included, or a shared screen. So your own camera decided whether you saw your partner's window. Founder, testing on a phone with both cameras off: no window; with either camera on: a window.
+**Decision:** Leaving the app during a connected call with somebody else in it always opens the window. It shows a shared screen first, then the other person's video, then their profile picture. The founder accepts that voice calls now get a window; its cross still closes it and the sound goes on. Unchanged: no window while the only call rings or connects, or when you are alone in it; no buttons; the website's off switch. This changes one criterion of P1910 (2026-12-26 entry below). Website code only; app version 4 needs no change.
+**Alternatives rejected:** Keeping the picture rule (people do not connect the window with their own camera). A movable video inside Clarity (founder, 2026-12-24: it covers the page on a phone).
+**Consequences:** While a voice call floats, Android's web view reports the page as visible, so the 15-second recording and transcribing reads go on, and a transcription somebody else starts is joined then instead of on return, as in video calls since P1910.
+**Falsifier:** People close the window in most voice calls, or say that it is in the way.
+**References:** [P1941](../features/p1941_floating_call_window_opens_in_every_call.md), [P1910](../features/done/2026-06-10/p1910_android_floating_call_window.md), `src/app/components/calls/app-call-window-model.ts`
+
 ## 2026-12-27 [technical]: A terms answer that reached the server is enough, because the Android app can lose the device's note of the tap (P1926)
 
 **Context:** A Continue on the terms notice saves the acceptance record first and moves the profile's version second. Closing the app between the two left the record saved and the profile behind, so the next opening asked again. The first fix remembered the tap in the page's `localStorage` and finished the save on the next opening. Unit tests passed; on a real phone (Galaxy S22, test app) the note was present right after the tap and gone after a force-stop and reopen, so the notice came back.
@@ -72,6 +81,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References: [P1920](../features/done/2026-06-10/p1920_red_button_ends_a_one_to_one_call_for_both.md), [P1793](../features/done/2026-06-10/p1793_red_button_leaves_every_call.md), `src/app/contexts/use-direct-leave.ts`, `src/app/contexts/use-start-room.ts`, `e2e/p1711-chat-calls.spec.ts`
 
 ## 2026-12-26 [product]: Leaving the Android app during a video call keeps the other person in Android's own floating window, and closing that window does not end the call (P1910). Founder decision
+
+**Changed in part 2026-12-27, see "The Android app's floating call window opens in every call with somebody else in it" (P1941): voice calls get the window too. Everything else below still holds.**
 
 **Context:** On a phone, leaving a call to look at a map or a message lost the other person's face. Measured on the published app: your picture froze for the other person for about 6 seconds, then your camera stayed off after you came back while its button said it was on. A phone test with set pass criteria came before any building, because nobody knew whether a web view keeps video running in Android's picture-in-picture. It does: 3 of 3 runs of five minutes, with sound and picture both ways.
 **Decision:** (1) The app uses Android's own picture-in-picture, showing one other person or a shared screen, with no buttons. (2) Dragging the window away, or its cross, does not end the call: the sound and the call notification stay (founder, 2026-12-24). (3) Whenever the app's page is hidden during a call, the page switches its own camera off and switches it on again on return. This is website code, so it also mends the published app. (4) While the call floats, the page is technically visible but does not count as in front: chats are not marked read, a host's waiting list is not read, and only the phone rings for a second call. (5) Hiding the call's controls also hides the phone's status bar in the app.
