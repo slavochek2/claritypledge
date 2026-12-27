@@ -549,6 +549,16 @@
       "at": "75f895820db9",
       "guide": "no change",
       "why": "Nobody is asked to update until the founder forces a version, and none is forced; the screen itself says what to do and opens Google Play."
+    },
+    "P1938": {
+      "at": "c8c937170c78",
+      "guide": "no change",
+      "why": "A long name, role or handle now wraps inside the profile card on phones; the guide says nothing about how the card lays out text."
+    },
+    "P1939": {
+      "at": "83bcb7c9994e",
+      "guide": "no change",
+      "why": "Only which menu entry is highlighted on someone else's profile; the guide does not describe highlighting."
     }
   }
 }
