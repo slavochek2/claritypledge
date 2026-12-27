@@ -14,6 +14,9 @@
     <string name="channel_ongoing">Call in progress</string>
     <string name="incoming_voice">is calling you…</string>
     <string name="incoming_video">Video call…</string>
+    <!-- P1943: read out for the caller's name on the locked phone's call screen, and the product's name at its top. -->
+    <string name="incoming_from">Incoming call from %1$s</string>
+    <string name="call_brand">Clarity Pledge</string>
     <string name="accept">Accept</string>
     <string name="decline">Decline</string>
     <string name="missed_from">Missed call from %1$s</string>

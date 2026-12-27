@@ -5,6 +5,7 @@
  * Decline with green Accept ("End and accept" while already in a call). Accept takes the microphone first; a refusal
  * shows help here and the call keeps ringing to its deadline. On iPhone and iPad it is a notice only, with Dismiss.
  * After a refused accept (ended, answered on another device) a short note shows instead, for three seconds.
+ * P1943: the Android app draws this same screen over a locked phone (CallScreen.java). Change one, change the other.
  * P1921: a call accepted on the phone's own call screen shows here as "Connecting…" with one red Leave button, never as ringing again.
  */
 import { useContext, useEffect, useRef, useState } from 'react';
