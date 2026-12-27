@@ -6,6 +6,8 @@
  *
  * The old room goes first and the pass is asked for after, so what was said before the move belongs to the old room. A room
  * that cannot be joined is tried once more, then the main call is; a main call that cannot be joined ends the call here.
+ * A move also runs on a page that is not on screen (metered-services rule 3, seventh exception): waiting would leave the person
+ * in no room, and the call could end without them. At most ROOM_TRIES + MAIN_TRIES requests per move.
  */
 import { RELEASE_TIMEOUT_MS, type CallFailure, type CallPlace, type CallRoom } from './call-engine';
 import type { CallPass, CallPassResult } from './call-pass';
@@ -59,22 +61,6 @@ async function dropRoom(s: Session): Promise<void> {
   if (room) await boundedBy(attempt(() => room.disconnect(false)), RELEASE_TIMEOUT_MS);
 }
 
-/** Resolves once the page is shown, or the call is over: a hidden page asks for no pass (metered-services rule 3). */
-function whenShown(s: Session): Promise<void> {
-  const { signal } = s.abort;
-  if (document.visibilityState !== 'hidden' || signal.aborted) return Promise.resolve();
-  return new Promise((resolve) => {
-    const look = () => {
-      if (document.visibilityState === 'hidden' && !signal.aborted) return;
-      document.removeEventListener('visibilitychange', look);
-      signal.removeEventListener('abort', look);
-      resolve();
-    };
-    document.addEventListener('visibilitychange', look);
-    signal.addEventListener('abort', look);
-  });
-}
-
 /** The wait after `failed` failed tries: doubling, with jitter, so a call's people do not all ask again at once. */
 export const retryAfterMs = (failed: number, random: () => number = Math.random) => Math.round(Math.min(RETRY_MS * 2 ** (failed - 1), RETRY_MAX_MS) * (0.75 + random() * 0.5));
 
@@ -116,8 +102,6 @@ function refusal(reason: Refused, to: string | null): MoveEnd | 'failed' | 'clos
 /** Connects to one place and sends what was being sent. */
 async function enter(m: MoveSteps, to: string | null, callId: string): Promise<MoveEnd | 'failed' | 'closed'> {
   const { s, live } = m;
-  await whenShown(s);
-  if (!live()) return { kind: 'stale' };
   const asked = await m.requestPass(to ?? callId);
   if (!live()) return { kind: 'stale' };
   if (!asked.ok) return refusal(asked.reason, to);

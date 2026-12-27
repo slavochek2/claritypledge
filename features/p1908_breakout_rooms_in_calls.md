@@ -295,7 +295,7 @@ Desktop and phone get every host and participant action. There is no desktop-onl
    current room is the main room, and their assignment becomes the room they were in, which the next setup shows. Each client that is in a breakout room
    moves itself there with its mic muted (the device stays open, decision 8) and its camera off, really stopped, and shows
    the back-in-the-main-room dialog. Anyone already in the main room sees only the ending banner: no
-   mute, no dialog. Within two sweep runs the server removes anyone still connected to a breakout engine room (a connection whose pass is under a minute old waits one more run: the engine's list may be older than the pass). A hidden tab or a sleeping phone is in the main room when it next becomes visible.
+   mute, no dialog. Within two sweep runs the server removes anyone still connected to a breakout engine room (a connection whose pass is under a minute old waits one more run: the engine's list may be older than the pass). A page that is not on screen moves itself too (founder decision 2026-12-27; metered-services rule 3, seventh exception); one the browser has suspended is in the main room when it next runs.
 7. **The host leaving closes the rooms, and the server has to be told.** No server leave path
    exists today (`call-pass` has none, and leaving only disconnects). This spec adds one: the call's
    leave button tells the server, which sets the host-departure deadline to now + 30 s. A lost
@@ -482,14 +482,14 @@ blue in a room without one, red in the last 30 seconds, using our design-system 
       and its thread keeps what was said.
 - [ ] Close rooms shows the dialog with 30 seconds (or the timer's remaining seconds when fewer). The
       banners count down and turn red over the last 30 seconds. At the deadline the server refuses
-      room passes, and within 10 seconds of it everyone who was in a room, with the page visible, is connected to the main
+      room passes, and within 10 seconds of it everyone who was in a room, unless the browser has suspended the page, is connected to the main
       room without pressing anything, mic muted and camera off, with the Got it dialog. People already
       in the main room keep their mic and camera and see no dialog. Words said in the main room right after a close post where main-room words go. Close rooms now sets the deadline
       to the press. A timer closes the rooms the same way.
 - [ ] After a close, Set up breakout rooms reopens with the names kept, each person where they were
       when the rooms closed, no shuffle, and no timer.
-- [ ] A participant whose tab is hidden when the rooms close is in the main call when the tab is shown
-      again. They are not shown as removed or as the call having ended.
+- [ ] A participant whose tab is hidden when the rooms close is brought to the main call while it is still hidden; one
+      whose page the browser has suspended is there when the tab is shown again. They are not shown as removed or as the call having ended.
 - [ ] A participant presses Return to main call, refreshes, and is still in the main call. One who has a new
       prompt waiting and refreshes is still in the room they were in.
 - [ ] A participant presses Ask for help. The host, inside another room, sees the toast with Later and

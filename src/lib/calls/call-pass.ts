@@ -10,8 +10,8 @@
  * Hidden page (metered-services rule 3): nothing is sent while the page is hidden. The rule is checked
  * again at the moment of dispatch (after the session token has been read), and a request in flight is
  * aborted when the page becomes hidden. A caller can also abort (leave, unmount, sign-out): the backoff
- * wait ends at once and no later attempt runs. One exception (P1847): EVEN_HIDDEN, for a call the person just placed or
- * accepted.
+ * wait ends at once and no later attempt runs. One exception, EVEN_HIDDEN: a call the person just placed or
+ * accepted (P1847), and a move between a call's rooms by someone who is in it (P1908).
  *
  * The pass is a credential: it is returned to the caller and never logged, never stored here.
  */
@@ -170,7 +170,7 @@ export function callPassBackoffMs(failedAttempts: number, random: () => number):
 /**
  * P1847 (metered-services rule 3, fourth exception): the pass for a one-on-one call the person just placed or accepted is
  * asked for even while the page is hidden, and is not dropped when it becomes hidden. The attempts stay bounded and
- * `signal` still ends them.
+ * `signal` still ends them. P1908 (seventh exception): so is the pass of a move between the call's rooms.
  */
 export const EVEN_HIDDEN: Pick<CallPassDeps, 'isHidden' | 'onHidden'> = { isHidden: () => false, onHidden: () => () => undefined };
 

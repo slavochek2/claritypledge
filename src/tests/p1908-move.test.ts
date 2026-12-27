@@ -285,6 +285,27 @@ describe('P1908 review round 1', () => {
     expect([result.current.cameraOn, result.current.cameraError]).toEqual([false, false]);
     expect(cameraOf(r.rooms[1])).toBeUndefined();
   });
+  it('a page that is not on screen moves too, with the same bound on its requests (founder decision, seventh exception)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const r = rig();
+    const { result } = await inCall(r);
+    await act(async () => { await result.current.moveTo('r1'); });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    await act(async () => { await result.current.moveTo(null, { quiet: true }); });
+    expect([result.current.status, result.current.place.room, result.current.muted]).toEqual(['in-call', null, true]);
+    expect((r.requestPass.mock.calls.at(-1) as unknown[]).slice(2)).toEqual([true, 'call1', true]); // sent although hidden
+    r.requestPass.mockClear();
+    r.requestPass.mockResolvedValue({ ok: false, reason: 'failed' });
+    let p: Promise<unknown> = Promise.resolve();
+    act(() => { p = result.current.moveTo('r1'); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); await p; });
+    expect(r.requestPass).toHaveBeenCalledTimes(6);
+  });
+  it('control: a join by its own press still leaves the hidden-page wait on', async () => {
+    const r = rig();
+    await inCall(r);
+    expect((r.requestPass.mock.calls[0] as unknown[])[2]).toBe(false);
+  });
   it('a join the host muted moments before arrives muted, and is told so', async () => {
     const r = rig();
     r.requestPass.mockResolvedValueOnce(pass('r1', 1, true));

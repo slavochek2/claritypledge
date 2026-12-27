@@ -230,12 +230,21 @@ test('the host mutes someone in a room from the main call, and removes them from
   await expect(banner(member[1])).toContainText("In 'Breakout 1'");
 });
 
-test('the host leaves: the rooms close 30 seconds later, also for a page frozen in the background', async () => {
+test('the host leaves: the rooms close 30 seconds later, also for a hidden page and for one frozen in the background', async () => {
   const cdp = await member[1].context().newCDPSession(member[1]);
   await cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
   await host.getByRole('button', { name: 'Leave', exact: true }).first().click();
   await expect(member[2].locator('[data-testid="breakout-banner"][data-tone="red"]')).toBeVisible({ timeout: 15_000 });
+  // Not on screen while the rooms close: it comes back by itself, still hidden (founder decision 2026-12-27).
+  const show = (state: string) => member[2].evaluate((v) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => v === 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+  await show('hidden');
   await expect(member[2].getByTestId('breakout-back')).toBeVisible({ timeout: 45_000 });
+  expect(await member[2].evaluate(() => document.visibilityState)).toBe('hidden');
+  await show('visible');
   await member[2].getByTestId('breakout-got-it').click();
   await member[2].waitForTimeout(8_000); // the frozen page is now well past the deadline
   await cdp.send('Page.setWebLifecycleState', { state: 'active' });
