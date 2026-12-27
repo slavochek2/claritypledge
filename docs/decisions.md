@@ -13,7 +13,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Alternatives rejected:** Keeping the picture rule (people do not connect the window with their own camera). A movable video inside Clarity (founder, 2026-12-24: it covers the page on a phone).
 **Consequences:** While a voice call floats, Android's web view reports the page as visible, so the 15-second recording and transcribing reads go on, and a transcription somebody else starts is joined then instead of on return, as in video calls since P1910. The call screen's request to keep the phone awake is dropped while a call floats with only a profile picture: measured on a Galaxy S22 Ultra, a floating voice call otherwise kept the screen on for as long as it ran. An attached WebView debugger also keeps the screen on, so measure that detached.
 **Falsifier:** People close the window in most voice calls, or say that it is in the way.
-**References:** [P1941](../features/p1941_floating_call_window_opens_in_every_call.md), [P1910](../features/done/2026-06-10/p1910_android_floating_call_window.md), `src/app/components/calls/app-call-window-model.ts`
+**References:** [P1941](../features/done/2026-06-10/p1941_floating_call_window_opens_in_every_call.md), [P1910](../features/done/2026-06-10/p1910_android_floating_call_window.md), `src/app/components/calls/app-call-window-model.ts`
 
 ## 2026-12-27 [technical]: A terms answer that reached the server is enough, because the Android app can lose the device's note of the tap (P1926)
 
