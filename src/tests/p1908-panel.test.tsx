@@ -167,8 +167,14 @@ describe('P1908 the open rooms', () => {
     view.unmount();
     panel(open({ close_at: iso(20) }));
     expect(screen.getByTestId('breakout-close')).toHaveTextContent('Close rooms now');
+    expect(screen.queryByTestId('breakout-edit')).toBeNull(); // a longer timer would change nothing now
     await press('breakout-close');
     expect(h.rpc).toHaveBeenLastCalledWith('chat_call_breakout_close', { p_call: 'call1', p_now: true });
+  });
+  it('control: in the last seconds of a timer the host can still give more time', () => {
+    panel(open({ timer_ends_at: iso(20) }));
+    expect(screen.getByTestId('breakout-close')).toHaveTextContent('Close rooms now');
+    expect(screen.getByTestId('breakout-edit')).toBeInTheDocument();
   });
   it('Edit rooms sends only who was moved, and leaves the running timer alone', async () => {
     panel(open({ timer_ends_at: iso(300) }));

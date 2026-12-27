@@ -49,6 +49,12 @@ it('says who left the call while rooms are open, and who is new', () => {
   expect(now([me, ada, tile('cy', 'Cy Tester')], copyOf(null, false))).toEqual([CALL_SCREEN_COPY.joinedCall(['Cy'])]);
 });
 
+it('someone who really left is announced when they return, though rooms were used before', () => {
+  const now = call();
+  expect(now([me, ada], copyOf(null, false))).toEqual([CALL_SCREEN_COPY.leftCall(['Bo'])]);
+  expect(now([me, ada, bo], copyOf(null))).toEqual([CALL_SCREEN_COPY.joinedCall(['Bo'])]);
+});
+
 it('control: without rooms it is as before', () => {
   const now = call();
   expect(now([me, ada], null)).toEqual([CALL_SCREEN_COPY.leftCall(['Bo'])]);

@@ -121,7 +121,8 @@ function footerOf(p: ReturnType<typeof usePanel>): ReactNode {
   const closing = p.left !== null && p.left <= LAST_SECONDS;
   return (
     <div className="flex gap-2">
-      <Button variant="outline" className="min-h-11" data-testid="breakout-edit" onClick={p.begin}>{COPY.editRooms}</Button>
+      {/* Once the host has pressed Close, a longer timer would change nothing. */}
+      {p.openCopy.closeAt === null && <Button variant="outline" className="min-h-11" data-testid="breakout-edit" onClick={p.begin}>{COPY.editRooms}</Button>}
       <Button className={MAIN} aria-busy={p.busy} data-testid="breakout-close" onClick={() => (closing ? p.close(true) : p.setAsking(true))}>{closing ? COPY.closeNow : COPY.closeRooms}</Button>
     </div>
   );

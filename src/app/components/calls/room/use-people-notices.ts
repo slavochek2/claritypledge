@@ -49,7 +49,9 @@ export function usePeopleNotices(tiles: readonly CallTile[], on: boolean, where:
       here.forEach((_, id) => met.current.add(id));
       if (!before) return;
       const joined = news.map(([, name]) => name);
-      const left = [...before].filter(([id]) => !here.has(id) && !wentElsewhere(copy.current, id, where)).map(([, name]) => name);
+      const gone = [...before].filter(([id]) => !here.has(id) && !wentElsewhere(copy.current, id, where));
+      gone.forEach(([id]) => met.current.delete(id)); // out of the call: their return is news again
+      const left = gone.map(([, name]) => name);
       if (joined.length) sayInCall({ id: `people:${++said}`, kind: 'people', text: CALL_SCREEN_COPY.joinedCall(joined) });
       if (left.length) sayInCall({ id: `people:${++said}`, kind: 'people', text: CALL_SCREEN_COPY.leftCall(left) });
     }, PEOPLE_SETTLE_MS);
