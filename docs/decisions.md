@@ -14,7 +14,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** During a split the browser's echo and noise removal are off, and Android picks the microphone: a plugged-in one before the phone's own. The old app with the new page, and the reverse, behave as before; the choice needs both a website update and a new Google Play version. A lost headset leaves the split by itself. The first phone runs lost the microphone in 1 of 5 such cases; after the fix 2 of 2 were good, which is weak evidence for a fault that rare, and the later tries of an opening are proven by automated tests only.
 **Measuring traps:** Android's noise removal gives exactly 0 to the other side in a quiet room, so play a voice beside the phone before reading 0 as a dead microphone. A track that has ended is muted by the call library, so a stand-in must outlive every retry.
 **Falsifier:** A phone other than the Galaxy S22 Ultra where the split does not hold, or a real phone or WhatsApp call during a split that leaves the Clarity call without sound (only an imitated call was tried).
-**References:** [P1942](../features/p1942_choose_where_call_sound_plays_in_the_android_app.md), `src/lib/store-app-call-sound.ts`, `reopenMic` in `src/lib/audio/mic-owner.ts`, `CallSound.java`, `e2e/p1942-phone-route.spec.ts`
+**References:** [P1942](../features/done/2026-06-10/p1942_choose_where_call_sound_plays_in_the_android_app.md), `src/lib/store-app-call-sound.ts`, `reopenMic` in `src/lib/audio/mic-owner.ts`, `CallSound.java`, `e2e/p1942-phone-route.spec.ts`
 
 ## 2026-12-27 [product]: The brand is ClarityPledge, one word; "the Clarity Pledge", two words, is only the pledge a person signs (P1944). Founder decision
 
