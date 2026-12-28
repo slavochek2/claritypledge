@@ -400,6 +400,20 @@ test('someone who asks to join the call reaches the host inside a room, and land
   await expect(host.getByTestId('call-top-row').getByTestId('meeting-waiting-chip')).toBeVisible({ timeout: 30_000 });
   // The most the bar can hold: a room, its people, a timer, transcription and someone waiting. One line at 320 px.
   await oneLine(host, 320);
+  // A lost connection puts its icon there too: with everything else in the bar it still fits, beside the whole time.
+  const size = host.viewportSize();
+  await host.setViewportSize({ width: 320, height: 700 });
+  const lost = await host.getByTestId('call-rooms').evaluate((pill) => {
+    const [icon, time] = [pill.querySelector('svg')!, pill.querySelector('[data-testid="call-rooms-left"]')!];
+    const was = icon.getAttribute('class') ?? '';
+    icon.setAttribute('class', was.replace(/(^| )hidden( |$)/, ' '));
+    const [p, i, t] = [pill, icon, time].map((el) => el.getBoundingClientRect());
+    icon.setAttribute('class', was);
+    return { icon: i.width, left: i.left - p.left, between: t.left - i.right, right: p.right - t.right };
+  });
+  expect(lost.icon, JSON.stringify(lost)).toBeGreaterThan(0);
+  expect(Math.min(lost.left, lost.between, lost.right), JSON.stringify(lost)).toBeGreaterThanOrEqual(0);
+  if (size) await host.setViewportSize(size);
   await shots(host, 'top-bar-full');
   // On a desktop the panel takes its part of the width.
   await openPanel();

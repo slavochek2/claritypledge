@@ -260,6 +260,21 @@ describe('P1908 review round 1', () => {
     expect(r.requestPass.mock.calls.slice(2).map((c) => c[3])).toEqual(['r2', 'r1']);
     expect(r.onRoomGone).not.toHaveBeenCalled();
   });
+  it.each(['too_many', 'sweep_down', 'busy', 'call_full'] as const)('no pass for any room at this moment (%s): the main call at once, microphone and camera as they were', async (reason) => {
+    const r = rig();
+    const { result } = await inCall(r);
+    await act(async () => { await result.current.moveTo('r1'); });
+    await act(async () => { await result.current.toggleCamera(); });
+    r.onRoomGone.mockReturnValue({ quiet: false }); // the rooms are open
+    r.requestPass.mockResolvedValueOnce({ ok: false, reason });
+    let at: unknown;
+    await act(async () => { at = await result.current.moveTo('r2'); });
+    expect(at).toMatchObject({ room: null });
+    expect(at).not.toHaveProperty('refused'); // the host refused nothing
+    expect([result.current.place.room, result.current.muted, result.current.cameraOn]).toEqual([null, false, true]);
+    expect(r.requestPass.mock.calls.slice(2).map((c) => c[3])).toEqual(['r2', 'call1']);
+    expect(r.onRoomGone).toHaveBeenCalledExactlyOnceWith('removed', expect.objectContaining({ room: 'r2' })); // never told as rooms that ended
+  });
   it('the same from the main call: they stay there', async () => {
     const r = rig();
     const { result } = await inCall(r);

@@ -3,7 +3,7 @@
  * @description P1908: the breakout rooms' part of the call's top bar: the room you are in (in the main call, "Breakout
  * rooms") and the time left. Pressing it opens the list of rooms, for anyone. Red for the last seconds in a room.
  */
-import { UsersRound } from 'lucide-react';
+import { UsersRound, WifiOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Breakouts } from '@/app/contexts/use-breakouts';
 import { LAST_SECONDS } from '@/lib/calls/breakout';
@@ -34,6 +34,7 @@ export function RoomsPill({ b, sheets, reconnecting, isDesktop, className }: {
   const last = room !== null && left !== null && left <= LAST_SECONDS;
   const open = sheets.open === 'breakouts';
   const label = open ? COPY.closeList : COPY.openList(room, left);
+  const Icon = reconnecting ? WifiOff : UsersRound;
   const words = isDesktop ? WORDS.wide : reconnecting || room ? WORDS.room : WORDS.main;
   return (
     <button
@@ -46,7 +47,8 @@ export function RoomsPill({ b, sheets, reconnecting, isDesktop, className }: {
       onClick={() => (open ? sheets.close() : sheets.show('breakouts'))}
       className={cn(className, 'text-white', last ? 'bg-red-700 hover:bg-red-800' : 'bg-black/45 hover:bg-black/60', isDesktop ? 'max-w-[16rem] px-3' : PHONE.button)}
     >
-      <UsersRound size={14} className={cn('shrink-0', !isDesktop && PHONE.icon)} aria-hidden="true" />
+      {/* The word for a lost connection can have no space on a narrow phone; its icon stays then. */}
+      <Icon size={14} className={cn('shrink-0', !isDesktop && !reconnecting && PHONE.icon)} aria-hidden="true" />
       <span data-testid="call-rooms-name" className={cn('min-w-0 truncate', words)}>{reconnecting ?? room ?? COPY.title}</span>
       {left !== null && <span data-testid="call-rooms-left" className="shrink-0 whitespace-nowrap tabular-nums"><span className={words}>· </span>{COPY.timeLeft(left)}</span>}
     </button>

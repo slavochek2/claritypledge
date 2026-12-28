@@ -495,7 +495,7 @@ BEGIN
     IF o ->> 'status' <> 'run' THEN RETURN o::text; END IF;
     RETURN COALESCE((SELECT string_agg(e ->> 'text', ' | ') FROM jsonb_array_elements(o -> 'surrounding_chat') e) || ' | ', '') || (o #>> '{source_message,text}') || COALESCE(' <- ' || (o ->> 'latest_draft'), ''); END $f$;
   CREATE FUNCTION pg_temp.done_(p_draft uuid, p_point text) RETURNS void LANGUAGE plpgsql AS $f$ DECLARE p uuid; BEGIN
-    INSERT INTO public.points(statement, first_validator_id) SELECT p_point, d.owner_id FROM public.clarify_drafts d WHERE d.id = p_draft RETURNING id INTO p;
+    INSERT INTO public.points(statement, first_validator_id, visibility) SELECT p_point, d.owner_id, 'private' FROM public.clarify_drafts d WHERE d.id = p_draft RETURNING id INTO p;
     UPDATE public.clarify_drafts SET state = 'done', point_id = p, created_at = created_at - interval '1 second' WHERE id = p_draft; END $f$;
   CREATE FUNCTION pg_temp.press(p_who int, p_room uuid) RETURNS uuid LANGUAGE plpgsql AS $f$ DECLARE o jsonb; BEGIN
     PERFORM set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.u(p_who), 'role', 'authenticated')::text, true);
@@ -551,7 +551,7 @@ BEGIN
   PERFORM pg_temp.is('19 a follow-up on the room''s draft reads the room', pg_temp.read_(d), 'two at once in room 1 | two in room 1 | two, no ledger <- P-one');
   PERFORM pg_temp.done_(d, 'P-one-b');
   PERFORM pg_temp.is('19 and is kept with it', (SELECT (rec_breakout_id = pg_temp.r(c, 1))::text FROM public.clarify_drafts WHERE id = d), 'true');
-  -- A topic of the room's press, picked, and the press's card deleted: the set still knows the place. Without it: refused.
+  -- A topic of the room's press, picked: the set knows the place. Without it: refused.
   INSERT INTO public.clarify_topic_sets(owner_id, thread_root_id, mirror_conversation_id, source_conversation_id, source_message_id, scope, room_id, read_ids, derived_refs, rec_breakout_id, rec_until, press_created_at, press_id)
     SELECT owner_id, thread_root_id, mirror_conversation_id, source_conversation_id, source_message_id, 'recording', x, ARRAY[id], '{}', rec_breakout_id, rec_until, created_at, id FROM public.clarify_drafts WHERE id = o RETURNING id INTO job;
   INSERT INTO public.clarify_drafts(owner_id, mirror_conversation_id, thread_root_id, source_conversation_id, source_message_id)
@@ -563,6 +563,21 @@ BEGIN
       SELECT owner_id, mirror_conversation_id, thread_root_id, source_conversation_id, source_message_id, 'shorter', sess FROM public.clarify_drafts WHERE id = o RETURNING id INTO d;
     PERFORM pg_temp.is('19 a follow-up on a picked topic ' || n, pg_temp.read_(d), CASE n WHEN 1 THEN 'two at once in room 1 | two in room 1 | two, no ledger <- P-picked' ELSE '{"status": "gone"}' END);
     IF n = 1 THEN PERFORM pg_temp.done_(d, 'P-picked-b'); UPDATE public.clarify_topic_sets SET rec_until = NULL WHERE id = job; END IF;
+  END LOOP;
+  -- Every press of 34 in this recording deleted, the picked draft left: outside an event the topic set alone is enough.
+  UPDATE public.clarify_topic_sets SET rec_until = (SELECT rec_until FROM public.clarify_drafts WHERE id = o) WHERE id = job;
+  PERFORM set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.u(34), 'role', 'authenticated')::text, true);
+  PERFORM public.clarify_draft_delete(z.id) FROM public.clarify_drafts z WHERE z.owner_id = pg_temp.u(34) AND z.id <> sess;
+  PERFORM pg_temp.is('19 no press left', (SELECT count(*)::text FROM public.clarify_drafts WHERE owner_id = pg_temp.u(34) AND rec_kind IS NOT NULL), '0');
+  FOR n IN 1..2 LOOP
+    IF n = 2 THEN -- a press from before the rooms is the only one left
+      INSERT INTO public.clarify_drafts(owner_id, mirror_conversation_id, thread_root_id, source_conversation_id, source_message_id, rec_kind, rec_until, state, created_at)
+        SELECT owner_id, mirror_conversation_id, thread_root_id, source_conversation_id, source_message_id, 'room', now() - interval '650 seconds', 'failed', now() - interval '650 seconds' FROM public.clarify_drafts WHERE id = sess;
+    END IF;
+    INSERT INTO public.clarify_drafts(owner_id, mirror_conversation_id, thread_root_id, source_conversation_id, source_message_id, instruction, refine_target_id)
+      SELECT owner_id, mirror_conversation_id, thread_root_id, source_conversation_id, source_message_id, 'shorter', sess FROM public.clarify_drafts WHERE id = sess RETURNING id INTO d;
+    PERFORM pg_temp.is('19 a follow-up after its press is deleted ' || n, pg_temp.read_(d), 'two at once in room 1 | two in room 1 | two, no ledger <- P-picked');
+    UPDATE public.clarify_drafts SET state = 'failed' WHERE id = d;
   END LOOP;
   PERFORM pg_temp.is('19 a browser cannot read places', pg_temp.by(34, format('SELECT public._clarify_lines_in_place(%L, NULL, now())', x)), '42501');
 
@@ -590,7 +605,7 @@ import json, sys
 res = json.loads(sys.argv[1])[0]['res']
 for n in res['names']: print('  ', n)
 for b in res['bad']: print('FAIL', b)
-want = 176
+want = 180
 if res['n'] < want: print(f"FAIL only {res['n']} checks ran, at least {want} expected"); sys.exit(1)
 if res['bad']: sys.exit(1)
 print(f"PASS: {res['n']} checks")

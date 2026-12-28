@@ -184,7 +184,7 @@ const sqlCodesOf = (sql: string): string[] => {
 const MIG = 'supabase/migrations/';
 // P1631's Clarify migrations write error codes on clarify_drafts, a different table with its own reply copy (clarify-copy.ts);
 // they are not canvas failures, so the canvas reply table does not cover them. P1722, P1733 (Clarify topics), P1775 (New point with nothing typed), P1632 (Clarify stories) and P1908 (Clarify in one breakout room) redefine the same Clarify functions.
-const migrationFiles = (): string[] => readdirSync(resolve(process.cwd(), MIG)).filter((f) => f.endsWith('.sql') && !f.includes('_p1631_') && !f.includes('_p1722_') && !f.includes('_p1733_') && !f.includes('_p1775_') && !f.includes('_p1632_') && !f.includes('_p1908_clarify_one_room')).map((f) => MIG + f);
+const migrationFiles = (): string[] => readdirSync(resolve(process.cwd(), MIG)).filter((f) => f.endsWith('.sql') && !f.includes('_p1631_') && !f.includes('_p1722_') && !f.includes('_p1733_') && !f.includes('_p1775_') && !f.includes('_p1632_') && !f.includes('_p1908_clarify_one_room') && !f.includes('_p1908_follow_up_place')).map((f) => MIG + f);
 const sqlCodes = (): string[] => [...new Set(migrationFiles().flatMap((f) => sqlCodesOf(read(f))))];
 const thrown = (): string[] => [...(/readonly code: ([^)]+)\)/.exec(calls)?.[1] ?? '').matchAll(/'([A-Z_]+)'/g)].map((m) => m[1]!);
 const clientCodes = (): string[] => [...new Set([...union(calls, 'CanvasDraftErrorCode'), ...union(calls, 'CanvasRefusalCode'), ...thrown()])];

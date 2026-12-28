@@ -94,17 +94,22 @@ type Refused = Extract<CallPassResult, { ok: false }>['reason'];
 /** Refusals that pass: the person is in the call, so its main room is asked for again. */
 const PASSING: readonly Refused[] = ['unavailable', 'failed', 'sweep_down', 'busy', 'too_many'];
 
+/** What came of asking for one place. `not_now`: the server gives nobody a pass for a room this moment (too many moves, a late sweep, a full call); it does for
+ *  the main room. `closed`: the rooms are. `refused`: this room is not for this person. */
+type NotIn = 'failed' | 'not_now' | 'closed' | 'refused';
+
 /** A pass that was not given: worth another try, no use for this room, or the end of the call here. */
-function refusal(reason: Refused, to: string | null): MoveEnd | 'failed' | 'closed' | 'refused' {
+function refusal(reason: Refused, to: string | null): MoveEnd | NotIn {
   if (reason === 'room_not_yours') return 'refused';
   if (reason === 'unavailable' || reason === 'failed' || (to === null && PASSING.includes(reason))) return 'failed';
   const over = reason === 'call_over' || reason === 'removed' || reason === 'signed_out';
+  if (to !== null && (reason === 'call_full' || PASSING.includes(reason))) return 'not_now';
   if (to !== null && !over) return 'closed';
   return { kind: 'ended', reason: reason === 'call_over' ? 'ended' : reason };
 }
 
 /** Connects to one place and sends what was being sent. */
-async function enter(m: MoveSteps, to: string | null, callId: string): Promise<MoveEnd | 'failed' | 'closed' | 'refused'> {
+async function enter(m: MoveSteps, to: string | null, callId: string): Promise<MoveEnd | NotIn> {
   const { s, live } = m;
   const asked = await m.requestPass(to ?? callId, to === null && m.to !== null);
   if (!live()) return { kind: 'stale' };
@@ -159,7 +164,7 @@ export async function moveSteps(m: MoveSteps, callId: string): Promise<MoveEnd> 
     if (typeof end === 'object' && end.kind === 'arrived') return { ...end, refused };
     await dropRoom(s);
     if (typeof end === 'object') return end;
-    if (end === 'closed' || end === 'refused') {
+    if (end !== 'failed') {
       while (tries[0] != null) tries.shift();
       // Back to the room they came from, once, in place of one of the tries.
       if (end === 'refused' && !refused && s.place.room) {

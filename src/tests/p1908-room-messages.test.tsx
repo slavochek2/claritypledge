@@ -87,6 +87,27 @@ describe('P1908 who is told', () => {
     const { result } = listen(host());
     await arrives({ authorId: 'b' });
     expect(result.current.said).toEqual(['Red · Ben: are we done?']);
+    await arrives({ authorId: 'b', body: 'again' });
+    expect(result.current.said).toEqual(['Red · Ben: again']);
+    expect(h.authors).toHaveBeenCalledOnce();
+  });
+  it('a hidden page reads no name; the message is said when the page is shown', async () => {
+    const see = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    h.authors.mockResolvedValue([{ id: 'c', name: 'Cleo Fir' }]);
+    const { result } = listen(host());
+    await arrives({ authorId: 'c' });
+    expect([h.authors.mock.calls.length, result.current.said]).toEqual([0, []]);
+    see.mockRestore();
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await Promise.resolve(); });
+    expect(h.authors).toHaveBeenCalledExactlyOnceWith(['c']);
+    expect(result.current.said).toEqual(['Red · Cleo: are we done?']);
+  });
+  it('another account in the same tab and call starts afresh', async () => {
+    const first = listen(host());
+    await arrives();
+    expect(first.result.current.dot).toBe(1);
+    first.unmount();
+    expect(listen(host(), 'other').result.current.dot).toBe(0);
   });
 });
 
@@ -126,6 +147,11 @@ describe('P1908 after a dropped connection', () => {
     expect(h.since).toHaveBeenLastCalledWith('c1', ['m1', 'm2'], new Date(T0 + 50_000).toISOString());
     await emit({ type: 'message', event: { type: 'INSERT', message: missed } });
     expect(result.current.said).toEqual([]);
+  });
+  it('the regular re-read of an open chat is no reason to read: nothing is known to be missed', async () => {
+    listen(host());
+    await emit({ type: 'resync', timer: true });
+    expect(h.since).not.toHaveBeenCalled();
   });
   it('a read that failed is made again from the same moment', async () => {
     listen(host());

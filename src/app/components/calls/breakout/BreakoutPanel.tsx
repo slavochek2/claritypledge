@@ -51,7 +51,7 @@ function CloseQuestion({ open, seconds, onCancel, onClose }: { open: boolean; se
           <DialogDescription>{COPY.closeText(seconds)}</DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2">
-          <Button variant="ghost" className="min-h-11" onClick={onCancel}>{COPY.cancel}</Button>
+          <Button variant="outline" className="min-h-11" onClick={onCancel}>{COPY.cancel}</Button>
           <Button className="min-h-11" data-testid="breakout-close-all" onClick={onClose}>{COPY.closeAll}</Button>
         </DialogFooter>
       </DialogContent>
@@ -117,7 +117,7 @@ function footerOf(p: ReturnType<typeof usePanel>): ReactNode {
   if (p.draft) {
     return (
       <div className="flex gap-2">
-        <Button variant="ghost" className="min-h-11" data-testid="breakout-cancel" onClick={p.cancel}>{COPY.cancel}</Button>
+        <Button variant="outline" className="min-h-11" data-testid="breakout-cancel" onClick={p.cancel}>{COPY.cancel}</Button>
         <Button className={MAIN} aria-busy={p.busy} data-testid="breakout-save" onClick={() => void p.save()}>{p.openCopy ? COPY.save : COPY.openRooms}</Button>
       </div>
     );

@@ -41,7 +41,7 @@ import { getChatAuthors, type ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { emitChatResync } from '@/app/data/chat-calls';
 import { useChatNavigate } from './chat-hooks';
 import { useUserScopedReset } from './use-user-scoped-reset';
-import { ChatContext, type ChatContextValue, type ChatEvent, type LocalMessage, type SendInput } from './chat-state';
+import { ChatContext, RESYNC, TIMER_RESYNC, type ChatContextValue, type ChatEvent, type LocalMessage, type SendInput } from './chat-state';
 import { chatErrorText, compareTimestamps, routeLevel, unreadChatCount } from './chat-view-model';
 import { MirrorProvider } from './mirror-provider';
 import { AUTHOR_RETRIES, AUTHOR_RETRY_MS, AUTHOR_SOFT_MS, LIST_POLL_MS, REFRESH_DEBOUNCE_MS, SAFETY_POLL_MS } from './chat-timing';
@@ -195,10 +195,10 @@ function ChatProviderInner({ userId, enabled, listShown, children }: { userId: s
     setStatus('loading');
     void refresh();
 
-    const resync = () => {
+    const resync = (event: ChatEvent = RESYNC) => {
       void refresh();
       setRevision((r) => r + 1);
-      emit({ type: 'resync' });
+      emit(event);
     };
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
@@ -264,7 +264,7 @@ function ChatProviderInner({ userId, enabled, listShown, children }: { userId: s
     window.addEventListener('focus', onVisible);
     // Only a visible, open conversation needs the timer; everything else wakes on focus or an event.
     const poll = setInterval(() => {
-      if (viewing.current && document.visibilityState === 'visible') resync();
+      if (viewing.current && document.visibilityState === 'visible') resync(TIMER_RESYNC);
     }, SAFETY_POLL_MS);
     // The list alone (no conversation open): a slower, list-only re-read, so a missed first event cannot leave it stale for long.
     const listPoll = setInterval(() => {

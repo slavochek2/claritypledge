@@ -8,12 +8,15 @@ import type { ChatAttachmentKind, ChatMessage, ChatMessageEvent, ChatSummary } f
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import type { NavIntent, NavPlan } from './chat-view-model';
 
-/** What the provider tells a listening conversation. `resync` means "refetch, you may have missed events". */
+/** What the provider tells a listening conversation. `resync` means "refetch, you may have missed events"; `timer`: only
+ *  the regular re-read of an open conversation, nothing is known to be missed. */
 export type ChatEvent =
   | { type: 'message'; event: ChatMessageEvent }
-  | { type: 'resync' }
+  | { type: 'resync'; timer?: true }
   /** My own send was confirmed by the RPC: the server's row, for whichever conversation has it open. */
   | { type: 'sent'; message: ChatMessage };
+export const RESYNC: ChatEvent = { type: 'resync' };
+export const TIMER_RESYNC: ChatEvent = { type: 'resync', timer: true };
 
 export interface SendInput {
   body: string | null;

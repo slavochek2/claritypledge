@@ -54,7 +54,7 @@ export function BreakoutLayer({ b, onMessage }: { b: Breakouts; onMessage: ((roo
   return (
     <>
       <Ask testId="breakout-invite" open={b.asked} title={COPY.inviteTitle} text={COPY.inviteText(b.invitedTo?.name ?? '')} onDismiss={b.notNow}>
-        <Button variant="ghost" className="min-h-11" data-testid="breakout-not-now" onClick={b.notNow}>{COPY.notNow}</Button>
+        <Button variant="outline" className="min-h-11" data-testid="breakout-not-now" onClick={b.notNow}>{COPY.notNow}</Button>
         <Button className="min-h-11" data-testid="breakout-invite-join" onClick={() => { if (b.invitedTo) b.join(b.invitedTo.id); }}>{COPY.join}</Button>
       </Ask>
       <Ask testId="breakout-back" open={b.broughtBack && !b.asked} title={COPY.backTitle} text={COPY.backText} onDismiss={b.gotIt}>

@@ -141,6 +141,8 @@ function useMoves({ status, place, moving, moveTo, takenOver }: MovingCall, copy
     const name = roomOf(latest.current, roomId)?.name;
     void moveTo(roomId).then((at) => { if (name && at && at.room !== roomId) setFailedJoin({ roomId, name, refused: at.refused === true }); });
   }, [moveTo]);
+  // In that room after all (the host moved them): nothing has failed.
+  if (failedJoin && place.room === failedJoin.roomId) setFailedJoin(null);
   const returnToMain = useCallback(() => void moveTo(null), [moveTo]);
   const gotIt = useCallback(() => { setBroughtBack(false); setFailedJoin(null); }, []);
   const closeFailed = useCallback(() => setFailedJoin(null), []);

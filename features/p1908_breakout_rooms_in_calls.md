@@ -196,7 +196,7 @@ part of P1908 and are built before it ships. Where a later section still describ
   inside a room. The sentence about being moved is one of the call's notices, said once when the last 30 seconds begin. While
   a phone's controls are hidden (P1909), a room's last 30 seconds bring them back. When a narrow phone has no space for all
   of it, the room's name goes first, then the words "Breakout rooms" (its icon stays), then the people's count, and with
-  everything in the bar at once the icon too; never the time, the transcription mark or the waiting guest. On desktop beside an
+  everything in the bar at once the icon too; never the time, the transcription mark or the waiting guest. While the connection is lost its icon stands there also when the word does not fit. On desktop beside an
   open panel the call's name goes first, then the name of whoever started transcription, then the room's name.
 - **Rooms list (3, 4).** The same sheet as the host's. Your own room is marked, Return to main call stands on the Main call
   box, only while you are in a room, and there is no separate Leave. A participant's sheet closes when the rooms close.
@@ -208,7 +208,9 @@ part of P1908 and are built before it ships. Where a later section still describ
   them back to it. Return to main call gives the room up, as in the first build: with the switch off, only the host can place
   them again. A copy without the field reads as off. A Join the server refuses while the rooms are open (the switch was just
   turned off, the room was just deleted) leaves the person in the room they were in, microphone and camera as they were, and
-  says so; it is not shown as the rooms having closed. After Not now such a refusal does not bring the invitation back.
+  says so; it is not shown as the rooms having closed. After Not now such a refusal does not bring the invitation back. While the server
+  gives nobody a pass for a room (over the move limit, a late sweep, a full call) it does for the main call, so the person lands
+  there with microphone and camera as they were, and is told which room could not be joined.
 - **Transcription (6).** "Who is in the call" for the automatic join, the stop, the start notice, the Transcribe control and
   the hidden-controls check becomes this page's own people plus everyone the copy shows present in another room.
 - **Clarify (7).** A press stores the breakout room the presser is in, from the server's record (none: the main call). Lines
@@ -666,13 +668,14 @@ estimate for one session: 14 people (the host and 13 spread as 3, 2, 2, 2, 2, 2 
 | LiveKit downstream data | Each person receives at most 3 streams, the visiting host included, instead of 13 | Lower than staying in one room |
 | Supabase function calls | Open: 13 room passes; host visits: 6 × 2 = 12; close: 13 main passes; total = 38 | Moves and retries add to this; no polling |
 | Realtime messages | One update of the call's row per pass and per host action (38 + about 5), and 6 thread roots on open: about 49 changes, each delivered to up to 14 people, so about 690 deliveries | Rides the chat channel already subscribed |
+| Database reads for room messages | One small read of the open rooms' threads per person after a lost connection or a return to the call's tab, only for the host and people in a room; none on a timer, none from a hidden tab | Plus one name read per author the chat has not loaded |
 | Engine reads (sweep) | 7 room listings per call per sweep run instead of 1, which is 6 × 15 ≈ 90 extra listings per session at one run per minute; at most 16 per run with 15 rooms | Server-to-engine requests, unmetered on LiveKit's plans as read |
 | Transcription | Unchanged: microphones × minutes (P1742); rooms change where lines are posted, not how many. A session with rooms always takes the paid cleanup, also once P1861's live text is on | — |
 
 ## Pre-deploy Checklist
 
-- [ ] P1865's migration is on prod first. P1908's own migrations (seven from the first build and three of the changes: `20261227084600`, `20261227084700`,
-      `20261228030700`), applied by `/push` in order before the
+- [ ] P1865's migration is on prod first. P1908's own migrations (seven from the first build, three of the changes: `20261227084600`, `20261227084700`,
+      `20261228030700`) and one of its review (`20261228040325`), applied by `/push` in order before the
       `call-pass` deploy, redefine `_chat_call_host_of` from P1865's latest body with the `group` arm
       and `host_revoked_at`, and add the breakout session, rooms and thread roots, assignments, room
       history, the three deadlines, the leave action, the breakout branch of the cleanup's poster and its segments, and the sweep and pass changes.

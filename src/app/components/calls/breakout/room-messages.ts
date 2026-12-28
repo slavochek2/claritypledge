@@ -38,6 +38,11 @@ const OVERLAP_MS = 10_000;
 /** What was heard in this opening of the rooms: read up to when, the room this person is in and since when, which messages. */
 const nothing = () => ({ call: null as string | null, session: null as string | null, room: null as string | null, enteredAt: 0, since: 0, ids: new Set<string>() });
 let heard = nothing();
+/** Whose call it is about: another account in the same tab starts afresh. */
+let heardBy: string | null = null;
+
+/** The names read for authors the chat has not loaded, so that each is read once. */
+const names = new Map<string, string>();
 
 onThreadShown((rootId) => {
   closeNoticesOfThread(rootId);
@@ -72,10 +77,14 @@ function tell(message: ChatMessage, { b, authors, me }: Now, live: () => boolean
   if (!rootId || !room || heard.ids.has(message.id)) return;
   heard.ids.add(message.id);
   if (!by || by === me || !isPersons(message)) return;
-  const sayAs = (name: string | undefined) => { if (live()) say(room, rootId, message, name ? getFirstName(name) : BREAKOUT_COPY.someone); };
-  const known = authors?.[by]?.name;
+  const sayAs = (name: string | undefined) => {
+    if (name) names.set(by, name);
+    if (live()) say(room, rootId, message, name ? getFirstName(name) : BREAKOUT_COPY.someone);
+  };
+  const known = authors?.[by]?.name ?? names.get(by);
   if (known) sayAs(known);
-  else getChatAuthors([by]).then((rows) => sayAs(rows[0]?.name), () => sayAs(undefined));
+  // A hidden page asks nothing (metered-services rule 3), and shows no notice either: it is said when the page is shown.
+  else whenVisible(() => { if (live()) getChatAuthors([by]).then((rows) => sayAs(rows[0]?.name), () => sayAs(undefined)); });
 }
 
 /** The one read after the connection was lost. */
@@ -99,7 +108,11 @@ export function useRoomMessages(b: Breakouts, callId: string, conversationId: st
   const room = b.room?.id ?? null;
   const listen = chat?.subscribe;
 
-  useEffect(() => { if (heard.call !== callId) forgetRoomMessages(callId); }, [callId]);
+  useEffect(() => {
+    if (heard.call === callId && heardBy === me) return;
+    forgetRoomMessages(callId);
+    heardBy = me;
+  }, [callId, me]);
 
   // Someone who comes into a room is not told what was written there before. Back in the same room after the call itself was
   // lost, they are told what they missed.
@@ -117,7 +130,7 @@ export function useRoomMessages(b: Breakouts, callId: string, conversationId: st
     const catchUp = () => {
       stopRead();
       stopRead = whenVisible(() => {
-        // Not read: the next message, or the next time the connection is back, says what is new.
+        // Not read: the next one starts from the same moment.
         readMissed(conversationId, () => now.current, live).catch(() => undefined);
       });
     };
@@ -127,7 +140,7 @@ export function useRoomMessages(b: Breakouts, callId: string, conversationId: st
       heard.since = serverNow();
     }
     const stop = listen((e) => {
-      if (e.type === 'resync') catchUp();
+      if (e.type === 'resync') { if (!e.timer) catchUp(); }
       else if (e.type === 'message' && e.event.type === 'INSERT') tell(e.event.message, now.current, live);
     });
     return () => {

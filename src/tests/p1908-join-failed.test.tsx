@@ -8,18 +8,29 @@ import { expect, it, vi } from 'vitest';
 import { useBreakouts } from '@/app/contexts/use-breakouts';
 import { readBreakout } from '@/lib/calls/breakout';
 
-function joinAnswered(answer: { room: string | null; session: string | null; seat: number; refused?: boolean } | null) {
+const main: { room: string | null; session: string | null; seat: number } = { room: null, session: null, seat: 0 };
+function joinAnswered(answer: { room: string | null; session: string | null; seat: number; refused?: boolean } | null, at0 = main) {
   const breakout = readBreakout({
     session: 's1', rev: 1, open: true, at: new Date().toISOString(), opened_at: new Date().toISOString(), host: 'h',
     rooms: [{ id: 'r1', name: 'Red', root: 'm1' }],
     people: { me: { assigned: 'r1', current: null, prompt: true, present: true, seat: 0 } },
   });
   const running = new Map([['c', { id: 'call1', breakout }]]) as unknown as Parameters<typeof useBreakouts>[1]['running'];
-  const main = { room: null, session: null, seat: 0 };
-  const call = { status: 'in-call', place: main, moving: null, moveTo: vi.fn(async () => answer), takenOver: vi.fn() } as unknown as Parameters<typeof useBreakouts>[0];
+  const call = { status: 'in-call', place: at0, moving: null, moveTo: vi.fn(async () => answer), takenOver: vi.fn() } as unknown as Parameters<typeof useBreakouts>[0];
   const [calls, at] = [{ running, putBreakout: vi.fn() }, { me: 'me', conversationId: 'c', callId: 'call1', roomGone: { current: vi.fn() } }];
-  return renderHook(() => useBreakouts(call, calls, at as never)).result;
+  const hook = renderHook((place: typeof main) => useBreakouts({ ...call, place }, calls, at as never), { initialProps: at0 });
+  return { get current() { return hook.result.current; }, nowIn: hook.rerender };
 }
+
+it('in that room after all, moved by the host: nothing is said to have failed, also after they leave it', async () => {
+  const result = joinAnswered({ room: null, session: null, seat: 0, refused: true });
+  await act(async () => result.current.join('r1'));
+  expect(result.current.failedJoin).not.toBeNull();
+  result.nowIn({ room: 'r1', session: 's1', seat: 1 });
+  expect(result.current.failedJoin).toBeNull();
+  result.nowIn(main);
+  expect(result.current.failedJoin).toBeNull();
+});
 
 it('after a failed Join the invitation waits for Got it, then asks again', async () => {
   const result = joinAnswered({ room: null, session: null, seat: 0 });

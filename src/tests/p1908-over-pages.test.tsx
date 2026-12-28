@@ -36,6 +36,13 @@ describe('P1908 the top bar', () => {
     expect(pill(inRed(copyOf(null))).el).toHaveTextContent(/^Red$/);
     expect(pill(state(copyOf(61))).el).toHaveTextContent('Breakout rooms· 2 min');
   });
+  it('a lost connection keeps its icon where a narrow phone has no space for the word', () => {
+    const icon = (el: HTMLElement) => el.querySelector('svg')?.getAttribute('class') ?? '';
+    const lost = pill(inRed(copyOf(18 * 60)), { reconnecting: 'Reconnecting' }).el;
+    expect(icon(lost)).toContain('wifi-off');
+    expect(icon(lost)).not.toMatch(/\bhidden\b/);
+    expect(icon(pill(inRed(copyOf(18 * 60))).el)).toMatch(/\bhidden\b/); // control: the plain icon gives way
+  });
   it('opens the list of rooms, and closes it', () => {
     const shut = pill(inRed(copyOf(null)));
     expect(shut.el).toHaveAttribute('aria-expanded', 'false');
