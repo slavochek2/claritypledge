@@ -2,6 +2,7 @@
 import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SwitchRow } from '@/components/ui/switch-row';
 import { ROOMS_MIN, ROOM_NAME_MAX, type Breakout } from '@/lib/calls/breakout';
 import { BREAKOUT_COPY as COPY } from './breakout-copy';
 import { PlaceList } from './PlaceList';
@@ -44,6 +45,7 @@ export function SetupView({ plan, onPlan, people, host, copy, left }: {
     <div data-testid="breakout-setup" className="flex flex-col gap-3 p-3">
       <RoomCount plan={plan} onPlan={onPlan} />
       <RoomTimer plan={plan} left={left} onPlan={onPlan} />
+      {!copy && <SwitchRow testId="breakout-choose" label={COPY.choose} on={plan.choose} onToggle={() => onPlan({ ...plan, choose: !plan.choose })} />}
       <div>
         <h3 className="text-sm font-semibold">{COPY.assign}</h3>
         <p className="text-sm text-muted-foreground">{COPY.assignHint}</p>

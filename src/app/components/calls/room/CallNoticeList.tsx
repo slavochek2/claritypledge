@@ -7,7 +7,7 @@ import { CallNoticeCard } from './CallNoticeCard';
 import { MAX_NOTICES, closeNotice, useCallNotices } from './call-notices';
 
 /** `knocking`: a guest's "wants to join" is one of the three that show at most. */
-export function CallNoticeList({ knocking = false, onOpenChat }: { knocking?: boolean; onOpenChat: () => void }) {
+export function CallNoticeList({ knocking = false, onOpenChat, onOpenThread }: { knocking?: boolean; onOpenChat: () => void; onOpenThread: (rootId: string) => void }) {
   const notices = useCallNotices();
   const oldest = knocking && notices.length === MAX_NOTICES ? notices[0]?.id : undefined;
   useEffect(() => { if (oldest) closeNotice(oldest); }, [oldest]);
@@ -15,7 +15,7 @@ export function CallNoticeList({ knocking = false, onOpenChat }: { knocking?: bo
     <>
       {/* Always mounted, so a screen reader hears each line when it comes; the buttons are outside it. */}
       <div role="status" className="sr-only">{notices.map((n) => <p key={n.id}>{n.text}</p>)}</div>
-      {notices.map((n) => <CallNoticeCard key={n.id} notice={n} onOpenChat={onOpenChat} />)}
+      {notices.map((n) => <CallNoticeCard key={n.id} notice={n} onOpenChat={onOpenChat} onOpenThread={onOpenThread} />)}
     </>
   );
 }

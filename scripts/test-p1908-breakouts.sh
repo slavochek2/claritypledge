@@ -435,6 +435,8 @@ BEGIN
   PERFORM pg_temp.is('17 the copy says so too', pg_temp.b(c) #>> ARRAY['people', pg_temp.u(22)::text, 'assigned'], pg_temp.r(c, 2)::text);
   PERFORM pg_temp.pass(22, c, pg_temp.r(c, 2)); PERFORM pg_temp.missed(22, c, k);
   PERFORM pg_temp.is('17 missed, after the pass was counted', pg_temp.at_(c, 22), 'main,2,true');
+  PERFORM pg_temp.by(22, format('SELECT public.chat_call_breakout_prompt(%L)', k)); PERFORM pg_temp.missed(22, c, k);
+  PERFORM pg_temp.is('17 after Not now a room they could not enter does not bring the invitation back', pg_temp.at_(c, 22), 'main,2,false');
   PERFORM pg_temp.pass(22, c, pg_temp.r(c, 2)); PERFORM pg_temp.pass(22, c, k);
   PERFORM pg_temp.is('17 control: by their own press the room is given up', pg_temp.at_(c, 22), 'main,none,false');
   PERFORM pg_temp.missed(22, c, k);

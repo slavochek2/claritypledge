@@ -6,8 +6,8 @@ const minutes = (seconds: number) => {
   return `${m} ${m === 1 ? 'minute' : 'minutes'}`;
 };
 const secs = (n: number) => `${n} ${n === 1 ? 'second' : 'seconds'}`;
-/** " · Ending in 2 minutes", or nothing without an end. */
-const ending = (left: number | null) => (left === null ? '' : ` · Ending in ${left <= LAST_SECONDS ? secs(left) : minutes(left)}`);
+/** The top bar's short time: "18 min", in the last seconds "25 s". */
+const short = (left: number) => (left <= LAST_SECONDS ? `${left} s` : `${Math.ceil(left / 60)} min`);
 
 export const BREAKOUT_COPY = {
   title: 'Breakout rooms',
@@ -39,7 +39,7 @@ export const BREAKOUT_COPY = {
   openRooms: 'Open rooms',
   join: 'Join',
   joinRoom: (room: string) => `Join '${room}'`,
-  leave: 'Leave',
+  choose: 'Let people choose their room',
   editRooms: 'Edit rooms',
   save: 'Save changes',
   closeRooms: 'Close rooms',
@@ -50,33 +50,30 @@ export const BREAKOUT_COPY = {
   deleteRoom: (room: string) => `Delete '${room}'`,
   here: 'In the room',
   assignedTo: (room: string) => `Assigned to '${room}', not there yet`,
-  hostBanner: (left: number | null) => (left !== null && left <= LAST_SECONDS ? `Breakout rooms are ending in ${secs(left)}` : `Breakout rooms are in session${ending(left)}`),
-  endingBanner: (left: number) => `Breakout rooms are ending in ${secs(left)}`,
-  inviteBanner: (room: string, left: number | null) => `You're invited to '${room}'${ending(left)}`,
+  youAreHere: 'You are here',
+  openThread: 'Open thread',
+  timeLeft: short,
+  /** What a screen reader hears for the room's part of the top bar, which opens the list of rooms. */
+  openList: (room: string | null, left: number | null) => `Breakout rooms${room ? `: you are in '${room}'` : ''}${left === null ? '' : `, ending in ${left <= LAST_SECONDS ? secs(left) : minutes(left)}`}`,
+  closeList: 'Close the list of breakout rooms',
   inviteTitle: 'Join a breakout room',
   inviteText: (room: string) => `You've been invited to join '${room}'. You can return to the main call at any time.`,
   notNow: 'Not now',
   joining: (room: string) => `Joining '${room}'`,
   returning: 'Returning to the main call',
-  inRoom: (room: string, left: number | null) => `In '${room}'${ending(left)}`,
-  lastSeconds: (room: string) => `In '${room}'`,
-  lastLine: "When the rooms close, you'll move to the main room and your mic and camera will be turned off",
+  lastLine: "When the rooms close, you'll move to the main room and your mic and camera will be turned off.",
   returnToMain: 'Return to main call',
-  askHelp: 'Ask for help',
-  askedHelp: 'Asked for help',
-  cancelHelp: 'Cancel request for help',
-  hostHere: 'The host is here',
-  helpToast: (room: string) => `'${room}' asked for help`,
-  requestedBy: (name: string) => `Requested by ${name}`,
-  helpRow: (minutesAgo: number) => `Asked for help · ${minutesAgo < 1 ? 'Just now' : `${minutesAgo} min ago`}`,
-  later: 'Later',
+  /** A message someone wrote in a room. */
+  roomMessage: (room: string, name: string, words: string) => `${room} · ${name}: ${words}`,
+  noWords: 'Attachment',
   closeTitle: 'Close all breakout rooms?',
   closeText: (left: number) => `Everyone will be returned to the main room in ${secs(left)}`,
   closeAll: 'Close all rooms',
   backTitle: "You're back in the main room",
   backText: "Your breakout room has closed and you've been moved to the main room. Your microphone and camera are turned off.",
   gotIt: 'Got it',
-  joinFailed: (room: string) => `Could not join '${room}'. You are in the main call.`,
+  joinFailed: (room: string, now: string | null) => `Could not join '${room}'. You are in ${now ? `'${now}'` : 'the main call'}.`,
+  joinRefused: 'The host has turned off choosing a room.',
   someone: 'Someone',
   upgrade: 'Breakout rooms are part of Premium.',
   refused: {

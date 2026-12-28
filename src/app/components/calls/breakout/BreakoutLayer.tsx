@@ -1,17 +1,21 @@
 /**
  * @file BreakoutLayer.tsx
  * @description P1908: what the breakout rooms ask or tell, over whatever page is open, so a minimised call says it too: the
- * invitation, "You're back in the main room", a room's request for help (the host), and a Join that did not get in.
+ * invitation, "You're back in the main room", a Join that did not get in, and to the host a message written in a room. While
+ * the call's own screen is open that message is one of its notices (room/RoomNotices.tsx).
  */
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import type { CallTile } from '@/lib/calls/use-call';
-import { useRoomCall } from '@/app/contexts/call-context';
+import { useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
 import type { Breakouts } from '@/app/contexts/use-breakouts';
+import { roomOf } from '@/lib/calls/breakout';
+import { requestThreadOpen } from '../call-thread-intent';
+import { CallNoticeCard } from '../room/CallNoticeCard';
+import { useCallNotices } from '../room/call-notices';
 import { BREAKOUT_COPY as COPY } from './breakout-copy';
-import { useBreakoutPeople } from './use-breakout-people';
+import { useRoomMessages } from './room-messages';
 
 function Ask({ testId, open, title, text, onDismiss, children }: { testId: string; open: boolean; title: string; text: string; onDismiss: () => void; children: ReactNode }) {
   return (
@@ -27,31 +31,26 @@ function Ask({ testId, open, title, text, onDismiss, children }: { testId: strin
   );
 }
 
-function Card({ testId, children }: { testId: string; children: ReactNode }) {
-  return <div role="status" data-testid={testId} className="pointer-events-auto flex w-full items-center gap-2 rounded-xl bg-white p-3 text-sm text-foreground shadow-xl ring-1 ring-black/10">{children}</div>;
+/** Why the room was not reached. The server refuses a room that is still there only when choosing is off. */
+function failedText({ copy, room, failedJoin }: Breakouts): string | null {
+  if (!failedJoin) return null;
+  if (failedJoin.refused && roomOf(copy, failedJoin.roomId)) return COPY.joinRefused;
+  return COPY.joinFailed(failedJoin.name, room?.name ?? null);
 }
 
-function HelpCards({ b, tiles }: { b: Breakouts; tiles: readonly CallTile[] }) {
-  const people = useBreakoutPeople(tiles, b.copy, b.open);
-  return b.helpWanted.map((r) => (
-    <Card key={r.id} testId="breakout-help-toast">
-      <p className="min-w-0 flex-1 break-words">
-        <span className="block font-semibold">{COPY.helpToast(r.name)}</span>
-        <span className="block text-muted-foreground">{COPY.requestedBy(people.find((p) => p.id === r.helpBy)?.name ?? COPY.someone)}</span>
-      </p>
-      <Button variant="ghost" className="min-h-10" onClick={() => b.later(r)}>{COPY.later}</Button>
-      <Button className="min-h-10" onClick={() => { b.later(r); b.join(r.id); }}>{COPY.join}</Button>
-    </Card>
-  ));
+function MessageCards({ onOpen }: { onOpen: (rootId: string) => void }) {
+  const messages = useCallNotices().filter((n) => n.kind === 'room-message');
+  return (
+    <>
+      <div role="status" className="sr-only">{messages.map((n) => <p key={n.id}>{n.text}</p>)}</div>
+      {messages.map((n) => <div key={n.id} className="pointer-events-auto"><CallNoticeCard notice={n} onOpenThread={onOpen} /></div>)}
+    </>
+  );
 }
 
-export function BreakoutOverPages() {
-  const ctx = useRoomCall();
-  return ctx?.breakouts && ctx.callId ? <BreakoutLayer b={ctx.breakouts} tiles={ctx.call.tiles} /> : null;
-}
-
-export function BreakoutLayer({ b, tiles }: { b: Breakouts; tiles: readonly CallTile[] }) {
-  const cards = b.helpWanted.length > 0 || b.failedRoom !== null;
+/** `onMessage`: the call is minimised and this person is the host: a room's message shows here, and pressing it opens it. */
+export function BreakoutLayer({ b, onMessage }: { b: Breakouts; onMessage: ((rootId: string) => void) | null }) {
+  const failed = failedText(b);
   return (
     <>
       <Ask testId="breakout-invite" open={b.asked} title={COPY.inviteTitle} text={COPY.inviteText(b.invitedTo?.name ?? '')} onDismiss={b.notNow}>
@@ -61,11 +60,27 @@ export function BreakoutLayer({ b, tiles }: { b: Breakouts; tiles: readonly Call
       <Ask testId="breakout-back" open={b.broughtBack && !b.asked} title={COPY.backTitle} text={COPY.backText} onDismiss={b.gotIt}>
         <Button className="min-h-11 w-full" data-testid="breakout-got-it" onClick={b.gotIt}>{COPY.gotIt}</Button>
       </Ask>
-      {cards && createPortal(
+      {(failed || onMessage) && createPortal(
         <div className="pointer-events-none fixed inset-x-2 top-[calc(max(0.5rem,env(safe-area-inset-top))+3.5rem)] z-[65] mx-auto flex max-w-sm flex-col gap-2">
-          {b.failedRoom !== null && <Card testId="breakout-join-failed"><p className="min-w-0 flex-1 break-words">{COPY.joinFailed(b.failedRoom)}</p><Button variant="outline" className="min-h-10" onClick={b.closeFailed}>{COPY.gotIt}</Button></Card>}
-          <HelpCards b={b} tiles={tiles} />
+          {failed && (
+            <div role="status" data-testid="breakout-join-failed" className="pointer-events-auto flex w-full items-center gap-2 rounded-xl bg-white p-3 text-sm text-foreground shadow-xl ring-1 ring-black/10">
+              <p className="min-w-0 flex-1 break-words">{failed}</p>
+              <Button variant="outline" className="min-h-10" onClick={b.closeFailed}>{COPY.gotIt}</Button>
+            </div>
+          )}
+          {onMessage && <MessageCards onOpen={onMessage} />}
         </div>, document.body)}
     </>
   );
+}
+
+function InCall({ ctx, b, callId, conversationId }: { ctx: CallContextValue; b: Breakouts; callId: string; conversationId: string }) {
+  useRoomMessages(b, callId, conversationId, ctx.account);
+  const open = (rootId: string) => { requestThreadOpen(rootId); ctx.setScreenOpen(true); };
+  return <BreakoutLayer b={b} onMessage={b.isHost && !ctx.screenOpen ? open : null} />;
+}
+
+export function BreakoutOverPages() {
+  const ctx = useRoomCall();
+  return ctx?.breakouts && ctx.callId && ctx.conversationId ? <InCall ctx={ctx} b={ctx.breakouts} callId={ctx.callId} conversationId={ctx.conversationId} /> : null;
 }

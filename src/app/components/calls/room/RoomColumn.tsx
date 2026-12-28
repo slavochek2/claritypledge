@@ -54,7 +54,7 @@ interface Props {
   topHeader: string;
   /** `roundAway`: your own round is out of sight on a desktop, with nothing else leading back to it. `choiceShown`: the
    *  choice before your request is on screen. */
-  chat: { press: () => void; shown: boolean; roundAway: boolean; choiceShown?: boolean };
+  chat: { press: () => void; shown: boolean; roundAway: boolean; choiceShown?: boolean; /** Something in it is not seen yet. */ dot: boolean };
   /** null for a guest (P1809 D11): no way out of the call screen. */
   minimise: (() => void) | null;
   /** A guest's after-call screen hides the transcription label (P1809). */
@@ -174,7 +174,7 @@ export function RoomColumn(p: Props) {
       <div ref={column} data-testid="call-column" data-controls={bare ? 'hidden' : 'shown'} className={columnClass(topLines, lineRound !== null, isDesktop, participantIds.length, bare, tr.otherName !== null)}>
         <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:flex-row">
           <div className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', bare && BARE_SAID)}>
-            <RoomTopBar model={model} header={p.topHeader} tr={tr} barVisible={barVisible && !p.pillGone} minimise={p.minimise} people={panels.people} tiles={ctx.call.tiles} recording={ctx.recording} isDesktop={isDesktop} inCall={inCall} bare={controls.bar} />
+            <RoomTopBar model={model} header={p.topHeader} tr={tr} barVisible={barVisible && !p.pillGone} minimise={p.minimise} people={panels.people} tiles={ctx.call.tiles} recording={ctx.recording} isDesktop={isDesktop} inCall={inCall} bare={controls.bar} rooms={{ b: ctx.breakouts, sheets: panels.sheets, reconnecting: ctx.call.status === 'reconnecting' }} />
             {lineRound && <RoundLine round={lineRound} game={game} userId={userId} />}
             {/* A phone's top bar lies over the pictures: they keep its height, so the meeting card scrolls below it and can be closed. */}
             <main ref={stage} className="relative min-h-[3.75rem] flex-1 overflow-hidden lg:min-h-0 [@media(max-height:500px)]:min-h-0">
@@ -212,7 +212,7 @@ export function RoomColumn(p: Props) {
               model={model}
               ctx={ctx}
               chatOpen={p.chat.shown}
-              chatDot={(model.chat?.unreadCount ?? 0) > 0}
+              chatDot={p.chat.dot}
               onChat={p.chat.press}
               onEnd={p.onEnd}
               isDesktop={isDesktop}
@@ -221,7 +221,7 @@ export function RoomColumn(p: Props) {
             />
           </div>
         </Hides>
-        {inCall && <RoomNotices key={model.conversationId} step={step} game={game} userId={userId} knock={knock} isDesktop={isDesktop} panelOpen={panelOpen} call={ctx.call} live={ctx.live} model={model} chatOpen={p.chat.shown} onChat={p.chat.press} />}
+        {inCall && <RoomNotices key={model.conversationId} step={step} game={game} userId={userId} knock={knock} isDesktop={isDesktop} panelOpen={panelOpen} call={ctx.call} live={ctx.live} model={model} chatOpen={p.chat.shown} onChat={p.chat.press} onThread={game.openThreadInCall} />}
       </div>
     </HiddenControlsContext.Provider>
   );

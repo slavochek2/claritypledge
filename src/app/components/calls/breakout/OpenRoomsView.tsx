@@ -1,11 +1,13 @@
 /**
  * @file OpenRoomsView.tsx
- * @description P1908: the host's list while the rooms are open. Each person is listed where they are; a filled green dot
- * says they are where they were sent, a hollow blue one with the room's name that they have not gone there yet.
+ * @description P1908: the list while the rooms are open, for everyone in the call. Each person is listed where they are; a
+ * filled green dot says they are where they were sent, a hollow blue one with the room's name that they have not gone there
+ * yet. Join stands on every room this person may enter, Return on the main call. The host also has the switch for choosing.
  */
-import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { serverNow, type Breakout, type BreakoutRoom } from '@/lib/calls/breakout';
+import { SwitchRow } from '@/components/ui/switch-row';
+import type { Breakout } from '@/lib/calls/breakout';
 import type { Breakouts } from '@/app/contexts/use-breakouts';
 import { BREAKOUT_COPY as COPY } from './breakout-copy';
 import { PersonFace } from './PersonFace';
@@ -25,42 +27,42 @@ function PersonLine({ person, copy }: { person: RoomPerson; copy: Breakout }) {
   );
 }
 
-function useMinutesSince(iso: string | null): number {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!iso) return;
-    const timer = setInterval(() => tick((n) => n + 1), 15_000);
-    return () => clearInterval(timer);
-  }, [iso]);
-  return iso ? Math.max(0, Math.floor((serverNow() - Date.parse(iso)) / 60_000)) : 0;
-}
-
-function RoomBox({ room, here, people, copy, onJoin, onLeave }: { room: BreakoutRoom; here: boolean; people: readonly RoomPerson[]; copy: Breakout; onJoin: () => void; onLeave: () => void }) {
-  const asked = useMinutesSince(room.helpBy ? room.helpAt : null);
+/** The main call, or a room: its name, how many are in it, what this person can press, and who is there. */
+function PlaceBox({ name, testId, room, here, people, copy, action }: { name: string; testId: string; room?: string; here: boolean; people: readonly RoomPerson[]; copy: Breakout; action: ReactNode }) {
   return (
-    <section aria-label={room.name} data-testid="breakout-room" data-room={room.id} className="rounded-lg border p-3">
-      <div className="flex items-center gap-2">
-        <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">{room.name} <span className="font-normal tabular-nums text-muted-foreground">({people.length})</span></h3>
-        {here
-          ? <Button variant="outline" className="min-h-10" data-testid="breakout-room-leave" onClick={onLeave}>{COPY.leave}</Button>
-          : <Button variant="outline" className="min-h-10" data-testid="breakout-room-join" aria-label={COPY.joinRoom(room.name)} onClick={onJoin}>{COPY.join}</Button>}
+    <section aria-label={name} aria-current={here || undefined} data-testid={testId} data-room={room} className={`rounded-lg border p-3 ${here ? 'border-blue-600' : ''}`}>
+      <div className="flex min-h-10 items-center gap-2">
+        <h3 className="flex min-w-0 flex-1 items-center gap-1 text-sm font-semibold"><span className="truncate">{name}</span><span className="shrink-0 font-normal tabular-nums text-muted-foreground">({people.length})</span></h3>
+        {here && <span data-testid="breakout-here" className="shrink-0 text-xs font-semibold text-blue-700">{COPY.youAreHere}</span>}
+        {action}
       </div>
-      {room.helpBy && <p role="status" data-testid="breakout-help-row" className="mt-2 rounded-md bg-blue-50 px-2 py-1.5 text-sm font-medium text-blue-800">{COPY.helpRow(asked)}</p>}
-      {people.length ? <ul className="mt-1">{people.map((p) => <PersonLine key={p.id} person={p} copy={copy} />)}</ul> : <p className="mt-1 text-sm text-muted-foreground">{COPY.emptyRoom}</p>}
+      {people.length ? <ul className="mt-1">{people.map((p) => <PersonLine key={p.id} person={p} copy={copy} />)}</ul> : room && <p className="mt-1 text-sm text-muted-foreground">{COPY.emptyRoom}</p>}
     </section>
   );
 }
 
-export function OpenRoomsView({ b, copy, people, onJoin }: { b: Breakouts; copy: Breakout; people: readonly RoomPerson[]; onJoin: (roomId: string) => void }) {
+export function OpenRoomsView({ b, copy, people, onJoin, onReturn, onChoose, busy }: {
+  b: Breakouts;
+  copy: Breakout;
+  people: readonly RoomPerson[];
+  onJoin: (roomId: string) => void;
+  onReturn: () => void;
+  /** The host only. */
+  onChoose?: (on: boolean) => void;
+  busy: boolean;
+}) {
   const at = (id: string | null) => people.filter((p) => (copy.people[p.id]?.current ?? null) === id);
-  const main = at(null);
+  const mayJoin = (roomId: string) => b.isHost || copy.choose || b.invitedTo?.id === roomId;
+  const back = b.room && <Button variant="outline" className="min-h-10 shrink-0" data-testid="breakout-return" onClick={onReturn}>{COPY.returnToMain}</Button>;
   return (
     <div data-testid="breakout-open" className="flex flex-col gap-3 p-3">
-      <section aria-label={COPY.mainCall} data-testid="breakout-main" className="rounded-lg border p-3">
-        <h3 className="text-sm font-semibold">{COPY.mainCall} <span className="font-normal tabular-nums text-muted-foreground">({main.length})</span></h3>
-        <ul>{main.map((p) => <PersonLine key={p.id} person={p} copy={copy} />)}</ul>
-      </section>
-      {copy.rooms.map((r) => <RoomBox key={r.id} room={r} here={b.room?.id === r.id} people={at(r.id)} copy={copy} onJoin={() => onJoin(r.id)} onLeave={b.returnToMain} />)}
+      {onChoose && <SwitchRow testId="breakout-choose" label={COPY.choose} on={copy.choose} busy={busy} onToggle={() => onChoose(!copy.choose)} />}
+      <PlaceBox testId="breakout-main" name={COPY.mainCall} here={b.room === null} people={at(null)} copy={copy} action={back} />
+      {copy.rooms.map((r) => {
+        const here = b.room?.id === r.id;
+        const join = !here && mayJoin(r.id) && <Button variant="outline" className="min-h-10 shrink-0" data-testid="breakout-room-join" aria-label={COPY.joinRoom(r.name)} onClick={() => onJoin(r.id)}>{COPY.join}</Button>;
+        return <PlaceBox key={r.id} testId="breakout-room" room={r.id} name={r.name} here={here} people={at(r.id)} copy={copy} action={join} />;
+      })}
     </div>
   );
 }

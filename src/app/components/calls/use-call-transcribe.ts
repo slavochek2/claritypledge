@@ -14,7 +14,7 @@ import type { ScreenModel } from './call-screen-model';
 import { useStartQuestion, type StartQuestion } from './use-start-question';
 import { useStoppedHere } from '@/app/contexts/my-stops';
 import { noteJoinedByHand, useJoiningByItself } from '@/app/contexts/call-auto-transcribe';
-import { recorderInCall } from '@/app/contexts/who-transcribes';
+import { peopleOfCall, recorderInCall } from '@/app/contexts/who-transcribes';
 
 export interface CallTranscribe {
   /** The control, once the chat's action has arrived; absent before then. */
@@ -38,10 +38,10 @@ function othersRoom(live: CallContextValue['live'], inCall: boolean, on: boolean
 
 /** Somebody else in this call transcribes it, rather than a chat member outside it. Reconnecting, the people are not known:
  *  whoever records counts as in the call. */
-function someoneHere(theirs: { roomId: string } | null, live: CallContextValue['live'], call: CallContextValue['call']): boolean {
+function someoneHere(theirs: { roomId: string } | null, { live, call, account, breakouts }: CallContextValue): boolean {
   if (!theirs || !live) return false;
-  const others = call.tiles.filter((t) => !t.isLocal).map((t) => ({ id: t.identity, name: t.name }));
-  return call.status === 'reconnecting' || recorderInCall(live, others) !== undefined;
+  const others = peopleOfCall(call.tiles.filter((t) => !t.isLocal), breakouts);
+  return call.status === 'reconnecting' || recorderInCall(live, others, account) !== undefined;
 }
 
 /** D128: a press would start it for the whole call: the call is up, and neither you nor anybody else in it transcribes. */
@@ -100,7 +100,7 @@ export function useCallTranscribe(ctx: CallContextValue, model: ScreenModel, inC
   // The chat's action notes the press itself, once it takes it, so a start that only begins after the call ended is still
   // stopped as it begins (use-call-end-notices). Noting it here too let a second tap during the seen check, which the
   // action ignores, replace the first press, and then nothing started (review round 20, Codex 1).
-  const elsewhere = someoneHere(theirs, live, ctx.call);
+  const elsewhere = someoneHere(theirs, ctx);
   const { failed, start, joined } = usePressOutcome(useStart(ask, theirs), on, starting, elsewhere);
   const byItself = useJoiningByItself(live?.roomId ?? null);
   const { muted, status } = ctx.call;

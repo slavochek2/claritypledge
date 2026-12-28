@@ -16,6 +16,8 @@ export interface Plan {
   /** Seconds, or null without a timer. */
   timer: number | null;
   timerChanged: boolean;
+  /** People may join any room themselves. Set before the rooms open; while they are open the list has its own switch. */
+  choose: boolean;
   /** Counts up, so a room added after one was deleted never takes its key. */
   next: number;
 }
@@ -48,21 +50,21 @@ export function spread(plan: Plan, people: readonly string[], host: string, rand
   return { ...plan, places };
 }
 
-/** The first setup in a call spreads people once. A later one keeps the names and puts everyone where they last were, without
- *  a timer. */
+/** The first setup in a call spreads people once and lets them choose. A later one keeps the names and that choice, and puts
+ *  everyone where they last were, without a timer. */
 export function startPlan(copy: Breakout | null, people: readonly string[], host: string, random?: () => number): Plan {
   if (!copy || copy.rooms.length === 0) {
     const rooms = defaultNames([], ROOMS_MIN).map((name, i) => newRoom(i, name));
-    return spread({ rooms, places: {}, timer: null, timerChanged: false, next: rooms.length }, people, host, random);
+    return spread({ rooms, places: {}, timer: null, timerChanged: false, choose: true, next: rooms.length }, people, host, random);
   }
   const rooms = copy.rooms.map((r, i) => newRoom(i, r.name));
   const keyOf = new Map(copy.rooms.map((r, i) => [r.id, rooms[i]?.key ?? null]));
   const places = Object.fromEntries(Object.entries(copy.people).map(([id, p]) => [id, (p.assigned && keyOf.get(p.assigned)) || null]));
-  return withCount({ rooms, places, timer: null, timerChanged: false, next: rooms.length }, Math.max(ROOMS_MIN, rooms.length));
+  return withCount({ rooms, places, timer: null, timerChanged: false, choose: copy.choose, next: rooms.length }, Math.max(ROOMS_MIN, rooms.length));
 }
 
 /** Edit rooms: the open rooms as they are; nothing is changed until the host changes it. */
-export const editPlan = (copy: Breakout): Plan => ({ rooms: copy.rooms.map((r) => ({ key: r.id, id: r.id, name: r.name })), places: {}, timer: null, timerChanged: false, next: 0 });
+export const editPlan = (copy: Breakout): Plan => ({ rooms: copy.rooms.map((r) => ({ key: r.id, id: r.id, name: r.name })), places: {}, timer: null, timerChanged: false, choose: copy.choose, next: 0 });
 
 /** Where a person is in the plan: a room's key, or null for the main call. `copy`: the open rooms, in Edit rooms. */
 export function placeIn(plan: Plan, id: string, copy: Breakout | null): string | null {

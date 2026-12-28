@@ -15,6 +15,7 @@ import { createTestUser, deleteTestUsers, setTestSession, type TestUser } from '
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { RUN, ok, signIn, purgeChatFor } from './helpers/test-chat';
 import { confirmStart } from './helpers/confirm-start';
+import { inRoom } from './helpers/p1908-rooms';
 import { writeSpeechWav } from './helpers/p1688-proof';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
@@ -42,7 +43,7 @@ async function open(p: Person, at: string) {
   await p.page.goto(at);
 }
 const host = () => all.host.page;
-const banner = (p: Person) => p.page.getByTestId('breakout-banner');
+
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(180_000);
@@ -112,7 +113,7 @@ test('smoke: three people in the call, transcription on, then two rooms', async 
   await host().getByTestId('breakout-save').click();
   for (const [i, p] of [one, two].entries()) {
     await p.page.getByTestId('breakout-invite-join').click({ timeout: 20_000 });
-    await expect(banner(p)).toContainText(`In 'Breakout ${i + 1}'`, { timeout: 30_000 });
+    await inRoom(p.page, `Breakout ${i + 1}`);
   }
 });
 
@@ -128,6 +129,36 @@ test("the engine's own listing has each person in one room, the right one", asyn
   const panel = host().getByTestId('call-sheet-breakouts');
   await expect(panel.getByTestId('breakout-room').nth(0)).toContainText(all.one.first);
   await expect(panel.getByTestId('breakout-room').nth(1)).toContainText(all.two.first);
+});
+
+/** The spoken lines the newest Clarify press of this person was given, with who said each. */
+async function givenTo(who: Who): Promise<{ who: Who | undefined; text: string }[]> {
+  const read = async () => (await ok<{ sent_ids: string[]; state: string }[]>(supabaseAdmin.from('clarify_drafts').select('sent_ids, state').eq('owner_id', all[who].id).order('created_at', { ascending: false }).limit(1), 'draft'))[0];
+  await expect.poll(async () => (await read())?.sent_ids.length ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
+  const { sent_ids: ids } = await read();
+  const lines = await ok<{ text: string; member_id: string }[]>(supabaseAdmin.from('transcribe_messages').select('text, member_id').in('id', ids), 'lines');
+  const seats = await ok<{ id: string; profile_id: string }[]>(supabaseAdmin.from('transcribe_room_members').select('id, profile_id').in('id', lines.map((l) => l.member_id)), 'seats');
+  return lines.map((l) => ({ text: l.text, who: (Object.keys(SCRIPTS) as Who[]).find((w) => all[w].id === seats.find((x) => x.id === l.member_id)?.profile_id) }));
+}
+
+test('Clarify pressed in a room is given only what was said in that room, and in the main call only what was said there', async () => {
+  await host().waitForTimeout(30_000); // live lines of all three places
+  const spoken = await ok<{ text: string }[]>(supabaseAdmin.from('transcribe_messages').select('text, transcribe_rooms!inner(conversation_id)').eq('transcribe_rooms.conversation_id', conv), 'spoken');
+  for (const who of Object.keys(OWN) as Who[]) expect(spoken.some((l) => OWN[who].test(l.text)), `control: ${who} is heard in the recording`).toBe(true);
+  await all.one.page.getByTestId('call-clarify').click({ timeout: 30_000 });
+  const inRed = await givenTo('one');
+  await host().getByTestId('call-clarify').click({ timeout: 30_000 });
+  const inMain = await givenTo('host');
+  console.log(`P1908 clarify: room ${JSON.stringify(inRed.map((l) => [l.who, l.text.slice(0, 40)]))}; main ${JSON.stringify(inMain.map((l) => [l.who, l.text.slice(0, 40)]))}`);
+  expect(new Set(inRed.map((l) => l.who))).toEqual(new Set(['one']));
+  expect(inRed.map((l) => l.text).join(' ')).toMatch(OWN.one);
+  expect(inMain.some((l) => l.who === 'host' && OWN.host.test(l.text))).toBe(true);
+  // The others were in the main call too, before the rooms opened; nothing they said since is in it.
+  const opened = (await ok<{ breakout: { opened_at: string } }>(supabaseAdmin.from('chat_calls').select('breakout').eq('conversation_id', conv).is('ended_at', null).single(), 'opened')).breakout.opened_at;
+  const { sent_ids: ids } = (await ok<{ sent_ids: string[] }[]>(supabaseAdmin.from('clarify_drafts').select('sent_ids').eq('owner_id', all.host.id).order('created_at', { ascending: false }).limit(1), 'draft'))[0];
+  const late = await ok<{ member_id: string }[]>(supabaseAdmin.from('transcribe_messages').select('member_id').in('id', ids).gt('spoken_at', new Date(Date.parse(opened) + 40_000).toISOString()), 'late lines');
+  const mine = await ok<{ id: string }[]>(supabaseAdmin.from('transcribe_room_members').select('id').eq('profile_id', all.host.id), 'my seats');
+  expect(late.filter((l) => !mine.some((x) => x.id === l.member_id))).toEqual([]);
 });
 
 test('a draft left in the room is still in that thread after the rooms close', async () => {

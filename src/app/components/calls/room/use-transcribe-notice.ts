@@ -8,7 +8,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { getFirstName } from '@/app/components/partners/utils';
 import type { CallContextValue } from '@/app/contexts/call-context';
-import { recorderInCall, recorderName } from '@/app/contexts/who-transcribes';
+import type { Breakouts } from '@/app/contexts/use-breakouts';
+import { peopleOfCall, recorderInCall, recorderName } from '@/app/contexts/who-transcribes';
 import type { UseCall } from '@/lib/calls/use-call';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { rewordNotice, sayInCall } from './call-notices';
@@ -28,9 +29,10 @@ function useSettled(on: boolean): boolean {
   return on && settled;
 }
 
-export function useTranscribeNotice(live: CallContextValue['live'], tiles: UseCall['tiles'], on: boolean): void {
+/** `breakouts`: whoever starts it in one breakout room starts it for all of them (P1908). */
+export function useTranscribeNotice(live: CallContextValue['live'], tiles: UseCall['tiles'], on: boolean, breakouts?: Breakouts): void {
   const ready = useSettled(on) && live !== undefined;
-  const people = tiles.map((t) => ({ id: t.identity, name: t.name }));
+  const people = peopleOfCall(tiles, breakouts);
   const starter = live ? recorderInCall(live, people) : undefined;
   const room = live && starter !== undefined ? live.roomId : null;
   const mine = tiles.some((t) => t.isLocal && t.identity === starter);

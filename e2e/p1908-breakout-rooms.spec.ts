@@ -9,11 +9,13 @@
  */
 // e2e-exclusive: the call allow list is read by every run's call checks, and the call engine is shared.
 import { mkdirSync } from 'node:fs';
-import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, type Browser, type BrowserContext, type Page, type WebSocketRoute } from '@playwright/test';
 import { supabaseAdmin } from './helpers/supabase-admin';
 import { createTestUser, deleteTestUsers, setTestSession, type TestUser } from './helpers/test-user';
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { RUN, ok, signIn, purgeChatFor } from './helpers/test-chat';
+import { confirmStart } from './helpers/confirm-start';
+import { closeChat, goBack, inRoom, joinRoom, left, oneLine, openRooms, place as placeOf } from './helpers/p1908-rooms';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const PROD_REF = 'besjtuodziykmjidubzw';
@@ -22,6 +24,7 @@ test.use({
   trace: 'off',
   video: 'off',
   screenshot: 'off',
+  actionTimeout: 45_000,
   launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] },
 });
 test.describe.configure({ mode: 'serial', retries: 0, timeout: 240_000 });
@@ -47,6 +50,10 @@ async function mk(label: string): Promise<Person> {
   return p;
 }
 
+/** The pages whose live connection is cut, and each page's connections. */
+const cut = new Set<Page>();
+const sockets = new Map<Page, WebSocketRoute[]>();
+
 async function openAs(user: TestUser, path: string): Promise<Page> {
   const context = await browserRef.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['microphone', 'camera'] });
   contexts.push(context);
@@ -57,10 +64,23 @@ async function openAs(user: TestUser, path: string): Promise<Page> {
     const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia = (c) => { if (c?.audio) w.micOpenings += 1; return gum(c); };
   });
+  // The page's live connection to the server, so a test can cut it: none gets through while its page is in `cut`.
   const page = await context.newPage();
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => {
+    if (cut.has(page)) return void ws.close();
+    const server = ws.connectToServer();
+    ws.onMessage((m) => { if (!cut.has(page)) server.send(m); });
+    server.onMessage((m) => { if (!cut.has(page)) ws.send(m); });
+    sockets.set(page, [...(sockets.get(page) ?? []), ws]);
+  });
   await setTestSession(page, user.email);
   await page.goto(path);
   return page;
+}
+async function cutOff(p: Page) {
+  cut.add(p);
+  for (const ws of sockets.get(p) ?? []) await ws.close().catch(() => undefined);
+  sockets.delete(p);
 }
 const micOpenings = (p: Page) => p.evaluate(() => (window as unknown as { micOpenings: number }).micOpenings);
 
@@ -78,7 +98,6 @@ async function shots(p: Page, name: string) {
   await p.setViewportSize({ width: 1280, height: 800 });
 }
 
-const banner = (p: Page) => p.getByTestId('breakout-banner');
 const planRoom = (i: number) => host.getByTestId('breakout-plan-room').nth(i);
 async function openPanel() {
   if (await host.getByTestId('call-sheet-breakouts').isVisible()) return;
@@ -96,6 +115,10 @@ async function copyOf(): Promise<{ rooms: { id: string; name: string; root: stri
   if (error) throw new Error(`read the copy: ${error.message}`);
   return data.breakout as never;
 }
+/** A room's line in the call's chat; the whole of it is the button that opens the room's thread. */
+const roomLine = (p: Page, name: string) => p.getByTestId('call-chat-panel').getByTestId('transcript-open').filter({ hasText: name });
+const threadBox = (p: Page) => p.getByRole('textbox', { name: 'Reply in thread' }).last();
+const roomNotice = (p: Page) => p.getByTestId('call-room-message');
 /** Who a page is connected with, by the names on its tiles. */
 const sees = (p: Page, who: Person) => p.getByTestId('call-screen').getByTestId('call-tile').filter({ hasText: who.first }).first();
 
@@ -174,29 +197,39 @@ test('only the host is offered Breakout rooms; the first plan spreads everyone e
 test('opening asks everyone given a room; Join goes there, Not now stays and survives a refresh', async () => {
   await host.getByTestId('breakout-save').click();
   await expect(host.getByTestId('breakout-open')).toBeVisible({ timeout: 15_000 });
-  await expect(banner(host)).toContainText('Breakout rooms are in session · Ending in 20 minutes');
+  await expect(placeOf(host)).toHaveText('Breakout rooms');
+  await expect(left(host)).toHaveText(/20 min$/);
   for (const p of member) await expect(p.getByTestId('breakout-invite')).toBeVisible({ timeout: 15_000 });
   await expect(member[0].getByTestId('breakout-invite')).toContainText("join 'Red'");
   await shots(member[0], 'invite');
   await member[2].getByTestId('breakout-not-now').click();
-  await expect(banner(member[2])).toContainText("You're invited to 'Breakout 2'");
+  await expect(placeOf(member[2])).toHaveText('Breakout rooms');
   await expect.poll(async () => (await supabaseAdmin.from('chat_breakout_people').select('prompt').eq('user_id', M[2].id).single()).data?.prompt).toBe(false);
   for (const i of [0, 1]) {
     await member[i].getByTestId('breakout-invite-join').click();
-    await expect(banner(member[i])).toContainText("In 'Red' · Ending in", { timeout: 30_000 });
+    await inRoom(member[i], 'Red');
+    await expect(left(member[i])).toHaveText(/\d+ min$/);
   }
   await expect(sees(member[0], M[1])).toBeVisible({ timeout: 20_000 });
   await expect(sees(member[0], M[2])).toHaveCount(0);
   await expect(sees(host, M[2])).toBeVisible();
   await shots(member[0], 'in-room');
   await shots(host, 'panel-open');
+  // Anyone sees every room and who is in it; nothing of the host's is there.
+  await openRooms(member[2]);
+  await expect(member[2].getByTestId('breakout-room')).toHaveCount(3);
+  const red = member[2].getByTestId('breakout-room').filter({ hasText: 'Red' });
+  for (const p of [M[0], M[1]]) await expect(red).toContainText(p.first, { timeout: 15_000 });
+  await expect(member[2].getByTestId('breakout-here').locator('xpath=ancestor::section')).toHaveAttribute('aria-label', 'Main call');
+  for (const id of ['breakout-set-up', 'breakout-edit', 'breakout-close', 'breakout-choose', 'breakout-return']) await expect(member[2].getByTestId(id)).toHaveCount(0);
+  await shots(member[2], 'list-participant');
   const copy = await copyOf();
   expect([M[0], M[1], M[2], H].map((p) => copy.rooms.find((r) => r.id === copy.people[p.id]?.current)?.name ?? 'main')).toEqual(['Red', 'Red', 'main', 'main']);
   // A refresh: the meeting's chat offers the call again, and that leads back to where the person was, never asking again.
-  for (const [p, text] of [[member[2], "You're invited to 'Breakout 2'"], [member[1], "In 'Red'"]] as const) {
+  for (const [p, name] of [[member[2], 'Breakout rooms'], [member[1], 'Red']] as const) {
     await p.reload();
     await p.getByTestId('chat-call-control').click({ timeout: 45_000 });
-    await expect(banner(p)).toContainText(text, { timeout: 45_000 });
+    await expect(placeOf(p)).toHaveText(name, { timeout: 45_000 });
     await expect(p.getByTestId('breakout-invite')).toHaveCount(0);
   }
 });
@@ -216,26 +249,39 @@ test("what is typed in a room goes to that room's thread, and stays readable in 
   await expect(thread).toHaveCount(0);
   await p.getByTestId('call-people').click();
   await p.getByTestId('call-people-close').click();
-  if (await p.getByTestId('call-chat-close').isVisible()) {
-    await expect(thread).toHaveCount(0);
-    await p.getByTestId('call-chat-close').click();
-  }
+  await expect(thread).toBeHidden();
+  await closeChat(p);
   await p.getByTestId('call-chat').click();
   await expect(thread).toBeVisible({ timeout: 15_000 });
+  // After Back their own room's line, marked, leads there again with one press.
+  await thread.getByRole('button', { name: 'Back to chat' }).click();
+  await expect(roomLine(p, 'Red').getByTestId('thread-room-here')).toBeVisible();
+  await expect(roomLine(p, 'Breakout 2').getByTestId('thread-room-here')).toHaveCount(0);
+  await shots(p, 'room-lines');
+  await roomLine(p, 'Red').click();
+  await expect(p.getByTestId('call-chat-panel').getByText(`typed in red ${RUN}`).last()).toBeVisible({ timeout: 15_000 });
+  await closeChat(p);
+});
+
+test('a room with nothing written opens its thread with one press, for someone who was never in it', async () => {
+  const p = member[2];
+  await closeChat(p);
+  await p.getByTestId('call-chat').click();
+  await expect(roomLine(p, 'Breakout 3')).toContainText(/opened \d{1,2}[:.]\d{2}/);
+  await roomLine(p, 'Breakout 3').click();
+  await expect(threadBox(p)).toBeVisible({ timeout: 15_000 });
+  await shots(p, 'empty-thread');
+  await closeChat(p);
 });
 
 test('five moves open the microphone once; control: the counter does count', async () => {
   const before = await micOpenings(host);
   expect(before).toBeGreaterThan(0);
   const go = async (room: number) => {
-    await openPanel();
-    await host.getByTestId('breakout-room').nth(room).getByTestId('breakout-room-join').click();
-    await expect(banner(host)).toContainText(`In '${['Red', 'Breakout 2', 'Breakout 3'][room]}'`, { timeout: 30_000 });
+    await joinRoom(host, room);
+    await inRoom(host, ['Red', 'Breakout 2', 'Breakout 3'][room]);
   };
-  const back = async () => {
-    await host.getByTestId('breakout-return').click();
-    await expect(banner(host)).toContainText('Breakout rooms are in session', { timeout: 30_000 });
-  };
+  const back = () => goBack(host);
   await go(0);
   await expect(sees(host, M[0])).toBeVisible({ timeout: 20_000 });
   await go(1); // from room to room
@@ -250,39 +296,133 @@ test('five moves open the microphone once; control: the counter does count', asy
   expect(await micOpenings(host)).toBe(before + 1);
 });
 
-test('a room asks for help; the host sees it and goes there', async () => {
-  await member[1].getByTestId('breakout-ask-help').click();
-  await expect(member[1].getByTestId('breakout-cancel-help')).toBeVisible({ timeout: 15_000 });
-  const card = host.getByTestId('breakout-help-toast');
-  await expect(card).toContainText("'Red' asked for help", { timeout: 15_000 });
-  await expect(card).toContainText(M[1].first);
-  await shots(host, 'help');
-  await card.getByRole('button', { name: 'Join' }).click();
-  await expect(member[1].getByTestId('breakout-host-here')).toBeVisible({ timeout: 30_000 });
+test('a message written in a room reaches the host anywhere and the people of that room, and nobody else', async () => {
+  const write = async (words: string) => {
+    if (!(await member[1].getByTestId('call-panel-breakout').isVisible())) await member[1].getByTestId('call-chat').click();
+    const box = member[1].getByTestId('call-panel-breakout').getByTestId('composer').locator('textarea');
+    await box.fill(words);
+    await box.press('Enter');
+  };
+  for (const p of [host, member[0], member[2]]) await closeChat(p);
+  await write('are we done?'); // the host is in the main call
+  await expect(roomNotice(host)).toHaveText(`Red · ${M[1].first}: are we done?`, { timeout: 15_000 });
+  await expect(roomNotice(member[0])).toHaveText(`Red · ${M[1].first}: are we done?`);
+  await expect(roomNotice(member[1])).toHaveCount(0);
+  await expect(roomNotice(member[2])).toHaveCount(0);
+  await write('one more thing'); // only the newest of a room stands there
+  await expect(roomNotice(host)).toHaveText(/one more thing$/, { timeout: 15_000 });
+  await expect(roomNotice(host)).toHaveCount(1);
+  await shots(host, 'message');
+  await joinRoom(host, 1); // in another room
+  await inRoom(host, 'Breakout 2');
+  await write('are you there?');
+  await expect(roomNotice(host)).toHaveText(/are you there\?$/, { timeout: 15_000 });
+  await roomNotice(host).click();
+  await expect(host.getByTestId('call-chat-panel').getByText('are you there?').last()).toBeVisible({ timeout: 15_000 });
+  await write('seen as it comes'); // that thread is on the host's screen
+  await expect(host.getByTestId('call-chat-panel').getByText('seen as it comes').last()).toBeVisible({ timeout: 15_000 });
+  await expect(roomNotice(host)).toHaveCount(0);
+  await closeChat(host);
+  await host.getByTestId('call-minimise').click();
+  await expect(host.getByTestId('call-screen')).toBeHidden();
+  await write('with the call minimised');
+  await expect(roomNotice(host)).toHaveText(/with the call minimised$/, { timeout: 15_000 });
+  await shots(host, 'message-minimised');
+  await write('last one'); // its card has its full time
+  await expect(roomNotice(host)).toHaveText(/last one$/, { timeout: 15_000 });
+  await roomNotice(host).click();
+  await expect(host.getByTestId('call-screen')).toBeVisible();
+  await expect(host.getByTestId('call-chat-panel').getByText('last one').last()).toBeVisible({ timeout: 15_000 });
+  await closeChat(host);
+});
+
+test('what was written while the host had no connection is said when it is back', async () => {
+  await cutOff(host);
+  if (!(await member[1].getByTestId('call-panel-breakout').isVisible())) await member[1].getByTestId('call-chat').click();
+  const box = member[1].getByTestId('call-panel-breakout').getByTestId('composer').locator('textarea');
+  await box.fill('written meanwhile');
+  await box.press('Enter');
+  await host.waitForTimeout(6_000);
+  await expect(roomNotice(host)).toHaveCount(0); // control: nothing got through
+  cut.delete(host);
+  await expect(roomNotice(host)).toHaveText(`Red · ${M[1].first}: written meanwhile`, { timeout: 60_000 });
+  await closeChat(member[1]);
+  await joinRoom(host, 0);
+  await inRoom(host, 'Red');
   await expect(sees(member[1], H)).toBeVisible({ timeout: 20_000 });
+});
+
+test('anyone may choose a room; with the switch off neither the page offers it nor the server takes it', async () => {
+  const [p, other] = [member[0], member[2]]; // p is in Red; other was given Breakout 2, said Not now, and is in the main call
+  const joins = (q: Page) => q.getByTestId('breakout-room-join');
+  await joinRoom(p, 2); // nobody gave p this room
+  await inRoom(p, 'Breakout 3');
+  await openRooms(other);
+  await expect(joins(other)).toHaveCount(3);
+  const mics = await micOpenings(other);
+  await cutOff(other); // it does not hear of the switch
+  await openPanel();
+  await host.getByTestId('breakout-choose').click();
+  await expect(host.getByTestId('breakout-choose')).toHaveAttribute('aria-checked', 'false', { timeout: 15_000 });
+  await shots(host, 'switch-off');
+  await joins(other).first().click();
+  await expect(other.getByTestId('breakout-join-failed')).toContainText('The host has turned off choosing a room.', { timeout: 30_000 });
+  await shots(other, 'join-refused');
+  await expect(placeOf(other)).toHaveText('Breakout rooms');
+  await expect(other.getByRole('button', { name: 'Mute', exact: true }).first()).toBeVisible(); // as it was
+  expect(await micOpenings(other)).toBe(mics);
+  await expect(sees(other, M[0])).toHaveCount(0);
+  await other.getByTestId('breakout-join-failed').getByRole('button', { name: 'Got it' }).click();
+  cut.delete(other);
+  await openRooms(other);
+  await expect(joins(other)).toHaveCount(1, { timeout: 60_000 }); // the one they were given
+  await expect(joins(other)).toHaveAttribute('aria-label', "Join 'Breakout 2'");
+  await inRoom(p, 'Breakout 3'); // the switch moves nobody
+  // Control: on again, the same press works.
+  await openPanel();
+  await host.getByTestId('breakout-choose').click();
+  await expect(joins(other)).toHaveCount(3, { timeout: 15_000 });
+  await joinRoom(other, 0);
+  await inRoom(other, 'Red');
+  await goBack(other);
+});
+
+test('transcription started in one room starts in the main call and in every room', async () => {
+  await member[0].getByTestId('call-transcribe').click();
+  await confirmStart(member[0]);
+  for (const p of [host, member[1], member[2]]) await expect(p.getByTestId('call-transcribe-pill-status')).toContainText('Transcribing', { timeout: 60_000 });
 });
 
 test('someone who asks to join the call reaches the host inside a room, and lands in the main call', async () => {
   const p = await openAs(late.u, `/m/${code}`);
   await p.getByRole('button', { name: 'Ask to join' }).click();
-  await expect(banner(host)).toContainText("In 'Red'");
+  await inRoom(host, 'Red');
+  await expect(host.getByTestId('call-top-row').getByTestId('meeting-waiting-chip')).toBeVisible({ timeout: 30_000 });
+  // The most the bar can hold: a room, its people, a timer, transcription and someone waiting. One line at 320 px.
+  await oneLine(host, 320);
+  await shots(host, 'top-bar-full');
   await host.getByTestId('call-people').click();
   await expect(host.getByTestId('call-waiting-row')).toContainText(late.first, { timeout: 30_000 });
   await host.getByTestId('call-waiting-section').getByRole('button', { name: /^Admit/ }).first().click();
   await expect(p.getByTestId('call-screen')).toBeVisible({ timeout: 45_000 });
-  await expect(banner(p)).toContainText('Breakout rooms are in session');
+  await expect(placeOf(p)).toHaveText('Breakout rooms');
   await expect(sees(p, M[2])).toBeVisible({ timeout: 20_000 });
   await host.getByTestId('call-people-close').click();
   await p.context().close();
 });
 
-test('Return to main call is not undone: no Join is offered until the host gives a room again', async () => {
-  await member[0].getByTestId('breakout-return').click();
-  await expect(banner(member[0])).toContainText('Breakout rooms are in session', { timeout: 30_000 });
-  await expect(member[0].getByTestId('breakout-banner-join')).toHaveCount(0);
+test('transcription stopped in the main call stops in every room', async () => {
+  const status = (p: Page) => p.getByTestId('call-transcribe-pill-status');
+  for (const p of [host, ...member]) await expect(status(p)).toBeVisible();
+  await member[2].getByTestId('call-transcribe-stop').click();
+  await member[2].getByTestId('stop-confirm-stop').click({ timeout: 15_000 });
+  for (const p of [host, ...member]) await expect(status(p)).toHaveCount(0, { timeout: 60_000 });
+});
+
+test('Return to main call is not undone: nobody is asked again until the host gives a room', async () => {
+  await goBack(member[0]);
   await expect.poll(async () => (await copyOf()).people[M[0].id]).toMatchObject({ assigned: null, current: null });
   await member[0].waitForTimeout(1_500); // the copy has arrived
-  await expect(member[0].getByTestId('breakout-banner-join')).toHaveCount(0);
   await expect(member[0].getByTestId('breakout-invite')).toHaveCount(0);
 });
 
@@ -307,7 +447,7 @@ test('the host moves people from inside a room: they are asked, and go', async (
   for (const [i, room] of [[1, 'Breakout 3'], [0, 'Red']] as const) {
     await expect(member[i].getByTestId('breakout-invite')).toContainText(`'${room}'`, { timeout: 15_000 });
     await member[i].getByTestId('breakout-invite-join').click();
-    await expect(banner(member[i])).toContainText(`In '${room}'`, { timeout: 30_000 });
+    await inRoom(member[i], room);
   }
 });
 
@@ -318,7 +458,9 @@ test('closing gives 30 seconds, then brings everyone back muted; a person in the
   await shots(host, 'close-question');
   const pressed = Date.now();
   await host.getByTestId('breakout-close-all').click();
-  await expect(member[0].locator('[data-testid="breakout-banner"][data-tone="red"]')).toBeVisible({ timeout: 10_000 });
+  await expect(member[0].locator('[data-testid="call-rooms"][data-tone="red"]')).toBeVisible({ timeout: 10_000 });
+  await expect(member[0].getByTestId('call-rooms-ending-notice')).toContainText('your mic and camera will be turned off');
+  await expect(member[2].locator('[data-testid="call-rooms"][data-tone="plain"]')).toBeVisible(); // in the main call
   await shots(member[0], 'last-seconds');
   for (const p of [host, member[0], member[1]]) await expect(p.getByTestId('breakout-back')).toBeVisible({ timeout: 45_000 });
   expect(Date.now() - pressed, 'within 10 seconds of the deadline').toBeLessThan(42_000);
@@ -329,6 +471,15 @@ test('closing gives 30 seconds, then brings everyone back muted; a person in the
   await expect(member[2].getByTestId('breakout-back')).toHaveCount(0);
   await expect(sees(member[0], M[1])).toBeVisible({ timeout: 20_000 });
   expect((await copyOf()).open).toBe(false);
+  await expect(member[0].getByTestId('call-rooms')).toHaveCount(0);
+});
+
+test("after the rooms, a room's line in the chat itself still opens its thread", async () => {
+  const p = await openAs(M[2].u, `/chats/c/${conv}`);
+  await p.getByTestId('transcript-open').filter({ hasText: 'Red' }).click({ timeout: 45_000 });
+  await expect(p).toHaveURL(/\/t\//);
+  await expect(p.getByText(`typed in red ${RUN}`).last()).toBeVisible({ timeout: 15_000 });
+  await p.context().close();
 });
 
 test('the next setup starts from the last one', async () => {

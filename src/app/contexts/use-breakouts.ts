@@ -2,13 +2,16 @@
  * @file use-breakouts.ts
  * @description P1908: this person's side of the call's breakout rooms, wherever the call is shown. It reads the copy on the
  * call's row, moves this page when the host or the clock says so, and holds what waits for an answer (the invitation, "back
- * in the main room", a room asking for help). No polling: one timer to the rooms' own end.
+ * in the main room", a Join that did not get in). No polling: one timer to the rooms' own end.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import type { CallPlace, RoomGoneAnswer, UseCall } from '@/lib/calls/use-call';
 import type { ChatCall } from '@/app/data/chat-calls';
-import { askBreakoutHelp, dismissBreakoutPrompt, tellServerLeft } from '@/app/data/call-breakouts';
+import { dismissBreakoutPrompt, tellServerLeft } from '@/app/data/call-breakouts';
 import { breakoutOpen, deadlineOf, roomOf, serverNow, type Breakout, type BreakoutRoom } from '@/lib/calls/breakout';
+
+/** A Join that did not get in. `refused`: the server said the room is not for this person. */
+export interface FailedJoin { roomId: string; name: string; refused: boolean }
 
 export interface Breakouts {
   /** The latest copy, also after the rooms closed (the next setup starts from it); null when the call never had rooms. */
@@ -27,19 +30,15 @@ export interface Breakouts {
   joining: { name: string | null } | null;
   /** The rooms closed and this page was brought back. */
   broughtBack: boolean;
-  /** Rooms that ask for the host, not answered yet. */
-  helpWanted: BreakoutRoom[];
   /** Someone else is in some room of the call. */
   othersPresent: boolean;
-  /** The last Join did not get in. */
-  failedRoom: string | null;
+  /** The last Join, when it did not get in. */
+  failedJoin: FailedJoin | null;
   join: (roomId: string) => void;
   returnToMain: () => void;
   notNow: () => void;
   gotIt: () => void;
   closeFailed: () => void;
-  help: (on: boolean) => void;
-  later: (room: BreakoutRoom) => void;
   /** The copy the server answered a press of the host's with. */
   put: (copy: Breakout | null) => void;
 }
@@ -102,15 +101,6 @@ function useInvitation(b: Breakout | null, me: string | null, callId: string | n
   return { waiting: asking !== null && answered !== asking, notNow };
 }
 
-/** Rooms asking for the host, minus those the host put off. */
-function useHelpWanted(b: Breakout | null, on: boolean, here: string | null) {
-  const [putOff, setPutOff] = useState<ReadonlySet<string>>(new Set());
-  const keyOf = (r: BreakoutRoom) => `${r.id}:${r.helpAt}`;
-  const later = useCallback((r: BreakoutRoom) => setPutOff((s) => new Set(s).add(keyOf(r))), []);
-  const wanted = useMemo(() => (on && b ? b.rooms.filter((r) => r.helpBy && r.id !== here && !putOff.has(keyOf(r))) : []), [on, b, here, putOff]);
-  return { wanted, later };
-}
-
 const nameOfMove = (moving: UseCall['moving'], b: Breakout | null) => (moving ? { name: moving.to ? (roomOf(b, moving.to)?.name ?? null) : null } : null);
 
 type MovingCall = Pick<UseCall, 'status' | 'place' | 'moving' | 'moveTo' | 'takenOver'>;
@@ -118,7 +108,7 @@ type MovingCall = Pick<UseCall, 'status' | 'place' | 'moving' | 'moveTo' | 'take
 /** The moves of this page: those the copy or the clock asks for, and the person's own. */
 function useMoves({ status, place, moving, moveTo, takenOver }: MovingCall, copy: Breakout | null, me: string | null, callId: string | null, now: number) {
   const [broughtBack, setBroughtBack] = useState(false);
-  const [failedRoom, setFailedRoom] = useState<string | null>(null);
+  const [failedJoin, setFailedJoin] = useState<FailedJoin | null>(null);
   const settled = status === 'in-call' && !moving;
   const seen = useRef<string | null>(null);
   if (copy && copy.session === place.session) seen.current = copy.session;
@@ -140,21 +130,21 @@ function useMoves({ status, place, moving, moveTo, takenOver }: MovingCall, copy
   useEffect(() => {
     if (callId) return;
     setBroughtBack(false);
-    setFailedRoom(null);
+    setFailedJoin(null);
   }, [callId]);
 
   const latest = useRef(copy);
   latest.current = copy;
   const join = useCallback((roomId: string) => {
     setBroughtBack(false);
-    setFailedRoom(null);
-    const name = roomOf(latest.current, roomId)?.name ?? null;
-    void moveTo(roomId).then((at) => { if (at && at.room !== roomId) setFailedRoom(name); });
+    setFailedJoin(null);
+    const name = roomOf(latest.current, roomId)?.name;
+    void moveTo(roomId).then((at) => { if (name && at && at.room !== roomId) setFailedJoin({ roomId, name, refused: at.refused === true }); });
   }, [moveTo]);
   const returnToMain = useCallback(() => void moveTo(null), [moveTo]);
-  const gotIt = useCallback(() => { setBroughtBack(false); setFailedRoom(null); }, []);
-  const closeFailed = useCallback(() => setFailedRoom(null), []);
-  return { settled, broughtBack, failedRoom, join, returnToMain, gotIt, closeFailed };
+  const gotIt = useCallback(() => { setBroughtBack(false); setFailedJoin(null); }, []);
+  const closeFailed = useCallback(() => setFailedJoin(null), []);
+  return { settled, broughtBack, failedJoin, join, returnToMain, gotIt, closeFailed };
 }
 
 /** Exported for its tests. */
@@ -188,22 +178,19 @@ export function useBreakouts(call: MovingCall, { running, putBreakout }: { runni
   latest.current = copy;
   roomGone.current = (why, at) => answerRoomGone(why, latest.current, me, at, serverNow());
 
-  const { settled, broughtBack, failedRoom, ...moves } = useMoves(call, copy, me, callId, now);
-  const help = useCallback((on: boolean) => { if (callId) void askBreakoutHelp(callId, on); }, [callId]);
-
+  const { settled, broughtBack, failedJoin, ...moves } = useMoves(call, copy, me, callId, now);
   const seat = copy && !moving ? seatIn(copy, place) : null;
   const isHost = me !== null && copy?.host === me;
   const { invitedTo, othersPresent } = placesOf(copy, open, me, place);
   const { waiting, notNow } = useInvitation(copy, me, callId);
-  const { wanted, later } = useHelpWanted(copy, open && isHost, place.room);
   const { join, returnToMain, gotIt, closeFailed } = moves;
-  // Not over "Could not join": the dialog would hide that card. It asks again after Got it, and the banner's Join stays.
-  const asked = settled && invitedTo !== null && waiting && failedRoom === null;
+  // Not over "Could not join": the dialog would hide that card. It asks again after Got it, and Join stays in the rooms list.
+  const asked = settled && invitedTo !== null && waiting && failedJoin === null;
   // One object until something in it changes: it is part of the call's context, which the whole app reads.
   return useMemo(() => ({
-    copy, open, seat, isHost, room: roomOf(copy, place.room), invitedTo, asked, joining: nameOfMove(moving, copy), broughtBack, helpWanted: wanted, failedRoom: broughtBack ? null : failedRoom, othersPresent,
-    join, returnToMain, notNow, gotIt, closeFailed, help, later, put,
-  }), [copy, open, seat, isHost, place.room, invitedTo, asked, moving, broughtBack, wanted, failedRoom, othersPresent, join, returnToMain, notNow, gotIt, closeFailed, help, later, put]);
+    copy, open, seat, isHost, room: roomOf(copy, place.room), invitedTo, asked, joining: nameOfMove(moving, copy), broughtBack, failedJoin: broughtBack ? null : failedJoin, othersPresent,
+    join, returnToMain, notNow, gotIt, closeFailed, put,
+  }), [copy, open, seat, isHost, place.room, invitedTo, asked, moving, broughtBack, failedJoin, othersPresent, join, returnToMain, notNow, gotIt, closeFailed, put]);
 }
 
 /** The red button also tells the server while rooms are open: a host who leaves closes them (decision 7). */

@@ -1,4 +1,4 @@
-/** P1908: the host's Breakout rooms panel, what it sends, and whether More offers it. */
+/** P1908: the Breakout rooms panel, the host's and everyone's, what it sends, and whether More offers it. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, createEvent, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -16,12 +16,12 @@ vi.mock('@/app/data/chat-ui-helpers', async (ia) => ({ ...(await ia<object>()), 
 import { BreakoutPanel } from '@/app/components/calls/breakout/BreakoutPanel';
 import { useRoomThread } from '@/app/components/calls/breakout/use-room-thread';
 import { useBreakoutGate } from '@/app/components/calls/breakout/use-breakout-gate';
-import { askBreakoutHelp, closeBreakouts, dismissBreakoutPrompt, editBreakouts, openBreakouts, tellServerLeft } from '@/app/data/call-breakouts';
+import { closeBreakouts, dismissBreakoutPrompt, editBreakouts, openBreakouts, tellServerLeft } from '@/app/data/call-breakouts';
 
 const iso = (s = 0) => new Date(Date.now() + s * 1000).toISOString();
 const raw = (over = {}) => ({
   session: 's1', rev: 1, open: true, at: iso(), opened_at: iso(), host: 'host', timer_ends_at: null, close_at: null, host_gone_at: null,
-  rooms: [{ id: 'r1', name: 'Red', root: 'm1', help_by: 'c', help_at: iso() }, { id: 'r2', name: 'Blue', root: 'm2' }],
+  rooms: [{ id: 'r1', name: 'Red', root: 'm1' }, { id: 'r2', name: 'Blue', root: 'm2' }],
   people: {
     host: { assigned: null, current: null, present: true, prompt: false, seat: 1 }, a: { assigned: 'r2', current: null, present: true, prompt: true, seat: 1 },
     c: { assigned: 'r1', current: 'r1', present: true, prompt: false, seat: 2 }, gone: { assigned: 'r1', current: 'r1', present: false, prompt: false, seat: 1 },
@@ -31,9 +31,9 @@ const raw = (over = {}) => ({
 const tile = (identity: string, name: string) => ({ identity, name, isLocal: identity === 'host' }) as CallTile;
 const TILES = [tile('host', 'Host'), tile('a', 'Ann'), tile('b', 'Ben')];
 
-function panel(b: Breakouts, over: { upgrade?: boolean; isDesktop?: boolean } = {}) {
+function panel(b: Breakouts, over: { upgrade?: boolean; isDesktop?: boolean; host?: boolean; me?: string } = {}) {
   const onClose = vi.fn();
-  const view = render(<MemoryRouter><BreakoutPanel b={b} callId="call1" me="host" tiles={TILES} upgrade={false} isDesktop onClose={onClose} {...over} /></MemoryRouter>);
+  const view = render(<MemoryRouter><BreakoutPanel b={b} callId="call1" me="host" tiles={TILES} upgrade={false} host isDesktop onClose={onClose} {...over} /></MemoryRouter>);
   return { onClose, ...view };
 }
 const press = async (id: string) => { await act(async () => { fireEvent.click(screen.getByTestId(id)); }); };
@@ -57,8 +57,24 @@ describe('P1908 the plan', () => {
     expect(names(room(1))).toEqual(['b']);
     fireEvent.change(within(room(0)).getByTestId('breakout-room-name'), { target: { value: 'Red' } });
     await press('breakout-save');
-    expect(h.rpc).toHaveBeenCalledExactlyOnceWith('chat_call_breakout_open', { p_call: 'call1', p_rooms: [{ name: 'Red' }, { name: 'Breakout 2' }].map((r) => expect.objectContaining(r)), p_people: { host: null, a: null, b: 1 }, p_seconds: null });
+    expect(h.rpc).toHaveBeenCalledExactlyOnceWith('chat_call_breakout_open', { p_call: 'call1', p_rooms: [{ name: 'Red' }, { name: 'Breakout 2' }].map((r) => expect.objectContaining(r)), p_people: { host: null, a: null, b: 1 }, p_seconds: null, p_choose: true });
     expect(b.put).toHaveBeenCalledWith(expect.objectContaining({ session: 's1' }));
+  });
+  it('people may choose their room unless the host turns it off, and the next setup starts from that', async () => {
+    const view = panel(fakeBreakouts({ isHost: true }));
+    await press('breakout-set-up');
+    expect(screen.getByRole('switch', { name: 'Let people choose their room' })).toBeChecked();
+    await press('breakout-choose');
+    expect(screen.getByTestId('breakout-choose')).not.toBeChecked();
+    await press('breakout-save');
+    expect(h.rpc.mock.calls[0]?.[1]).toMatchObject({ p_choose: false });
+    view.unmount();
+    for (const choose of [false, true]) {
+      cleanup();
+      panel(fakeBreakouts({ isHost: true, copy: readBreakout(raw({ open: false, choose })) }));
+      await press('breakout-set-up');
+      expect(screen.getByTestId('breakout-choose').getAttribute('aria-checked')).toBe(String(choose));
+    }
   });
   it('moves a person from the menu, by dragging, and back with the cross', async () => {
     panel(fakeBreakouts({ isHost: true }));
@@ -149,7 +165,56 @@ describe('P1908 the open rooms', () => {
     expect(state('c')?.dataset.state).toBe('here');
     await waitFor(() => expect(state('c')).toHaveTextContent('Person c'));
     expect(state('gone')).toBeNull();
-    expect(screen.getByTestId('breakout-help-row')).toHaveTextContent('Asked for help · Just now');
+  });
+  it('the switch: sent at once, and drawn as the server says; the plan of open rooms has no second one', async () => {
+    panel(open({ choose: true }));
+    expect(screen.getByTestId('breakout-choose')).toBeChecked();
+    await press('breakout-choose');
+    expect(h.rpc).toHaveBeenCalledExactlyOnceWith('chat_call_breakout_choose', { p_call: 'call1', p_on: false });
+    expect(screen.getByTestId('breakout-choose')).toBeChecked(); // until the new copy is there
+    await press('breakout-edit');
+    expect(screen.queryByTestId('breakout-choose')).toBeNull();
+  });
+  it('anyone else sees every room and who is in it, and nothing of the host', () => {
+    panel(open({ choose: true }, { isHost: false }), { host: false, me: 'a' });
+    expect(screen.getAllByTestId('breakout-room').map((r) => r.dataset.room)).toEqual(['r1', 'r2']);
+    expect(document.querySelector('[data-testid="breakout-person"][data-person="c"]')).toBeInTheDocument();
+    for (const id of ['breakout-close', 'breakout-edit', 'breakout-set-up', 'breakout-choose']) expect(screen.queryByTestId(id)).toBeNull();
+  });
+  it('Join stands on every room while choosing is on, and otherwise only on the one they were given', () => {
+    const joins = (choose: boolean, more: Partial<Breakouts>) => {
+      cleanup();
+      panel(open({ choose }, { isHost: false, ...more }), { host: false, me: 'a' });
+      return screen.queryAllByTestId('breakout-room-join').map((el) => el.getAttribute('aria-label'));
+    };
+    const [red, blue] = (readBreakout(raw()) as Breakout).rooms;
+    expect(joins(true, {})).toEqual(["Join 'Red'", "Join 'Blue'"]);
+    expect(joins(false, {})).toEqual([]);
+    expect(joins(false, { invitedTo: blue })).toEqual(["Join 'Blue'"]);
+    expect(joins(true, { room: red })).toEqual(["Join 'Blue'"]);
+    expect(joins(false, { isHost: true })).toHaveLength(2);
+  });
+  it('the place you are in is marked, and Return stands on the main call only while you are in a room', () => {
+    const b = open({ choose: true }, { isHost: false, room: (readBreakout(raw()) as Breakout).rooms[0] ?? null });
+    const phone = panel(b, { host: false, me: 'c', isDesktop: false });
+    expect(screen.getByTestId('breakout-here').closest('section')).toHaveAccessibleName('Red');
+    const back = within(screen.getByTestId('breakout-main')).getByTestId('breakout-return');
+    expect(back).toHaveTextContent('Return to main call');
+    fireEvent.click(back);
+    expect(b.returnToMain).toHaveBeenCalledOnce();
+    expect(phone.onClose).toHaveBeenCalledOnce();
+    cleanup();
+    panel(open({ choose: true }, { isHost: false }), { host: false, me: 'a' });
+    expect(screen.queryByTestId('breakout-return')).toBeNull();
+    expect(screen.getByTestId('breakout-here').closest('section')).toHaveAccessibleName('Main call');
+  });
+  it("a participant's sheet closes when the rooms close; the host's stays for the next setup", () => {
+    const shut = open({ open: false }, { open: false, isHost: false });
+    expect(panel(shut, { host: false }).onClose).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId('call-sheet-breakouts')).toBeNull();
+    cleanup();
+    expect(panel(open({ open: false }, { open: false })).onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('breakout-set-up')).toBeInTheDocument();
   });
   it('Join: on a phone the panel gives way to the room; on a desktop it stays', () => {
     const b = open();
@@ -192,7 +257,7 @@ describe('P1908 the open rooms', () => {
   it('a plan for rooms that closed meanwhile is dropped', async () => {
     const view = panel(open());
     await press('breakout-edit');
-    view.rerender(<MemoryRouter><BreakoutPanel b={open({ open: false }, { open: false })} callId="call1" me="host" tiles={TILES} upgrade={false} isDesktop onClose={vi.fn()} /></MemoryRouter>);
+    view.rerender(<MemoryRouter><BreakoutPanel b={open({ open: false }, { open: false })} callId="call1" me="host" tiles={TILES} upgrade={false} host isDesktop onClose={vi.fn()} /></MemoryRouter>);
     expect(screen.queryByTestId('breakout-setup')).toBeNull();
     expect(screen.getByTestId('breakout-set-up')).toBeInTheDocument();
   });
@@ -236,7 +301,7 @@ describe('P1908 the requests', () => {
   it('names the refusals, and an unknown or broken answer is "failed"', async () => {
     for (const [code, reason] of [['42501', 'not_host'], ['CC030', 'upgrade'], ['CC041', 'already_open'], ['CC040', 'closed'], ['22023', 'failed'], [undefined, 'failed']] as const) {
       h.rpc.mockResolvedValueOnce({ data: null, error: { code } });
-      expect(await openBreakouts('call1', [], {}, null)).toEqual({ ok: false, reason });
+      expect(await openBreakouts('call1', [], {}, null, true)).toEqual({ ok: false, reason });
     }
     h.rpc.mockRejectedValueOnce(new Error('offline'));
     expect(await closeBreakouts('call1', false)).toEqual({ ok: false, reason: 'failed' });
@@ -267,8 +332,8 @@ describe('P1908 the requests', () => {
   });
   it("a person's own presses answer whether they landed", async () => {
     h.rpc.mockResolvedValue({ data: null, error: null });
-    expect([await dismissBreakoutPrompt('call1'), await askBreakoutHelp('call1', true), await tellServerLeft('call1', 3)]).toEqual([true, true, true]);
-    expect(h.rpc.mock.calls.map((c) => c[0])).toEqual(['chat_call_breakout_prompt', 'chat_call_breakout_help', 'chat_call_leave']);
+    expect([await dismissBreakoutPrompt('call1'), await tellServerLeft('call1', 3)]).toEqual([true, true]);
+    expect(h.rpc.mock.calls.map((c) => c[0])).toEqual(['chat_call_breakout_prompt', 'chat_call_leave']);
     h.rpc.mockRejectedValueOnce(new Error('offline'));
     expect(await tellServerLeft('call1', null)).toBe(false);
   });

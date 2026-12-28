@@ -11,6 +11,7 @@ import { supabaseAdmin } from './helpers/supabase-admin';
 import { createTestUser, deleteTestUsers, setTestSession, type TestUser } from './helpers/test-user';
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { RUN, ok, signIn, purgeChatFor } from './helpers/test-chat';
+import { goBack, inRoom, joinRoom, left, place as placeOf } from './helpers/p1908-rooms';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const PROD_REF = 'besjtuodziykmjidubzw';
@@ -76,7 +77,7 @@ async function heard(p: Page, ms = 6_000): Promise<number> {
   return Object.entries(after).filter(([id, n]) => n - (before[id] ?? 0) > 1_000).length;
 }
 
-const banner = (p: Page) => p.getByTestId('breakout-banner');
+
 const planRoom = (i: number) => host.getByTestId('breakout-plan-room').nth(i);
 async function openPanel() {
   if (await host.getByTestId('call-sheet-breakouts').isVisible()) return;
@@ -135,14 +136,10 @@ async function admit(...who: number[]) {
   await host.getByTestId('call-people-close').click();
 }
 const hostGoesTo = async (room: number) => {
-  await openPanel();
-  await host.getByTestId('breakout-room').nth(room).getByTestId('breakout-room-join').click();
-  await expect(banner(host)).toContainText(`In 'Breakout ${room + 1}'`, { timeout: 30_000 });
+  await joinRoom(host, room);
+  await inRoom(host, `Breakout ${room + 1}`);
 };
-const hostGoesBack = async () => {
-  await host.getByTestId('breakout-return').click();
-  await expect(banner(host)).toContainText('Breakout rooms are in session', { timeout: 30_000 });
-};
+const hostGoesBack = () => goBack(host);
 /** The host presses Mute or Remove beside someone in the People list, and confirms. */
 async function hostDoes(what: 'Mute' | 'Remove', who: Person) {
   await host.getByTestId('call-people').click();
@@ -167,9 +164,10 @@ test('smoke: a host who is alone opens six rooms; someone who arrives later is i
   await host.getByTestId('breakout-count').fill('6');
   await expect(host.getByTestId('breakout-plan-room')).toHaveCount(6);
   await host.getByTestId('breakout-save').click();
-  await expect(banner(host)).toHaveText('Breakout rooms are in session', { timeout: 15_000 }); // no timer, no time
+  await expect(placeOf(host)).toHaveText('Breakout rooms', { timeout: 15_000 });
+  await expect(left(host)).toHaveCount(0); // no timer, no time
   await admit(0);
-  await expect(banner(member[0])).toContainText('Breakout rooms are in session');
+  await expect(placeOf(member[0])).toHaveText('Breakout rooms');
   await expect(member[0].getByTestId('breakout-invite')).toHaveCount(0);
   await openPanel();
   await expect(host.getByTestId('breakout-main').getByTestId('breakout-person').filter({ hasText: M[0].first })).toBeVisible({ timeout: 15_000 });
@@ -201,7 +199,7 @@ test('Shuffle needs two others; it spreads them; on a phone a tap moves one pers
   await host.getByTestId('breakout-save').click();
   for (const [i, room] of [[0, 1], [1, 1], [2, 2]]) {
     await member[i].getByTestId('breakout-invite-join').click({ timeout: 15_000 });
-    await expect(banner(member[i])).toContainText(`In 'Breakout ${room}'`, { timeout: 30_000 });
+    await inRoom(member[i], `Breakout ${room}`);
   }
 });
 
@@ -230,7 +228,7 @@ test('the host mutes someone in a room from the main call, and removes them from
   await hostGoesTo(1);
   await hostDoes('Remove', M[0]);
   await expect(removed(member[0])).toBeVisible({ timeout: 20_000 });
-  await expect(banner(member[1])).toContainText("In 'Breakout 1'");
+  await inRoom(member[1], 'Breakout 1');
 });
 
 /** The third member's page goes off the screen, or comes back to it. */
@@ -250,7 +248,7 @@ test('the host deletes a room: a hidden page comes back muted and is told; contr
   await expect(member[2].getByTestId('breakout-back')).toBeVisible({ timeout: 30_000 });
   await member[2].getByTestId('breakout-got-it').click();
   await expect(member[2].getByRole('button', { name: 'Unmute', exact: true }).first()).toBeVisible();
-  await expect(banner(host)).toContainText('Breakout rooms are in session', { timeout: 30_000 }); // the host was in that room too
+  await expect(placeOf(host)).toHaveText('Breakout rooms', { timeout: 30_000 }); // the host was in that room too
   await expect(host.getByRole('button', { name: 'Mute', exact: true }).first()).toBeVisible();
   await expect(host.getByTestId('breakout-back')).toHaveCount(0);
   await show('visible');
@@ -259,14 +257,14 @@ test('the host deletes a room: a hidden page comes back muted and is told; contr
   await place(M[2].first, 0);
   await host.getByTestId('breakout-save').click();
   await member[2].getByTestId('breakout-invite-join').click({ timeout: 15_000 });
-  await expect(banner(member[2])).toContainText("In 'Breakout 1'", { timeout: 30_000 });
+  await inRoom(member[2], 'Breakout 1');
 });
 
 test('the host leaves: the rooms close 30 seconds later, also for a hidden page and for one frozen in the background', async () => {
   const cdp = await member[1].context().newCDPSession(member[1]);
   await cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
   await host.getByRole('button', { name: 'Leave', exact: true }).first().click();
-  await expect(member[2].locator('[data-testid="breakout-banner"][data-tone="red"]')).toBeVisible({ timeout: 15_000 });
+  await expect(member[2].locator('[data-testid="call-rooms"][data-tone="red"]')).toBeVisible({ timeout: 15_000 });
   // Not on screen while the rooms close: it comes back by itself, still hidden (founder decision 2026-12-27).
   await show('hidden');
   await expect(member[2].getByTestId('breakout-back')).toBeVisible({ timeout: 45_000 });

@@ -1,14 +1,15 @@
 /**
  * @file BreakoutPanel.tsx
- * @description P1908: the host's Breakout rooms panel, opened from More: one button before the first setup, the plan, the
- * open rooms, and Edit rooms. A card on a desktop, a sheet as tall as the screen on a phone, its one main action pinned.
+ * @description P1908: the Breakout rooms panel. While rooms are open anyone opens it from the top bar: every room, who is in
+ * it, Join and Return to main call. The host also has it in More: one button before the first setup, the plan, Edit rooms and
+ * Close rooms. A card on a desktop, a sheet as tall as the screen on a phone, the host's one main action pinned.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { UpgradePrompt } from '@/app/components/plans/upgrade-prompt';
-import { closeBreakouts, editBreakouts, openBreakouts, type BreakoutResult } from '@/app/data/call-breakouts';
+import { chooseBreakouts, closeBreakouts, editBreakouts, openBreakouts, type BreakoutResult } from '@/app/data/call-breakouts';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import type { Breakouts } from '@/app/contexts/use-breakouts';
 import { LAST_SECONDS, serverNow } from '@/lib/calls/breakout';
@@ -75,6 +76,8 @@ interface Props {
   authors?: Record<string, ChatAuthor>;
   /** The call is held to a Free plan: the upgrade line stands instead of the rooms. */
   upgrade: boolean;
+  /** This person is the call's host: before the first rooms only More knows it. */
+  host: boolean;
   isDesktop: boolean;
   onClose: () => void;
 }
@@ -94,7 +97,7 @@ function usePanel({ b, callId, me, tiles, authors, isDesktop, onClose }: Props) 
   const save = async () => {
     if (!draft || (draft.plan.timer !== null && !validTimer(draft.plan.timer))) return;
     const { rooms, people: places, timer } = toSend(draft.plan, ids, openCopy);
-    const done = await send(() => (openCopy ? editBreakouts(callId, rooms, places, timer) : openBreakouts(callId, rooms, places, timer ?? null)));
+    const done = await send(() => (openCopy ? editBreakouts(callId, rooms, places, timer) : openBreakouts(callId, rooms, places, timer ?? null, draft.plan.choose)));
     if (done) setDraft(null);
   };
   return {
@@ -103,8 +106,10 @@ function usePanel({ b, callId, me, tiles, authors, isDesktop, onClose }: Props) 
     cancel: () => setDraft(null),
     begin: () => setDraft(openCopy ? { plan: editPlan(openCopy), editing: openCopy.session } : { plan: startPlan(b.copy, ids, me), editing: null }),
     close: (now: boolean) => { setAsking(false); void send(() => closeBreakouts(callId, now)); },
-    // On a phone the panel covers the room the host just went into.
+    choose: (on: boolean) => void send(() => chooseBreakouts(callId, on)),
+    // On a phone the panel covers the place the person just went to.
     join: (roomId: string) => { b.join(roomId); if (!isDesktop) onClose(); },
+    back: () => { b.returnToMain(); if (!isDesktop) onClose(); },
   };
 }
 
@@ -129,15 +134,19 @@ function footerOf(p: ReturnType<typeof usePanel>): ReactNode {
 }
 
 export function BreakoutPanel(props: Props) {
-  const { b, me, isDesktop, onClose } = props;
+  const { b, me, host, isDesktop, onClose } = props;
   const p = usePanel(props);
+  // Anyone else has nothing here once the rooms closed.
+  const over = !host && !b.open;
+  useEffect(() => { if (over) onClose(); }, [over, onClose]);
+  if (over) return null;
   const frame = { title: COPY.title, testId: 'call-sheet-breakouts', isDesktop, onClose, tall: true };
   if ((props.upgrade && !b.open) || p.upgrade) return <CallSheet {...frame}><UpgradePrompt message={COPY.upgrade} testId="breakout-upgrade" className="p-6" /></CallSheet>;
   const timerLeft = p.openCopy?.timerEndsAt ? Math.max(0, Math.ceil((p.openCopy.timerEndsAt - serverNow()) / 1000)) : null;
   return (
-    <CallSheet {...frame} footer={footerOf(p)}>
+    <CallSheet {...frame} footer={host ? footerOf(p) : undefined}>
       {p.draft && <SetupView plan={p.draft.plan} onPlan={p.setPlan} people={p.people} host={me} copy={p.openCopy} left={timerLeft} />}
-      {!p.draft && p.openCopy && <OpenRoomsView b={b} copy={p.openCopy} people={p.people} onJoin={p.join} />}
+      {!p.draft && p.openCopy && <OpenRoomsView b={b} copy={p.openCopy} people={p.people} onJoin={p.join} onReturn={p.back} onChoose={host ? p.choose : undefined} busy={p.busy} />}
       {!p.draft && !p.openCopy && <BeforeRooms people={p.people} />}
       <CloseQuestion open={p.asking && p.openCopy !== null} seconds={Math.min(LAST_SECONDS, p.left ?? LAST_SECONDS)} onCancel={() => p.setAsking(false)} onClose={() => p.close(false)} />
     </CallSheet>

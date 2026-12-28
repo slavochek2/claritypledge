@@ -54,8 +54,8 @@ export function fakeCall(over: Partial<UseCall> = {}): UseCall {
 /** P1908: a call without breakout rooms. */
 export function fakeBreakouts(over: Partial<Breakouts> = {}): Breakouts {
   return {
-    copy: null, open: false, seat: null, isHost: false, room: null, invitedTo: null, asked: false, joining: null, broughtBack: false, helpWanted: [], othersPresent: false, failedRoom: null,
-    join: vi.fn(), returnToMain: vi.fn(), notNow: vi.fn(), gotIt: vi.fn(), closeFailed: vi.fn(), help: vi.fn(), later: vi.fn(), put: vi.fn(),
+    copy: null, open: false, seat: null, isHost: false, room: null, invitedTo: null, asked: false, joining: null, broughtBack: false, othersPresent: false, failedJoin: null,
+    join: vi.fn(), returnToMain: vi.fn(), notNow: vi.fn(), gotIt: vi.fn(), closeFailed: vi.fn(), put: vi.fn(),
     ...over,
   };
 }

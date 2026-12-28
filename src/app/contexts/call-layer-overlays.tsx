@@ -31,7 +31,7 @@ export default function CallLayerOverlays() {
       <AppCallWindow />
       {/* P1825: the host's waiting list for the whole meeting call, screen open, minimised or popped out. */}
       <MeetingWaitingWatcher />
-      {/* P1908: breakout rooms: the invitation, the way back, a room that asks for help. */}
+      {/* P1908: breakout rooms: the invitation, the way back, a message written in a room. */}
       <BreakoutOverPages />
       <IncomingCall />
       {/* P1770: after a connected call ends, the one question about call notifications. */}

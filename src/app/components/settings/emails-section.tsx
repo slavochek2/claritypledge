@@ -3,10 +3,10 @@
  * @description P1815: the "Notifications" section of Settings. A switch per notification kind, the
  * newsletter switch (only for Ghost members), and the chats this person muted. Mail a person cannot stop is not listed here.
  */
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { SwitchRow } from "@/components/ui/switch-row";
 import {
   getMutedChats,
   getNewsletterStatus,
@@ -25,45 +25,6 @@ const KINDS: { key: EmailPreference; label: string; hint: string }[] = [
   { key: "event_reminders", label: "Your events", hint: "Reminders before events you are going to. Changes and cancellations always arrive." },
 ];
 
-function SwitchRow({ label, hint, on, busy, onToggle }: { label: string; hint: string; on: boolean; busy: boolean; onToggle: () => void }) {
-  const hintId = useId();
-  return (
-    <div className="flex min-h-10 items-center justify-between gap-4">
-      <span className="text-sm">
-        {label}
-        <span id={hintId} className="block text-muted-foreground">{hint}</span>
-      </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-label={label}
-        aria-describedby={hintId}
-        aria-busy={busy}
-        onClick={onToggle}
-        className={cn(
-          "inline-flex h-10 shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          busy && "opacity-60",
-        )}
-      >
-        {/* The visible track is 24px; the button around it is the 40px touch target. */}
-        <span
-          className={cn(
-            "relative inline-flex h-6 w-11 items-center rounded-full border border-blue-600 transition-colors",
-            on ? "bg-blue-600" : "bg-background",
-          )}
-        >
-          <span
-            className={cn(
-              "inline-block h-4 w-4 rounded-full transition-transform",
-              on ? "translate-x-6 bg-white" : "translate-x-1 bg-blue-600",
-            )}
-          />
-        </span>
-      </button>
-    </div>
-  );
-}
 
 interface MutedRow {
   conversationId: string;

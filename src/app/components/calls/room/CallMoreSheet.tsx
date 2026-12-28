@@ -139,7 +139,7 @@ export function CallMoreSheet(props: Props) {
   const frame = { isDesktop, onClose: sheets.close };
   if (sheets.open === 'devices' && devices) return <CallSheet key="devices" title={CALL_SCREEN_COPY.devices} testId="call-sheet-devices" {...frame}><div className="p-2"><DeviceLists sections={['mic', 'cam']} actions={devices} /></div></CallSheet>;
   if (sheets.open === 'rounds') return <CallSheet key="rounds" title={LISTENING_GAME_UI.myRounds} testId="call-sheet-rounds" {...frame}><RoundsList {...props} /></CallSheet>;
-  if (sheets.open === 'breakouts') return ctx.breakouts && ctx.callId ? <BreakoutPanel key={ctx.callId} b={ctx.breakouts} callId={ctx.callId} me={props.userId} tiles={ctx.call.tiles} authors={props.authors} upgrade={gate === 'upgrade'} {...frame} /> : null;
+  if (sheets.open === 'breakouts') return ctx.breakouts && ctx.callId ? <BreakoutPanel key={ctx.callId} b={ctx.breakouts} callId={ctx.callId} me={props.userId} tiles={ctx.call.tiles} authors={props.authors} upgrade={gate === 'upgrade'} host={gate !== null || ctx.breakouts.isHost} {...frame} /> : null;
   if (sheets.open) return <CallSheet key="more" title={CALL_SCREEN_COPY.more} testId="call-sheet-more" {...frame}><MoreList {...props} gate={gate} /></CallSheet>;
   return null;
 }

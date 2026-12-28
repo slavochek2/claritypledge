@@ -5,12 +5,13 @@
  * hidden-controls-context.ts.
  */
 import type { CallContextValue } from '@/app/contexts/call-context';
+import { peopleOfCall } from '@/app/contexts/who-transcribes';
 import type { UsageWarning } from '@/app/components/plans/plan-usage-warning';
 import type { ScreenModel } from '../call-screen-model';
 import type { RoomGame } from '../use-call-listening-wiring';
 
 export interface CallNow {
-  ctx: Pick<CallContextValue, 'call' | 'live' | 'recording'> & { direct?: { incoming?: unknown } };
+  ctx: Pick<CallContextValue, 'call' | 'live' | 'recording' | 'breakouts'> & { direct?: { incoming?: unknown } };
   model: Pick<ScreenModel, 'mode' | 'message'>;
   game: Pick<RoomGame, 'listening' | 'over' | 'principleOpen'>;
   userId: string;
@@ -22,6 +23,8 @@ export interface CallNow {
   choiceShown: boolean;
   /** Somebody waits to be let in, and you are the host. */
   waiting: boolean;
+  /** The last seconds of the breakout room you are in (P1908). */
+  roomEnding: boolean;
 }
 
 /** A round or a request, whoever's, its result still on screen, or the choice before one. */
@@ -36,9 +39,11 @@ const connected = ({ model, ctx }: CallNow) => (model.mode === 'direct' || model
  *  Call activity list is closed, the parts themselves say (use-hidden-controls.ts). */
 export const mayHide = (now: CallNow): boolean => now.onPhone && connected(now) && !needsYou(now);
 
-/** Who in the call, besides you, transcribes it. */
-const transcribers = ({ ctx, userId }: CallNow) =>
-  (ctx.live?.recordingIds ?? []).filter((id) => id !== userId && ctx.call.tiles.some((t) => t.identity === id)).map((id) => `transcribes:${id}`);
+/** Who in the call, besides you, transcribes it, in whichever room. */
+function transcribers({ ctx, userId }: CallNow) {
+  const people = peopleOfCall(ctx.call.tiles, ctx.breakouts);
+  return (ctx.live?.recordingIds ?? []).filter((id) => id !== userId && people.some((p) => p.id === id)).map((id) => `transcribes:${id}`);
+}
 
 /** `warning`: the transcribing mark's own warning, or null. */
 export function whatBegins(now: CallNow, warning: string | null, limits: readonly UsageWarning[]): string[] {
@@ -48,6 +53,7 @@ export function whatBegins(now: CallNow, warning: string | null, limits: readonl
     ...(snapshot?.live ? [`recording:${snapshot.live.recordingId}`] : []),
     ...(snapshot?.mine.kind === 'countdown' ? ['countdown'] : []),
     ...(warning ? [`transcript:${warning}`] : []),
+    ...(now.roomEnding ? ['room-ending'] : []),
     ...(now.model.mode === 'direct' && now.model.message ? ['alone'] : []),
     ...(limits.some((l) => l.userId === now.userId) ? ['limit'] : []),
   ];

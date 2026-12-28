@@ -10,6 +10,9 @@ import { isListeningRoundSystemKind } from '@/app/data/call-listening-types';
 import { ChatContext } from '@/app/pages/chat/chat-state';
 import { listPreview } from '@/app/pages/chat/chat-preview';
 import type { RoomGame } from '../use-call-listening-wiring';
+import type { Breakouts } from '@/app/contexts/use-breakouts';
+import { BREAKOUT_COPY } from '../breakout/breakout-copy';
+import { useRoomEnding } from '../breakout/use-seconds-left';
 import { closeNoticesOf, rewordNotice, sayInCall } from './call-notices';
 import { firstNameOf, reminderLine } from './remind-roles';
 
@@ -27,6 +30,21 @@ export function useReminderNotice(game: Pick<RoomGame, 'listening' | 'authorName
   // A round that is over has no roles to keep to.
   const running = round !== null;
   useEffect(() => { if (!running) closeNoticesOf('reminder'); }, [running]);
+}
+
+/** The end it was said of, kept here: a call minimised and opened again does not say it twice. */
+let endingSaid: number | null = null;
+
+/** P1908: said once to someone in a breakout room, as its last seconds begin; gone with the room. */
+export function useRoomsEndingNotice(b: Breakouts | undefined): void {
+  const end = useRoomEnding(b);
+  useEffect(() => {
+    if (end === null) closeNoticesOf('rooms-ending');
+    else if (endingSaid !== end) {
+      endingSaid = end;
+      sayInCall({ id: `rooms-ending:${end}`, kind: 'rooms-ending', text: BREAKOUT_COPY.lastLine });
+    }
+  }, [end]);
 }
 
 /** The id of the message that last raised the unread count; null once the chat is read or open. */

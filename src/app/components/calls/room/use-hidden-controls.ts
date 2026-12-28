@@ -12,6 +12,7 @@ import { useUsageWarnings } from '@/app/components/plans/plan-usage-warning';
 import { useMediaQuery } from '@/app/hooks/use-media-query';
 import { useHostWaiting } from '@/app/pages/chat/meeting/use-host-waiting';
 import { useOnceEachBegins, type Drawn, type HiddenControlsLink } from './hidden-controls-context';
+import { useRoomEnding } from '../breakout/use-seconds-left';
 import { mayHide, whatBegins, type CallNow } from './hidden-controls-model';
 import { dialogOpen, useWhenDialogOpens } from './open-dialog';
 import type { BareBar } from './RoomTopBar';
@@ -69,7 +70,7 @@ export interface HiddenControls {
   link: HiddenControlsLink;
 }
 
-export function useHiddenControls({ isDesktop, knocking, column, stage, button, ...call }: Omit<CallNow, 'onPhone' | 'waiting'> & {
+export function useHiddenControls({ isDesktop, knocking, column, stage, button, ...call }: Omit<CallNow, 'onPhone' | 'waiting' | 'roomEnding'> & {
   isDesktop: boolean;
   /** The host's "wants to join" is up. */
   knocking: boolean;
@@ -80,7 +81,7 @@ export function useHiddenControls({ isDesktop, knocking, column, stage, button, 
   const [wanted, setWanted] = useState(false);
   const { drawn, draw } = useDrawnParts();
   const touch = useMediaQuery(TOUCH_QUERY);
-  const now: CallNow = { ...call, onPhone: touch && !isDesktop, waiting: useHostWaiting().count > 0 || knocking };
+  const now: CallNow = { ...call, onPhone: touch && !isDesktop, waiting: useHostWaiting().count > 0 || knocking, roomEnding: useRoomEnding(call.ctx.breakouts) !== null };
   const offered = mayHide(now) && drawn.picture > 0 && drawn.list === 0;
   // Set while rendering: what needs the person shows at once, and the controls stay when it is over.
   if (wanted && !offered) setWanted(false);

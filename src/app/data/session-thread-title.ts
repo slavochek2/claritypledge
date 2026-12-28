@@ -9,9 +9,11 @@ import { INCOMPLETE_TITLE_SUFFIX } from '@/app/components/session/capture-copy';
 import { viewerShortDate, viewerTime } from '@/lib/viewer-time';
 
 /** [FOUNDER DECISION: copy, proposed] The thread title: "Transcript 3 Nov, 14:05", and ", Part 2" when the session rolled. */
-const TITLE_PREFIX = 'Transcript';
+export const TITLE_PREFIX = 'Transcript';
 
 export interface SessionRoot {
+  /** P1908: a breakout room's thread carries the room's name; a transcript's has none. */
+  room?: string;
   startIso: string;
   partNo: number;
   /** Decision 4: someone's audio did not all arrive; the body ends in `|i`. */
@@ -26,6 +28,19 @@ export function parseSessionRoot(body: string | null | undefined): SessionRoot |
   return Number.isNaN(Date.parse(m[1])) || partNo < 1 ? null : { startIso: m[1], partNo, incomplete: m[3] === '|i' };
 }
 
+/** P1908: the first message of a breakout room's thread. Stored as `'<room>' · breakout room`, which an older client shows as it
+ *  is; its own time is when the room opened. */
+export function parseRoomRoot(body: string | null | undefined, createdAt: string | null | undefined): SessionRoot | null {
+  if (!body || !createdAt || Number.isNaN(Date.parse(createdAt))) return null;
+  return { room: /^'(.+)' · breakout room$/s.exec(body)?.[1] ?? body, startIso: createdAt, partNo: 1, incomplete: false };
+}
+
+/** The transcript or the breakout room a message's thread stands for, if any. */
+export function sessionRootOf(body: string | null, systemKind: string | null | undefined, createdAt: string): SessionRoot | null {
+  if (systemKind === 'breakout_room') return parseRoomRoot(body, createdAt);
+  return systemKind === 'outside_rounds' ? parseSessionRoot(body) : null;
+}
+
 export interface TitleOptions {
   locale?: string;
   /** Defaults to the reader's own zone. */
@@ -34,6 +49,7 @@ export interface TitleOptions {
 
 /** P1624: what follows the word in the title: the start, then the part and the incomplete mark when they apply. */
 export function sessionRootMeta(root: SessionRoot, opts: TitleOptions = {}): string {
+  if (root.room) return `opened ${viewerTime(root.startIso, opts)}`;
   // the viewer's own locale and zone, the same formatter as the chat header's event time
   const date = viewerShortDate(root.startIso, opts);
   const time = viewerTime(root.startIso, opts);
@@ -48,7 +64,8 @@ export function sessionThreadTitle(body: string | null | undefined, opts: TitleO
 /** The body to SHOW: the title for a session root, a breakout room's name with the time its thread began (P1908), every
  *  other body unchanged. */
 export function displaySystemBody(body: string | null, systemKind: string | null | undefined, createdAt?: string | null): string | null {
-  if (systemKind === 'breakout_room') return body && createdAt ? `${body}, opened ${viewerTime(createdAt)}` : body;
+  const room = systemKind === 'breakout_room' ? parseRoomRoot(body, createdAt) : null;
+  if (room) return `${room.room} · ${sessionRootMeta(room)}`;
   if (systemKind !== 'outside_rounds') return body;
   return sessionThreadTitle(body) ?? body;
 }

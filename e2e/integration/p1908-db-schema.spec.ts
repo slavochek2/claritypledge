@@ -29,7 +29,7 @@ let outsider: SignedIn;
 let conv = '';
 let call = '';
 
-interface Copy { session: string; rev: number; open: boolean; rooms: { id: string; name: string; root: string }[]; people: Record<string, { assigned: string | null; current: string | null; prompt: boolean; seat: number }> }
+interface Copy { session: string; rev: number; open: boolean; choose: boolean; rooms: { id: string; name: string; root: string }[]; people: Record<string, { assigned: string | null; current: string | null; prompt: boolean; seat: number }> }
 
 async function rpc(c: SupabaseClient, fn: string, args: Record<string, unknown>) {
   const { data, error } = await c.rpc(fn, args);
@@ -112,7 +112,21 @@ test('a pass goes only to a room the person was given; every pass has its own nu
   expect((await copy()).people[member.userId].current).toBeNull();
 });
 
-test('edit, help, not now and close; then the rooms take nobody', async () => {
+test('the switch lets a person choose a room; only the host turns it, and off the server refuses', async () => {
+  const c = await copy();
+  const turn = (who: SignedIn, on: boolean) => rpc(who.client, 'chat_call_breakout_choose', { p_call: call, p_on: on });
+  for (const who of [member, outsider]) expect((await turn(who, true)).code).toBe('42501');
+  expect((await copy()).choose).toBe(false); // opened by a page that does not know the switch
+  expect((await turn(host, true)).code).toBeNull();
+  expect((await copy()).choose).toBe(true);
+  expect((await pass(member, c.rooms[1].id)).code).toBeNull();
+  expect((await turn(host, false)).code).toBeNull();
+  expect((await copy()).people[member.userId].current).toBe(c.rooms[1].id); // nobody is moved
+  expect((await pass(member, c.rooms[0].id)).code).not.toBeNull();
+  expect((await pass(member, call)).code).toBeNull();
+});
+
+test('edit, not now and close; then the rooms take nobody', async () => {
   let c = await copy();
   expect((await rpc(member.client, 'chat_call_breakout_edit', { p_call: call, p_rooms: c.rooms, p_people: {}, p_timer: false, p_seconds: null })).code).toBe('42501');
   expect((await rpc(host.client, 'chat_call_breakout_edit', { p_call: call, p_rooms: c.rooms.map((r) => ({ id: r.id, name: r.name })), p_people: { [member.userId]: 1 }, p_timer: false, p_seconds: null })).code).toBeNull();
@@ -121,8 +135,7 @@ test('edit, help, not now and close; then the rooms take nobody', async () => {
   expect((await rpc(member.client, 'chat_call_breakout_prompt', { p_call: call })).code).toBeNull();
   expect((await copy()).people[member.userId].prompt).toBe(false);
   expect((await pass(member, c.rooms[1].id)).code).toBeNull();
-  expect((await rpc(member.client, 'chat_call_breakout_help', { p_call: call, p_on: true })).code).toBeNull();
-  expect((await copy()).rooms[1]).toMatchObject({ help_by: member.userId });
+
   expect((await rpc(member.client, 'chat_call_breakout_close', { p_call: call, p_now: true })).code).toBe('42501');
   expect((await rpc(host.client, 'chat_call_breakout_close', { p_call: call, p_now: true })).code).toBeNull();
   expect((await pass(member, c.rooms[1].id)).code).not.toBeNull();

@@ -25,6 +25,7 @@ import { LiveSessionAnnouncer, LiveSessionText } from '@/app/components/session/
 import { useRoomCall, callBusy } from '@/app/contexts/call-context';
 import { reportStartFailure, useAutoTranscribe, type AutoJoinRoom } from '@/app/contexts/call-auto-transcribe';
 import { useStoppedHere } from '@/app/contexts/my-stops';
+import { peopleOfCall } from '@/app/contexts/who-transcribes';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { cachedOffer, subscribeOfferAnswers } from './call/call-offer-reads';
 
@@ -211,9 +212,10 @@ export function CallAutoTranscribePart({ chat }: { chat: ChatSummary }) {
   }, [roomId, endMyCapture]);
   // Who is in the call (the call's identity is the profile id): only their recordings are joined and only their stops count
   // (review round 117, Codex 3). A stable list, so the hook's effects do not re-run on every render of the call.
-  const tiles = inCall ? ctx?.call.tiles : undefined;
+  // P1908: in whichever breakout room they are, as one start or stop is for all of them.
+  const everyone = inCall && ctx ? peopleOfCall(ctx.call.tiles, ctx.breakouts) : [];
   // JSON, so no character in a name can split it wrongly (review round 118, GLM 3).
-  const peopleKey = JSON.stringify((tiles ?? []).map((t) => [t.identity, t.name]));
+  const peopleKey = JSON.stringify(everyone.map((p) => [p.id, p.name]));
   const people = useMemo(() => (JSON.parse(peopleKey) as [string, string][]).map(([id, name]) => ({ id, name })), [peopleKey]);
   const here = recordingHere(capture, chat);
   // Any capture or room seat under way elsewhere: joining would end it first (review round 116, Codex 3).

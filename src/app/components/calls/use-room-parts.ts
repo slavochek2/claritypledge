@@ -7,6 +7,8 @@ import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { keepTopicsOpenFor } from '@/app/pages/chat/call/use-topic-open';
+import { useUnseenRoomThreads } from './breakout/room-messages';
+import { useThreadRequests } from './call-thread-intent';
 import { useCallChat } from './call-chat-panel-props';
 import type { ScreenModel } from './call-screen-model';
 import { panelViewOf, useCallListeningWiring, useEndedPairStays } from './use-call-listening-wiring';
@@ -74,6 +76,7 @@ export function useRoomParts({ ctx, model, userId, authors, root, isDesktop, inC
   const { setTab } = mirror;
   // Watch the round, a finished round from More: what the person chose is shown, whatever stood in its place.
   const openThreadInCall = useCallback((rootId: string) => { clearWay.current(); setTab('chat'); openThread(rootId); }, [openThread, setTab]);
+  useThreadRequests(openThreadInCall); // P1908: a room's message pressed on another page
   const { people, record } = useSidePanels(isDesktop, usePeopleWiring(ctx.call.tiles, inCall, authors, root), root);
   const panels = useRoomPanels({ sheets: useRoomSheets(inCall, root), people, record, isDesktop });
   // P1857 D39, D43: after someone else's End round the pair stays until your own panel changes: ×, a thread, the chat,
@@ -82,7 +85,8 @@ export function useRoomParts({ ctx, model, userId, authors, root, isDesktop, inC
   const { pinnedIds, sheet } = useOwnRoundStays({ wiring, tab: mirror.tab, cover, chatOpen, isDesktop, inCall, userId, root });
   const game = { ...wiring, openThreadInCall, pinnedIds, over: sheet.over };
   clearWay.current = panels.uncover;
-  const chat = useCallChat({ game, chatOpen, isDesktop, panels, mirror, root, unread: (model.chat?.unreadCount ?? 0) > 0 });
+  const unseenRooms = useUnseenRoomThreads().size > 0;
+  const chat = useCallChat({ game, chatOpen, isDesktop, panels, mirror, root, unread: unseenRooms || (model.chat?.unreadCount ?? 0) > 0 });
   shownRound.current = chat.roundShown || sheet.inView ? wiring.round.rootId : null;
   const chatUp = inCall && chatOpen;
 

@@ -2,14 +2,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { breakoutOpen, deadlineOf, isNewerBreakout, noteServerTime, readBreakout, resetServerClockForTests, roomToRejoin, secondsLeft, serverNow, type Breakout } from '@/lib/calls/breakout';
 import { answerRoomGone, dueMove, placesOf } from '@/app/contexts/use-breakouts';
-import { displaySystemBody } from '@/app/data/session-thread-title';
+import { displaySystemBody, sessionRootOf } from '@/app/data/session-thread-title';
 
 const T0 = Date.parse('2026-12-27T10:00:00Z');
 const iso = (s: number) => new Date(T0 + s * 1000).toISOString();
 const person = (over = {}) => ({ assigned: null, current: null, prompt: false, present: true, seat: 1, ...over });
 const raw = (over = {}) => ({
   session: 's1', rev: 3, open: true, at: iso(0), opened_at: iso(-60), timer_ends_at: null, close_at: null, host_gone_at: null, closed_at: null, host: 'host',
-  rooms: [{ id: 'r1', name: 'Breakout 1', root: 'm1', help_by: null, help_at: null }, { id: 'r2', name: 'Breakout 2', root: 'm2', help_by: null, help_at: null }],
+  rooms: [{ id: 'r1', name: 'Breakout 1', root: 'm1' }, { id: 'r2', name: 'Breakout 2', root: 'm2' }],
   people: { me: person() }, ...over,
 });
 const copy = (over = {}): Breakout => readBreakout(raw(over)) as Breakout;
@@ -21,6 +21,10 @@ describe('P1908 the copy', () => {
   it('reads nothing from what is not a copy, and drops a room without a name', () => {
     for (const bad of [null, 1, [], {}, { session: 's' }]) expect(readBreakout(bad)).toBeNull();
     expect(copy({ rooms: [{ id: 'r1' }, { id: 'r2', name: 'B' }] }).rooms.map((r) => r.id)).toEqual(['r2']);
+  });
+  it('people may choose their room only when the copy says so', () => {
+    expect(copy({ choose: true }).choose).toBe(true);
+    for (const not of [{}, { choose: false }, { choose: 'true' }]) expect(copy(not).choose).toBe(false);
   });
   it('closes at the earliest of the timer, a pressed close and the host leaving', () => {
     const b = copy({ timer_ends_at: iso(100), close_at: iso(30), host_gone_at: iso(50) });
@@ -126,7 +130,11 @@ describe('P1908 the engine room is gone', () => {
   });
 });
 
-it('P1908 a room thread is titled with the time it began; other kinds are as they were', () => {
-  expect(displaySystemBody("'Breakout 1' · breakout room", 'breakout_room', iso(0))).toMatch(/^'Breakout 1' · breakout room, opened \d{1,2}[:.]\d{2}/);
+it('P1908 a room thread is titled with the room and the time it began; other kinds are as they were', () => {
+  expect(displaySystemBody("'Breakout 1' · breakout room", 'breakout_room', iso(0))).toMatch(/^Breakout 1 · opened \d{1,2}[:.]\d{2}/);
+  expect(sessionRootOf("'It's' ours' · breakout room", 'breakout_room', iso(0))).toMatchObject({ room: "It's' ours", startIso: iso(0) });
+  expect(sessionRootOf('Another wording', 'breakout_room', iso(0))?.room).toBe('Another wording');
   expect(displaySystemBody('Round 1', 'round_thread', iso(0))).toBe('Round 1');
+  expect(sessionRootOf('Round 1', 'round_thread', iso(0))).toBeNull();
+  expect(sessionRootOf(`session|${iso(0)}|2`, 'outside_rounds', iso(5))).toEqual({ startIso: iso(0), partNo: 2, incomplete: false });
 });

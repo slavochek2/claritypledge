@@ -10,8 +10,6 @@ export interface BreakoutRoom {
   name: string;
   /** The first message of the room's thread. */
   rootId: string | null;
-  helpBy: string | null;
-  helpAt: string | null;
 }
 
 export interface BreakoutPerson {
@@ -37,11 +35,13 @@ export interface Breakout {
   closeAt: number | null;
   hostGoneAt: number | null;
   host: string | null;
+  /** People may join any room themselves; off, only the host and whom they place there. */
+  choose: boolean;
   rooms: BreakoutRoom[];
   people: Record<string, BreakoutPerson>;
 }
 
-/** The rooms' last seconds: the banner counts them and turns red. */
+/** The rooms' last seconds: the top bar of someone in a room counts them in red. */
 export const LAST_SECONDS = 30;
 export const ROOMS_MIN = 2;
 export const ROOMS_MAX = 15;
@@ -77,7 +77,7 @@ function readRoom(raw: unknown): BreakoutRoom | null {
   const r = obj(raw);
   const id = str(r?.id);
   const name = str(r?.name);
-  return r && id && name ? { id, name, rootId: str(r.root), helpBy: str(r.help_by), helpAt: str(r.help_at) } : null;
+  return r && id && name ? { id, name, rootId: str(r.root) } : null;
 }
 
 export function readBreakout(raw: unknown): Breakout | null {
@@ -91,7 +91,7 @@ export function readBreakout(raw: unknown): Breakout | null {
   }
   return {
     session, rev: b.rev, open: b.open === true, at: ms(b.at) ?? 0, openedAt: ms(b.opened_at) ?? 0,
-    timerEndsAt: ms(b.timer_ends_at), closeAt: ms(b.close_at), hostGoneAt: ms(b.host_gone_at), host: str(b.host),
+    timerEndsAt: ms(b.timer_ends_at), closeAt: ms(b.close_at), hostGoneAt: ms(b.host_gone_at), host: str(b.host), choose: b.choose === true,
     rooms: b.rooms.map(readRoom).filter((r): r is BreakoutRoom => r !== null), people,
   };
 }

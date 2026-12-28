@@ -1,13 +1,14 @@
 /**
  * @file p1908-join-failed.test.tsx
- * @description P1908: a Join that did not get in is said on its own: the invitation waits for Got it, then asks again.
+ * @description P1908: a Join that did not get in is said on its own: the invitation waits for Got it, then asks again. A room the
+ * server refused is told apart from one that could not be reached.
  */
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { useBreakouts } from '@/app/contexts/use-breakouts';
 import { readBreakout } from '@/lib/calls/breakout';
 
-it('after a failed Join the invitation waits for Got it, then asks again', async () => {
+function joinAnswered(answer: { room: string | null; session: string | null; seat: number; refused?: boolean } | null) {
   const breakout = readBreakout({
     session: 's1', rev: 1, open: true, at: new Date().toISOString(), opened_at: new Date().toISOString(), host: 'h',
     rooms: [{ id: 'r1', name: 'Red', root: 'm1' }],
@@ -15,12 +16,27 @@ it('after a failed Join the invitation waits for Got it, then asks again', async
   });
   const running = new Map([['c', { id: 'call1', breakout }]]) as unknown as Parameters<typeof useBreakouts>[1]['running'];
   const main = { room: null, session: null, seat: 0 };
-  const call = { status: 'in-call', place: main, moving: null, moveTo: vi.fn(async () => main), takenOver: vi.fn() } as unknown as Parameters<typeof useBreakouts>[0];
+  const call = { status: 'in-call', place: main, moving: null, moveTo: vi.fn(async () => answer), takenOver: vi.fn() } as unknown as Parameters<typeof useBreakouts>[0];
   const [calls, at] = [{ running, putBreakout: vi.fn() }, { me: 'me', conversationId: 'c', callId: 'call1', roomGone: { current: vi.fn() } }];
-  const { result } = renderHook(() => useBreakouts(call, calls, at as never));
+  return renderHook(() => useBreakouts(call, calls, at as never)).result;
+}
+
+it('after a failed Join the invitation waits for Got it, then asks again', async () => {
+  const result = joinAnswered({ room: null, session: null, seat: 0 });
   expect(result.current.asked).toBe(true);
   await act(async () => result.current.join('r1'));
-  expect([result.current.failedRoom, result.current.asked, result.current.invitedTo?.name]).toEqual(['Red', false, 'Red']);
+  expect([result.current.failedJoin, result.current.asked, result.current.invitedTo?.name]).toEqual([{ roomId: 'r1', name: 'Red', refused: false }, false, 'Red']);
   act(() => result.current.closeFailed());
-  expect([result.current.failedRoom, result.current.asked]).toEqual([null, true]);
+  expect([result.current.failedJoin, result.current.asked]).toEqual([null, true]);
+});
+
+it('a Join the server refused says so; one that got in, or was overtaken, says nothing', async () => {
+  const refused = joinAnswered({ room: null, session: null, seat: 0, refused: true });
+  await act(async () => refused.current.join('r1'));
+  expect(refused.current.failedJoin).toEqual({ roomId: 'r1', name: 'Red', refused: true });
+  for (const answer of [{ room: 'r1', session: 's1', seat: 1 }, null]) {
+    const result = joinAnswered(answer);
+    await act(async () => result.current.join('r1'));
+    expect(result.current.failedJoin).toBeNull();
+  }
 });

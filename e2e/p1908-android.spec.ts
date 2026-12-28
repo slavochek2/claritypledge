@@ -18,6 +18,7 @@ import { supabaseAdmin } from './helpers/supabase-admin';
 import { createTestUser, deleteTestUsers, setTestSession, type TestUser } from './helpers/test-user';
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { RUN, ok, signIn, purgeChatFor } from './helpers/test-chat';
+import { goBack, inRoom, joinRoom, openRooms } from './helpers/p1908-rooms';
 
 const MODE = process.env.P1908_PHONE ?? '';
 const REAL = MODE === 'real';
@@ -145,7 +146,7 @@ async function shot(name: string) {
   if (REAL) fs.writeFileSync(file, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 * 1024 * 1024 }));
   else await phone.screenshot({ path: file });
 }
-const banner = (p: Page) => p.getByTestId('breakout-banner');
+
 const sees = (p: Page, who: Person) => p.getByTestId('call-screen').getByTestId('call-tile').filter({ hasText: who.first }).first();
 async function openPanel(p: Page) {
   await p.getByTestId('call-more').click();
@@ -222,15 +223,18 @@ test('a participant on the phone: into a room, heard there, back, heard in the m
   await onScreen('breakout-invite');
   await shot('invite');
   await phone.getByTestId('breakout-invite-join').click();
-  await expect(banner(phone)).toContainText("In 'Breakout 1'", { timeout: 30_000 });
-  await onScreen('breakout-banner');
+  await inRoom(phone, 'Breakout 1');
+  await onScreen('call-rooms');
   await shot('in-room');
-  await host.getByTestId('breakout-room').first().getByTestId('breakout-room-join').click();
+  await openRooms(phone);
+  await onScreen('call-sheet-breakouts');
+  await shot('list');
+  await phone.getByTestId('call-sheet-breakouts').getByRole('button', { name: /close/i }).first().click();
+  await joinRoom(host, 0);
   await expect(sees(host, P)).toBeVisible({ timeout: 30_000 });
   await Promise.all([hears(host), hears(phone)]);
-  await phone.getByTestId('breakout-return').click();
-  await expect(banner(phone)).not.toContainText("In 'Breakout 1'", { timeout: 30_000 });
-  await host.getByTestId('breakout-return').click();
+  await goBack(phone);
+  await goBack(host);
   await expect(sees(host, P)).toBeVisible({ timeout: 30_000 });
   await Promise.all([hears(host), hears(phone)]);
   await phone.getByRole('button', { name: 'Leave', exact: true }).first().click();
@@ -255,7 +259,7 @@ test('the host on the phone: sets up, opens, edits and closes rooms, with the fo
   await onScreen('breakout-close');
   await shot('host-open');
   await laptop.getByTestId('breakout-invite-join').click();
-  await expect(banner(laptop)).toContainText("In 'Breakout 1'", { timeout: 30_000 });
+  await inRoom(laptop, 'Breakout 1');
   await phone.getByTestId('breakout-edit').click();
   await phone.getByTestId('breakout-more').click(); // one more room
   await phone.getByTestId('breakout-save').click();

@@ -23,7 +23,7 @@ import { useBoundedCallLeave } from './use-call-screen-actions';
 import { useRoomParts } from './use-room-parts';
 import { chatPanelProps } from './call-chat-panel-props';
 import { gameCallKinds } from './call-screen-game-layout';
-import { BreakoutFrame, BreakoutJoining } from './breakout/BreakoutBanner';
+import { BreakoutJoining } from './breakout/BreakoutJoining';
 import { RoomColumn } from './room/RoomColumn';
 import { RoomSide } from './room/RoomSide';
 import { joinLineVar } from './room/room-style';
@@ -163,11 +163,11 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
       <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={model.name} data-testid="call-screen" {...{ [CALL_SCREEN_ATTR]: '' }} data-mode={model.mode} className={cn('fixed inset-x-0 bottom-0 z-50 flex overflow-hidden bg-neutral-900 text-white outline-none', top.screen, joinLineVar(Boolean(tr.otherName), isDesktop))}>
         {offline && <StripBand />}
         {ctx.breakouts && <BreakoutJoining b={ctx.breakouts} />}
-        <BreakoutFrame b={inCall ? ctx.breakouts : undefined} me={userId} topPad={top.header}>{(header) => <RoomColumn
+        <RoomColumn
           ctx={ctx} model={model} userId={userId} authors={known} game={game} tr={tr} panels={panels}
-          isDesktop={isDesktop} inCall={inCall} panelOpen={chatUp || panels.covering} topHeader={header}
+          isDesktop={isDesktop} inCall={inCall} panelOpen={chatUp || panels.covering} topHeader={top.header}
           chat={chat} minimise={onMinimise} pillGone={pillGone} onEnd={handleEnd} onMirror={openMirrorTab} onReturnToRound={returnToRound} goToChat={goToChat}
-        />}</BreakoutFrame>
+        />
         {inCall && ctx.call.status !== 'leaving' && <CallTranscription key={`${model.conversationId}:${callCount}`} chat={model.chat} tr={tr} />}
         {inCall && (
           <RoomSide

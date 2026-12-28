@@ -3,12 +3,33 @@
  * @description The running calls this tab knows of (P1711), split from call-provider.tsx (P1908, quality ratchet).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getRunningCall, onChatCall, type ChatCall } from '@/app/data/chat-calls';
+import { getRunningCall, onChatCall, onChatResync, type ChatCall } from '@/app/data/chat-calls';
 import type { JoinOptions } from '@/lib/calls/use-call';
+import { whenVisible } from '@/lib/visible-poll';
 import { isNewerBreakout, noteServerTime, roomToRejoin, serverNow, type Breakout } from '@/lib/calls/breakout';
 
 /** P1908: how long a join waits for a read of the chat's call that is already out. */
 const KNOW_ROOM_MS = 2_000;
+
+/** Both signs of a return (the tab is shown, the channel is back) make one read. */
+const BACK_MS = 500;
+
+/** P1908: the call you are in is read once after the live connection was lost: what the host did to the breakout rooms
+ *  meanwhile sent this page no event. The chat page does this for the chat it shows (CallControl); someone who came by a
+ *  meeting link has none open. */
+export function useOwnCallAfterReconnect(own: string | null, readChat: (conversationId: string) => void): void {
+  useEffect(() => {
+    if (!own) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stop: () => void = () => undefined;
+    const off = onChatResync(() => {
+      clearTimeout(timer);
+      stop();
+      timer = setTimeout(() => { stop = whenVisible(() => readChat(own)); }, BACK_MS);
+    });
+    return () => { off(); clearTimeout(timer); stop(); };
+  }, [own, readChat]);
+}
 
 /** P1908: the same call changes only by a newer copy of its rooms; an event or a read without one keeps what was known. */
 function withCall(prev: ReadonlyMap<string, ChatCall>, conversationId: string, call: ChatCall): ReadonlyMap<string, ChatCall> {

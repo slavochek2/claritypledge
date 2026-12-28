@@ -18,7 +18,7 @@ import { primeCallSound } from '@/lib/calls/call-sounds';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { CallContext, callBusy, type CallContextValue } from './call-context';
 import { useCloseScreenWhenShut, useReportCallPresent, useReportCallShown } from './call-presence';
-import { useRunningCalls } from './use-running-calls';
+import { useOwnCallAfterReconnect, useRunningCalls } from './use-running-calls';
 import { useServerEndReason } from './use-server-end-reason';
 import { useConfirmRemoval } from './use-removed-by-host';
 import { ringLive } from './direct-call-shared';
@@ -39,10 +39,11 @@ const LIVE_POLL_MS = 15_000;
 
 /** P1857 (D70, D73): the call you are in is always known, with its start. Someone let in from a meeting link may have opened
  *  no chat that read it: one read per call, and none when the chat already had it. */
-function useKnowOwnCall(own: string | null, known: boolean, readChat: (conversationId: string) => void) {
+function useKnowOwnCall(own: string | null, joined: boolean, known: boolean, readChat: (conversationId: string) => void) {
+  useOwnCallAfterReconnect(own, readChat);
   useEffect(() => {
-    if (own && !known) readChat(own);
-  }, [own, known, readChat]);
+    if (own && joined && !known) readChat(own);
+  }, [own, joined, known, readChat]);
 }
 
 /** D10: the call bar's own transcribing line, for the call's chat, while the call is up. `undefined` until this call's first
@@ -239,7 +240,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { running, put, readChat, inRoom } = calls;
   const busy = useReportCallPresent(callBusy(call.status));   // also keeps the chat list on over full-screen pages
   const conversationId = busy ? target : null;
-  useKnowOwnCall(call.status === 'in-call' ? conversationId : null, !!conversationId && running.has(conversationId), readChat);
+  useKnowOwnCall(conversationId, call.status === 'in-call', !!conversationId && running.has(conversationId), readChat);
   const uploads = useRecordingUploads(account);
   const recording = useCallRecording({ account, held, conversationId, call, uploads, setTap: setRecordingTap });
 
