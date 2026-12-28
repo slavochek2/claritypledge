@@ -187,15 +187,17 @@ part of P1908 and are built before it ships. Where a later section still describ
   the room's name ("Red · Anna: are we done?"). People in other rooms get nothing. Never your own message, a transcript line,
   or a thread you have on screen. One notice per room: a newer message replaces only its own room's. Pressing the notice opens
   that room's thread. The dot on the Chat button stays until each room's thread with a message you have not seen was opened.
-  After a dropped connection the open rooms' threads are read once, so a message sent meanwhile is announced too. While the
+  After a dropped connection the open rooms' threads are read once, so a message sent meanwhile is announced too. So is the call's own copy of the rooms, so what the host changed meanwhile
+  arrives for someone who came by the meeting link as well. While the
   call is minimised, the host gets the same line as a card over the page, as the invitation is.
 - **Top bar (2).** The room's part is a button beside the people's part, and opens the rooms list. On a phone:
   `Red · 18 min` and the people pill with its count; a long name is cut, the time never is; the call's own running time is not
   shown there while rooms are open, but "Reconnecting…" is. In the main call it reads "Breakout rooms · 18 min". Red only
   inside a room. The sentence about being moved is one of the call's notices, said once when the last 30 seconds begin. While
   a phone's controls are hidden (P1909), a room's last 30 seconds bring them back. When a narrow phone has no space for all
-  of it, the room's name goes first, then the words "Breakout rooms" (its icon stays), then the people's count; never the
-  time, the transcription mark or the waiting guest.
+  of it, the room's name goes first, then the words "Breakout rooms" (its icon stays), then the people's count, and with
+  everything in the bar at once the icon too; never the time, the transcription mark or the waiting guest. On desktop beside an
+  open panel the call's name goes first, then the name of whoever started transcription, then the room's name.
 - **Rooms list (3, 4).** The same sheet as the host's. Your own room is marked, Return to main call stands on the Main call
   box, only while you are in a room, and there is no separate Leave. A participant's sheet closes when the rooms close.
 - **The host's switch (4).** Stored on the breakout session (on by default) and published in the call's copy; the host sets it
@@ -206,7 +208,7 @@ part of P1908 and are built before it ships. Where a later section still describ
   them back to it. Return to main call gives the room up, as in the first build: with the switch off, only the host can place
   them again. A copy without the field reads as off. A Join the server refuses while the rooms are open (the switch was just
   turned off, the room was just deleted) leaves the person in the room they were in, microphone and camera as they were, and
-  says so; it is not shown as the rooms having closed.
+  says so; it is not shown as the rooms having closed. After Not now such a refusal does not bring the invitation back.
 - **Transcription (6).** "Who is in the call" for the automatic join, the stop, the start notice, the Transcribe control and
   the hidden-controls check becomes this page's own people plus everyone the copy shows present in another room.
 - **Clarify (7).** A press stores the breakout room the presser is in, from the server's record (none: the main call). Lines
@@ -669,10 +671,12 @@ estimate for one session: 14 people (the host and 13 spread as 3, 2, 2, 2, 2, 2 
 
 ## Pre-deploy Checklist
 
-- [ ] P1865's migration is on prod first. P1908's own migrations (seven from the first build and those of the changes), applied by `/push` in order before the
+- [ ] P1865's migration is on prod first. P1908's own migrations (seven from the first build and three of the changes: `20261227084600`, `20261227084700`,
+      `20261228030700`), applied by `/push` in order before the
       `call-pass` deploy, redefine `_chat_call_host_of` from P1865's latest body with the `group` arm
       and `host_revoked_at`, and add the breakout session, rooms and thread roots, assignments, room
       history, the three deadlines, the leave action, the breakout branch of the cleanup's poster and its segments, and the sweep and pass changes.
 - [ ] `call-pass` redeployed with the target-room pass path and the sweep's room handling.
+- [ ] `transcribe-slice` redeployed after `20261227084700`: it stores the place each live piece was recorded in, in a column that migration adds.
 - [ ] The transcript cleanup worker (`services/transcribe-room-batch`) redeployed: a round job reads its `segments` when it has them, so an event
       round is split per breakout room, and the last part-second of a segment is scored. Deploy it before the migration: the new worker reads today's jobs unchanged.
