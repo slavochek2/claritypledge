@@ -169,7 +169,8 @@ function useThreadHandlers(
     onEndOrCancel: () => {
       if (liveGame) return void liveGame.endRound(id);
       void runDirect('end', async () => {
-        const updated = await endListeningRound(id, 'ended');
+        const updated = await endListeningRound(id, 'ended', ownSlider.pendingFor(id));
+        ownSlider.drop(id);
         standalone.setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, updated));
       });
     },

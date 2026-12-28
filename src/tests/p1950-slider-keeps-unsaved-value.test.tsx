@@ -8,10 +8,11 @@ import { MemoryRouter } from 'react-router-dom';
 import type { ListeningCheck, ListeningRound } from '@/app/data/call-listening-types';
 
 interface Net { up: number; down?: number; fail?: string }
-const h = vi.hoisted(() => ({ read: vi.fn(), send: vi.fn(), end: vi.fn(), toastError: vi.fn(), sentry: vi.fn(), news: null as null | ((r: unknown) => void) }));
+const h = vi.hoisted(() => ({ read: vi.fn(), byRoot: vi.fn(), send: vi.fn(), end: vi.fn(), toastError: vi.fn(), sentry: vi.fn(), news: null as null | ((r: unknown) => void) }));
 vi.mock('@/app/data/call-listening-game', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/app/data/call-listening-game')>()),
   getConversationListeningState: h.read,
+  getListeningRoundByRoot: h.byRoot,
   updateListeningSlider: h.send,
   endListeningRound: h.end,
   onListeningRound: (cb: (r: unknown) => void) => { h.news = cb; return () => undefined; },
@@ -159,6 +160,33 @@ describe('P1950: the slider stays where you put it', () => {
     moveTo(3);
     await wait(1000);
     await act(async () => { fireEvent.click(screen.getByText('end now')); await vi.advanceTimersByTimeAsync(10); });
+    expect(server).toMatchObject({ status: 'ended', speakerSlider: 3 });
+    const sent = h.send.mock.calls.length;
+    await wait(30_000);
+    expect(h.send).toHaveBeenCalledTimes(sent);
+  });
+
+  it('a move that makes both 10 takes the slider away before its pause: the 10 is still sent', async () => {
+    server = round({ listenerSlider: 10, stateVersion: 3 });
+    act(() => h.news?.(server));
+    moveTo(9);
+    await wait(1000);
+    act(() => { fireEvent.keyDown(slider(), { key: 'ArrowRight' }); });
+    expect(screen.queryByRole('slider')).toBeNull();
+    await wait(1000);
+    expect(server.speakerSlider).toBe(10);
+  });
+
+  it('outside the call: ending the round sends the number not stored yet, and nothing after', async () => {
+    cleanup();
+    h.byRoot.mockResolvedValue({ round: server, checks: [check] });
+    render(<MemoryRouter><ListeningRoundThreadView conversationId="conv1" rootId="root1" viewerId="u1" authors={{}} onBackToChat={vi.fn()} /></MemoryRouter>);
+    for (let i = 0; i < 50 && !screen.queryByRole('slider'); i++) await wait(10);
+    nets = Array.from({ length: 9 }, () => ({ up: 50, fail: 'TypeError: Failed to fetch' }));
+    moveTo(3);
+    await wait(1000);
+    fireEvent.click(screen.getByText('End round')); // asks first
+    await act(async () => { fireEvent.click(screen.getAllByText('End round')[0]); await vi.advanceTimersByTimeAsync(10); });
     expect(server).toMatchObject({ status: 'ended', speakerSlider: 3 });
     const sent = h.send.mock.calls.length;
     await wait(30_000);

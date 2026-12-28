@@ -180,6 +180,18 @@ describe('when it gives up', () => {
     await at(0).no('listening_game: round is not active');
     expect(at(1)).toMatchObject({ roundId: 'r2', value: 3 });
   });
+  it('drop: the next round starts with the short wait again', async () => {
+    const { saver, pick } = make();
+    pick(3);
+    await at(0).no(NET);
+    await vi.advanceTimersByTimeAsync(RETRY_MS[0]);
+    await at(1).no(NET);
+    saver.drop('r1');
+    pick(6, 'r2');
+    await at(2).no(NET);
+    await vi.advanceTimersByTimeAsync(RETRY_MS[0]);
+    expect(calls).toHaveLength(4);
+  });
   it('reset: an answer from the earlier call changes nothing, and the next call can save', async () => {
     const { saver, pick, onSaved } = make();
     pick(5);

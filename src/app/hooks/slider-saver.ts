@@ -179,6 +179,7 @@ export function createSliderSaver({ send, onSaved, onRefused, inCall }: SliderSa
       if (stored?.roundId === roundId) stored = null;
       if (held?.roundId !== roundId) return;
       clearTimeout(retryTimer);
+      failures = 0;
       hold(null);
     },
     reset: () => {
