@@ -8,6 +8,7 @@ Last updated: 2026-12-29
 ## Live Session / Real-time
 - **P1950** (Dec 29) The round slider keeps your number on a weak connection — show the unsaved value until the server confirms it; never let a timer decide
 - **P1943** (Dec 28) The Android locked-phone call screen matches the app's — two copies of one screen need a test that reads both sides' real files
+- **P1949** (Dec 28) A headset's hang-up ends a one-to-one call for both — end a call through the provider's leave, never the engine's alone
 - **P1942** (Dec 28) Android app: choose where call sound plays, separately from the microphone — works only outside Telecom, with the old microphone fully released first
 - **P1941** (Dec 27) The Android floating window opens in voice calls too — a debugger attached to the app keeps the screen on; measure screen-awake detached
 - **P1920** (Dec 26) The red button ends a one-to-one call for both — one hang-up per press, retried only when shown; page close still just leaves

@@ -13,7 +13,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Alternatives rejected:** A longer timer (a slower network still beats it). Going back to the stored number with an error message (the person was right, the network was not). Sending every move in order (the numbers in between are of no use to anybody). `useSyncExternalStore` for the held number: it renders ahead of the round's own update, so the old number shows for a moment when a save lands.
 **Consequences:** Failed saves reach Sentry as "Listening slider save failed", once per page load. Which failure happened in the reported call stays unknown, because until now it was recorded nowhere. In tests of timed screens, move fake timers in short steps: one long step inside a single `act` holds React back and makes a good network look like the bug.
 **Falsifier:** Somebody sees their own slider move by itself in a round after this is live, without having moved it on another device.
-**References:** [P1950](../features/p1950_round_slider_jumps_back_on_weak_connection.md)
+**References:** [P1950](../features/done/2026-06-10/p1950_round_slider_jumps_back_on_weak_connection.md)
+
+## 2026-12-28 [product]: A hang-up from a headset or from Android ends a one-on-one call for both, like the red button (P1949)
+
+**Context:** P1920 left this case open. On 2026-12-28 a Bluetooth headset ended the founder's call: the app only left it, the other person stayed in the call, and Call and Video call did nothing for 64 seconds, until the server closed it.
+**Decision:** (founder, on the agent's recommendation) It runs the red button's leave. A one-on-one ends for both; a group, event or meeting call is only left. It counts as a press under rule 3's sixth exception in `docs/technical/metered-services.md`, since the phone is often locked then.
+**Alternatives rejected:** Only this person leaves, with Call bringing them back (the other person sits alone, which P1920 ended). Holding back because Android may end a call for its own reasons: an answered phone call puts the Clarity call on hold and does not end it.
+**Consequences:** A hang-up a headset sends by itself ends the call for both; calling again works at once. UNTESTED on a phone with the fix.
+**Falsifier:** One-on-one calls keep ending when a headset connects, with nobody pressing its button. Then a hang-up right after a headset connects should be questioned, not obeyed.
+**References:** [P1949](../features/p1949_headset_hang_up_leaves_call_buttons_dead.md), [P1920](../features/done/2026-06-10/p1920_red_button_ends_a_one_to_one_call_for_both.md), `src/app/contexts/call-provider.tsx`
 
 ## 2026-12-28 [product]: No third lane for feelings, and no "did you feel understood?" question after a session. Founder decision
 
@@ -129,6 +138,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** [P1921 spec](../features/done/2026-06-10/p1921_call_accepted_on_the_phones_call_screen_shows_accept_again.md)
 
 ## 2026-12-26 [product]: The red button ends an answered one-on-one call for both people; other calls keep Leave (P1920)
+
+**Reversed in part 2026-12-28, see "A hang-up from a headset or from Android ends a one-on-one call for both, like the red button (P1949)". Still in force: everything except the headset hang-up that only leaves (INBOX-633).**
 
 **Context:** P1793 made the red button Leave in every call. In a one-on-one that left the other person alone in a call that was over in practice, waiting minutes for the server's alone rule to end it.
 **Decision:** (founder, D1 to D3) In an answered one-on-one the red button reads "End call" and ends the call for both; in group, event and meeting calls it reads "Leave" and keeps Rejoin. Closing or reloading the page still only leaves (the 5-minute alone rule covers a dropped connection). Starting or joining another call from a one-on-one ends the one-on-one for both. The hang-up is sent at once, retried once only when the tab is shown, and resent once on page close or sign-out: at most 3 requests per press.

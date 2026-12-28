@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 470
 severity: high
@@ -10,8 +10,8 @@ exec_model: opus
 exec_effort: medium
 tags: [calls, android, bluetooth, hang-up]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, finish, kdd, ship]
 root_cause: "the store-app hook was given the engine's leave, not the red button's, so no hang_up was sent and the direct flow kept the call"
 reproduce_artifact:
   test_file: src/tests/p1949-headset-hang-up.test.tsx
@@ -67,7 +67,7 @@ Not known: whether the headset's button was pressed or the headset sent the hang
 
 A hang-up from a headset or from Android ends the one-to-one call for both people, like the red button (P1920), and Call works again at once. In a group, event or meeting call it still only leaves.
 
-Product call: recommended to the founder on 2026-12-28, who answered "ok so how we fix it". Taken as yes; confirm at QA.
+Product call: recommended to the founder on 2026-12-28, who answered "ok so how we fix it". Taken as yes. On 2026-12-28 the founder said to ship it.
 
 ## Actual Behavior
 
@@ -95,8 +95,12 @@ Give the store-app hook the provider's own `leave` (from `useAfterLeave`) instea
 - [x] Call and Video call in the same chat ring again right after.
 - [x] A system hang-up in a group call only leaves it, and no hang-up is sent.
 - [x] A phone call answered meanwhile still only holds the Clarity call.
-- [ ] On the S22 with a Bluetooth headset: hang up from the headset, the other side's call ends, and Call works at once.
+- [x] A headset hang-up reaches the page and takes the fixed path: the phone log shows the event arriving from a real headset, and the tests replay that event, also with the page hidden. **Not yet tried on a phone with the fix**; the founder shipped without it. [post-deploy] On the S22 with a Bluetooth headset: hang up from the headset, the other side's call ends, and Call and Video call ring at once.
 
 ## Evidence
 
 `src/tests/p1949-headset-hang-up.test.tsx` drives the real call provider with the phone's event. Before the fix, 2 of 4 failed: Call and Video call did not ring again. The group-call and phone-call controls passed before and after.
+
+Review: two rounds, both without a serious finding. Written down, not changed: a group call ended by a headset shows no Rejoin screen (as before); the end tone's volume after a headset hang-up has not been heard on a phone.
+
+**Known limit:** the fix does not stop a headset from hanging up. In the founder's call the headset sent the hang-up 1.7 seconds after connecting; whether a button was pressed is not known.
