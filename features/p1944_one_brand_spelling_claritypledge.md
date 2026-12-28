@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: task
 rank: 465
 workstream: brand
@@ -99,14 +99,14 @@ It warns and does not block, prints file:line, and has its own test script with 
 
 ## Done-When
 
-- [ ] `features/verification/p1944/inventory.md` holds the Phase 1 list, with legal texts and the store listing in separate sections, the founder's approval and the kept items
-- [ ] The legal section of the inventory, with the note on `MIRROR_CONSENT_VERSIONS`/`SUPPORT_TERMS_VERSIONS` from the Risks table, is linked from the quarterly terms review note in the task inbox ("Quarterly terms review: one re-acceptance popup for everything since v1.4")
-- [ ] Every approved line in the inventory's in-repo sections is changed, and the founder's kept items are untouched (each checked against the file). The legal, store and outside-repo sections are excluded; those are done by the quarterly review and the founder
-- [ ] The check warns on a staged line "How Clarity Pledge works" and on "signed the ClarityPledge", and stays quiet on "signed the Clarity Pledge", "The Clarity Pledge", "your Clarity Pledge", "ClarityPledge Support" and "Clarity Night". Proven through the real pre-commit hook on staged files, with exit code and output pasted
-- [ ] The check stays quiet on a normal commit with no name in it
-- [ ] The rule is in `docs/decisions.md`
-- [ ] Browser check: home page, the Support page and the home page's tab title show "ClarityPledge" (screenshot)
-- [ ] The approved wording is shown, by reading the changed file or a local render (no real send or push), for one email template, the push notification texts and the Android offline page
+- [x] `features/verification/p1944/inventory.md` holds the Phase 1 list, with legal texts and the store listing in separate sections, the founder's approval and the kept items — approved 2026-12-27; Legal texts and store listing are their own sections, the kept items are in "Stays".
+- [x] The legal section of the inventory, with the note on `MIRROR_CONSENT_VERSIONS`/`SUPPORT_TERMS_VERSIONS` from the Risks table, is linked from the quarterly terms review note in the task inbox ("Quarterly terms review: one re-acceptance popup for everything since v1.4") — INBOX-70 in `docs/process-learnings.md` links to the section and repeats the note.
+- [x] Every approved line in the inventory's in-repo sections is changed, and the founder's kept items are untouched (each checked against the file). The legal, store and outside-repo sections are excluded; those are done by the quarterly review and the founder — 114 approved in-repo lines: 112 matched by script, 2 read by eye (the list shortens them); all 44 kept pledge lines unchanged; `tos.md` and `privacy.md` have no diff against main.
+- [x] The check warns on a staged line "How Clarity Pledge works" and on "signed the ClarityPledge", and stays quiet on "signed the Clarity Pledge", "The Clarity Pledge", "your Clarity Pledge", "ClarityPledge Support" and "Clarity Night". Proven through the real pre-commit hook on staged files, with exit code and output pasted — real `git commit` in a throwaway clone with this branch's hook, exit 0: `content/voice.md:129: two-word`, `content/voice.md:130: one-word`, nothing for the five quiet lines. `scripts/test-p1944-brand-spelling.sh`: 46 passed, 0 failed, and it runs in the hook when the check changes.
+- [x] The check stays quiet on a normal commit with no name in it — same clone, a line without the name: exit 0, `No misspelled brand name in new lines`.
+- [x] The rule is in `docs/decisions.md` — 2026-12-27 [product], P1944.
+- [x] Browser check: home page, the Support page and the home page's tab title show "ClarityPledge" (screenshot) — seen on the dev server at 1280, 768, 390 and 320 px: home (tab title "ClarityPledge: Verify understanding before you agree or disagree"), Support (signed in, stubbed messages), and every other page whose text changed, the "Who sees the audio recording?" window included. A separate reviewer opened 76 of 76 screenshots: every product name right.
+- [x] The approved wording is shown, by reading the changed file or a local render (no real send or push), for one email template, the push notification texts and the Android offline page — rendered here without sending: the cancellation email (header, sign-off, footer), `Open ClarityPledge to answer`, `public/push-sw.js`'s fallback text, and the offline page ("ClarityPledge. The app loads the website; …").
 
 ## Related
 
