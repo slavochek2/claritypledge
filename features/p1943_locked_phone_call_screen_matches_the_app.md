@@ -12,7 +12,7 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
-spec_review_hash: 3ff18af7f0ab3815511c5b5c12a52b4dfcf6b8148b99858527ced4c1563547ff
+spec_review_hash: 76f2870f4d7bf0cff6ccd28e8e96a7b571ccadfe8a72c0f4bc62fda2a3871f38
 spec_review_vendors: [gemini]
 ---
 
@@ -39,13 +39,13 @@ What differs, read from the code on 2026-12-27:
 | No picture | An empty grey circle | The person's initials on blue |
 | While it rings | Nothing moves | Three waves around the picture |
 | Icons | None | On both buttons; a video call has a camera on Accept and beside the status line |
-| Name of the product | "Clarity Pledge" at the top | None |
+| Name of the product | The product's name at the top | None |
 
 The words already match.
 
 ## Appetite
 
-Blast radius: **normal**. One native screen; the ring, its notification, Accept, Decline and the hand-over to the page are not changed. A mistake here can still cost someone a call, so those are tested again. Reversibility: a git revert before release; after release, a new app version. Decision density: one founder call ("Clarity Pledge") and the founder's look at the pictures, both settled 2026-12-27.
+Blast radius: **normal**. One native screen; the ring, its notification, Accept, Decline and the hand-over to the page are not changed. A mistake here can still cost someone a call, so those are tested again. Reversibility: a git revert before release; after release, a new app version. Decision density: one founder call (the product's name on this screen) and the founder's look at the pictures, both settled 2026-12-27.
 
 ## Decisions already made
 
@@ -56,7 +56,7 @@ Blast radius: **normal**. One native screen; the ring, its notification, Accept,
 | D3 | 2026-11-26 | A locked phone shows the caller's name and photo. | P1738 D6 |
 | D4 | 2026-12-25 | The call's buttons are one dock from ringing to the call. Look tested and approved by the founder. | P1918 D1, D4 |
 
-**Founder, 2026-12-27: "Clarity Pledge" stays** at the top of the locked screen, small and grey, as the one difference, and the look is approved from the side-by-side pictures. Inside the app a person knows where they are; on a locked phone the name is the only thing that says which app is ringing. It stands apart at the top edge, so the picture, name and dock are in the same places with or without it.
+**Founder, 2026-12-27: the product's name stays**, written ClarityPledge (one word, P1944, same day), at the top of the locked screen, small and grey, as the one difference, and the look is approved from the side-by-side pictures. Inside the app a person knows where they are; on a locked phone the name is the only thing that says which app is ringing. It stands apart at the top edge, so the picture, name and dock are in the same places with or without it.
 
 ## Invariants
 
@@ -73,11 +73,11 @@ Redraw the native screen to the page's phone layout, using the values in `Incomi
 
 Only what the screen shows changes. The code that receives, answers, declines and ends the call stays as it is.
 
-A small automated check reads both sides' real files and compares five texts (Accept, Decline, "is calling you…", "Video call…", "Incoming call from …"), the initials made from a name, and the colours of the ground, the dock, Accept, Decline, the rings and the initials' circle, so a later change to one side is noticed. "Clarity Pledge" and the page's own extra words are not compared. The cause of this spec is that nothing did.
+A small automated check reads both sides' real files and compares five texts (Accept, Decline, "is calling you…", "Video call…", "Incoming call from …"), the initials made from a name, and the colours of the ground, the dock, Accept, Decline, the rings and the initials' circle, so a later change to one side is noticed. "ClarityPledge" and the page's own extra words are not compared. The cause of this spec is that nothing did.
 
 ## UI Contract
 
-No new words. 1 px on the page is 1 dp here; text sizes are in sp, so they follow the phone's text size.
+No new words apart from the product's name. 1 px on the page is 1 dp here; text sizes are in sp, so they follow the phone's text size.
 
 **Upright phone (more than 500 dp high)**
 
@@ -88,7 +88,7 @@ No new words. 1 px on the page is 1 dp here; text sizes are in sp, so they follo
 - Caller centred in the room above the dock: picture 96 dp, 28 dp, name 20 sp semibold white and at most 288 dp wide, cut with "…", then the status 14 sp in white at 75%. In a video call a 16 dp camera stands 6 dp before the status.
 - No picture, or until it arrives: initials by the page's rule (`getInitials`), 30 dp bold white on `#3b82f6`. In dp, not sp: the circle does not grow with the text size, so its letters do not either.
 - Rings: three waves, `#93c5fd`, 1.5 dp, 1 s apart, each growing from the picture's edge to 1.5 times its size over 3 s, slowing towards the end, while fading from 40% to nothing. Drawn whole (144 dp at the widest), behind the picture, taking no room and no presses. They stop while the screen is not visible. With animations switched off on the phone: one still ring at 1.25 times, 18%, drawn on purpose, since a switched-off Android animation otherwise jumps to its invisible end.
-- "Clarity Pledge" (founder decision above): 14 sp, white at 60%, centred, near the top edge under the status bar. It takes no room from the caller; where it would touch the room of the rings around the picture (large text on a short phone), it is not shown. Not shown at 500 dp high or less.
+- "ClarityPledge" (founder decision above): 14 sp, white at 60%, centred, near the top edge under the status bar. It takes no room from the caller; where it would touch the room of the rings around the picture (large text on a short phone), it is not shown. Not shown at 500 dp high or less.
 
 **500 dp high or less (held sideways, small split sizes)**
 
@@ -106,7 +106,7 @@ No new words. 1 px on the page is 1 dp here; text sizes are in sp, so they follo
 **Large text and screen readers**
 
 - At the phone's largest text size nothing overlaps and both buttons are whole and pressable; the room above the dock scrolls if the caller does not fit.
-- Each button is one control with one name ("Decline", "Accept"); the word under it is not read a second time. The name is read as "Incoming call from …", as today. Rings, initials and icons are not read out.
+- Each button is one control with one name ("Decline", "Accept"); the word under it is not read a second time. The name is read as "Incoming call from …", as today. Rings, initials and icons are not read out; ClarityPledge is.
 
 ## Risks / Non-Goals
 
@@ -127,21 +127,27 @@ No new words. 1 px on the page is 1 dp here; text sizes are in sp, so they follo
 
 ## Acceptance Criteria
 
-- [ ] On a real locked phone, a voice call shows the screen in the UI Contract, with a caller photo and without one, and two pictures, locked and in-app, from the same caller and phone agree on every line of the UI Contract apart from its listed differences.
-- [ ] The same for a video call, with the camera icon on Accept and beside "Video call…".
-- [ ] Accept on the locked phone asks to unlock, opens the chat, and the call connects.
-- [ ] Decline on the locked phone ends the call without unlocking, and the caller sees "Call declined".
-- [ ] When the caller gives up, and when nobody answers, the screen closes by itself.
-- [ ] Held sideways, on a small screen size, and at the largest text size, the caller is readable and both buttons are whole and work.
-- [ ] A screen reader reads the caller and the call type and finds two buttons, "Decline" and "Accept".
-- [ ] With a photo address that never answers, the screen appears at once with initials and both buttons work.
-- [x] The founder has decided about "Clarity Pledge" and approved the side-by-side pictures. Both on 2026-12-27.
+- [x] On a real locked phone, a voice call shows the screen in the UI Contract, with a caller photo and without one, and two pictures, locked and in-app, from the same caller and phone agree on every line of the UI Contract apart from its listed differences.
+- [x] The same for a video call, with the camera icon on Accept and beside "Video call…".
+- [x] Accept on the locked phone asks to unlock, opens the chat, and the call connects.
+- [x] Decline on the locked phone ends the call without unlocking, and the caller sees "Call declined".
+- [x] When the caller gives up, and when nobody answers, the screen closes by itself.
+- [x] Held sideways, on a small screen size, and at the largest text size, the caller is readable and both buttons are whole and work.
+- [x] A screen reader reads the caller and the call type and finds two buttons, "Decline" and "Accept". Checked in what Android hands to a screen reader; not heard in TalkBack.
+- [x] With a photo address that never answers, the screen appears at once with initials and both buttons work.
+- [x] The founder has decided about the product's name on this screen and approved the side-by-side pictures. Both on 2026-12-27.
+
+**How this was checked (S22 Ultra, 2026-12-28)**
+
+- Real calls to the locked phone, without a caller photo (`e2e/p1943-locked-call.spec.ts`): voice accepted and connected, video declined, caller gave up, nobody answered (closed after about 42 s).
+- Made-up calls on a temporary build that differs only in letting the computer open the screen and in one photo address that never answers: the caller photo, voice and video, over the lock; the photo that never answers, and sideways, each with Accept (the unlock question appears) and Decline (closes, still locked).
+- The same temporary build over the lock, at the largest text size, at normal width and at 320 dp wide: Accept and Decline pressed, each did its job.
 
 ## Done-When
 
-- [ ] The automated check passes, and fails when a colour or a word is changed on one side only.
-- [ ] The app's existing native unit tests and both builds (test app, store app) pass.
-- [ ] On main, unpushed until the founder says so, ready for the next app version.
+- [x] The automated check passes, and fails when a colour or a word is changed on one side only.
+- [x] The app's existing native unit tests and both builds (test app, store app) pass.
+- [x] Ready for the next app version: rebased onto main on 2026-12-28, checks and builds pass there. After the merge it stays unpushed until the founder says so.
 
 ## Alternatives Considered
 
