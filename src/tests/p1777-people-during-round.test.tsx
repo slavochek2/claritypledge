@@ -92,7 +92,7 @@ function makeDraftGame(): ListeningGameState {
     drafting: true, draftPartnerId: 'u2', draftPointId: null, draftStoryId: null, declineFormOpen: false, ringingUserId: null,
     busyAction: null, endAskedFor: null, roundsLoaded: true, openDraft: vi.fn(), cancelDraft: vi.fn(), selectDraftPartner: vi.fn(),
     selectDraftTopic: vi.fn(), submitDraftStart: noop(), startFromPoint: vi.fn(), accept: noop(), decline: noop(),
-    cancelRound: noop(), ring: noop(), submitRating: noop(), queueSliderValue: vi.fn(), commitSliderValue: noop(),
+    cancelRound: noop(), ring: noop(), submitRating: noop(),
     endRound: noop(), endOnLeave: noop(), askEndRound: vi.fn(), dismissEndAsk: vi.fn(), refresh: noop(),
     optInFromCall: vi.fn(), setOptInChoice: vi.fn(),
   } as unknown as ListeningGameState;

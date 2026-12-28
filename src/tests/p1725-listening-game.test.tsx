@@ -205,8 +205,6 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
     cancelRound: noop,
     ring: noop,
     submitRating: noop,
-    queueSliderValue: vi.fn(),
-    commitSliderValue: noop,
     endRound: noop,
     endOnLeave: noop,
     endAskedFor: null,

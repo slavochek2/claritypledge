@@ -22,7 +22,6 @@ import {
   onListeningCheck,
   onListeningRound,
   submitListeningRating,
-  updateListeningSlider,
   upsertListeningCheck,
   type ListeningCheck,
   type ListeningRound,
@@ -32,6 +31,7 @@ import { usePageVisible } from '../chat-hooks';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 import { CALL_SCREEN_COPY } from './call-screen-copy';
 import { useListeningGameContext } from './ListeningGameContext';
+import { useSliderSaver } from '@/app/hooks/use-slider-saver';
 import { ActivePreRevealSection, PendingView, PostRevealLiveSliders } from './ListeningRoundSections';
 import { ListeningPanelHeader } from './ListeningPanelHeader';
 import { ListeningRoundPanel } from './ListeningRoundPanel';
@@ -155,22 +155,14 @@ function useThreadHandlers(
       await fn();
     } catch (err) {
       const msg = (err instanceof Error ? err.message : 'Action failed').replace(/^listening_game:\s*/i, '');
-      if (key !== 'slider' || !/not active|has ended|already closed|call ending/i.test(msg)) toast.error(msg);
+      toast.error(msg);
     } finally {
       setLocalBusy(null);
     }
   }, []);
   const id = round?.id ?? '';
-  const commitRef = useRef<(val: number) => void>(() => {});
-  commitRef.current = (val: number) => {
-    if (!id) return;
-    if (liveGame) return void liveGame.commitSliderValue(id, val);
-    void runDirect('slider', async () => {
-      const updated = await updateListeningSlider(id, val);
-      standalone.setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, updated));
-    });
-  };
-  const onCommitSlider = useCallback((val: number) => commitRef.current(val), []);
+  // P1950: outside the call, or on another device, this view keeps its own.
+  const ownSlider = useSliderSaver(false, (updated) => standalone.setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, updated)));
 
   return {
     busy: liveGame?.busyAction ?? localBusy,
@@ -204,7 +196,7 @@ function useThreadHandlers(
         standalone.setFetchedChecks((prev) => upsertListeningCheck(prev, res.check));
       });
     },
-    onCommitSlider,
+    slider: liveGame?.slider ?? ownSlider,
   };
 }
 
@@ -217,7 +209,7 @@ function terminalLine(round: ListeningRound, ran: boolean, nameOf: (id: string) 
 }
 
 function RoundBodyContent({
-  round, check1, checks, revealed, viewerId, nameOf, handlers, declineReason, onQueueSlider, topicPreview, onCelebrating, ran,
+  round, check1, checks, revealed, viewerId, nameOf, handlers, declineReason, topicPreview, onCelebrating, ran,
 }: {
   round: ListeningRound;
   check1: ListeningCheck | null;
@@ -227,7 +219,6 @@ function RoundBodyContent({
   nameOf: (id: string) => string;
   handlers: ReturnType<typeof useThreadHandlers>;
   declineReason: string | null;
-  onQueueSlider: (v: number) => void;
   topicPreview: RoundTopicPreview | null;
   onCelebrating: (shown: boolean) => void;
   /** It was running while this view showed it. */
@@ -243,7 +234,7 @@ function RoundBodyContent({
   const body = () => {
     if (round.status === 'pending') return <PendingView round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} topic={topic} />;
     if ((round.status === 'active' || round.status === 'ended') && revealed && check1) {
-      return <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onCelebrating={onCelebrating} topic={topic} notice={notice} ran={ran} />;
+      return <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} slider={handlers.slider} onCelebrating={onCelebrating} topic={topic} notice={notice} ran={ran} />;
     }
     if (round.status === 'active') return <ActivePreRevealSection round={round} check1={check1} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} topic={topic} cardTopic={<RoundTopic inCard round={round} viewerId={viewerId} topicPreview={topicPreview} />} />;
     return <RoundInfo>{notice}{topic}</RoundInfo>;
@@ -347,7 +338,6 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
           handlers={handlers}
           declineReason={declineReason}
           onCelebrating={onCelebrating}
-          onQueueSlider={(v) => liveGame?.queueSliderValue(round.id, v)}
           ran={ran}
           topicPreview={topicPreview}
         />

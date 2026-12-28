@@ -4,6 +4,7 @@
  * the slider's ends stand under it. D121 is in p1857-round8-marks-and-notice, D124 in p1767-listening-polish, D127 (a real
  * layout) in e2e/p1857-call-layout.
  */
+import { quietSliderSaver } from '@/tests/helpers/quiet-slider-saver';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -98,8 +99,8 @@ describe('D123: a story shows none of its text until it is opened, in every step
       'you asked, waiting': <PendingView round={r({ status: 'pending', speakerId: 'u1', partnerId: 'u2' })} viewerId="u1" busy={null} nameOf={nameOf} onCancel={vi.fn()} onNotNow={vi.fn()} topic={topicFor(r(), kind)} />,
       'your number': <ActivePreRevealSection round={r()} check1={check({ listenerAnswered: false })} viewerId="u1" busy={null} nameOf={nameOf} onSubmitRating={vi.fn()} topic={topicFor(r(), kind)} cardTopic={topicFor(r(), kind, true)} />,
       'you answered': <ActivePreRevealSection round={r()} check1={check({ speakerAnswered: false })} viewerId="u1" busy={null} nameOf={nameOf} onSubmitRating={vi.fn()} topic={topicFor(r(), kind)} />,
-      'both answered': <PostRevealLiveSliders round={r()} check1={check()} viewerId="u1" nameOf={nameOf} onQueueSlider={vi.fn()} onCommitSlider={vi.fn()} topic={topicFor(r(), kind)} />,
-      ended: <PostRevealLiveSliders round={r({ status: 'ended' })} check1={check()} viewerId="u1" nameOf={nameOf} onQueueSlider={vi.fn()} onCommitSlider={vi.fn()} topic={topicFor(r(), kind)} />,
+      'both answered': <PostRevealLiveSliders round={r()} check1={check()} viewerId="u1" nameOf={nameOf} slider={quietSliderSaver()} topic={topicFor(r(), kind)} />,
+      ended: <PostRevealLiveSliders round={r({ status: 'ended' })} check1={check()} viewerId="u1" nameOf={nameOf} slider={quietSliderSaver()} topic={topicFor(r(), kind)} />,
     };
   };
 
@@ -157,7 +158,7 @@ describe('D126: the ends of the scale stand under the slider', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
     expect(within(row).getByTestId('rating-empty-hint')).toBeInTheDocument();
     cleanup();
-    render(<PostRevealLiveSliders round={round()} check1={check()} viewerId="u1" nameOf={nameOf} onQueueSlider={vi.fn()} onCommitSlider={vi.fn()} />);
+    render(<PostRevealLiveSliders round={round()} check1={check()} viewerId="u1" nameOf={nameOf} slider={quietSliderSaver()} />);
     expect(after(screen.getByRole('slider'), screen.getByTestId('listening-slider-ends'))).toBe(true);
   });
 

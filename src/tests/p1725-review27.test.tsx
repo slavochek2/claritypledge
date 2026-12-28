@@ -10,6 +10,7 @@ import { useRestorePanelAfterRound } from '@/app/components/calls/use-round-pane
 import { OptInMark } from '@/app/components/calls/call-tile-principle';
 import { CallTileView } from '@/app/components/calls/call-tile';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
+import { createSliderSaver } from '@/app/hooks/slider-saver';
 import { PostRevealLiveSliders } from '@/app/pages/chat/call/ListeningRoundSections';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
@@ -61,7 +62,7 @@ vi.mock('@/app/hooks/use-listening-actions', () => ({ useListeningActions: () =>
 vi.mock('@/app/hooks/use-listening-sync', () => {
   const ring = { ringingUserId: null, seenRingSeq: { current: 0 }, triggerRingFeedback: vi.fn() };
   const refs = {};
-  const loader = { loadState: vi.fn(), flushPendingSlider: vi.fn() };
+  const loader = { loadState: vi.fn() };
   return {
     useRingFeedback: () => ring,
     useListeningRefs: () => refs,
@@ -120,7 +121,7 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
     drafting: false, draftPartnerId: null, draftPointId: null, draftStoryId: null, declineFormOpen: false, ringingUserId: null,
     busyAction: null, endAskedFor: null, roundsLoaded: true, openDraft: vi.fn(), cancelDraft: vi.fn(), selectDraftPartner: vi.fn(),
     selectDraftTopic: vi.fn(), submitDraftStart: noop(), startFromPoint: vi.fn(), accept: noop(), decline: noop(),
-    cancelRound: noop(), ring: noop(), submitRating: noop(), queueSliderValue: vi.fn(), commitSliderValue: noop(),
+    cancelRound: noop(), ring: noop(), submitRating: noop(),
     endRound: noop(), askEndRound: vi.fn(), dismissEndAsk: vi.fn(), refresh: noop(),
     ...overrides,
   } as unknown as ListeningGameState;
@@ -128,48 +129,38 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
 
 const nameOf = (id: string) => AUTHORS[id]?.name ?? 'P';
 
-describe('own slider echo window', () => {
-  const ui = (r: ListeningRound) => (
-    <PostRevealLiveSliders round={r} check1={makeCheck()} viewerId="u2" nameOf={nameOf} onQueueSlider={vi.fn()} onCommitSlider={vi.fn()} />
-  );
+// Changed (P1950): the four-second window is gone. Your number stays until the server has stored it, and a save that
+// fails says so instead of moving the slider back. The echo case is in p1725-review26, the network cases in p1950-*.
+describe('own slider and the server', () => {
+  const setup = (send: () => Promise<ListeningRound>) => {
+    const saver = createSliderSaver({ send, onSaved: vi.fn(), onRefused: vi.fn(), inCall: true });
+    const ui = (r: ListeningRound) => <PostRevealLiveSliders round={r} check1={makeCheck()} viewerId="u2" nameOf={nameOf} slider={saver} />;
+    return { saver, ui };
+  };
   const now = () => screen.getByRole('slider').getAttribute('aria-valuenow');
   const key = (k: string) => fireEvent.keyDown(screen.getByRole('slider'), { key: k });
+  const round = makeRound({ status: 'active', speakerSlider: 5, listenerSlider: 6 });
 
-  it('Review 27: after the window the server value wins, even when the acknowledgment never changed the number', () => {
-    vi.useFakeTimers();
-    const round = makeRound({ status: 'active', speakerSlider: 5, listenerSlider: 6 });
+  it('Review 27: once stored, the server value wins, even when the acknowledgment never changed the number', async () => {
+    const { saver, ui } = setup(async () => round);
     const { rerender } = render(ui(round));
     key('ArrowRight');
     key('ArrowLeft');
-    expect(now()).toBe('6');
     rerender(ui({ ...round, listenerSlider: 4 }));
     expect(now()).toBe('6');
-    act(() => { vi.advanceTimersByTime(4100); });
+    await act(async () => { saver.save(); });
     expect(now()).toBe('4');
   });
 
-  it('Review 27: a save that never lands lets the slider fall back to the server value after the window', () => {
-    vi.useFakeTimers();
-    render(ui(makeRound({ status: 'active', speakerSlider: 5, listenerSlider: 6 })));
+  it('Review 27, P1950: a save that never lands leaves the number and says it is not saved', async () => {
+    const { saver, ui } = setup(() => Promise.reject(new Error('Failed to fetch')));
+    render(ui(round));
     key('ArrowRight');
     key('ArrowRight');
+    expect(screen.getByTestId('listening-slider-unsaved')).toHaveTextContent('');
+    await act(async () => { saver.save(); });
     expect(now()).toBe('8');
-    act(() => { vi.advanceTimersByTime(4100); });
-    expect(now()).toBe('6');
-  });
-
-  it('Review 27: an echo of 7 is ignored, 8 is accepted, then a later 4 follows at once', () => {
-    vi.useFakeTimers();
-    const round = makeRound({ status: 'active', speakerSlider: 5, listenerSlider: 6 });
-    const { rerender } = render(ui(round));
-    key('ArrowRight');
-    key('ArrowRight');
-    rerender(ui({ ...round, listenerSlider: 7 }));
-    expect(now()).toBe('8');
-    rerender(ui({ ...round, listenerSlider: 8 }));
-    expect(now()).toBe('8');
-    rerender(ui({ ...round, listenerSlider: 4 }));
-    expect(now()).toBe('4');
+    expect(screen.getByTestId('listening-slider-unsaved')).toHaveTextContent('Not saved yet');
   });
 });
 

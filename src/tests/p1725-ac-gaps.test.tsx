@@ -3,6 +3,7 @@
  * @description P1725 acceptance-criteria gaps (UAT round 2 + 3 wording): one asserting test per claim the code
  * implements. Each `it` names its spec line. Claims the code does not implement as worded are reported, not tested.
  */
+import { quietSliderSaver } from '@/tests/helpers/quiet-slider-saver';
 import { MemoryRouter } from 'react-router-dom';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { getMyRoomStatus, joinEventRoom, setRoomOptIn } from '@/app/data/event-room-service';
@@ -162,7 +163,7 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
     drafting: false, draftPartnerId: null, draftPointId: null, draftStoryId: null, declineFormOpen: false, ringingUserId: null,
     busyAction: null, endAskedFor: null, roundsLoaded: true, openDraft: vi.fn(), cancelDraft: vi.fn(), selectDraftPartner: vi.fn(),
     selectDraftTopic: vi.fn(), submitDraftStart: noop(), startFromPoint: vi.fn(), accept: noop(), decline: noop(),
-    cancelRound: noop(), ring: noop(), submitRating: noop(), queueSliderValue: vi.fn(), commitSliderValue: noop(),
+    cancelRound: noop(), ring: noop(), submitRating: noop(),
     endRound: noop(), endOnLeave: noop(), askEndRound: vi.fn(), dismissEndAsk: vi.fn(), refresh: noop(),
     optInFromCall: vi.fn(), setOptInChoice: vi.fn(),
     ...overrides,
@@ -569,8 +570,7 @@ describe('P1725 AC gaps: opting out and starting a round (AC 243, 244, 248)', ()
     checksByRound: new Map<string, ListeningCheck[]>(),
     draft: { draftPartnerId: 'u2', draftPointId: null, draftStoryId: null, clearDraft: vi.fn() },
     setRounds: vi.fn(), setChecksByRound: vi.fn(), setDeclineFormOpen: vi.fn(),
-    prevRoundStatus: { current: new Map() }, pendingSliderRef: { current: null as { roundId: string; value: number } | null },
-    lastFlushedSliderRef: { current: null }, sliderWriteSeqRef: { current: 0 }, onOpenThreadRef: { current: undefined },
+    prevRoundStatus: { current: new Map() }, slider: quietSliderSaver(), onOpenThreadRef: { current: undefined },
     triggerRingFeedback: vi.fn(), loadState: vi.fn().mockResolvedValue(undefined),
     ...over,
   });
@@ -594,15 +594,15 @@ describe('P1725 AC gaps: opting out and starting a round (AC 243, 244, 248)', ()
     const updated = { ...round, status: 'ended' as const };
     h.endListeningRound.mockResolvedValue(updated);
     const opts = actionsOpts({ rounds: [round], openRound: round, activeRound: round, checksByRound: new Map([['r1', [check]]]) });
-    opts.pendingSliderRef.current = { roundId: 'r1', value: 7 };
+    opts.slider.move('r1', 7);
     const { result } = renderHook(() => useListeningActions(opts as never));
     await act(async () => { await result.current.endRound('r1'); });
     expect(h.endListeningRound).toHaveBeenCalledTimes(1);
     expect(h.endListeningRound).toHaveBeenCalledWith('r1', 'ended', 7);
     expect(h.updateListeningSlider).not.toHaveBeenCalled();
-    expect(opts.pendingSliderRef.current).toBeNull();
+    expect(opts.slider.pendingFor('r1')).toBeNull();
     // A pending value for another round is not sent.
-    opts.pendingSliderRef.current = { roundId: 'other', value: 2 };
+    opts.slider.move('other', 2);
     await act(async () => { await result.current.endRound('r1'); });
     expect(h.endListeningRound).toHaveBeenLastCalledWith('r1', 'ended', null);
   });

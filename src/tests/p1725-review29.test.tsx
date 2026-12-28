@@ -31,7 +31,7 @@ vi.mock('@/app/hooks/use-listening-actions', () => ({ useListeningActions: () =>
 vi.mock('@/app/hooks/use-listening-sync', () => {
   const ring = { ringingUserId: null, seenRingSeq: { current: 0 }, triggerRingFeedback: vi.fn() };
   const refs = {};
-  const loader = { loadState: vi.fn(), flushPendingSlider: vi.fn() };
+  const loader = { loadState: vi.fn() };
   return {
     useRingFeedback: () => ring,
     useListeningRefs: () => refs,
@@ -77,7 +77,7 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
     drafting: false, draftPartnerId: null, draftPointId: null, draftStoryId: null, declineFormOpen: false, ringingUserId: null,
     busyAction: null, endAskedFor: null, roundsLoaded: true, openDraft: vi.fn(), cancelDraft: vi.fn(), selectDraftPartner: vi.fn(),
     selectDraftTopic: vi.fn(), submitDraftStart: noop(), startFromPoint: vi.fn(), accept: noop(), decline: noop(),
-    cancelRound: noop(), ring: noop(), submitRating: noop(), queueSliderValue: vi.fn(), commitSliderValue: noop(),
+    cancelRound: noop(), ring: noop(), submitRating: noop(),
     endRound: noop(), askEndRound: vi.fn(), dismissEndAsk: vi.fn(), refresh: noop(),
     ...overrides,
   } as unknown as ListeningGameState;

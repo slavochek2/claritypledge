@@ -2,6 +2,7 @@
  * @file fixture-data.ts
  * @description The gate fixture's fake people, round, checks and game state (GateFixture.tsx). Obviously fake values only.
  */
+import { createSliderSaver } from '@/app/hooks/slider-saver';
 import type { ChatSummary } from '@/app/data/chat-service';
 import type { CallTile, UseCall } from '@/lib/calls/use-call';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
@@ -189,6 +190,9 @@ export function buildFixtureChecks(phase: string, openRound: ListeningRound | nu
   ];
 }
 
+/** P1950: no save lands here, so a moved slider stays and shows "Not saved yet". */
+const offlineSlider = createSliderSaver({ send: () => Promise.reject(new Error('offline')), onSaved: () => {}, onRefused: () => {}, inCall: true });
+
 export function buildFixtureGame(phase: string, openRound: ListeningRound | null, checks: ListeningCheck[]): ListeningGameState {
   const noop = async () => {};
   const yes = async () => true;
@@ -229,8 +233,7 @@ export function buildFixtureGame(phase: string, openRound: ListeningRound | null
     cancelRound: noop,
     ring: noop,
     submitRating: noop,
-    queueSliderValue: () => {},
-    commitSliderValue: noop,
+    slider: offlineSlider,
     endRound: noop,
     endOnLeave: noop,
     endAskedFor: null,

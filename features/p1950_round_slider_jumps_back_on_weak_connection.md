@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 471
 severity: high
@@ -10,8 +10,8 @@ exec_model: opus
 exec_effort: high
 tags: [calls, listening-round, slider, network]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug, reproduce]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: src/tests/p1950-slider-keeps-unsaved-value.test.tsx
   root_cause: "useLocalSlider guesses whether a save landed from a 4 s timer; saves are sent in parallel and a failed one is never retried"
@@ -67,7 +67,7 @@ What the call of 2026-12-28 shows (round `02da3fd8-fc50-4190-b66c-e9ac239f8de8`)
 
 ## Expected Behavior
 
-The slider stays where the person put it. A save that fails is sent again until it lands. While it keeps failing, a small "Not saved yet" is shown by the slider.
+The slider stays where the person put it. A save that fails is sent again until it lands. While it keeps failing, a small "Not saved yet" is shown by the slider ("Not saved" on a screen 700 px high or less, where there is no room for more).
 
 ## Actual Behavior
 

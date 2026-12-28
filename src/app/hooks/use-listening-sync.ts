@@ -1,6 +1,6 @@
 /**
  * @file use-listening-sync.ts
- * @description P1725: Realtime sync, snapshot loader, tab-hide slider flush, and ring bell
+ * @description P1725: Realtime sync, snapshot loader, tab-hide slider save, and ring bell
  * highlight hook extracted from use-listening-game.ts for quality-ratchet limits.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -11,7 +11,6 @@ import {
   isRoundUpdateApplied,
   onListeningCheck,
   onListeningRound,
-  updateListeningSlider,
   upsertListeningRound,
   type ListeningCheck,
   type ListeningRound,
@@ -24,12 +23,10 @@ import {
   mergeRoundSnapshot,
   upsertCheckInMap,
 } from './use-listening-round-events';
+import type { SliderSaver } from './slider-saver';
 
 export interface ListeningRefs {
   roundsRef: React.MutableRefObject<ListeningRound[]>;
-  pendingSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
-  lastFlushedSliderRef: React.MutableRefObject<{ roundId: string; value: number; seq: number } | null>;
-  sliderWriteSeqRef: React.MutableRefObject<number>;
   prevRoundStatus: React.MutableRefObject<Map<string, ListeningRound['status']>>;
   staleWhileHiddenRef: React.MutableRefObject<boolean>;
   authorNamesRef: React.MutableRefObject<Record<string, string>>;
@@ -42,9 +39,6 @@ export function useListeningRefs(
   onOpenThread?: (rootId: string, status?: ListeningRound['status']) => void,
 ): ListeningRefs {
   const prevRoundStatus = useRef<Map<string, ListeningRound['status']>>(new Map());
-  const pendingSliderRef = useRef<{ roundId: string; value: number } | null>(null);
-  const lastFlushedSliderRef = useRef<{ roundId: string; value: number; seq: number } | null>(null);
-  const sliderWriteSeqRef = useRef(0);
   const roundsRef = useRef<ListeningRound[]>(rounds);
   roundsRef.current = rounds;
   const staleWhileHiddenRef = useRef(false);
@@ -52,7 +46,7 @@ export function useListeningRefs(
   authorNamesRef.current = authorNames;
   const onOpenThreadRef = useRef(onOpenThread);
   onOpenThreadRef.current = onOpenThread;
-  return { roundsRef, pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, prevRoundStatus, staleWhileHiddenRef, authorNamesRef, onOpenThreadRef };
+  return { roundsRef, prevRoundStatus, staleWhileHiddenRef, authorNamesRef, onOpenThreadRef };
 }
 
 const RING_HIGHLIGHT_MS = 3500;
@@ -83,10 +77,10 @@ export function useListeningLoader(opts: {
   setChecksByRound: React.Dispatch<React.SetStateAction<Map<string, ListeningCheck[]>>>;
   /** Called after each successful read of the rounds (P1725 UAT 3: the panel restore waits for the first). */
   onLoaded?: () => void;
-} & Pick<ListeningRefs, 'prevRoundStatus' | 'staleWhileHiddenRef' | 'pendingSliderRef' | 'lastFlushedSliderRef' | 'sliderWriteSeqRef'>) {
+} & Pick<ListeningRefs, 'prevRoundStatus' | 'staleWhileHiddenRef'>) {
   const {
     enabled, conversationId, seenRingSeq, prevRoundStatus, staleWhileHiddenRef,
-    pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, setRounds, setChecksByRound, onLoaded,
+    setRounds, setChecksByRound, onLoaded,
   } = opts;
   // Review rounds 30 to 32 (Codex): each change of call is a new visit. A loader made for an earlier call (an action's
   // late recovery calls the old one) reads nothing, and a read that answers in a later visit is dropped, returning to
@@ -115,23 +109,7 @@ export function useListeningLoader(opts: {
     }
   }, [enabled, conversationId, seenRingSeq, prevRoundStatus, staleWhileHiddenRef, setRounds, setChecksByRound, onLoaded]);
 
-  const flushPendingSlider = useCallback(async () => {
-    const pending = pendingSliderRef.current;
-    if (!pending) return;
-    const seq = ++sliderWriteSeqRef.current;
-    try {
-      const updated = await updateListeningSlider(pending.roundId, pending.value);
-      if (sliderWriteSeqRef.current === seq) {
-        lastFlushedSliderRef.current = { ...pending, seq };
-      }
-      if (pendingSliderRef.current?.roundId === pending.roundId && pendingSliderRef.current.value === pending.value) {
-        pendingSliderRef.current = null;
-      }
-      setRounds((prev) => upsertListeningRound(prev, updated));
-    } catch { /* non-blocking background flush; pendingSliderRef stays set so debounce/End retries */ }
-  }, [pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, setRounds]);
-
-  return { loadState, flushPendingSlider };
+  return { loadState };
 }
 
 export function useListeningRealtimeSync(opts: {
@@ -139,7 +117,7 @@ export function useListeningRealtimeSync(opts: {
   conversationId: string | null;
   userId: string | null;
   loadState: () => Promise<void>;
-  flushPendingSlider: () => Promise<void>;
+  slider: SliderSaver;
   triggerRingFeedback: (round: ListeningRound, uid: string) => void;
   clearDraft: () => void;
   setRounds: React.Dispatch<React.SetStateAction<ListeningRound[]>>;
@@ -149,12 +127,11 @@ export function useListeningRealtimeSync(opts: {
   /** D74: the round's own view is on screen. Stable. */
   isRoundShown?: (rootId: string) => boolean;
 } & Pick<ListeningRefs,
-  'roundsRef' | 'pendingSliderRef' | 'lastFlushedSliderRef' | 'prevRoundStatus' | 'staleWhileHiddenRef'
-  | 'authorNamesRef' | 'onOpenThreadRef'>) {
+  'roundsRef' | 'prevRoundStatus' | 'staleWhileHiddenRef' | 'authorNamesRef' | 'onOpenThreadRef'>) {
   const {
-    enabled, conversationId, userId, loadState, flushPendingSlider, triggerRingFeedback, clearDraft,
+    enabled, conversationId, userId, loadState, slider, triggerRingFeedback, clearDraft,
     setRounds, setChecksByRound, setDeclineFormOpen,
-    roundsRef, pendingSliderRef, lastFlushedSliderRef, seenRingSeq, prevRoundStatus, staleWhileHiddenRef,
+    roundsRef, seenRingSeq, prevRoundStatus, staleWhileHiddenRef,
     authorNamesRef, onOpenThreadRef, isRoundShown,
   } = opts;
   // Review round 30 (Codex): a different call on the same mounted screen starts from nothing, as a disabled game does,
@@ -169,8 +146,7 @@ export function useListeningRealtimeSync(opts: {
       setChecksByRound(new Map());
       clearDraft();
       setDeclineFormOpen(false);
-      pendingSliderRef.current = null;
-      lastFlushedSliderRef.current = null;
+      slider.reset();
       seenRingSeq.current.clear();
       prevRoundStatus.current.clear();
       staleWhileHiddenRef.current = false;
@@ -196,18 +172,17 @@ export function useListeningRealtimeSync(opts: {
         clearDraft,
         closeDeclineForm: () => setDeclineFormOpen(false),
         isRoundShown,
-        clearPendingSlider: (endedRoundId) => {
-          if (pendingSliderRef.current?.roundId === endedRoundId) pendingSliderRef.current = null;
-        },
+        clearPendingSlider: slider.drop,
       });
     });
     const unsubCheck = onListeningCheck((incoming) => {
       if (incoming.conversationId === conversationId) setChecksByRound((prev) => upsertCheckInMap(prev, incoming));
     });
-    const unsubResync = onChatResync(refreshIfVisible);
+    const unsubResync = onChatResync(() => { slider.save(); refreshIfVisible(); });
     const onVisibility = () => {
-      if (isHidden()) void flushPendingSlider();
-      else if (staleWhileHiddenRef.current) refreshIfVisible();
+      // Hiding: before the tab stops running. Back: what failed meanwhile goes now, not at its next try.
+      slider.save();
+      if (!isHidden() && staleWhileHiddenRef.current) refreshIfVisible();
     };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
     return () => {
@@ -217,9 +192,9 @@ export function useListeningRealtimeSync(opts: {
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [
-    enabled, conversationId, userId, loadState, flushPendingSlider, triggerRingFeedback, clearDraft,
+    enabled, conversationId, userId, loadState, slider, triggerRingFeedback, clearDraft,
     setRounds, setChecksByRound, setDeclineFormOpen,
-    roundsRef, pendingSliderRef, lastFlushedSliderRef, seenRingSeq, prevRoundStatus, staleWhileHiddenRef,
+    roundsRef, seenRingSeq, prevRoundStatus, staleWhileHiddenRef,
     authorNamesRef, onOpenThreadRef, isRoundShown,
   ]);
 }

@@ -4,6 +4,7 @@
  * running count), absent when not earned or when the read failed (the 10/10 view stays), and not requested until the
  * server has verified the 10/10.
  */
+import { quietSliderSaver } from '@/tests/helpers/quiet-slider-saver';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -48,8 +49,7 @@ function view(round: ListeningRound, viewerId = 'user-id-1') {
         check1={makeCheck()}
         viewerId={viewerId}
         nameOf={(id) => (id === 'user-id-1' ? 'Elif' : 'Tessa')}
-        onQueueSlider={vi.fn()}
-        onCommitSlider={vi.fn()}
+        slider={quietSliderSaver()}
         ending={false}
       />
     </MemoryRouter>

@@ -253,8 +253,8 @@ describe('an answer to a request that was cancelled a moment before', () => {
   const actions = (loadState: () => Promise<void>) => renderHook(() => useListeningActions({
     conversationId: 'c1', userId: ME, isHost: false, rounds: [], openRound: null, activeRound: null, checksByRound: new Map(),
     draft: { clearDraft: vi.fn() }, setRounds: vi.fn(), setChecksByRound: vi.fn(), setDeclineFormOpen: vi.fn(),
-    roundsRef: { current: [] }, prevRoundStatus: { current: new Map() }, pendingSliderRef: { current: null }, lastFlushedSliderRef: { current: null },
-    sliderWriteSeqRef: { current: 0 }, onOpenThreadRef: { current: undefined }, triggerRingFeedback: vi.fn(), loadState,
+    roundsRef: { current: [] }, prevRoundStatus: { current: new Map() },
+    onOpenThreadRef: { current: undefined }, triggerRingFeedback: vi.fn(), loadState,
   } as unknown as Parameters<typeof useListeningActions>[0]));
 
   it.each(['accept', 'decline'] as const)('%s: it is said in plain words, and what is true now is read again', async (what) => {
@@ -284,8 +284,8 @@ describe('the server\'s reply arrives after the news that the round is already o
       conversationId: 'c1', userId: ME, isHost: false, rounds: [], openRound: null, activeRound: null, checksByRound: new Map(),
       draft: { clearDraft: vi.fn() }, setRounds: set, setChecksByRound: vi.fn(), setDeclineFormOpen: vi.fn(),
       roundsRef: { current: read ? [round({ status: read as ListeningRound['status'] })] : [] },
-      prevRoundStatus: prev, pendingSliderRef: { current: null }, lastFlushedSliderRef: { current: null },
-      sliderWriteSeqRef: { current: 0 }, onOpenThreadRef: { current: open }, triggerRingFeedback: vi.fn(), loadState: vi.fn(),
+      prevRoundStatus: prev,
+      onOpenThreadRef: { current: open }, triggerRingFeedback: vi.fn(), loadState: vi.fn(),
     } as unknown as Parameters<typeof useListeningActions>[0]));
     return { result, open, prev };
   };

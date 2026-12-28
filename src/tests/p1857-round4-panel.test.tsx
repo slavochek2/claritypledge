@@ -2,6 +2,7 @@
  * P1857 round 4, D53 and D54: in the round panel the information stands at the top with the question under it, End round
  * is alone at the bottom edge in every state, and the number question has no padding of its own.
  */
+import { quietSliderSaver } from '@/tests/helpers/quiet-slider-saver';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ListeningCheck, ListeningRound } from '@/app/data/call-listening-types';
@@ -23,7 +24,7 @@ const check = (over: Partial<ListeningCheck> = {}) =>
 const nameOf = (id: string) => (id === 'u1' ? 'Ada' : 'Ben');
 
 const sliders = (over: Partial<ListeningRound>, onCelebrating = vi.fn()) => (
-  <PostRevealLiveSliders round={round(over)} check1={check()} viewerId="u1" nameOf={nameOf} onQueueSlider={vi.fn()} onCommitSlider={vi.fn()} onCelebrating={onCelebrating} />
+  <PostRevealLiveSliders round={round(over)} check1={check()} viewerId="u1" nameOf={nameOf} slider={quietSliderSaver()} onCelebrating={onCelebrating} />
 );
 
 describe('D53: information at the top, End round alone at the bottom', () => {

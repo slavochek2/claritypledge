@@ -8,13 +8,15 @@
  * Each part says what is known (RoundInfo, at the top) and what to do (RoundActions, at the bottom edge) (P1857, D67);
  * End round is under them (ListeningRoundPanel.tsx).
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ComprehensionRatingCard, type ComprehensionRatingCardProps } from '@/app/components/shared/comprehension-rating-card';
 import { SliderTrack } from '@/app/components/partners/slider-track';
 import { getFirstName } from '@/app/components/partners/shared';
 import { cn } from '@/lib/utils';
+import type { SliderSaver } from '@/app/hooks/slider-saver';
+import { useOwnSlider } from '@/app/hooks/use-slider-saver';
 import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
 import { isInRoundPair, type ListeningCheck, type ListeningRound } from '@/app/data/call-listening-game';
 import { JourneyRow, RoundJourneyCard } from './RoundJourney';
@@ -205,53 +207,27 @@ function LegacyExtraChecksCard({ checks, nameOf }: { checks: readonly ListeningC
   );
 }
 
-/** How long after your last move the server's older values are treated as echoes of your own saves (300 ms debounce
- *  plus a round trip, with room). After it, the server's value wins, so a lost save or another device's change shows. */
-const OWN_SLIDER_ECHO_MS = 4000;
-
-/** Your own slider: shows your latest move at once; values the server confirms from moves you have already passed are
- *  ignored for a short window (review 26), which ends on its own (review 27: an acknowledgment that left the number
- *  unchanged, or a failed save, must not hold the slider forever). */
-function useLocalSlider(serverMine: number) {
-  const [local, setLocal] = useState(serverMine);
-  const lastServer = useRef(serverMine);
-  const ahead = useRef<number | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  useEffect(() => {
-    if (serverMine === lastServer.current) return;
-    lastServer.current = serverMine;
-    if (ahead.current !== null && serverMine !== ahead.current) return;
-    ahead.current = null;
-    clearTimeout(timer.current);
-    setLocal(serverMine);
-  }, [serverMine]);
-  const setMine = useCallback((v: number) => {
-    ahead.current = v;
-    setLocal(v);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      ahead.current = null;
-      setLocal(lastServer.current);
-    }, OWN_SLIDER_ECHO_MS);
-  }, []);
-  return [local, setMine] as const;
-}
-
 /** Your own slider. */
-function OwnSlider({ question, kind, value, onChange, onCommit }: {
+function OwnSlider({ question, kind, value, failing, onChange, onCommit }: {
   question: string;
   kind: RoundTopicKind;
   value: number;
+  /** P1950: the last try to store it failed. */
+  failing: boolean;
   onChange: (v: number) => void;
-  onCommit: (v: number) => void;
+  onCommit: () => void;
 }) {
   return (
     <div data-testid="listening-live-sliders" className="space-y-2 [@media(max-height:700px)]:space-y-0">
       <p className={questionClass(kind)}>{question}</p>
       <div className="flex items-center gap-3">
-        <div className="order-2 flex min-h-8 shrink-0 items-center justify-end" data-testid="listening-own-slider-row">
-          <span className="text-xl font-light tabular-nums text-gray-900 min-w-[3.25rem] text-right">{value}/10</span>
+        <div className="relative order-2 flex min-h-8 shrink-0 items-center justify-end" data-testid="listening-own-slider-row">
+          <span className={cn('text-xl font-light tabular-nums text-gray-900 min-w-[3.25rem] text-right', failing && '[@media(max-height:700px)]:pb-3 [@media(max-height:700px)]:text-base [@media(max-height:700px)]:leading-5')}>{value}/10</span>
+          {/* P1950: out of the flow, so the slider never moves under a finger when it comes or goes. Under the number; a short
+              screen has no room there (End round's edge cuts it), so the number gets smaller and the two share its place. */}
+          <span role="status" className="pointer-events-none absolute right-0 top-full whitespace-nowrap text-xs font-medium text-amber-700 [@media(max-height:700px)]:bottom-0 [@media(max-height:700px)]:top-auto [@media(max-height:700px)]:text-[10px] [@media(max-height:700px)]:leading-3" data-testid="listening-slider-unsaved">
+            {failing && <>{LISTENING_GAME_UI.sliderNotSaved}<span className="[@media(max-height:700px)]:hidden"> {LISTENING_GAME_UI.sliderNotSavedYet}</span></>}
+          </span>
         </div>
         <div className="min-w-0 flex-1">
           <SliderTrack value={value} onChange={onChange} onDebouncedChange={onCommit} debounceMs={300} ariaLabel={question} showValue={false} />
@@ -261,7 +237,8 @@ function OwnSlider({ question, kind, value, onChange, onCommit }: {
           They end where the slider does: the number beside it takes 3.25rem and the gap 0.75rem. */}
       <div className="mr-16 flex justify-between text-xs text-muted-foreground [@media(max-height:700px)]:hidden" data-testid="listening-slider-ends">
         <span>Not at all</span>
-        <span>Complete cognitive understanding</span>
+        {/* "Not saved yet" comes over its end: it gives way, and keeps its room. */}
+        <span className={cn(failing && 'invisible')}>Complete cognitive understanding</span>
       </div>
     </div>
   );
@@ -272,14 +249,13 @@ function roundViewer(isSpeaker: boolean, isPair: boolean): 'speaker' | 'listener
   return isPair ? 'listener' : 'watcher';
 }
 
-export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, nameOf, onQueueSlider, onCommitSlider, onCelebrating, topic, notice, ran = false }: {
+export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, nameOf, slider, onCelebrating, topic, notice, ran = false }: {
   round: ListeningRound;
   check1: ListeningCheck;
   checks?: readonly ListeningCheck[];
   viewerId: string;
   nameOf: (id: string) => string;
-  onQueueSlider: (value: number) => void;
-  onCommitSlider: (value: number) => void;
+  slider: SliderSaver;
   /** P1767: the 10/10 view is (or is no longer) on screen: ending from it asks nothing. */
   onCelebrating?: (shown: boolean) => void;
   /** The round's point or story, under the result (D67). */
@@ -297,11 +273,11 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
   const partnerName = isSpeaker ? listenerName : speakerName;
   const ownQuestion = isSpeaker ? LISTENING_GAME_UI.speakerQuestion : LISTENING_GAME_UI.listenerQuestion;
   const { serverBelief, serverConfidence } = resolveServerScores(round, check1, checks);
-  const [localSlider, setLocalSlider] = useLocalSlider(isSpeaker ? serverBelief : serverConfidence);
+  const own = useOwnSlider(slider, round.id, isSpeaker ? serverBelief : serverConfidence);
 
   const isLivePair = round.status === 'active' && isPair;
-  const belief = isLivePair && isSpeaker ? localSlider : serverBelief;
-  const confidence = isLivePair && !isSpeaker ? localSlider : serverConfidence;
+  const belief = isLivePair && isSpeaker ? own.value : serverBelief;
+  const confidence = isLivePair && !isSpeaker ? own.value : serverConfidence;
   const bothTen = belief === 10 && confidence === 10;
   const celebrating = isLivePair && bothTen;
   // Round 11, D124: at 10/10 what the round was about has done its work and goes, and it does not come back as the round ends
@@ -327,9 +303,10 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
           <OwnSlider
             question={ownQuestion(partnerName, kind)}
             kind={kind}
-            value={localSlider}
-            onChange={(v) => { setLocalSlider(v); onQueueSlider(v); }}
-            onCommit={onCommitSlider}
+            value={own.value}
+            failing={own.failing}
+            onChange={(v) => slider.move(round.id, v)}
+            onCommit={slider.save}
           />
         </RoundActions>
       )}

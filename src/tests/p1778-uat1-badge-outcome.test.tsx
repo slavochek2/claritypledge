@@ -5,6 +5,7 @@
  * and the Listener's one control that opens the understanding point so agreeing earns on the spot. The browser
  * never decides the badge: after a save or a server signal it only reads again.
  */
+import { quietSliderSaver } from '@/tests/helpers/quiet-slider-saver';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -61,8 +62,7 @@ function view(round: ListeningRound, viewerId = SPEAKER) {
         check1={makeCheck()}
         viewerId={viewerId}
         nameOf={(id) => (id === SPEAKER ? 'Elif Yilmaz' : 'tessa lang')}
-        onQueueSlider={vi.fn()}
-        onCommitSlider={vi.fn()}
+        slider={quietSliderSaver()}
         ending={false}
       />
     </MemoryRouter>

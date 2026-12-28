@@ -224,6 +224,9 @@ export const LISTENING_GAME_UI = {
   roundActiveBadge: 'Live', // [copy]
   roundPendingBadge: 'Requested', // [copy]
   roundEndedBadge: 'Ended', // [copy]
+  // P1950: beside your slider while the last try to store your number failed
+  sliderNotSaved: 'Not saved', // [copy]
+  sliderNotSavedYet: 'yet', // [copy] left out where there is no room (a screen 700 px high or less)
   liveSlidersHeading: 'Live understanding', // [copy]
   sharedUnderstanding: 'Shared understanding', // founder, P1767: the lower of the two numbers
   // P1783 (founder, 2026-12-04): the ⓘ next to Shared understanding. Short answer first, longer text on "Why?".

@@ -106,7 +106,7 @@ describe('P1725 review 30', () => {
     const ref = <T,>(current: T) => ({ current });
     const opts = {
       enabled: true, seenRingSeq: ref(new Map<string, number>()), prevRoundStatus: ref(new Map<string, ListeningRound['status']>()),
-      staleWhileHiddenRef: ref(false), pendingSliderRef: ref(null), lastFlushedSliderRef: ref(null), sliderWriteSeqRef: ref(0),
+      staleWhileHiddenRef: ref(false),
       setRounds, setChecksByRound: vi.fn(),
     };
     const { result, rerender } = renderHook(({ id }) => useListeningLoader({ ...opts, conversationId: id }), { initialProps: { id: 'c1' } });

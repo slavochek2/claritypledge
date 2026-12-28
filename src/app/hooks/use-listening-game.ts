@@ -3,12 +3,14 @@
  * @description P1725 (2026-12-02 redesign): realtime Listening Game state inside an event call.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ListeningCheck, ListeningRound } from '@/app/data/call-listening-game';
+import { upsertListeningRound, type ListeningCheck, type ListeningRound } from '@/app/data/call-listening-game';
 import { primeListeningBell } from '@/lib/calls/listening-bell';
 import { useMissingCheck } from './use-missing-check';
 import { useListeningRoster } from './use-listening-roster';
 import { useChatListeningRoster } from './use-chat-listening-roster';
 import { useListeningActions, type AskTopic } from './use-listening-actions';
+import type { SliderSaver } from './slider-saver';
+import { useSliderSaver } from './use-slider-saver';
 import { useListeningLoader, useListeningRealtimeSync, useListeningRefs, useRingFeedback } from './use-listening-sync';
 
 export interface ListeningGameState {
@@ -48,8 +50,8 @@ export interface ListeningGameState {
   cancelRound: (roundId: string) => Promise<void>;
   ring: () => Promise<void>;
   submitRating: (roundId: string, rating: number) => Promise<void>;
-  queueSliderValue: (roundId: string, value: number) => void;
-  commitSliderValue: (roundId: string, value: number) => Promise<void>;
+  /** P1950: your own slider's number until it is stored. */
+  slider: SliderSaver;
   endRound: (roundId: string) => Promise<void>;
   /** UAT 3: the round whose end awaits confirmation in its panel, or null. */
   endAskedFor: string | null;
@@ -170,20 +172,21 @@ export function useListeningGame(input: UseListeningGameInput): ListeningGameSta
   const [declineFormOpen, setDeclineFormOpen] = useState(false);
   const [roundsLoaded, markLoaded] = useRoomLoaded(enabled ? conversationId : null);
   const { ringingUserId, seenRingSeq, triggerRingFeedback } = useRingFeedback();
+  const slider = useSliderSaver(true, (round) => setRounds((prev) => upsertListeningRound(prev, round)));
   const refs = useListeningRefs(rounds, authorNames, onOpenThread);
   const openRound = useMemo(() => rounds.find((r) => r.status === 'pending' || r.status === 'active') ?? null, [rounds]);
   const activeRound = useMemo(() => (openRound?.status === 'active' ? openRound : null), [openRound]);
   const draft = useListeningDraft(Boolean(openRound), onOpenDraftPanel);
-  const { loadState, flushPendingSlider } = useListeningLoader({
+  const { loadState } = useListeningLoader({
     enabled, conversationId, seenRingSeq, ...refs, setRounds, setChecksByRound, onLoaded: markLoaded,
   });
   useListeningRealtimeSync({
-    enabled, conversationId, userId, isRoundShown: input.isRoundShown, loadState, flushPendingSlider, triggerRingFeedback,
+    enabled, conversationId, userId, isRoundShown: input.isRoundShown, loadState, slider, triggerRingFeedback,
     clearDraft: draft.clearDraft, setRounds, setChecksByRound, setDeclineFormOpen, seenRingSeq, ...refs,
   });
   const actions = useListeningActions({
     conversationId, userId, isHost: roster.isHost, rounds, openRound, activeRound, checksByRound,
-    draft, setRounds, setChecksByRound, setDeclineFormOpen, ...refs, triggerRingFeedback, loadState,
+    draft, setRounds, setChecksByRound, setDeclineFormOpen, ...refs, triggerRingFeedback, loadState, slider,
   });
   const endAsk = useEndAsk(rounds, onOpenThread);
   useMissingCheck(activeRound && (checksByRound.get(activeRound.id) ?? []).length === 0 ? activeRound.id : null, loadState);
@@ -194,7 +197,7 @@ export function useListeningGame(input: UseListeningGameInput): ListeningGameSta
     enabled, eventId, ...roster, ...draft, openRound, activeRound, rounds, checksByRound,
     declineFormOpen, ringingUserId, cancelDraft: draft.clearDraft,
     selectDraftPartner: draft.selectDraftPartner, openDeclineForm, closeDeclineForm,
-    refresh: loadState, ...actions, ...endAsk, roundsLoaded,
+    refresh: loadState, slider, ...actions, ...endAsk, roundsLoaded,
   };
 }
 

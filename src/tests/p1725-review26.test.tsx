@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRestorePanelAfterRound } from '@/app/components/calls/use-round-panel';
 import { OptInMark } from '@/app/components/calls/call-tile-principle';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
+import { createSliderSaver } from '@/app/hooks/slider-saver';
 import { PostRevealLiveSliders } from '@/app/pages/chat/call/ListeningRoundSections';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
@@ -96,7 +97,7 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
     drafting: false, draftPartnerId: null, draftPointId: null, draftStoryId: null, declineFormOpen: false, ringingUserId: null,
     busyAction: null, endAskedFor: null, roundsLoaded: true, openDraft: vi.fn(), cancelDraft: vi.fn(), selectDraftPartner: vi.fn(),
     selectDraftTopic: vi.fn(), submitDraftStart: noop(), startFromPoint: vi.fn(), accept: noop(), decline: noop(),
-    cancelRound: noop(), ring: noop(), submitRating: noop(), queueSliderValue: vi.fn(), commitSliderValue: noop(),
+    cancelRound: noop(), ring: noop(), submitRating: noop(),
     endRound: noop(), askEndRound: vi.fn(), dismissEndAsk: vi.fn(), refresh: noop(),
     ...overrides,
   } as unknown as ListeningGameState;
@@ -302,23 +303,26 @@ describe('Clarify one list across places', () => {
 });
 
 describe('own slider echoes', () => {
-  it('Review 26: an echo of an earlier value does not pull the slider back, a later server change does', () => {
+  // Changed (P1950): the server's own answer to your save ends the wait, not a number that happens to match.
+  it('Review 26: an echo of an earlier value does not pull the slider back, a later server change does', async () => {
     const round = makeRound({ status: 'active', speakerSlider: 5, listenerSlider: 6 });
     const check1 = makeCheck();
-    const onQueueSlider = vi.fn();
+    let answer = (_r: ListeningRound) => {};
+    const saver = createSliderSaver({ send: () => new Promise((resolve) => { answer = resolve; }), onSaved: vi.fn(), onRefused: vi.fn(), inCall: true });
     const ui = (r: ListeningRound) => (
-      <PostRevealLiveSliders round={r} check1={check1} viewerId="u2" nameOf={(id) => AUTHORS[id]?.name ?? 'P'} onQueueSlider={onQueueSlider} onCommitSlider={vi.fn()} />
+      <PostRevealLiveSliders round={r} check1={check1} viewerId="u2" nameOf={(id) => AUTHORS[id]?.name ?? 'P'} slider={saver} />
     );
     const { rerender } = render(ui(round));
     const slider = () => screen.getByRole('slider');
     expect(slider().getAttribute('aria-valuenow')).toBe('6');
     fireEvent.keyDown(slider(), { key: 'ArrowRight' });
     fireEvent.keyDown(slider(), { key: 'ArrowRight' });
-    expect(onQueueSlider).toHaveBeenCalled();
+    act(() => saver.save());
     expect(slider().getAttribute('aria-valuenow')).toBe('8');
     rerender(ui({ ...round, listenerSlider: 7 }));
     expect(slider().getAttribute('aria-valuenow')).toBe('8');
     rerender(ui({ ...round, listenerSlider: 8 }));
+    await act(async () => { answer({ ...round, listenerSlider: 8 }); });
     expect(slider().getAttribute('aria-valuenow')).toBe('8');
     rerender(ui({ ...round, listenerSlider: 4 }));
     expect(slider().getAttribute('aria-valuenow')).toBe('4');

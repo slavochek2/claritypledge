@@ -1,3 +1,4 @@
+import { quietSliderSaver } from '@/tests/helpers/quiet-slider-saver';
 import { StrictMode } from 'react';
 /**
  * P1767: listening round polish. The number moves nothing, one possible listener is picked, idle cards hide during a
@@ -49,7 +50,7 @@ vi.mock('@/app/hooks/use-listening-actions', () => ({ useListeningActions: () =>
 vi.mock('@/app/hooks/use-listening-sync', () => ({
   useRingFeedback: () => ({ ringingUserId: null, seenRingSeq: { current: 0 }, triggerRingFeedback: vi.fn() }),
   useListeningRefs: () => ({}),
-  useListeningLoader: () => ({ loadState: vi.fn(), flushPendingSlider: vi.fn() }),
+  useListeningLoader: () => ({ loadState: vi.fn() }),
   useListeningRealtimeSync: () => undefined,
 }));
 
@@ -90,7 +91,7 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
     drafting: false, draftPartnerId: null, draftPointId: null, draftStoryId: null, declineFormOpen: false, ringingUserId: null,
     busyAction: null, endAskedFor: null, roundsLoaded: true, openDraft: vi.fn(), cancelDraft: vi.fn(), selectDraftPartner: vi.fn(),
     selectDraftTopic: vi.fn(), submitDraftStart: noop(), startFromPoint: vi.fn(), accept: noop(), decline: noop(),
-    cancelRound: noop(), ring: noop(), submitRating: noop(), queueSliderValue: vi.fn(), commitSliderValue: noop(),
+    cancelRound: noop(), ring: noop(), submitRating: noop(),
     endRound: noop(), askEndRound: vi.fn(), dismissEndAsk: vi.fn(), refresh: noop(),
     ...overrides,
   } as unknown as ListeningGameState;
@@ -482,7 +483,7 @@ describe('P1857 D124: the point shows during the round and goes at 10/10', () =>
   // Round 11, D124 (founder: "why there is both point and story"): it replaces the state table's "the good news and result, the
   // point or story", for everyone who sees the 10/10, and the point does not come back as the round ends in front of you.
   it('10/10: gone for the pair and a watcher, and still gone once it ends here; a round opened later says what it was about', () => {
-    const base = { check1: makeCheck(), viewerId: 'u1', nameOf: (id: string) => id, onQueueSlider: vi.fn(), onCommitSlider: vi.fn(), topic: <p>the point</p> };
+    const base = { check1: makeCheck(), viewerId: 'u1', nameOf: (id: string) => id, slider: quietSliderSaver(), topic: <p>the point</p> };
     const view = render(<PostRevealLiveSliders {...base} round={makeRound({ speakerSlider: 7, listenerSlider: 8 })} />);
     expect(screen.getByText('the point')).toBeInTheDocument();
     view.unmount();
