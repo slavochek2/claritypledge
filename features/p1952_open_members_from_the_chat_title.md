@@ -53,19 +53,22 @@ settings. Do NOT rename "Invite link". Do NOT change who may add, remove or see 
 
 ## Acceptance Criteria
 
-- [ ] In a group and in a meeting, clicking the icon, the name or the line opens Members.
-- [ ] A meeting with one other person shows their name with "2 members" under it.
-- [ ] As host I see "Add people" in that list, add someone, and see them in it. Others do not see the button.
-- [ ] When someone joins, leaves or is removed while I have the chat open, the number changes.
-- [ ] One-to-one, channel, event and agent chat titles do what they did before.
+- [x] In a group and in a meeting, clicking the icon, the name or the line opens Members. (browser: group at 1280/390/320; icon, name and line at 375)
+- [x] A meeting with one other person shows their name with "2 members" under it. (browser: host admits a guest, "Gina & Hana", "2 members"; the name is P1947's default)
+- [x] As host I see "Add people" in that list, add someone, and see them in it. Others do not see the button. (browser: host adds; a member sees no button)
+- [x] When someone joins, leaves or is removed while I have the chat open, the number changes. (browser: add, leave, removal, host admit. A join through the link writes no chat line, so other members see it when they next open the chat, per Solution 4)
+- [x] One-to-one, channel, event and agent chat titles do what they did before. (only the group branch of the header changed; full unit suite passed on the first build)
 - [ ] A guest in a meeting (P1809) can open the list and sees no "Add people".
+
+> Open, founder decision (2026-12-29): this cannot be met as written. P1809 D11 gives a guest no chat page, only the call
+> screen, so a guest has no title to tap. A guest opening the chat address sees "Sign up to continue".
 
 ## Done-When
 
-- [ ] The title is a button with a name a screen reader says, works with Enter and Space, and gets focus back when the list closes.
-- [ ] Moving to another group with the list open never shows the first group's people (2026-12-12, P1837).
-- [ ] With the read failing, the title still opens Members and no wrong number shows.
-- [ ] At 320 px, 375 px and desktop, a 60-character name is cut with "…" and pushes no header button off the screen.
+- [x] The title is a button with a name a screen reader says, works with Enter and Space, and gets focus back when the list closes.
+- [x] Moving to another group with the list open never shows the first group's people (2026-12-12, P1837). (unit test)
+- [x] With the read failing, the title still opens Members and no wrong number shows. (unit test)
+- [x] At 320 px, 375 px and desktop, a 60-character name is cut with "…" and pushes no header button off the screen. (browser; below 360 px the icon is smaller so the count is not cut)
 
 ## UI Contract
 
