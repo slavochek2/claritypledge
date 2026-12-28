@@ -1,18 +1,18 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 465
 workstream: brand
 created_date: '2026-12-27'
 tags: [copy, brand, legal, android]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: high
 spec_review_hash: 644f05b1ae5acf1468f7825c1505df4d51daca3249ba68e05cff7edde79ce790
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-28
 ---
 
 # P1944: One spelling for the brand: ClarityPledge
