@@ -46,7 +46,8 @@ export interface InviteDeps {
   mintSignIn(email: string): Promise<string | null>;
   /** P1852: is a call running in this meeting right now? Throws when it cannot be read. */
   isCallLive(conversationId: string): Promise<boolean>;
-  sendInvite(opts: { to: string; hostName: string; url: string; live: boolean }): Promise<boolean>;
+  /** meetingName: P1947, the name the host typed, else null. */
+  sendInvite(opts: { to: string; hostName: string; meetingName: string | null; url: string; live: boolean }): Promise<boolean>;
   forgetInvite(tokenHash: string): Promise<void>;
 }
 
@@ -113,7 +114,7 @@ export function createHandler(deps: InviteDeps): (req: Request) => Promise<Respo
       if (r.code === 'internal') console.error('meeting-invite: prepare failed:', error.message);
       return json({ error: r.code }, r.status);
     }
-    const prepared = data as { outcome?: string; host_name?: string | null } | null;
+    const prepared = data as { outcome?: string; host_name?: string | null; title?: string | null } | null;
     if (prepared?.outcome !== 'send') return json({ ok: true });
 
     const url = `${deps.appUrl}/auth/meeting-invite?ticket=${encodeURIComponent(ticket)}`;
@@ -122,7 +123,9 @@ export function createHandler(deps: InviteDeps): (req: Request) => Promise<Respo
       console.error('meeting-invite: call state unreadable, sending the neutral email:', e instanceof Error ? e.message : e);
       return false;
     });
-    const sent = await deps.sendInvite({ to: email, hostName: prepared.host_name?.trim() || 'Someone', url, live });
+    const sent = await deps.sendInvite({
+      to: email, hostName: prepared.host_name?.trim() || 'Someone', meetingName: prepared.title?.trim() || null, url, live,
+    });
     if (!sent) {
       // Not mailed: drop the row so it neither works nor counts against the host's limits.
       await deps.forgetInvite(tokenHash);

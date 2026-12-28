@@ -80,8 +80,9 @@ function hostFrom(row: Record<string, unknown>): MeetingHost {
   };
 }
 
-export async function createMeeting(): Promise<{ conversationId: string; code: string }> {
-  const { data, error } = await supabase.rpc('circle_create', { p_title: null });
+/** `title`: the name the host typed (P1947). Blank sends none, and the server works the default out on every read. */
+export async function createMeeting(title: string): Promise<{ conversationId: string; code: string }> {
+  const { data, error } = await supabase.rpc('circle_create', { p_title: title.trim() || null });
   if (error) fail('circle_create', error);
   const row = data as { conversation_id: string; code: string };
   return { conversationId: row.conversation_id, code: row.code };

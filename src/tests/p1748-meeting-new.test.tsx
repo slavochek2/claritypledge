@@ -104,6 +104,50 @@ describe('P1820 New meeting choice', () => {
     expect(h.start).not.toHaveBeenCalled();
   });
 
+  // P1947 D6
+  const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Add a name (optional)' });
+
+  it.each(['Start an instant meeting', 'Create a meeting for later', 'Schedule in calendar'])('P1947: "%s" uses the typed name', async (choice) => {
+    await openChoice();
+    await userEvent.type(nameField(), 'Product demo');
+    await userEvent.click(screen.getByRole('button', { name: choice }));
+    await waitFor(() => expect(h.svc.createMeeting).toHaveBeenCalledTimes(1));
+    expect(h.svc.createMeeting).toHaveBeenCalledWith('Product demo');
+  });
+
+  it('P1947: opening focuses the first choice, never the name, so a phone raises no keyboard; untouched, the name is sent empty', async () => {
+    await openChoice();
+    expect(screen.getByRole('button', { name: 'Create a meeting for later' })).toHaveFocus();
+    expect(nameField()).toHaveValue(''); // never prefilled: a default sent back would be stored
+    expect(nameField()).toHaveAttribute('maxlength', '60');
+    await userEvent.click(screen.getByRole('button', { name: 'Start an instant meeting' }));
+    await waitFor(() => expect(h.order).toEqual(['create', 'go', 'start', 'refresh']));
+    expect(h.svc.createMeeting).toHaveBeenCalledWith('');
+  });
+
+  it('P1947: Enter in the name creates nothing and leaves the field', async () => {
+    await openChoice();
+    await userEvent.type(nameField(), 'Product demo{Enter}');
+    expect(h.svc.createMeeting).not.toHaveBeenCalled();
+    expect(nameField()).not.toHaveFocus();
+    expect(nameField()).toHaveValue('Product demo');
+  });
+
+  it('P1947: closing forgets the name; a failed create keeps it', async () => {
+    await openChoice();
+    await userEvent.type(nameField(), 'Old name');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('new-meeting-choice')).toBeNull());
+    await userEvent.click(screen.getByRole('button', { name: 'Meeting' }));
+    await screen.findByTestId('new-meeting-choice');
+    expect(nameField()).toHaveValue('');
+    h.svc.createMeeting.mockRejectedValue(new Error('nope'));
+    await userEvent.type(nameField(), 'Kept');
+    await userEvent.click(screen.getByRole('button', { name: 'Create a meeting for later' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create a meeting for later' })).not.toBeDisabled());
+    expect(nameField()).toHaveValue('Kept');
+  });
+
   it('both choices are disabled while the meeting is being created', async () => {
     let finish!: (v: { conversationId: string; code: string }) => void;
     h.svc.createMeeting.mockImplementation(() => new Promise((r) => (finish = r)));

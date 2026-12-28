@@ -11,6 +11,7 @@ export const MEETING_COPY = {
   startNow: 'Start an instant meeting',
   linkForLater: 'Create a meeting for later',
   schedule: 'Schedule in calendar', // P1852 D3
+  namePlaceholder: 'Add a name (optional)', // P1947 D6
   scheduleLine: 'Opens with the meeting link filled in. Choose the time and the people there.', // the prototype's words
   laterTitle: "Here's your joining information",
   laterLine: 'Send this to people that you want to meet with. Make sure that you save it so that you can use it later, too.',
@@ -47,8 +48,8 @@ export const MEETING_COPY = {
   inTheMeeting: 'In the meeting',
 } as const;
 
-/** P1852: the calendar event's title. [FOUNDER DECISION at UAT: copy] */
-export const calendarTitle = (host: string | null) => (host?.trim() ? `${host.trim()}'s meeting` : 'Meeting');
+/** P1852: the calendar event's title: the name the host typed (P1947), else the host's. [FOUNDER DECISION at UAT: copy] */
+export const calendarTitle = (host: string | null, typed = '') => typed.trim() || (host?.trim() ? `${host.trim()}'s meeting` : 'Meeting');
 
 /** P1809: the label beside a held account's name. */
 export const GUEST_LABEL = 'guest';

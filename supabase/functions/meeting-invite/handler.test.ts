@@ -21,7 +21,7 @@ type Calls = {
   reset: { id: string; name: string }[];
   terms: { id: string; version: string }[];
   mint: string[];
-  send: { to: string; hostName: string; url: string; live: boolean }[];
+  send: { to: string; hostName: string; meetingName: string | null; url: string; live: boolean }[];
   forget: string[];
 };
 
@@ -596,6 +596,48 @@ Deno.test('email: live says "happening now" in subject, preheader, HTML and text
       assertFalse(/shared understanding|Open the invite/i.test(part));
     }
   }
+});
+
+// ---------- P1947: the email carries the name the host typed ----------
+
+Deno.test('email: a named meeting says its name after a colon, live and not; an unnamed one is word for word as before', async () => {
+  const { buildMeetingInvite } = await import('./email.ts');
+  const url = 'https://example.com/i';
+  const named = buildMeetingInvite('Slava', url, false, 'Product demo');
+  const live = buildMeetingInvite('Slava', url, true, 'Product demo');
+  assertEquals(named.subject, 'Slava invites you to a meeting: Product demo');
+  assertEquals(live.subject, 'Happening now: Slava invites you to a meeting: Product demo');
+  assert(named.text.startsWith('Slava invites you to a meeting: Product demo\n'));
+  assert(live.text.startsWith('Slava invites you to a meeting happening now: Product demo\n'));
+  for (const blank of [null, '', '   ', '\n']) {
+    assertEquals(buildMeetingInvite('Slava', url, true, blank), buildMeetingInvite('Slava', url, true));
+    assertEquals(buildMeetingInvite('Slava', url, false, blank), buildMeetingInvite('Slava', url, false));
+  }
+});
+
+Deno.test('email: a line break or markup in the meeting name stays on one line and is escaped', async () => {
+  const { buildMeetingInvite } = await import('./email.ts');
+  for (const br of ['\n', '\r\n', '\u0085', '\u2028', '\u2029', '\u0000']) {
+    const m = buildMeetingInvite('Slava', 'https://example.com/i', false, `Product${br}Bcc: x@example.com`);
+    assertEquals(m.subject, 'Slava invites you to a meeting: Product Bcc: x@example.com');
+    assert(m.text.startsWith('Slava invites you to a meeting: Product Bcc: x@example.com\n'));
+  }
+  const m = buildMeetingInvite('Slava', 'https://example.com/i', false, '<img src=x>');
+  assertFalse(m.html.includes('<img src=x>'));
+  assert(m.html.includes('&lt;img src=x&gt;'));
+});
+
+Deno.test('send: the typed name the server answers reaches the email; none, blank or an older server sends null', async () => {
+  const sentWith = async (title?: string | null) => {
+    const { handler, calls } = setup({ prepare: { data: { outcome: 'send', host_name: 'Hanna', ...(title === undefined ? {} : { title }) }, error: null } });
+    // What the browser claims is never read.
+    assertEquals((await handler(post(sendBody({ title: 'Forged', meetingName: 'Forged' })))).status, 200);
+    return calls.send[0].meetingName;
+  };
+  assertEquals(await sentWith('Product demo'), 'Product demo');
+  assertEquals(await sentWith(null), null);
+  assertEquals(await sentWith('  '), null);
+  assertEquals(await sentWith(), null);
 });
 
 Deno.test('send: the call state of this meeting, read by the server, reaches the email', async () => {

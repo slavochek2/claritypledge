@@ -4,6 +4,8 @@
  * does. Create a meeting for later (create, show the joining information), Start an instant meeting (create, open its chat
  * and start its call in the same tick, so the call screen is the first thing seen and the chat is behind it), or Schedule in
  * calendar (create as "for later", then offer the calendars: the person's calendar owns the time and the guests).
+ * P1947 D6: one optional name above the choices, used by all three. It is never focused on opening (a phone would raise its
+ * keyboard) and never prefilled with the default name (which must not be stored).
  * Rendered once by ChatList, which the header button and the empty screen both open.
  */
 import { useRef, useState, type RefObject } from 'react';
@@ -17,6 +19,7 @@ import { FOCUS_RING, HOVER } from '../chat-kit';
 import { useChatNavigate } from '../chat-hooks';
 import { useChat } from '../chat-state';
 import { chatPath } from '../chat-view-model';
+import { NAME_MAX } from '../group/group-copy';
 import { JoiningInfoDialog } from './JoiningInfoDialog';
 import { MEETING_COPY } from './meeting-copy';
 
@@ -40,7 +43,9 @@ export function NewMeetingDialog({ open, onOpenChange, returnFocus }: {
   const go = useChatNavigate();
   const call = useRoomCall();
   const [busy, setBusy] = useState<Choice | null>(null);
-  const [made, setMade] = useState<{ code: string; calendars: boolean } | null>(null);
+  const [made, setMade] = useState<{ code: string; name: string; calendars: boolean } | null>(null);
+  const [name, setName] = useState('');
+  const firstChoice = useRef<HTMLButtonElement>(null);
   const pressed = useRef(false);
   // Neither dialog has a Radix trigger, so without this closing one leaves keyboard focus nowhere.
   const opener = useRef<HTMLElement | null>(null);
@@ -52,23 +57,29 @@ export function NewMeetingDialog({ open, onOpenChange, returnFocus }: {
   };
   const restoreFocus = () => (opener.current?.isConnected ? opener.current : returnFocus.current)?.focus();
 
+  /** Closing forgets the name, so it can never land on a later meeting. */
+  const close = () => {
+    setName('');
+    onOpenChange(false);
+  };
+
   const choose = async (choice: Choice) => {
     if (pressed.current) return;
     pressed.current = true;
     setBusy(choice);
     let meeting: { conversationId: string; code: string } | null = null;
     try {
-      meeting = await createMeeting();
+      meeting = await createMeeting(name);
     } catch {
       toast.error(MEETING_COPY.createFailed);
     }
     pressed.current = false;
     setBusy(null);
-    if (!meeting) return; // the choice stays open
+    if (!meeting) return; // the choice stays open, with the name
     chosen.current = true;
-    onOpenChange(false);
+    close();
     if (choice !== 'now') {
-      setMade({ code: meeting.code, calendars: choice === 'schedule' });
+      setMade({ code: meeting.code, name, calendars: choice === 'schedule' });
       void chat.refresh();
       return;
     }
@@ -87,26 +98,39 @@ export function NewMeetingDialog({ open, onOpenChange, returnFocus }: {
 
   return (
     <>
-      <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
+      <Dialog open={open} onOpenChange={(o) => !busy && (o ? onOpenChange(true) : close())}>
         <DialogContent
           className="w-[calc(100vw-2rem)] gap-2 rounded-xl p-3 sm:max-w-sm"
           data-testid="new-meeting-choice"
-          onOpenAutoFocus={rememberOpener}
+          onOpenAutoFocus={(e) => { rememberOpener(); e.preventDefault(); firstChoice.current?.focus(); }}
           onCloseAutoFocus={(e) => { e.preventDefault(); if (!chosen.current) restoreFocus(); }}
         >
           <DialogHeader className="px-2 pt-1 text-left">
             <DialogTitle className="text-base">{MEETING_COPY.newMeeting}</DialogTitle>
             <DialogDescription className="sr-only">Create a meeting link for later, start a meeting now, or schedule one in your calendar.</DialogDescription>
           </DialogHeader>
-          {CHOICES.map(({ id, label, Icon }) => (
-            <button key={id} type="button" disabled={busy !== null} aria-busy={busy === id} onClick={() => void choose(id)} className={cn(ROW, HOVER, FOCUS_RING)}>
+          <input
+            type="text"
+            value={name}
+            maxLength={NAME_MAX}
+            disabled={busy !== null}
+            enterKeyHint="done"
+            onChange={(e) => setName(e.target.value)}
+            // Three choices follow, so Enter picks none of them: it only puts a phone's keyboard away.
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
+            placeholder={MEETING_COPY.namePlaceholder}
+            aria-label={MEETING_COPY.namePlaceholder}
+            className="mx-4 mb-1 min-h-12 min-w-0 border-b bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-blue-700"
+          />
+          {CHOICES.map(({ id, label, Icon }, i) => (
+            <button key={id} ref={i === 0 ? firstChoice : undefined} type="button" disabled={busy !== null} aria-busy={busy === id} onClick={() => void choose(id)} className={cn(ROW, HOVER, FOCUS_RING)}>
               {busy === id ? <Loader2 className="h-5 w-5 shrink-0 animate-spin" aria-hidden="true" /> : <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />}
               {label}
             </button>
           ))}
         </DialogContent>
       </Dialog>
-      {made && <JoiningInfoDialog code={made.code} calendars={made.calendars} onClose={() => setMade(null)} onClosed={restoreFocus} />}
+      {made && <JoiningInfoDialog code={made.code} name={made.name} calendars={made.calendars} onClose={() => setMade(null)} onClosed={restoreFocus} />}
     </>
   );
 }

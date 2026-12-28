@@ -173,7 +173,7 @@ export function chatTitle(chat: ChatSummary): string {
     case 'mirror':
       return mirrorLabel(chat);
     case 'circle':
-      // P1748: the server names it (the meeting's title, else the other members' first names, else "Meeting").
+      // P1748: the server names it (P1947: the typed name, else the members' first names, host last).
       return chat.title?.trim() || 'Meeting';
   }
 }

@@ -167,21 +167,21 @@ test.afterAll(async () => {
   for (const p of people) await deleteTestUser(p.id);
 });
 
-test('1. create and list: 22-char code, titled Meeting while alone, then the other first name', async () => {
+test('1. create and list: 22-char code, the host\'s meeting while alone, then one shared name (P1947)', async () => {
   const m = await create(sH);
   expect(m.code).toMatch(/^[A-Za-z0-9_-]{22}$/);
 
   const alone = (await myChats(sH.client)).find((c) => c.conversation_id === m.id);
   expect(alone, 'the creator lists the new meeting').toBeTruthy();
   expect(alone!.kind).toBe('circle');
-  expect(alone!.title).toBe('Meeting');
+  expect(alone!.title).toBe(`${H.first}'s meeting`);
 
   await joinByLink(m, sH, sA);
 
   const forHost = (await myChats(sH.client)).find((c) => c.conversation_id === m.id);
   const forMember = (await myChats(sA.client)).find((c) => c.conversation_id === m.id);
-  expect(forHost!.title, 'host sees the other first name').toBe(A.first);
-  expect(forMember!.title, 'member sees the host first name').toBe(H.first);
+  expect(forHost!.title, 'host last, their own name included').toBe(`${A.first} & ${H.first}`);
+  expect(forMember!.title, 'the member reads the same name').toBe(forHost!.title);
 
   // A given title wins over the names.
   const titled = await create(sH, `Standup ${RUN}`);
@@ -1023,5 +1023,5 @@ test('21. a member name with a leading space still gives a first name in the der
   const { error } = await supabaseAdmin.from('profiles').update({ name: `  ${A.first} Tester` }).eq('id', A.id);
   if (error) throw new Error(`rename: ${error.message}`);
   const t = await ok<string>(supabaseAdmin.rpc('_chat_circle_title', { p_conversation: m, p_viewer: host.id }), 'title');
-  expect(t).toBe(`${A.first}, ${G.first}`);
+  expect(t).toBe(`${A.first}, ${G.first} & ${host.first}`);
 });

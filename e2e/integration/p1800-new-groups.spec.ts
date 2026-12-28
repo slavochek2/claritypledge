@@ -132,7 +132,8 @@ test('1. create with two people (one by handle): three members, unnamed shows na
   const sP = await signIn(P.u);
   const unnamed = (await myChats(sP.client)).find((c) => c.conversation_id === conv)!;
   expect(unnamed.kind).toBe('circle');
-  expect(unnamed.title ?? '', 'unnamed: the other members\' first names').toContain(H.first);
+  // P1947 D5: everyone reads the same default, the host last. P and Q joined in one transaction, so either may come first.
+  expect([`${P.first}, ${Q.first} & ${H.first}`, `${Q.first}, ${P.first} & ${H.first}`]).toContain(unnamed.title);
   expect(unnamed.last_body).toBe(`${H.first} Tester added ${Q.first} Tester`);
 
   await ok(sH.client.rpc('circle_rename', { p_conversation: conv, p_title: '  Weekend  ' }), 'rename');

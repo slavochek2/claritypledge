@@ -120,10 +120,11 @@ describe('P1852 focus when a meeting dialog closes', () => {
 });
 
 describe('P1852 Schedule in calendar', () => {
-  const schedule = async () => {
+  const schedule = async (typed = '') => {
     renderList([MIRROR]);
     await userEvent.click(headerButton());
     const dialog = await screen.findByTestId('new-meeting-choice');
+    if (typed) await userEvent.type(within(dialog).getByRole('textbox', { name: 'Add a name (optional)' }), typed);
     const rows = within(dialog).getAllByRole('button').map((b) => b.textContent?.trim()).filter((t) => t && t !== 'Close');
     expect(rows).toEqual(['Create a meeting for later', 'Start an instant meeting', 'Schedule in calendar']);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Schedule in calendar' }));
@@ -147,6 +148,15 @@ describe('P1852 Schedule in calendar', () => {
       await userEvent.click(a);
     }
     expect(h.createMeeting).toHaveBeenCalledTimes(1); // every action on the screen reuses the one meeting
+  });
+
+  it('P1947: a typed name is the title in all three calendars, and the meeting is made with it', async () => {
+    const info = await schedule('  Product demo ');
+    expect(h.createMeeting).toHaveBeenCalledWith('  Product demo '); // the service trims it
+    for (const a of within(info).getAllByRole('link')) {
+      const p = new URL(a.getAttribute('href')!).searchParams;
+      expect(p.get('text') ?? p.get('subject')).toBe('Product demo');
+    }
   });
 
   it('keeps the calendars on screen when the new chat removes the empty state behind them', async () => {

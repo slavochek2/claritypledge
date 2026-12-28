@@ -69,8 +69,8 @@ Deno.serve((req: Request) =>
       if (error) throw new Error(error.message);
       return data.length > 0;
     },
-    sendInvite: async ({ to, hostName, url, live }) => {
-      const mail = buildMeetingInvite(hostName, url, live);
+    sendInvite: async ({ to, hostName, meetingName, url, live }) => {
+      const mail = buildMeetingInvite(hostName, url, live, meetingName);
       return (await sendEmail({ to, ...mail, kind: 'meeting_invite' })) !== null;
     },
     forgetInvite: async (tokenHash) => {

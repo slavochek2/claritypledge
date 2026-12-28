@@ -17,10 +17,10 @@ const CALENDARS = [
   { label: 'Microsoft 365', href: getOffice365Url },
 ] as const;
 
-export function MeetingCalendarLinks({ code }: { code: string }) {
+export function MeetingCalendarLinks({ code, name }: { code: string; name: string }) {
   const host = useAuth().user?.name ?? null;
   const url = meetingUrl(code);
-  const event = { title: calendarTitle(host), description: url, location: url };
+  const event = { title: calendarTitle(host, name), description: url, location: url };
   return (
     <div className="-mx-2 flex flex-col">
       {CALENDARS.map(({ label, href }) => (
