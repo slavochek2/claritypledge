@@ -242,7 +242,11 @@ describe('PlansSection (P1794)', () => {
     expect(screen.getAllByText('(not included)', { exact: false })).toHaveLength(4);
     // Breakout rooms split a group call, so they stand right after it (P1908).
     const [free, premium] = screen.getAllByTestId('plan-includes').map((card) => [...card.querySelectorAll('li')].map((li) => li.textContent));
-    for (const rows of [free, premium]) expect(rows[rows.findIndex((r) => r?.startsWith('Group calls')) + 1]).toMatch(/^Breakout rooms/);
+    for (const rows of [free, premium]) {
+      const calls = rows.findIndex((r) => r?.startsWith('Group calls'));
+      expect(calls).toBeGreaterThanOrEqual(0);
+      expect(rows[calls + 1]).toMatch(/^Breakout rooms/);
+    }
     expect(free).toContain('Breakout rooms (not included)');
     expect(premium).toContain('Breakout rooms');
     expect(screen.getByText('up to 45 min')).toBeTruthy();

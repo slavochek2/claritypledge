@@ -80,10 +80,13 @@ test('in a browser: rooms are part of Premium, and Upgrade opens the pricing pag
   await upgrade.click();
   await expect(page).toHaveURL(/\/pricing\?period=yearly$/);
   await expect(page.getByTestId('plan-includes').nth(1).getByText('Breakout rooms', { exact: true })).toBeVisible();
-  // What the person lands on: the page itself, not the call over it.
+  // What the person lands on: the page itself, with the call still running in its bar.
   await expect(page.getByTestId('call-screen')).toHaveCount(0);
+  await expect(page.getByTestId('call-bar')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toBeInViewport();
   if (process.env.P1908_SHOTS_DIR) await page.screenshot({ path: `${process.env.P1908_SHOTS_DIR}/free-host-after-upgrade.png` });
+  await page.getByTestId('call-bar-end').click();
+  await expect(page.getByTestId('call-bar')).toHaveCount(0);
 });
 
 test('in the Android app: the same panel is text only', async ({ page }) => {
