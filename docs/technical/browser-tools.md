@@ -293,6 +293,8 @@ effect. Postponed — not a sign anything is misconfigured.
 - `page.screenshot()` times out over this link; capture with `adb exec-out screencap -p > file.png` after `page.bringToFront()`.
 - `page.unroute()` must be given the same pattern object `page.route()` got, or the block silently stays on.
 - The phone is the founder's: list `adb reverse --list` first, open new tabs rather than reusing existing ones, never force-stop Chrome (another session may be running a test in it), and stop if another app is in front.
+- **When the founder has to take part (P1942), read the phone's state first, then send one request with every step.** Read: SIM (`adb shell getprop gsm.sim.state`), airplane mode, Bluetooth, whether it is locked, which audio devices are connected (`adb shell dumpsys audio`), and that the Mac can reach the phone. Do yourself whatever can be imitated, such as another app's call. A step on the phone's screen waits for a tap instead of a timer, and a test sound is a loud voice, not a short beep.
+- **Wireless debugging frees the USB-C port:** with the cable in, `adb tcpip 5555`, then `adb connect <phone-ip>:5555`. It breaks when either machine changes network, and a phone restart needs the cable again. Turn it off afterwards with `adb usb`.
 
 **DevTools emulation is not a phone check for anything anchored to the bottom of the screen (P1830).** Emulation does not model the browser's toolbars. On a real Galaxy S22 Ultra the visible area is **643 px against 699 px for `100vh`**; emulation reports **643 against 643**. A button at the bottom of a `100vh` layout passes every emulated screenshot and sits under the toolbar on the phone. Call, meeting and practice screens get a real-device check before ship.
 
