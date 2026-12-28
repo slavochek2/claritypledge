@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
 import { createElement } from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 
 vi.mock('@/lib/supabase', () => ({ supabase: { rpc: vi.fn(), functions: { invoke: vi.fn() }, from: vi.fn() } }));
 
@@ -78,18 +78,47 @@ describe('preview and summary', () => {
 describe('CallLineRow', () => {
   const props = { id: 'm1', conversationId: 'conv-1', authorId: 'other', authorName: 'Anna', createdAt: '2026-01-01T10:00:00Z', viewerId: 'me' };
   const mount = (direct: boolean, b: string, ring = vi.fn()) => {
-    render(createElement(CallContext.Provider, { value: { ring } as never }, createElement('ul', null, createElement(CallLineRow, { ...props, body: b, direct }))));
+    render(createElement(CallContext.Provider, { value: { ring } as never }, createElement('ul', null, createElement(CallLineRow, { ...props, chatName: 'Anna Example', body: b, direct }))));
     return ring;
   };
-  it('a direct line calls back with the same video flag', () => {
+  // P1953: a press asks first; only the box's Call rings.
+  it('a direct line calls back with the same video flag, after the box', () => {
     const ring = mount(true, body('missed', 0, true));
     fireEvent.click(screen.getByRole('button'));
-    expect(ring).toHaveBeenCalledWith('conv-1', true);
+    expect(ring).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Video call Anna Example?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Call' }));
+    expect(ring.mock.calls).toEqual([['conv-1', true]]);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
-  it('an audio line calls back as audio', () => {
+  it('an audio line calls back as audio, after the box', () => {
     const ring = mount(true, body('answered', 30, false));
     fireEvent.click(screen.getByRole('button'));
-    expect(ring).toHaveBeenCalledWith('conv-1', false);
+    expect(ring).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Call Anna Example?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Call' }));
+    expect(ring.mock.calls).toEqual([['conv-1', false]]);
+  });
+  it.each(['answered', 'declined', 'cancelled', 'missed', 'busy'].flatMap((o) => [[o, 'me'], [o, 'other']]))(
+    'P1953: pressing a %s line (author %s) opens the box and rings no one', (o, authorId) => {
+      const ring = vi.fn();
+      render(createElement(CallContext.Provider, { value: { ring } as never },
+        createElement(CallLineRow, { ...props, authorId, chatName: 'Anna Example', body: body(o), direct: true })));
+      fireEvent.click(screen.getByRole('button'));
+      expect(screen.getByRole('dialog')).toBeTruthy();
+      expect(ring).not.toHaveBeenCalled();
+    });
+  it.each([
+    ['Cancel', () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))],
+    ['Escape', () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })],
+    ['a press outside', () => fireEvent.pointerDown(document.body)],
+  ])('P1953: %s closes the box without ringing', async (_how, close) => {
+    const ring = mount(true, body('cancelled'));
+    fireEvent.click(screen.getByRole('button'));
+    await act(() => new Promise((done) => setTimeout(done, 0))); // the outside-press listener is added a tick later
+    close();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(ring).not.toHaveBeenCalled();
   });
   it('a group line does nothing and has no controls', () => {
     const ring = mount(false, body('started'));
@@ -115,7 +144,7 @@ describe('CallLineRow', () => {
     fireEvent.contextMenu(screen.getByTestId('call-line'));
     expect(screen.queryByRole('menu')).toBeNull();
     expect(screen.queryByRole('toolbar')).toBeNull();
-    expect(screen.getAllByRole('button')).toHaveLength(1); // the call-back press only
+    expect(screen.getAllByRole('button')).toHaveLength(1); // the call-back press only; the box is closed
     expect(screen.queryByText(/Reply|Forward|React|Clarify/)).toBeNull();
   });
   it('never shows the raw JSON', () => {

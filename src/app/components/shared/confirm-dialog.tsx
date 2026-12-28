@@ -82,7 +82,8 @@ export function ConfirmDialog({
         onPointerDownOutside={guard}
       >
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+          {/* P1953: a name with no break point (a long surname) wraps instead of widening the box past a phone. */}
+          <DialogTitle className="leading-snug [overflow-wrap:anywhere]">{title}</DialogTitle>
           {description && (
             <DialogDescription {...(descriptionIsError ? { role: 'alert' } : {})} className={descriptionIsError ? 'text-destructive' : undefined}>{description}</DialogDescription>
           )}
