@@ -1,12 +1,14 @@
 /** P1908: a message written in a breakout room reaches the host anywhere and the people in that room, and nobody else. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
 import { readBreakout, resetServerClockForTests, type Breakout } from '@/lib/calls/breakout';
 import type { Breakouts } from '@/app/contexts/use-breakouts';
 import type { ChatMessage } from '@/app/data/chat-service';
 import { ChatContext, type ChatContextValue, type ChatEvent } from '@/app/pages/chat/chat-state';
 import { useThreadOnScreen } from '@/app/pages/chat/threads-on-screen';
+import { TranscriptRootContent } from '@/app/pages/chat/TranscriptRootContent';
+import { parseRoomRoot } from '@/app/data/session-thread-title';
 import { clearCallNotices, useCallNotices } from '@/app/components/calls/room/call-notices';
 import { fakeBreakouts } from './helpers/p1711-call-fakes';
 
@@ -131,6 +133,22 @@ describe('P1908 one notice for each room, and the dot', () => {
     await arrives({ body: 'not seen' });
     expect(result.current).toEqual({ said: ['Blue · Anna: are we done?', 'Red · Anna: not seen'], dot: 2 });
   });
+});
+
+it("the room's line in the chat carries the dot until its thread was opened, also when its notice made way", async () => {
+  listen(host());
+  const line = (id: string) => (
+    <div key={id} data-testid={id}>
+      <TranscriptRootContent root={parseRoomRoot("'Red' · breakout room", new Date(T0).toISOString())!} server={message({ id })} stat={undefined} authors={{}} viewerId="me" onThread={vi.fn()} onOpen={vi.fn()} />
+    </div>
+  );
+  render(<>{line('m1')}{line('m2')}</>);
+  expect(screen.queryByTestId('thread-room-new')).toBeNull();
+  await arrives();
+  act(() => clearCallNotices());
+  expect(screen.getByTestId('m1')).toContainElement(screen.getByTestId('thread-room-new'));
+  renderHook(() => useThreadOnScreen('m1', true));
+  expect(screen.queryByTestId('thread-room-new')).toBeNull();
 });
 
 describe('P1908 after a dropped connection', () => {

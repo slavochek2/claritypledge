@@ -38,7 +38,7 @@ const say = (text: string, kind: CallNoticeKind = 'people', id = text) => act(()
 const cards = () => [...document.querySelectorAll('[data-call-notice]')] as HTMLElement[];
 const shown = () => cards().map((c) => c.textContent);
 const list = (props: { knocking?: boolean; onOpenChat?: () => void } = {}) =>
-  render(<CallNoticeList knocking={props.knocking} onOpenChat={props.onOpenChat ?? (() => {})} />);
+  render(<CallNoticeList knocking={props.knocking} onOpenChat={props.onOpenChat ?? (() => {})} onOpenThread={() => {}} />);
 
 function setVisibility(state: 'visible' | 'hidden') {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
@@ -148,6 +148,20 @@ describe('D113: which are shown', () => {
     expect(shown()).toEqual(['Two', 'Three']);
   });
 
+  it("who joined or left goes before a breakout room's message, however many join (P1908)", () => {
+    list();
+    say('Red: are we done?', 'room-message');
+    for (const t of ['One', 'Two', 'Three', 'Four']) say(t, 'people');
+    expect(shown()).toEqual(['Red: are we done?', 'Three', 'Four']);
+  });
+
+  it("a guest at the door does not push out a breakout room's message either (P1908)", () => {
+    list({ knocking: true });
+    say('Red: are we done?', 'room-message');
+    for (const t of ['One', 'Two']) say(t, 'people');
+    expect(shown()).toEqual(['Red: are we done?', 'Two']);
+  });
+
   it.each(['reminder', 'message'] as const)('one %s at a time: the newer one takes its place', (kind) => {
     list();
     say('Older', kind);
@@ -228,7 +242,7 @@ describe('D113: a message', () => {
     const tree = (c: ChatSummary) => (
       <ChatContext.Provider value={{ userId: 'user-id-1234' } as unknown as ChatContextValue}>
         <Said c={c} />
-        <CallNoticeList onOpenChat={onOpenChat} />
+        <CallNoticeList onOpenChat={onOpenChat} onOpenThread={() => {}} />
       </ChatContext.Provider>
     );
     const view = render(tree(chat(0)));

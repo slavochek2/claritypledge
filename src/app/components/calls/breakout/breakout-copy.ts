@@ -51,6 +51,7 @@ export const BREAKOUT_COPY = {
   here: 'In the room',
   assignedTo: (room: string) => `Assigned to '${room}', not there yet`,
   youAreHere: 'You are here',
+  newMessage: 'New message',
   openThread: 'Open thread',
   timeLeft: short,
   /** What a screen reader hears for the room's part of the top bar, which opens the list of rooms. */

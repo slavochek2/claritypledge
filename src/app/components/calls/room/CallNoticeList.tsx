@@ -4,13 +4,13 @@
  */
 import { useEffect } from 'react';
 import { CallNoticeCard } from './CallNoticeCard';
-import { MAX_NOTICES, closeNotice, useCallNotices } from './call-notices';
+import { MAX_NOTICES, closeNotice, firstToGo, useCallNotices } from './call-notices';
 
 /** `knocking`: a guest's "wants to join" is one of the three that show at most. */
 export function CallNoticeList({ knocking = false, onOpenChat, onOpenThread }: { knocking?: boolean; onOpenChat: () => void; onOpenThread: (rootId: string) => void }) {
   const notices = useCallNotices();
-  const oldest = knocking && notices.length === MAX_NOTICES ? notices[0]?.id : undefined;
-  useEffect(() => { if (oldest) closeNotice(oldest); }, [oldest]);
+  const tooMany = knocking && notices.length === MAX_NOTICES ? firstToGo(notices)?.id : undefined;
+  useEffect(() => { if (tooMany) closeNotice(tooMany); }, [tooMany]);
   return (
     <>
       {/* Always mounted, so a screen reader hears each line when it comes; the buttons are outside it. */}

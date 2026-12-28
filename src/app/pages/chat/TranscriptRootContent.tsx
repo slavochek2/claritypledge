@@ -7,6 +7,7 @@
 import { FileText, UsersRound } from 'lucide-react';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { BREAKOUT_COPY } from '@/app/components/calls/breakout/breakout-copy';
+import { useUnseenRoomThreads } from '@/app/components/calls/breakout/room-messages';
 import { cn } from '@/lib/utils';
 import type { ChatMessage, ThreadStats } from '@/app/data/chat-service';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
@@ -31,6 +32,12 @@ function HereMark({ rootId }: { rootId: string }) {
   return here ? <span data-testid="thread-room-here" className="text-xs font-semibold text-blue-700">{BREAKOUT_COPY.youAreHere}</span> : null;
 }
 
+/** This room is one of those behind the dot on the call's Chat button: a message there was not seen yet. */
+function NewMark({ rootId }: { rootId: string }) {
+  if (!useUnseenRoomThreads().has(rootId)) return null;
+  return <span role="img" data-testid="thread-room-new" aria-label={BREAKOUT_COPY.newMessage} className="h-2.5 w-2.5 shrink-0 self-center rounded-full bg-blue-600" />;
+}
+
 export function TranscriptRootContent({ root, server, stat, authors, viewerId, onThread, onOpen }: Props) {
   const people: ThreadStats | undefined = stat && { count: stat.peopleCount ?? 0, authorIds: stat.peopleAuthorIds ?? [] };
   const Icon = root.room ? UsersRound : FileText;
@@ -43,6 +50,7 @@ export function TranscriptRootContent({ root, server, stat, authors, viewerId, o
             <span className="min-w-0 break-words text-[15px] font-semibold text-foreground">{root.room ?? TITLE_PREFIX}</span>
             <span data-testid="transcript-meta" className="text-xs text-muted-foreground">{sessionRootMeta(root)}</span>
             {root.room && <HereMark rootId={server.id} />}
+            {root.room && <NewMark rootId={server.id} />}
           </span>
           <span className="block text-sm font-semibold text-blue-700">{root.room ? BREAKOUT_COPY.openThread : 'Open transcript'}</span>
         </span>

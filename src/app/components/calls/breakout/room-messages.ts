@@ -52,6 +52,7 @@ onThreadShown((rootId) => {
 /** Another call began. Exported for its tests too. */
 export function forgetRoomMessages(call: string | null): void {
   heard = { ...nothing(), call };
+  names.clear();
   if (unseen.size) setUnseen(new Set());
   clearThreadOpen();
 }
@@ -114,8 +115,8 @@ export function useRoomMessages(b: Breakouts, callId: string, conversationId: st
     heardBy = me;
   }, [callId, me]);
 
-  // Someone who comes into a room is not told what was written there before. Back in the same room after the call itself was
-  // lost, they are told what they missed.
+  // Someone who comes into a room is not told what was written there before; that is so too for someone who lost the whole call
+  // and comes back through the main call. A connection lost for a moment leaves them in the room, and they are told.
   useEffect(() => {
     if (!session || heard.room === room) return;
     heard.room = room;

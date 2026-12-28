@@ -186,7 +186,10 @@ part of P1908 and are built before it ships. Where a later section still describ
   message in an open room's thread is announced to the host wherever the host is, and to the people who are in that room, with
   the room's name ("Red · Anna: are we done?"). People in other rooms get nothing. Never your own message, a transcript line,
   or a thread you have on screen. One notice per room: a newer message replaces only its own room's. Pressing the notice opens
-  that room's thread. The dot on the Chat button stays until each room's thread with a message you have not seen was opened.
+  that room's thread. The dot on the Chat button stays until each room's thread with a message you have not seen was opened;
+  the same dot stands on that room's line in the chat, since at most three notices show at once. Who joined or left
+  makes way for a room's message; four rooms writing at once push out the oldest. Known limitation: after a lost connection
+  the newest 100 messages of all rooms together are read, so more than 100 in one room can hide another's.
   After a dropped connection the open rooms' threads are read once, so a message sent meanwhile is announced too. So is the call's own copy of the rooms, so what the host changed meanwhile
   arrives for someone who came by the meeting link as well. While the
   call is minimised, the host gets the same line as a card over the page, as the invitation is.
@@ -225,7 +228,8 @@ part of P1908 and are built before it ships. Where a later section still describ
   room. This filter comes on top of today's rules, so an event call never reads more than it does now. A follow-up takes both
   the place and the cutoff of the draft it is about, or of the newest finished one; a picked topic has those of the press that
   found it, also after that press is deleted; when neither is known the follow-up is refused. A new press in another room does
-  not start from the earlier room's draft. The list of points already made, which tells Clarify what not to repeat, and the
+  not start from the earlier room's draft. Known limitation, as before this feature: in an event call a follow-up on a picked topic
+  whose press was deleted takes the round of the newest press left, or is refused when none is; its place still holds. The list of points already made, which tells Clarify what not to repeat, and the
   owner's own typed directions still cover the whole call. Clarify on the whole chat is another button: it reads what is
   posted in the chat, which everyone in it can read, and does not change.
 - **Help (1).** The page no longer uses `chat_call_breakout_help`, and nothing calls it. Removing it from the database

@@ -48,11 +48,19 @@ const ONE_OF_A_KIND: ReadonlySet<CallNoticeKind> = new Set(['reminder', 'message
 /** A breakout room's messages: one notice for each room (P1908). */
 const replaces = (next: CallNotice, n: CallNotice) => n.kind === next.kind && (ONE_OF_A_KIND.has(next.kind) || (next.thread !== undefined && n.thread === next.thread));
 
+/**
+ * Which one goes when there are too many: the oldest, but never the hours (P1892): they are said once per join, and in a busy
+ * call people join by the second. P1908: while a breakout room's message stands there, who joined or left goes before it.
+ */
+export function firstToGo(list: readonly CallNotice[]): CallNotice | undefined {
+  const people = list.some((n) => n.kind === 'room-message') ? list.find((n) => n.kind === 'people') : undefined;
+  return people ?? list.find((n) => n.kind !== 'hours');
+}
+
 export function sayInCall(notice: CallNotice): void {
   if (rewordNotice(notice.id, notice.text)) return;
   const all = [...notices.filter((n) => !replaces(notice, n)), notice];
-  // P1892: with too many the oldest goes, but never the hours: they are said once per join, and in a busy call people join by the second.
-  const out = all.length > MAX_NOTICES ? all.find((n) => n.kind !== 'hours') : undefined;
+  const out = all.length > MAX_NOTICES ? firstToGo(all) : undefined;
   keep(all.filter((n) => n !== out));
 }
 

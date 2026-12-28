@@ -317,8 +317,19 @@ test('a message written in a room reaches the host anywhere and the people of th
   await inRoom(host, 'Breakout 2');
   await write('are you there?');
   await expect(roomNotice(host)).toHaveText(/are you there\?$/, { timeout: 15_000 });
-  await roomNotice(host).click();
+  // The chat's list says which room the dot is about, also when the notice is gone.
+  await host.getByTestId('call-chat').click();
+  await host.getByTestId('call-panel-breakout').getByRole('button', { name: 'Back to chat' }).click(); // from their own room's thread
+  await expect(host.getByTestId('call-chat-panel').getByTestId('thread-room-new')).toHaveCount(1, { timeout: 15_000 });
+  await shots(host, 'new-in-room');
+  await host.getByTestId('call-chat-panel').getByTestId('transcript-open').filter({ hasText: 'Red' }).click();
   await expect(host.getByTestId('call-chat-panel').getByText('are you there?').last()).toBeVisible({ timeout: 15_000 });
+  await expect(roomNotice(host)).toHaveCount(0);
+  await closeChat(host);
+  await write('and now?');
+  await expect(roomNotice(host)).toHaveText(/and now\?$/, { timeout: 15_000 });
+  await roomNotice(host).click();
+  await expect(host.getByTestId('call-chat-panel').getByText('and now?').last()).toBeVisible({ timeout: 15_000 });
   await write('seen as it comes'); // that thread is on the host's screen
   await expect(host.getByTestId('call-chat-panel').getByText('seen as it comes').last()).toBeVisible({ timeout: 15_000 });
   await expect(roomNotice(host)).toHaveCount(0);
