@@ -73,28 +73,32 @@ function LevelMeter({ level }: { level: number }) {
   );
 }
 
-function OptionList({ kind, options, checked, onPick }: { kind: DeviceKind; options: DeviceOption[]; checked: string | null; onPick: (id: string) => void }) {
+/** One list. A pick that failed says so right under the list it was made in: the sheet scrolls on a small phone. */
+function OptionList({ kind, options, checked, failed, onPick }: { kind: DeviceKind; options: DeviceOption[]; checked: string | null; failed: DeviceKind | null; onPick: (kind: DeviceKind, id: string) => void }) {
   return (
-    <div role="radiogroup" aria-label={DEVICE_MENU_COPY[kind === 'mic' ? 'microphone' : kind === 'cam' ? 'camera' : 'speaker']}>
-      {options.map((o) => {
-        const on = o.deviceId === checked;
-        return (
-          <button
-            key={o.deviceId}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            data-testid={`device-option-${kind}`}
-            data-device-id={o.deviceId}
-            onClick={() => onPick(o.deviceId)}
-            className="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-          >
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center">{on && <Check className="h-4 w-4 text-blue-600" aria-hidden="true" />}</span>
-            <span className="min-w-0 flex-1 truncate">{o.label}</span>
-          </button>
-        );
-      })}
-    </div>
+    <>
+      <div role="radiogroup" aria-label={DEVICE_MENU_COPY[kind === 'mic' ? 'microphone' : kind === 'cam' ? 'camera' : 'speaker']}>
+        {options.map((o) => {
+          const on = o.deviceId === checked;
+          return (
+            <button
+              key={o.deviceId}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              data-testid={`device-option-${kind}`}
+              data-device-id={o.deviceId}
+              onClick={() => onPick(kind, o.deviceId)}
+              className="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+            >
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center">{on && <Check className="h-4 w-4 text-blue-600" aria-hidden="true" />}</span>
+              <span className="min-w-0 flex-1 truncate">{o.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      {failed === kind && <p role="alert" data-testid="device-menu-failed" className="px-2 pb-2 pt-1 text-sm text-red-600">{DEVICE_MENU_COPY.failed}</p>}
+    </>
   );
 }
 
@@ -153,7 +157,7 @@ function MenuBody({ sections, lists, prefs, actions, refresh, open }: {
   refresh: () => void;
   open: boolean;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<DeviceKind | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const showMic = sections.includes('mic');
@@ -166,8 +170,8 @@ function MenuBody({ sections, lists, prefs, actions, refresh, open }: {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
-    setFailed(false);
-    void (app && actions.pickSound && kind !== 'cam' ? actions.pickSound(kind, id) : actions.pick(kind, id)).then((ok) => setFailed(!ok), () => setFailed(true)).finally(() => {
+    setFailed(null);
+    void (app && actions.pickSound && kind !== 'cam' ? actions.pickSound(kind, id) : actions.pick(kind, id)).then((ok) => setFailed(ok ? null : kind), () => setFailed(kind)).finally(() => {
       busyRef.current = false;
       setBusy(false);
     });
@@ -180,14 +184,14 @@ function MenuBody({ sections, lists, prefs, actions, refresh, open }: {
           <Heading>{DEVICE_MENU_COPY.microphone}</Heading>
           {micNamed ? (
             <>
-              <OptionList kind="mic" options={shown.mics} checked={shown.mic} onPick={(id) => onPick('mic', id)} />
+              <OptionList kind="mic" options={shown.mics} checked={shown.mic} failed={failed} onPick={onPick} />
               <LevelMeter level={level} />
             </>
           ) : <AskFirst kind="mic" onAllowed={refresh} />}
           {micNamed && shown.speakers.length > 0 && (
             <>
               <Heading>{DEVICE_MENU_COPY.speaker}</Heading>
-              <OptionList kind="speaker" options={shown.speakers} checked={shown.speaker} onPick={(id) => onPick('speaker', id)} />
+              <OptionList kind="speaker" options={shown.speakers} checked={shown.speaker} failed={failed} onPick={onPick} />
             </>
           )}
         </>
@@ -196,11 +200,10 @@ function MenuBody({ sections, lists, prefs, actions, refresh, open }: {
         <>
           <Heading>{DEVICE_MENU_COPY.camera}</Heading>
           {lists.named.cam ? (
-            <OptionList kind="cam" options={lists.cam} checked={selectedId(lists.cam, actions.inUse?.('cam'), prefs.cam)} onPick={(id) => onPick('cam', id)} />
+            <OptionList kind="cam" options={lists.cam} checked={selectedId(lists.cam, actions.inUse?.('cam'), prefs.cam)} failed={failed} onPick={onPick} />
           ) : <AskFirst kind="cam" onAllowed={refresh} />}
         </>
       )}
-      {failed && <p role="alert" data-testid="device-menu-failed" className="px-2 pb-2 pt-1 text-sm text-red-600">{DEVICE_MENU_COPY.failed}</p>}
     </div>
   );
 }

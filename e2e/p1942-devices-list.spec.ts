@@ -30,6 +30,7 @@ function standInApp(withSound: boolean) {
   };
   const known: Record<string, unknown> = { getInfo: async () => ({ version: '9.9.9' }), addListener: async () => ({ remove: async () => undefined }), ...(withSound ? sound : {}) };
   const plugin = new Proxy(known, { get: (t, k) => (k in t ? t[k as string] : ['getCallSound', 'setCallSound', 'then'].includes(String(k)) ? undefined : async () => ({})) });
+  delete (HTMLMediaElement.prototype as { setSinkId?: unknown }).setSinkId; // Android's web view has none
   Object.assign(window, { Capacitor: { isNativePlatform: () => true, Plugins: { StoreShell: plugin } } });
   // Which microphone tracks are open: the page waits for the app to say nothing records.
   const open = new Set<MediaStreamTrack>();
@@ -81,7 +82,7 @@ test('the app\'s microphones and speakers, each picked separately; an older app 
       await pick(p, 'mic', 'phone');
       await expect(p.getByTestId('device-menu-failed')).toBeVisible();
       expect(await checked(p)).toEqual(['Wireless microphone with a very long product name', 'PD-BT533N']);
-      await p.getByTestId('device-menu-failed').scrollIntoViewIfNeeded();
+      await expect(p.getByTestId('device-menu-failed')).toBeInViewport();
       await walk.shot(p, 'narrow-320-refused');
       await pick(p, 'speaker', 'speaker');
       expect(await checked(p)).toEqual(['Phone microphone', 'Phone speaker']);
@@ -91,6 +92,7 @@ test('the app\'s microphones and speakers, each picked separately; an older app 
     await expect(old.getByTestId('device-option-mic').first()).toBeVisible();
     await expect(old.getByTestId('device-menu-failed')).toHaveCount(0);
     expect(await names(old, 'mic')).not.toContain('Phone microphone');
+    await expect(old.getByRole('radiogroup', { name: 'Speaker' })).toHaveCount(0);
     await walk.shot(old, 'older-app-375');
     expect(walk.crashes).toEqual([]);
   } catch (e) {

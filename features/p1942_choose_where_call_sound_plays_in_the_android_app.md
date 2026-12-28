@@ -177,7 +177,7 @@ Fits today and at 10x: the feature adds nothing per user, and the trial is one-o
 
 These apply: the verdict was 3, and the founder chose to build the first alternative (2026-12-27).
 
-- [ ] In a call in the Android app, with a Bluetooth headset and a USB microphone connected, a person opens More → Devices and picks each separately, hears the call in the headset, and the other side hears a tap on the USB microphone louder than one on the headset or the phone.
+- [ ] In a call in the Android app, with a Bluetooth headset and a USB microphone connected, a person opens More → "Mic, camera, speaker" (called Devices in this spec) and picks each separately, hears the call in the headset, and the other side hears a tap on the USB microphone louder than one on the headset or the phone.
 - [ ] Switching to the phone's speaker and back works during the call: the call stays connected and both sides still hear each other.
 - [ ] Turning the headset off mid-call: the call is still heard, and the list shows where.
 - [ ] A phone call answered during a Clarity call, then ended: the Clarity call's sound comes back.

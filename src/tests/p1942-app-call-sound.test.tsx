@@ -130,7 +130,7 @@ describe('P1942 a pick', () => {
     await flush();
     fireEvent.click(screen.getByText('Wireless microphone'));
     await flush();
-    expect(screen.getByTestId('device-menu-failed')).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: 'Microphone' }).nextElementSibling).toBe(screen.getByTestId('device-menu-failed'));
     expect(checked()).toEqual(['PD-BT533N', 'PD-BT533N']);
     expect(micIsRaw()).toBe(false);
   });
@@ -147,7 +147,7 @@ describe('P1942 a pick', () => {
   });
 
   it('two picks at once are made one after the other, the second from where the first ended', async () => {
-    const answer = setCallSound.getMockImplementation()!;
+    const answer = setCallSound.getMockImplementation() as (p: unknown) => Promise<unknown>;
     let release = () => {};
     setCallSound.mockImplementationOnce(async (p: unknown) => {
       await new Promise<void>((r) => { release = r; });
