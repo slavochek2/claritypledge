@@ -66,7 +66,7 @@ All wording below is a draft. [FOUNDER DECISION: every line the agent says, ever
 | 6. The word | They take a position on the ST1 anti-point, then see the ST1 film with the three meanings. Unless they strongly disagree, the agent asks once what is missing | "What is missing for you to strongly disagree?" |
 | 7. Explain back | A listening round on the ST1 story | The call's own question and buttons |
 | 8. Back to the principle | One question without a number. If one of the three parts is missing from the answer, the agent names it | "How would someone break this principle?" |
-| Go on to 10, optional | See below | "Do you want to get to 10?" |
+| Go on to 10, optional | See below | "If you'd like to get to 10, may I share what's missing?" |
 | 9. Use it | The ending for where they came from | See below |
 
 **What is checked, and what is not.** The number and the badge are about ST1 only. The principle rests on nine stories, so nobody is told they understand all of it. The first number for the whole principle is asked to open the gap and is not asked again. At an event it is saved where today's 0 to 10 is saved, so the two introductions can be compared.
@@ -79,6 +79,13 @@ All wording below is a draft. [FOUNDER DECISION: every line the agent says, ever
 4. It checks with an example, because repeating the words is easy: "Think of a time somebody told you 'you don't understand me'. Which of the three did they mean?" No name is needed. If nothing comes to mind, it offers a made-up situation.
 5. They may move their own number and try once more. The lower of the two counts.
 6. The agent steps out of its role once and asks them to press **Remind roles**. In a call anyone can press it; there is no separate observer.
+
+**The cards are the agent's reason for what it asks.** Both agreed to them by pressing Accept, so the agent may hold the person to theirs and does its own:
+
+- **Its own card (speaker):** "Share what's missing" and "Ask questions to test understanding". It says so when it does it: "My card says I share what's missing."
+- **Their card (listener):** "Explain back what they mean" and "Ask open questions". If they argue, judge or answer something else during the round, the agent presses **Remind roles** itself, points to their card and asks again: "Right now you're the listener. Can you first explain back what I meant? Then I want to hear your objection."
+
+It insists once for each time they leave the role. After that it offers "But..." or End round, and either is fine. Outside the round there are no cards, and the agent does not insist.
 
 **The scale.** The question stays the call's own. When someone doesn't know what a number means, or before the first number, the agent explains: "0 is nothing. 10 means we both know the same version of what I meant: after you explain back, you expect me to give you a 10 too. If you expect a 7, say 7." The first half is ST3's own definition. This is explained, not checked. ST3 keeps its wording for now; if the short version works here, a new version of ST3 is its own change.
 
@@ -230,6 +237,7 @@ The registry gets a row for the voice models in the same change.
 - [ ] The first thing said and shown is that this is an agent, not Slava, and the label stays visible on every step
 - [ ] With AI on, a person who explained back sees what they got, what they missed and the agent's number beside their own, and can try once more
 - [ ] In step 7 a person presses Accept, sees both role cards, and uses the same slider and Remind roles button as in a real call
+- [ ] When a person argues instead of explaining back in step 7, the agent presses Remind roles, points to the listener card and asks once more; after that they can object or end the round
 - [ ] "But..." on every step gets an answer, prepared or from AI, and returns to that same step with earlier answers intact
 - [ ] A person who answers nothing, and skips the practice, still reaches the ending and counts as finished
 - [ ] Pressing Not now twice at step 5 still reaches the ending and counts as finished
@@ -273,7 +281,7 @@ The registry gets a row for the voice models in the same change.
 - 2026-12-28 (founder, as a question; taken as the direction): people experience the round in the call, "click here, click there", instead of watching a film.
 - 2026-12-28 (founder): the agent gives its own number. Reviewing its numbers is not built yet.
 - 2026-12-28 (founder): the number and the badge are about ST1; the principle is checked by its three parts and how it is broken, without a number.
-- 2026-12-28 (founder): the agent gives a first guess, handles objections with the other stories, asks what is missing for a stronger position, and gives its own badge as a surprise. It uses a person's position as a signal for its number.
+- 2026-12-28 (founder): the agent gives a first guess, handles objections with the other stories, asks what is missing for a stronger position, and gives its own badge as a surprise. It uses a person's position as a signal for its number. It asks for what the role cards say, from the person and from itself.
 - 2026-12-28 (founder): the nine anti-points leave as a step. Progress is saved.
 - **Changes 2026-04-12 and 2026-12-08 (P686, P1778):** a badge came only from a person allowed to give badges. The agent now gives its own kind, kept apart.
 - **Reverses 2026-11-16 (P1685)**, the Listening Game before the principle: the person now meets the gap in their own disagreement first, and plays the listener for real in step 7.
