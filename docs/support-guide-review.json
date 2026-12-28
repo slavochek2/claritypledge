@@ -579,6 +579,16 @@
       "at": "539af8db1f5b",
       "guide": "changed",
       "why": "Same change as the decision: the window opens in a call, not only a video call. The screen turning off as usual is not something the guide describes."
+    },
+    "2026-12-27 [product]: The brand is ClarityPledge, one word; \"the Clarity Pledge\", two words, is only the pledge a person signs (P1944). Founder decision": {
+      "at": "689823a55c35",
+      "guide": "no change",
+      "why": "The guide already writes the brand as ClarityPledge and never uses the two-word form."
+    },
+    "P1944": {
+      "at": "29aec4751547",
+      "guide": "no change",
+      "why": "Spelling and email layout code only; the guide has no two-word brand name and does not describe the agreement emails' frame."
     }
   }
 }
