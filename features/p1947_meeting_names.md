@@ -12,6 +12,8 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
+spec_review_hash: ee533d51962deae6bcf1f6b909a108a8de46faa4f255cde5cc0bf329de092055
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1947: A meeting has a useful name from the start
@@ -23,9 +25,10 @@ typed name, each person sees the *other* members' first names, or "Meeting" when
 New meeting (instant, for later, schedule in calendar) never asks for a name, and the app always creates
 the meeting without one. Only the host can name it, and only later, from the chat's menu.
 **Complication:** The founder, as host, sees "Meeting" for every meeting until someone joins, and
-afterwards sees a name that differs for each person. People who are invited learn only who invites them,
-never what the meeting is about. The founder read production on 2026-12-28: 25 meetings and groups, none
-with a name (not re-read here: the public key cannot see chats).
+afterwards sees a name that differs for each person: after a guest joins through the link, the host sees
+"Anna" and Anna sees "Slava". People who are invited learn only who invites them, never what the meeting
+is about. The founder read production on 2026-12-28: 25 meetings and groups, none with a name (not
+re-read here: the public key cannot see chats).
 **Question:** What should the default name be, where can the host type their own, and what does each
 place that shows a meeting's name show?
 
@@ -33,17 +36,37 @@ place that shows a meeting's name show?
 > should be first name of all participants and my name as the last one, and then I can maybe change it
 > when I set it up, for example when they schedule it for later or when they do instant."
 
-**Decided by the founder (2026-12-28):** default = participants' first names with the host's last
-("Anna, Slava"); the host can change the name while creating the meeting; this is separate from the
-reverse call spec (P1946) and the /prepare redesign. Everything marked [FOUNDER DECISION] below answers
-one of the founder's own open questions and carries a recommendation.
+## Decisions
+
+All made 2026-12-28. D1 to D4, D6 and D7 by the founder, in conversation. D5 and D8 by the agent, which
+the founder delegated ("everything else I'll decide myself, using the safe choice", answered "ok").
+
+- **D1** Everyone sees the same name, their own included.
+- **D2** An unnamed meeting's name follows who is in it, so it changes when someone comes in or leaves.
+  A typed name never changes by itself. (Founder chose this over a fixed "Slava's meeting", which would
+  make every unnamed row in the list look alike.)
+- **D3** Only the host in it: "Slava's meeting".
+- **D4** Format, founder-approved: commas between names and "&" before the last one, no "Group meeting:" prefix (a phone row shows
+  roughly 25 to 30 characters, and the row already carries the people icon). Up to three other names,
+  then "+N" for the rest, host always last. "Anna & Slava" · "Anna, Ben & Slava" ·
+  "Anna, Ben, Chris & Slava" · "Anna, Ben, Chris +24 & Slava".
+- **D5** New group follows the same rule (the chat has no mark telling a group from a meeting).
+- **D6** New meeting gets one optional "Name" field, used by all three choices. Starting an instant
+  meeting without typing is as fast as today.
+- **D7** Invitation email with a typed name: "Slava invites you to a meeting: Product demo" (and
+  "Happening now: Slava invites you to a meeting: Product demo" while the call runs). Without a typed
+  name the email is unchanged.
+- **D8** The link page shows nothing new: never the default (it lists members to anyone holding the
+  link, signed in or not), and not a typed name either (it may be private).
+
+No dates in the name: the calendar holds the time (founder, 2026-12-28: "probably not").
 
 ## Appetite
 
 Blast radius: one flow, but one server rule feeds every in-app place that shows the name (table below),
 and two places carry a privacy rule. Reversibility: high, because the default is worked out each time it
-is read and nothing is stored or backfilled. Decision density: seven founder calls (D1 to D7), each
-with a recommendation.
+is read and nothing is stored or backfilled. Decision density: none left open for this spec (one
+question deliberately deferred, see Open Questions).
 
 ## Solution
 
@@ -51,43 +74,25 @@ with a recommendation.
 
 1. **A typed name wins.** If the host typed a name (at creation or with Rename), every member sees it
    in the app, as today.
-2. **Otherwise, the default:** the first names of the members other than the host, in the order they
-   joined, then the **host's first name last**: "Anna, Ben, Slava". A guest (P1809) counts with the
-   name they gave. A member with a blank name is skipped. A guest can never be host (`_circle_host`
-   excludes held accounts), so when only guests are left there is no host and the names simply follow
-   join order.
-3. **D1, own name.** [FOUNDER DECISION. **A (recommended)**: everyone sees the same string, their own
-   name included. Your example "Anna, Slava" is the host's own view, and one shared name means "the
-   meeting called Anna, Slava" is the same thing for everyone. Cost: in a 1:1, Anna sees her own name.
-   **B**: each person sees the others with the host last (Anna sees "Slava", Ben sees "Anna, Slava"),
-   closer to messaging apps but different per person.]
-4. **D2, it keeps changing.** [FOUNDER DECISION. **Recommended: yes.** The default is worked out each
-   time it is read, so it follows joins and leaves, and when the host leaves the host role passes to the
-   earliest-joined member who is not a guest (P1800 Founder Decision 1), whose name moves to the end.
-   Alternative: freeze the default at some moment, which means storing it, which the Invariants forbid.]
-5. **D3, host alone** (whenever the host is the only member: before anyone joins, and after everyone
-   else has left). [FOUNDER DECISION: copy. **Recommended "Slava's meeting"** with the first name. The
-   calendar entry uses the same pattern with the host's full name. Alternative: just "Slava". Cost of
-   the recommendation: a New group whose other members all left also reads "Slava's meeting".]
-6. **D4, many people.** [FOUNDER DECISION: copy. **Recommended:** at most three names before the host,
-   then "+N", where N is the number of other members not shown, then the host. Eight members:
-   "Anna, Ben, Chris +4, Slava". Five members: "Anna, Ben, Chris +1, Slava". A call holds 14 people and
-   a group chat has no size limit (decisions.md, P1892 entry), so a full list would not fit.]
-7. **Nobody has a usable name:** "Meeting", as today.
+2. **Otherwise, the default (D1, D2, D4):** the first names of the members other than the host, in the
+   order they joined, then the host's first name last, in the D4 format. Worked out each time it is
+   read, so it follows joins and leaves. When the host leaves, the host role passes to the
+   earliest-joined member who is not a guest (P1800 Founder Decision 1), and that person's name moves to
+   the end.
+3. **Guests** (P1809) count with the name they gave. A guest can never be host (`_circle_host` excludes
+   held accounts), so when only guests are left there is no host: up to four names in join order, "&"
+   before the last one shown, then "+N" for the rest ("Ana, Ben & Chris", "Ana, Ben, Chris, Dan +2").
+   A single guest left alone sees just their own first name.
+4. **Only the host (D3):** "Slava's meeting", with the first name, before anyone joins and after
+   everyone else has left. A New group whose other members all left reads the same way (accepted, Risks).
+5. A member with a blank name is skipped. Nobody with a usable name: "Meeting", as today.
 
-**D5, groups.** Groups made with New group follow the same rule. It is one rule today, and the chat has
-no mark that says whether it was made as a meeting or a group (checked in the P1748 and P1800
-migrations). [FOUNDER DECISION: **recommended yes**. Splitting them would need that mark.]
+### Naming it while creating (D6)
 
-### Naming it while creating
-
-**D6, where.** [FOUNDER DECISION. **A (recommended)**: one optional field in the New meeting choice,
-with the hint "Add a name (optional)". The hint is not the default name, so nobody mistakes it for a
-fixed title. The field is **not** focused when the dialog opens, so no phone keyboard pops up, and
-pressing "Start an instant meeting" without typing is exactly as fast as today. All three choices use
-whatever is typed. Empty means the default. Same 60-character limit as Rename. **B**: no field before
-the start. A "Name this meeting" line on the host's "Your meeting's ready" card instead. B never touches
-the start, but a meeting made with "Schedule in calendar" reaches the calendar without a name.]
+One optional field in the New meeting choice, hint "Add a name (optional)". The hint is not the default
+name, so nobody mistakes it for a fixed title. The field is **not** focused when the dialog opens, so no
+phone keyboard pops up. "Start an instant meeting", "Create a meeting for later" and "Schedule in
+calendar" all use whatever is typed. Empty means the default. Same 60-character limit as Rename.
 
 New group keeps its own optional name field (P1800). Blank there means the default. Rename from the
 chat's menu stays as it is, and clearing the name brings back the default.
@@ -106,17 +111,11 @@ chat's menu stays as it is, and clearing the name brings back the default.
 | **Saved Clarify copies** | typed name, else "Meeting" | **unchanged** (see Invariants) |
 | Tag notification (phone, email); a meeting sends no other message notification | typed name, else "your group" | **unchanged** (Non-Goal) |
 | Calendar entry (Schedule in calendar) | "<host's full name>'s meeting" | typed name if any, else unchanged. The dialog that offers the calendars gets only the link code today, so the typed name has to be passed to it |
-| Invitation email (Add people) | "Slava invites you to a meeting", or "Happening now: …" while the call runs | **D7** [FOUNDER DECISION: copy. Recommended, with a typed name: "Slava invites you to Product demo" and "Happening now: Slava invites you to Product demo". The name gets the same cleaning as the host's name: no line breaks or control characters.] Without a typed name: unchanged |
-| Link page before being let in | host's name, photo, colour and pledge badge | unchanged under the recommendation (D8 below) |
+| Invitation email (Add people) | "Slava invites you to a meeting", or "Happening now: …" while the call runs | D7 with a typed name. The name gets the same cleaning as the host's name: no line breaks or control characters. Without one: unchanged |
+| Link page before being let in | host's name, photo, colour and pledge badge | unchanged (D8) |
 | Incoming call | none: meetings never ring, only one-to-one chats can | nothing to change |
 | Browser tab title | never a chat's name | nothing to change |
 | Rename dialog | as today | unchanged. Clearing returns to the default |
-
-**D8, link page.** The default must never appear there: it lists members, and the link page answers
-anyone holding the link, signed in or not. For a *typed* name: [FOUNDER DECISION. **A (recommended)**:
-not shown. The host's name stays the only thing a link reveals, as today. The email and calendar entry
-the host sends carry the typed name. **B**: shown only to someone signed in who has already asked to
-join. Even then, a private name ("Talk about Anna's role") reaches people the host then declines.]
 
 ## Invariants
 
@@ -137,7 +136,7 @@ join. Even then, a private name ("Talk about Anna's role") reaches people the ho
 | The default gets saved as the meeting's name (for example, by prefilling the field and sending it back) | MITIGATE | Invariant above. A test creates a meeting with the field empty, saves a Clarify copy and checks it says "Meeting" |
 | The dialog's default focus lands on the new field and opens the phone keyboard | MITIGATE | The dialog focuses its first focusable element unless told otherwise. Keep focus where it is today and check on a real phone (P1830) |
 | The name rule changes on the server before the app ships, or the other way round | MITIGATE | Same function shape, so old and new apps both read a plain name (TEST runs main's app against a branch's database, 2026-12-10) |
-| With D1 = A, a 1:1 member sees their own name | ACCEPT | Founder's example. Reversible in one server change |
+| In a 1:1, a member sees their own name (D1) | ACCEPT | Founder's choice. Reversible in one server change |
 | A group whose others all left reads "<host>'s meeting" | ACCEPT | Rare. Fixing it needs a meeting-or-group mark (Non-Goal) |
 | A rename after "Schedule in calendar" leaves the old title in the calendar | ACCEPT | The calendar owns a scheduled meeting (2026-12-15, P1852) |
 | A typed name travels wherever the email or calendar entry is forwarded | ACCEPT | Same as any calendar invite. The host chose the words |
@@ -146,30 +145,33 @@ join. Even then, a private name ("Talk about Anna's role") reaches people the ho
 **Non-Goals**
 - Do NOT change what saved Clarify copies are called.
 - Do NOT change tag notifications' "your group" fallback.
-- Do NOT add ringing, an agenda, a description or a meeting time (P1852: the calendar owns time).
+- Do NOT add dates, ringing, an agenda, a description or a meeting time (P1852: the calendar owns time).
 - Do NOT add a "meeting or group" mark to chats.
 - Do NOT touch P1946 (reverse call) or /prepare.
 - Do NOT backfill names into existing meetings and groups. They get the default when read.
 
 ## Acceptance Criteria
 
-Written with the recommended answers. Any other founder answer replaces the matching criterion before
-`/dev` starts.
-
-- [ ] A new meeting with only the host shows "Slava's meeting" (D3) in the Chats list, header and call screen, and shows it again after everyone else leaves
-- [ ] After Anna joins Slava's meeting, both see "Anna, Slava" (D1) in the list, header and call screen
-- [ ] When Anna leaves, her name disappears from the default. When Slava (host) leaves, the earliest-joined non-guest's name moves to the end (D2)
-- [ ] With only guests left, the name lists them in join order with no host
-- [ ] An eight-member meeting shows "Anna, Ben, Chris +4, Slava" (D4). At 320 px, a long name is cut off with "…" and does not push the row wider
-- [ ] The host can type a name in New meeting and it is used by "Start an instant meeting", "Create a meeting for later" and "Schedule in calendar"; every member sees it (D6)
+- [ ] A new meeting with only the host shows "Slava's meeting" in the Chats list, header and call screen, and shows it again after everyone else leaves
+- [ ] After Anna joins Slava's meeting, both see "Anna & Slava" in the list, header and call screen
+- [ ] With three others in the meeting, everyone sees "Anna, Ben, Chris & Slava"
+- [ ] When Anna leaves, her name disappears from the default. When Slava (host) leaves, the earliest-joined non-guest's name moves to the end
+- [ ] With only three guests left, the name reads "Ana, Ben & Chris" in join order, with no host
+- [ ] A meeting with 27 others shows "Anna, Ben, Chris +24 & Slava". At 320 px, a long name is cut off with "…" and does not push the row wider
+- [ ] The host can type a name in New meeting and it is used by "Start an instant meeting", "Create a meeting for later" and "Schedule in calendar"; every member sees it
 - [ ] Opening New meeting on a real phone shows no keyboard, and "Start an instant meeting" pressed without typing opens the call with no extra step
 - [ ] Clearing the name with Rename brings back the default
-- [ ] A group made with New group without a name shows the default (D5)
+- [ ] A group made with New group without a name shows the default
 - [ ] "Schedule in calendar" with a typed name opens the calendar with that name as the title. Without one, the title is unchanged
-- [ ] An invitation email for a named meeting carries the name in both the normal and "Happening now" versions (D7). A name containing a line break arrives on one line. An unnamed meeting's email is unchanged
-- [ ] The link page before admission shows the host only, never members' names or the typed name (D8)
+- [ ] An invitation email for a meeting named "Product demo" reads "Slava invites you to a meeting: Product demo", and "Happening now: Slava invites you to a meeting: Product demo" while the call runs. An unnamed meeting's email is unchanged
+- [ ] The link page before admission shows the host only, never members' names or the typed name
 - [ ] A saved Clarify copy of an unnamed meeting is still called "Meeting"
-- [ ] Existing unnamed meetings and groups on production show the default with no data change
+- [ ] Existing unnamed meetings and groups on production show the default
+
+## Done-When
+
+- [ ] A test sends the server a meeting name containing a line break and the invitation email puts it on one line
+- [ ] The change ships with no data change to existing meetings (no backfill), checked in the migration
 
 ## Related
 
