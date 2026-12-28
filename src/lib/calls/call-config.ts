@@ -325,7 +325,7 @@ export interface UseCall {
   moving: { to: string | null; quiet: boolean } | null;
   /** P1908: goes to a breakout room or back to the main call, keeping the microphone and camera open. `quiet`: arrives muted,
    *  camera off (the rooms closed). Resolves with the place reached, or null when the call ended or a move is under way. */
-  moveTo: (room: string | null, opts?: { quiet?: boolean }) => Promise<CallPlace | null>;
+  moveTo: (room: string | null, opts?: { quiet?: boolean }) => Promise<MovedPlace | null>;
   /** P1908: another device of this person took over in another room of the call: it ends here, as `taken_over`. */
   takenOver: () => Promise<void>;
 }
@@ -333,6 +333,8 @@ export interface UseCall {
 /** P1908: which place of the call this page is connected to. `room`: a breakout room, or null for the main call. `session`
  *  and `seat`: the pass that let it in (CallPass.breakout); null when no rooms were open then. */
 export interface CallPlace { room: string | null; session: string | null; seat: number }
+/** Where a move ended. `refused`: not where the person wanted, because the server said that room is not for them. */
+export type MovedPlace = CallPlace & { refused?: boolean };
 export const MAIN_PLACE: CallPlace = { room: null, session: null, seat: 0 };
 
 /** P1908: the engine room this page was in is gone, or it was taken out of it. What the page does then. */

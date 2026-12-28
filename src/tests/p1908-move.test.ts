@@ -247,6 +247,50 @@ describe('P1908 review round 1', () => {
     await act(async () => { await result.current.moveTo('r2'); });
     expect([result.current.place.room, result.current.muted, result.current.cameraOn]).toEqual([null, false, true]);
   });
+  it('a room that is not for them, while the rooms are open: back in the room they were in, with microphone and camera', async () => {
+    const r = rig();
+    const { result } = await inCall(r);
+    await act(async () => { await result.current.moveTo('r1'); });
+    await act(async () => { await result.current.toggleCamera(); });
+    r.requestPass.mockResolvedValueOnce({ ok: false, reason: 'room_not_yours' });
+    let at: unknown;
+    await act(async () => { at = await result.current.moveTo('r2'); });
+    expect(at).toMatchObject({ room: 'r1', refused: true });
+    expect([result.current.place.room, result.current.muted, result.current.cameraOn]).toEqual(['r1', false, true]);
+    expect(r.requestPass.mock.calls.slice(2).map((c) => c[3])).toEqual(['r2', 'r1']);
+    expect(r.onRoomGone).not.toHaveBeenCalled();
+  });
+  it('the same from the main call: they stay there', async () => {
+    const r = rig();
+    const { result } = await inCall(r);
+    r.requestPass.mockResolvedValueOnce({ ok: false, reason: 'room_not_yours' });
+    let at: unknown;
+    await act(async () => { at = await result.current.moveTo('r2'); });
+    expect(at).toMatchObject({ room: null, refused: true });
+    expect(result.current.muted).toBe(false);
+  });
+  it('refused, and the rooms closed on the way back: the quiet return, once', async () => {
+    const r = rig();
+    const { result } = await inCall(r);
+    await act(async () => { await result.current.moveTo('r1'); });
+    r.requestPass.mockResolvedValueOnce({ ok: false, reason: 'room_not_yours' }).mockResolvedValueOnce({ ok: false, reason: 'room_closed' });
+    await act(async () => { await result.current.moveTo('r2'); });
+    expect([result.current.place.room, result.current.muted]).toEqual([null, true]);
+    expect(r.requestPass.mock.calls.slice(2).map((c) => c[3])).toEqual(['r2', 'r1', 'call1']);
+  });
+  it('refused, then an outage: still at most six requests for one move', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const r = rig();
+    const { result } = await inCall(r);
+    await act(async () => { await result.current.moveTo('r1'); });
+    const before = r.requestPass.mock.calls.length;
+    r.requestPass.mockResolvedValueOnce({ ok: false, reason: 'failed' }).mockResolvedValueOnce({ ok: false, reason: 'room_not_yours' }).mockResolvedValue({ ok: false, reason: 'failed' });
+    let p: Promise<unknown> = Promise.resolve();
+    act(() => { p = result.current.moveTo('r2'); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(40_000); await p; });
+    expect(r.requestPass.mock.calls.length - before).toBe(6);
+    expect(result.current.status).toBe('failed');
+  });
   it('someone who was in the main call keeps their microphone when the room they press is closed', async () => {
     const r = rig();
     const { result } = await inCall(r);

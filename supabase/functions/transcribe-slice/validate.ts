@@ -60,10 +60,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** Every key the body may carry. Anything else is a 400, including a key we would have
  *  ignored — an unrecognised field is a client that disagrees with the server about what
  *  this endpoint does, and that is worth surfacing rather than absorbing. */
-const ALLOWED_KEYS = new Set(['roomId', 'sequence', 'audio', 'warmup', 'runId', 'endMs', 'last', 'closing', 'ageMs']);
+const ALLOWED_KEYS = new Set(['roomId', 'sequence', 'audio', 'warmup', 'runId', 'endMs', 'last', 'closing', 'ageMs', 'place']);
 
 /** P1861: the fields that describe a piece's place in its run. A warmup carries none of them. */
-const PIECE_KEYS = ['runId', 'endMs', 'last', 'closing', 'ageMs'] as const;
+const PIECE_KEYS = ['runId', 'endMs', 'last', 'closing', 'ageMs', 'place'] as const;
 
 /** P1861: 240 minutes of audio in ms. Far above the 180-minute room cap; it only bounds nonsense. */
 export const MAX_END_MS = 14_400_000;
@@ -79,6 +79,8 @@ export interface PieceInfo {
   closing: boolean;
   /** How long the piece waited on the device between its end and the send. 0 when the device does not say. */
   ageMs: number;
+  /** P1908: the call's room the device recorded the whole piece in (a breakout room's id, or the call's id). A claim: whoever reads it checks it against the server's own record. */
+  place: string | null;
 }
 
 export interface WavInfo {
@@ -109,6 +111,12 @@ export const VERR = {
   run: 'Invalid run fields',
 } as const;
 
+/** P1908: the room a piece was recorded in: null when the body names none, undefined when what it names is no id. */
+function parsePlace(b: Record<string, unknown>): string | null | undefined {
+  if (!('place' in b)) return null;
+  return typeof b.place === 'string' && UUID_RE.test(b.place) ? b.place : undefined;
+}
+
 /** P1861: the run fields of a body: null when it carries none, an error string when they are malformed. */
 function parsePiece(b: Record<string, unknown>): PieceInfo | null | { error: string } {
   const hasAny = PIECE_KEYS.some((k) => k in b);
@@ -121,7 +129,9 @@ function parsePiece(b: Record<string, unknown>): PieceInfo | null | { error: str
   if ('closing' in b && typeof b.closing !== 'boolean') return { error: VERR.run };
   const ageMs = 'ageMs' in b ? b.ageMs : 0;
   if (typeof ageMs !== 'number' || !Number.isInteger(ageMs) || ageMs < 0 || ageMs > MAX_AGE_MS) return { error: VERR.run };
-  return { runId: b.runId, endMs: b.endMs, last: b.last === true, closing: b.closing === true, ageMs };
+  const place = parsePlace(b);
+  if (place === undefined) return { error: VERR.run };
+  return { runId: b.runId, endMs: b.endMs, last: b.last === true, closing: b.closing === true, ageMs, place };
 }
 
 /**

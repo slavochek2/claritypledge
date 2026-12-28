@@ -36,6 +36,7 @@ export interface RecordedPiece {
   outcome: PieceOutcome;
   messageId: string | null;
   receivedAt: string;
+  place: string | null;
 }
 
 export type RecordPiece = (p: RecordedPiece) => Promise<void>;
@@ -102,6 +103,7 @@ export async function recordPieceSafely(
       outcome: fields.outcome,
       messageId: fields.messageId,
       receivedAt: fields.receivedAt,
+      place: piece.place,
     }), LEDGER_WAIT_MS);
   } catch (err) {
     console.error('[transcribe-slice] piece ledger write failed:', err);

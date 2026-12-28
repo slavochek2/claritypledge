@@ -143,7 +143,7 @@ async function passForJoin(requestPass: UseCallDeps['requestPass'], conversation
   const hidden = joinsWhileHidden(opts);
   if (!opts?.room) return requestPass(conversationId, signal, hidden);
   const first = await requestPass(conversationId, signal, hidden, opts.room);
-  return !first.ok && first.reason === 'room_closed' ? requestPass(conversationId, signal, hidden, opts.roomOf) : first;
+  return !first.ok && (first.reason === 'room_closed' || first.reason === 'room_not_yours') ? requestPass(conversationId, signal, hidden, opts.roomOf) : first;
 }
 
 /** P1908: the host muted this person moments ago (they refreshed since): they arrive muted, and are told so. */

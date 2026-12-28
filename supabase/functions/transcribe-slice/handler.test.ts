@@ -1072,6 +1072,17 @@ Deno.test('P1861: run fields are validated', async () => {
   assertEquals(deps.transcribed.length, 1);
 });
 
+Deno.test('P1908: the place a piece was recorded in is kept with it, and a malformed one is refused', async () => {
+  const { deps, rows } = withLedger({ insertMessage: () => Promise.resolve('msg-1') });
+  assertEquals((await call(deps, 'alice', { ...SLICE, ...PIECE, place: ROOM_ID })).status, 200);
+  assertEquals(rows[0].place, ROOM_ID);
+  assertEquals((await call(deps, 'alice', { ...SLICE, ...PIECE, sequence: 1 })).status, 200);
+  assertEquals(rows[1].place, null);
+  for (const place of ['Red', 7, null, '']) {
+    assertEquals((await call(deps, 'alice', { ...SLICE, ...PIECE, place })).status, 400, JSON.stringify(place));
+  }
+});
+
 Deno.test('P1861: a warmup carrying any run field is refused', async () => {
   const deps = makeDeps();
   for (const extra of [{ runId: RUN }, { endMs: 1 }, { last: true }, { closing: true }]) {

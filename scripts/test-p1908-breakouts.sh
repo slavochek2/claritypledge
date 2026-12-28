@@ -129,7 +129,9 @@ BEGIN
   PERFORM pg_temp.is('1 a later arrival is in the main call', pg_temp.at(2, c), '0/0/false/true');
   PERFORM pg_temp.is('1 a guest cannot edit', pg_temp.edit(2, c, pg_temp.keep(c)), '42501');
   PERFORM pg_temp.is('1 nor close', pg_temp.close_(2, c), '42501');
-  PERFORM pg_temp.is('1 a room pass with no place in it', pg_temp.pass(2, c, pg_temp.r(c, 1)) ->> 'err', 'CC040');
+  -- The host lets nobody choose: the strict rule, for sections 1 to 5. Section 18 has the switch itself.
+  PERFORM pg_temp.is('1 the switch', pg_temp.by(1, format('SELECT public.chat_call_breakout_choose(%L, false)', pg_temp.k(c))), 'ok');
+  PERFORM pg_temp.is('1 a room pass with no place in it', pg_temp.pass(2, c, pg_temp.r(c, 1)) ->> 'err', 'CC042');
   PERFORM pg_temp.is('1 one room is too few', pg_temp.open_(1, c, 1), '22023');
   PERFORM pg_temp.is('1 sixteen too many', pg_temp.open_(1, c, 16), '22023');
   PERFORM pg_temp.is('1 recording cannot start', (SELECT string_agg(p.prosrc, '') LIKE '%breakouts%' FROM pg_proc p WHERE p.proname = 'call_recording_start')::text, 'true');
@@ -152,7 +154,7 @@ BEGIN
   j := pg_temp.pass(2, c, pg_temp.r(c, 1));
   PERFORM pg_temp.is('2 the same room again is a later pass', j #>> '{breakout,seat}', (n + 1)::text);
   PERFORM pg_temp.is('2 and the copy says so', pg_temp.b(c) #>> ARRAY['people', pg_temp.u(2)::text, 'seat'], (n + 1)::text);
-  PERFORM pg_temp.is('2 another''s room is refused', pg_temp.pass(2, c, pg_temp.r(c, 2)) ->> 'err', 'CC040');
+  PERFORM pg_temp.is('2 another''s room is refused', pg_temp.pass(2, c, pg_temp.r(c, 2)) ->> 'err', 'CC042');
   PERFORM pg_temp.edit(1, c, pg_temp.keep(c), pg_temp.ppl(2,2));
   PERFORM pg_temp.is('2 moved on while inside: stays, and is asked', pg_temp.at(2, c), '2/1/true/true');
   PERFORM pg_temp.is('2 a move by the host is no pass', pg_temp.b(c) #>> ARRAY['people', pg_temp.u(2)::text, 'seat'], (n + 1)::text);
@@ -160,7 +162,7 @@ BEGIN
   PERFORM pg_temp.is('2 a refresh then keeps the room and the question', pg_temp.at(2, c), '2/1/true/true');
   PERFORM pg_temp.pass(2, c, pg_temp.k(c));
   PERFORM pg_temp.is('2 Return to main call is their own choice', pg_temp.at(2, c), '0/0/false/true');
-  PERFORM pg_temp.is('2 so the room is closed to them now', pg_temp.pass(2, c, pg_temp.r(c, 1)) ->> 'err', 'CC040');
+  PERFORM pg_temp.is('2 so the room is closed to them now', pg_temp.pass(2, c, pg_temp.r(c, 1)) ->> 'err', 'CC042');
   PERFORM pg_temp.is('2 the host enters any room', (pg_temp.pass(1, c, pg_temp.r(c, 3)) ? 'err')::text, 'false');
   PERFORM pg_temp.is('2 the main call is still open to all', (pg_temp.pass(1, c) ? 'err')::text, 'false');
 
@@ -173,7 +175,7 @@ BEGIN
   PERFORM pg_temp.is('3 delete the occupied room', pg_temp.edit(1, c, pg_temp.keep(c) - 0), 'ok');
   PERFORM pg_temp.is('3 its people are back in main at once, unasked', pg_temp.at(2, c) || ' ' || pg_temp.at(3, c), '0/0/false/true 0/0/false/true');
   PERFORM pg_temp.is('3 its thread stays', (SELECT count(*)::text FROM public.chat_messages m1 JOIN public.chat_breakout_rooms b ON b.root_message_id = m1.id WHERE b.id = r1 AND m1.deleted_at IS NULL), '1');
-  PERFORM pg_temp.is('3 a deleted room takes nobody', pg_temp.pass(1, c, r1) ->> 'err', 'CC040');
+  PERFORM pg_temp.is('3 a deleted room takes nobody', pg_temp.pass(1, c, r1) ->> 'err', 'CC042');
   PERFORM pg_temp.is('3 a room of another session is refused', pg_temp.edit(1, c, pg_temp.keep(c) || jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'name', 'x'))), '22023');
   PERFORM pg_temp.edit(1, c, pg_temp.keep(c), '{}', true, NULL);
   PERFORM pg_temp.is('3 the timer removed', pg_temp.b(c) ->> 'timer_ends_at', NULL);
@@ -299,7 +301,7 @@ BEGIN
   r1 := pg_temp.r(c, 1); k := pg_temp.k(c);
   PERFORM pg_temp.is('11 back to the main room by the call''s own id', (pg_temp.pass(7, c, k) -> 'breakout') ->> 'room', NULL);
   PERFORM pg_temp.is('11 and they are there', pg_temp.at(7, c), '0/0/false/true');
-  PERFORM pg_temp.is('11 another chat''s call is not a room', pg_temp.pass(7, c, (SELECT id FROM public.chat_calls WHERE conversation_id <> c LIMIT 1)) ->> 'err', 'CC040');
+  PERFORM pg_temp.is('11 another chat''s call is not a room', pg_temp.pass(7, c, (SELECT id FROM public.chat_calls WHERE conversation_id <> c LIMIT 1)) ->> 'err', 'CC042');
   PERFORM pg_temp.is('11 the engine keeps a live room', (public.chat_call_sweep_running((SELECT lease_id FROM public.chat_call_sweep_state WHERE id), ARRAY[r1, k, gen_random_uuid()]) @> ARRAY[r1, k])::text, 'true');
   PERFORM public._chat_call_end(k, 'hour');
   PERFORM pg_temp.is('11 ended: the copy is gone', (SELECT breakout::text FROM public.chat_calls WHERE id = k), NULL);
@@ -442,6 +444,126 @@ BEGIN
   PERFORM pg_temp.is('17 for a call that is not theirs it is refused as any pass', pg_temp.missed(23, c, k) ->> 'err', '42501');
   PERFORM pg_temp.is('17 a browser cannot call it', pg_temp.by(22, format('SELECT public.chat_call_issue_pass_missed(%L, %L, %L, %L)', pg_temp.u(22), c, c, k)), '42501');
 
+  -- 18. People choose their own room, and the host's switch.
+  c := pg_temp.circle(24, ARRAY[25,26]); PERFORM pg_temp.premium(24); PERFORM pg_temp.join_(c, 24, 25); k := pg_temp.k(c);
+  PERFORM pg_temp.open_(24, c, 2);
+  PERFORM pg_temp.is('18 on by default, and in the copy', pg_temp.b(c) ->> 'choose', 'true');
+  PERFORM pg_temp.is('18 a person joins a room nobody gave them', pg_temp.pass(25, c, pg_temp.r(c, 2)) ->> 'err', NULL);
+  PERFORM pg_temp.is('18 the host sees them there, not asked', pg_temp.at_(c, 25), '2,2,false');
+  PERFORM pg_temp.is('18 not a member who is not in the call', pg_temp.pass(26, c, pg_temp.r(c, 2)) ->> 'err', 'CC040');
+  PERFORM pg_temp.is('18 a guest cannot switch', pg_temp.by(25, format('SELECT public.chat_call_breakout_choose(%L, false)', k)), '42501');
+  PERFORM pg_temp.is('18 the host switches it off', pg_temp.by(24, format('SELECT public.chat_call_breakout_choose(%L, false)', k)), 'ok');
+  PERFORM pg_temp.is('18 the copy says so', pg_temp.b(c) ->> 'choose', 'false');
+  PERFORM pg_temp.is('18 nobody is moved', pg_temp.at_(c, 25), '2,2,false');
+  PERFORM pg_temp.age(c, '2 minutes'); PERFORM pg_temp.sweep(c, VARIADIC ARRAY[24,0,25,2]);
+  PERFORM pg_temp.is('18 nor by the sweep', pg_temp.at_(c, 25), '2,2,false');
+  PERFORM pg_temp.is('18 a reconnect to the same room', pg_temp.pass(25, c, pg_temp.r(c, 2)) ->> 'err', NULL);
+  PERFORM pg_temp.is('18 another room is refused', pg_temp.pass(25, c, pg_temp.r(c, 1)) ->> 'err', 'CC042');
+  PERFORM pg_temp.pass(25, c, k);
+  PERFORM pg_temp.is('18 and so is the way back into the room they left', pg_temp.pass(25, c, pg_temp.r(c, 2)) ->> 'err', 'CC042');
+  PERFORM pg_temp.is('18 the host still enters any room', pg_temp.pass(24, c, pg_temp.r(c, 1)) ->> 'err', NULL);
+  PERFORM pg_temp.by(24, format('SELECT public.chat_call_breakout_choose(%L, true)', k));
+  PERFORM pg_temp.is('18 on again, they may', pg_temp.pass(25, c, pg_temp.r(c, 1)) ->> 'err', NULL);
+  PERFORM pg_temp.is('18 neither on nor off', pg_temp.by(24, format('SELECT public.chat_call_breakout_choose(%L, NULL)', k)), '22023');
+  PERFORM pg_temp.close_(24, c, true);
+  PERFORM pg_temp.is('18 no switch without rooms', pg_temp.by(24, format('SELECT public.chat_call_breakout_choose(%L, false)', k)), 'CC040');
+  PERFORM pg_temp.age(c, '2 minutes');
+  PERFORM pg_temp.is('18 opened with it off', pg_temp.by(24, format('SELECT public.chat_call_breakout_open(%L, %L, %L, NULL, false)', k, pg_temp.rooms(2), '{}')), 'ok');
+  PERFORM pg_temp.is('18 and off from the first copy', pg_temp.b(c) ->> 'choose', 'false');
+  PERFORM pg_temp.is('18 refused', pg_temp.pass(25, c, pg_temp.r(c, 1)) ->> 'err', 'CC042');
+
+  -- 19. Clarify reads the words of the place it is pressed in.
+  c := pg_temp.circle(33, ARRAY[34,35]); PERFORM pg_temp.premium(33); PERFORM pg_temp.join_(c, 33, 34, 35); k := pg_temp.k(c);
+  FOR n IN 33..35 LOOP
+    INSERT INTO public.clarity_sessions(code, creator_name, creator_profile_id) VALUES (upper(substr(md5(random()::text), 1, 8)), 'x', pg_temp.u(n)) RETURNING id INTO sess;
+    PERFORM set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.u(n), 'role', 'authenticated')::text, true);
+    SELECT room_id INTO x FROM public.enter_transcribe_room('x', sess, true, public._transcribe_new_room_code(), NULL, c);
+  END LOOP;
+  SELECT array_agg(tm.id ORDER BY me.i) INTO m FROM public.transcribe_room_members tm JOIN me ON me.id = tm.profile_id WHERE tm.room_id = x;
+  -- line(text, microphone, seconds ago its audio had ended, seconds of audio or NULL for no ledger row, the place the device said)
+  CREATE FUNCTION pg_temp.line(p_room uuid, p_member uuid, p_text text, p_ago int, p_audio int DEFAULT NULL, p_place uuid DEFAULT NULL) RETURNS void LANGUAGE plpgsql AS $f$ DECLARE i uuid; BEGIN
+    INSERT INTO public.transcribe_messages(room_id, member_id, text, spoken_at) VALUES (p_room, p_member, p_text, now() - make_interval(secs => p_ago)) RETURNING id INTO i;
+    IF p_audio IS NOT NULL THEN
+      INSERT INTO public.transcribe_live_pieces(member_id, run_id, sequence, end_ms, audio_ms, outcome, message_id, received_at, place)
+        VALUES (p_member, gen_random_uuid(), 0, p_audio * 1000, p_audio * 1000, 'stored', i, now() - make_interval(secs => p_ago), p_place);
+    END IF; END $f$;
+  -- Presses Clarify (or follows up) and gives the words the run was handed, in order; the draft is then done with a point of its own.
+  CREATE FUNCTION pg_temp.read_(p_draft uuid) RETURNS text LANGUAGE plpgsql AS $f$ DECLARE o jsonb; BEGIN
+    o := public._clarify_begin_run(p_draft);
+    IF o ->> 'status' <> 'run' THEN RETURN o::text; END IF;
+    RETURN COALESCE((SELECT string_agg(e ->> 'text', ' | ') FROM jsonb_array_elements(o -> 'surrounding_chat') e) || ' | ', '') || (o #>> '{source_message,text}') || COALESCE(' <- ' || (o ->> 'latest_draft'), ''); END $f$;
+  CREATE FUNCTION pg_temp.done_(p_draft uuid, p_point text) RETURNS void LANGUAGE plpgsql AS $f$ DECLARE p uuid; BEGIN
+    INSERT INTO public.points(statement, first_validator_id) SELECT p_point, d.owner_id FROM public.clarify_drafts d WHERE d.id = p_draft RETURNING id INTO p;
+    UPDATE public.clarify_drafts SET state = 'done', point_id = p, created_at = created_at - interval '1 second' WHERE id = p_draft; END $f$;
+  CREATE FUNCTION pg_temp.press(p_who int, p_room uuid) RETURNS uuid LANGUAGE plpgsql AS $f$ DECLARE o jsonb; BEGIN
+    PERFORM set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.u(p_who), 'role', 'authenticated')::text, true);
+    o := public.clarify_start_recording(p_room);
+    IF o ->> 'status' <> 'started' THEN RAISE NOTICE 'press: %', o; END IF;
+    RETURN (o ->> 'draft_id')::uuid; END $f$;
+  PERFORM pg_temp.line(x, m[1], 'host early', 700, 5);
+  d := pg_temp.press(33, x);
+  PERFORM pg_temp.is('19 no rooms yet: every line, as before', pg_temp.read_(d), 'host early');
+  PERFORM pg_temp.done_(d, 'P-before');
+  PERFORM pg_temp.line(x, m[2], 'two early', 690);
+  PERFORM pg_temp.open_(33, c, 2, pg_temp.ppl(34,1, 35,2));
+  PERFORM pg_temp.pass(34, c, pg_temp.r(c, 1)); PERFORM pg_temp.pass(35, c, pg_temp.r(c, 2));
+  PERFORM pg_temp.is('19 a silent room has nothing to clarify', pg_temp.press(34, x)::text, NULL);
+  PERFORM pg_temp.age(c, '600 seconds');
+  PERFORM pg_temp.line(x, m[2], 'late upload, not said where', 597, 2);
+  PERFORM pg_temp.line(x, m[2], 'late upload from the main call', 596, 2, k);
+  PERFORM pg_temp.line(x, m[2], 'two at once in room 1', 595, 4, pg_temp.r(c, 1));
+  PERFORM pg_temp.line(x, m[3], 'three says room 1', 594, 2, pg_temp.r(c, 1));
+  PERFORM pg_temp.line(x, m[2], 'no ledger, two minutes in', 480);
+  PERFORM pg_temp.line(x, m[2], 'two says main while in room 1', 400, 5, k);
+  PERFORM pg_temp.line(x, m[2], 'two in room 1', 300, 13);
+  PERFORM pg_temp.line(x, m[3], 'three in room 2', 290, 13, pg_temp.r(c, 2));
+  PERFORM pg_temp.line(x, m[1], 'host in main', 280, 13, k);
+  PERFORM pg_temp.line(x, m[1], 'host in main, not said', 270, 13);
+  PERFORM pg_temp.line(x, m[2], 'two, no ledger', 60);
+  -- 35's connection was missed by one listing: no stay from 200 to 140 seconds ago, and they were in room 2 all the while.
+  UPDATE public.chat_breakout_stays SET ended_at = now() - interval '200 seconds' WHERE call_id = k AND user_id = pg_temp.u(35);
+  INSERT INTO public.chat_breakout_stays(call_id, room_id, user_id, started_at) VALUES (k, pg_temp.r(c, 2), pg_temp.u(35), now() - interval '140 seconds');
+  PERFORM pg_temp.line(x, m[3], 'three in the gap, not said', 160, 4);
+  PERFORM pg_temp.line(x, m[3], 'three in the gap, room 2 said', 158, 1, pg_temp.r(c, 2));
+  d := pg_temp.press(34, x);
+  PERFORM pg_temp.is('19 pressed in room 1', pg_temp.read_(d), 'two at once in room 1 | two in room 1 | two, no ledger');
+  PERFORM pg_temp.done_(d, 'P-one'); o := d;
+  d := pg_temp.press(33, x);
+  PERFORM pg_temp.is('19 pressed in the main call', pg_temp.read_(d), 'host early | two early | late upload from the main call | host in main | host in main, not said <- P-before');
+  PERFORM pg_temp.done_(d, 'P-main');
+  d := pg_temp.press(35, x);
+  PERFORM pg_temp.is('19 pressed in room 2', pg_temp.read_(d), 'three in room 2');
+  PERFORM pg_temp.done_(d, 'P-two');
+  -- Pressed in the gap itself: the recorded room, not the main call.
+  UPDATE public.chat_breakout_stays SET ended_at = now() WHERE call_id = k AND user_id = pg_temp.u(35) AND ended_at IS NULL;
+  d := pg_temp.press(35, x);
+  PERFORM pg_temp.is('19 pressed in a gap of the record', pg_temp.read_(d), 'three in room 2 <- P-two');
+  PERFORM pg_temp.done_(d, 'P-two-b');
+  -- 34 goes back to the main call and presses again: another place, so not from the room's draft. Then follows up on the room's.
+  PERFORM pg_temp.pass(34, c, k);
+  d := pg_temp.press(34, x);
+  PERFORM pg_temp.is('19 back in the main call: its words, a fresh start', pg_temp.read_(d), 'host early | two early | late upload from the main call | host in main | host in main, not said');
+  PERFORM pg_temp.done_(d, 'P-one-main');
+  INSERT INTO public.clarify_drafts(owner_id, mirror_conversation_id, thread_root_id, source_conversation_id, source_message_id, instruction, refine_target_id)
+    SELECT owner_id, mirror_conversation_id, thread_root_id, source_conversation_id, source_message_id, 'shorter', id FROM public.clarify_drafts WHERE id = o RETURNING id INTO d;
+  PERFORM pg_temp.is('19 a follow-up on the room''s draft reads the room', pg_temp.read_(d), 'two at once in room 1 | two in room 1 | two, no ledger <- P-one');
+  PERFORM pg_temp.done_(d, 'P-one-b');
+  PERFORM pg_temp.is('19 and is kept with it', (SELECT (rec_breakout_id = pg_temp.r(c, 1))::text FROM public.clarify_drafts WHERE id = d), 'true');
+  -- A topic of the room's press, picked, and the press's card deleted: the set still knows the place. Without it: refused.
+  INSERT INTO public.clarify_topic_sets(owner_id, thread_root_id, mirror_conversation_id, source_conversation_id, source_message_id, scope, room_id, read_ids, derived_refs, rec_breakout_id, rec_until, press_created_at, press_id)
+    SELECT owner_id, thread_root_id, mirror_conversation_id, source_conversation_id, source_message_id, 'recording', x, ARRAY[id], '{}', rec_breakout_id, rec_until, created_at, id FROM public.clarify_drafts WHERE id = o RETURNING id INTO job;
+  INSERT INTO public.clarify_drafts(owner_id, mirror_conversation_id, thread_root_id, source_conversation_id, source_message_id)
+    SELECT owner_id, mirror_conversation_id, thread_root_id, source_conversation_id, source_message_id FROM public.clarify_drafts WHERE id = o RETURNING id INTO sess;
+  PERFORM pg_temp.done_(sess, 'P-picked');
+  INSERT INTO public.clarify_topics(set_id, position, label, row_ids, draft_id) VALUES (job, 1, 'T', ARRAY[sess], sess);
+  FOR n IN 1..2 LOOP
+    INSERT INTO public.clarify_drafts(owner_id, mirror_conversation_id, thread_root_id, source_conversation_id, source_message_id, instruction, refine_target_id)
+      SELECT owner_id, mirror_conversation_id, thread_root_id, source_conversation_id, source_message_id, 'shorter', sess FROM public.clarify_drafts WHERE id = o RETURNING id INTO d;
+    PERFORM pg_temp.is('19 a follow-up on a picked topic ' || n, pg_temp.read_(d), CASE n WHEN 1 THEN 'two at once in room 1 | two in room 1 | two, no ledger <- P-picked' ELSE '{"status": "gone"}' END);
+    IF n = 1 THEN PERFORM pg_temp.done_(d, 'P-picked-b'); UPDATE public.clarify_topic_sets SET rec_until = NULL WHERE id = job; END IF;
+  END LOOP;
+  PERFORM pg_temp.is('19 a browser cannot read places', pg_temp.by(34, format('SELECT public._clarify_lines_in_place(%L, NULL, now())', x)), '42501');
+
   -- 13. A browser reaches the actions, not the tables.
   PERFORM pg_temp.is('13 tables', pg_temp.by(6, 'SELECT 1 FROM public.chat_breakout_people'), '42501');
   PERFORM pg_temp.is('13 helpers', pg_temp.by(6, format('SELECT public._chat_breakout_shut(%L, now())', k)), '42501');
@@ -466,7 +588,7 @@ import json, sys
 res = json.loads(sys.argv[1])[0]['res']
 for n in res['names']: print('  ', n)
 for b in res['bad']: print('FAIL', b)
-want = 90
+want = 176
 if res['n'] < want: print(f"FAIL only {res['n']} checks ran, at least {want} expected"); sys.exit(1)
 if res['bad']: sys.exit(1)
 print(f"PASS: {res['n']} checks")

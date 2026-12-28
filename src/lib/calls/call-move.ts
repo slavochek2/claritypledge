@@ -5,7 +5,8 @@
  * (call-runtime.ts).
  *
  * The old room goes first and the pass is asked for after, so what was said before the move belongs to the old room. A room
- * that cannot be joined is tried once more, then the main call is; a main call that cannot be joined ends the call here.
+ * that cannot be joined is tried once more, then the main call is; a main call that cannot be joined ends the call here. A
+ * room the server refuses while the rooms are open brings the person back to the room they came from.
  * A move also runs on a page that is not on screen (metered-services rule 3, seventh exception): waiting would leave the person
  * in no room, and the call could end without them. At most ROOM_TRIES + MAIN_TRIES requests per move.
  */
@@ -46,7 +47,8 @@ export interface MoveSteps {
 }
 
 export type MoveEnd =
-  | { kind: 'arrived'; place: CallPlace; room: CallRoom }
+  /** `refused`: not where they wanted, because the server said that room is not for them. */
+  | { kind: 'arrived'; place: CallPlace; room: CallRoom; refused?: boolean }
   /** The call moved on (left, signed out) while this ran. */
   | { kind: 'stale' }
   | { kind: 'ended'; reason: CallFailure };
@@ -93,7 +95,8 @@ type Refused = Extract<CallPassResult, { ok: false }>['reason'];
 const PASSING: readonly Refused[] = ['unavailable', 'failed', 'sweep_down', 'busy', 'too_many'];
 
 /** A pass that was not given: worth another try, no use for this room, or the end of the call here. */
-function refusal(reason: Refused, to: string | null): MoveEnd | 'failed' | 'closed' {
+function refusal(reason: Refused, to: string | null): MoveEnd | 'failed' | 'closed' | 'refused' {
+  if (reason === 'room_not_yours') return 'refused';
   if (reason === 'unavailable' || reason === 'failed' || (to === null && PASSING.includes(reason))) return 'failed';
   const over = reason === 'call_over' || reason === 'removed' || reason === 'signed_out';
   if (to !== null && !over) return 'closed';
@@ -101,7 +104,7 @@ function refusal(reason: Refused, to: string | null): MoveEnd | 'failed' | 'clos
 }
 
 /** Connects to one place and sends what was being sent. */
-async function enter(m: MoveSteps, to: string | null, callId: string): Promise<MoveEnd | 'failed' | 'closed'> {
+async function enter(m: MoveSteps, to: string | null, callId: string): Promise<MoveEnd | 'failed' | 'closed' | 'refused'> {
   const { s, live } = m;
   const asked = await m.requestPass(to ?? callId, to === null && m.to !== null);
   if (!live()) return { kind: 'stale' };
@@ -134,8 +137,8 @@ async function endWhatStays(m: MoveSteps): Promise<void> {
 }
 
 /** On the way back from a room that could not be entered: rooms that closed meanwhile make it a quiet return. */
-async function quietIfClosed(m: MoveSteps, refused: boolean): Promise<void> {
-  if (m.to === null || m.s.place.room === null || !m.roomsClosed(m.to, refused)) return;
+async function quietIfClosed(m: MoveSteps, to: string, refused: boolean): Promise<void> {
+  if (m.s.place.room === null || !m.roomsClosed(to, refused)) return;
   m.onQuiet();
   await goQuiet(m);
 }
@@ -149,16 +152,24 @@ export async function moveSteps(m: MoveSteps, callId: string): Promise<MoveEnd> 
   await dropRoom(s);
   const tries: (string | null)[] = [...(m.to === null ? [] : Array<string>(ROOM_TRIES).fill(m.to)), ...Array<null>(MAIN_TRIES).fill(null)];
   let failed = 0;
+  let refused = false;
   while (tries.length > 0) {
     const to = tries.shift() ?? null;
     const end = await enter(m, to, callId);
-    if (typeof end === 'object' && end.kind === 'arrived') return end;
+    if (typeof end === 'object' && end.kind === 'arrived') return { ...end, refused };
     await dropRoom(s);
     if (typeof end === 'object') return end;
-    if (end === 'closed') while (tries[0] != null) tries.shift();
-    else if (tries.length > 0) await pause(retryAfterMs(++failed));
+    if (end === 'closed' || end === 'refused') {
+      while (tries[0] != null) tries.shift();
+      // Back to the room they came from, once, in place of one of the tries.
+      if (end === 'refused' && !refused && s.place.room) {
+        tries.unshift(s.place.room);
+        tries.length = Math.min(tries.length, ROOM_TRIES + MAIN_TRIES - failed - 1);
+      }
+      refused ||= end === 'refused';
+    } else if (tries.length > 0) await pause(retryAfterMs(++failed));
     if (!live()) return { kind: 'stale' };
-    if (to !== null && tries[0] === null) await quietIfClosed(m, end === 'closed');
+    if (to !== null && tries[0] === null) await quietIfClosed(m, to, end === 'closed');
   }
   return { kind: 'ended', reason: 'connection_lost' };
 }

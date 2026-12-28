@@ -19,6 +19,7 @@
  * `MediaRecorder` attached to the same stream.
  */
 import { withDeadline } from '@/lib/with-deadline';
+import { callPlace, PlaceTrack } from './call-place-signal';
 import { watchContext } from './context-gap';
 
 /** Bound on the one-time audio-setup awaits (`resume`, `addModule`). Generous next to the
@@ -293,6 +294,8 @@ export class ArchiveChunker {
 export interface SlicePiece {
   endMs: number;
   last: boolean;
+  /** P1908: the call's room all of this audio was recorded in; null when it was more than one, or not known. */
+  place: string | null;
 }
 
 /**
@@ -402,12 +405,14 @@ export async function createSliceRecorder(
   // P1861: every sample this recorder received. A piece's endMs is counted from it, never from a clock.
   let samplesTotal = 0;
   let stopping = false;
+  const places = new PlaceTrack();
   const archive = options.onArchiveChunk
     ? new ArchiveChunker(captureRate, options.archiveChunkMs ?? ARCHIVE_CHUNK_MS, (wav) => options.onArchiveChunk?.(wav, stopping))
     : null;
   tap.port.onmessage = (event: MessageEvent<Float32Array>) => {
     ring.push(event.data);
     archive?.push(event.data);
+    places.note(samplesTotal, callPlace());
     samplesSinceTick += event.data.length;
     samplesTotal += event.data.length;
     options.onLevel?.(rootMeanSquare(event.data));
@@ -423,7 +428,7 @@ export async function createSliceRecorder(
     const raw = ring.readLast(sampleCount);
     if (raw.length === 0) return;
     const at16k = resampleTo(raw, captureRate, TARGET_SAMPLE_RATE);
-    options.onSlice(encodeWav(at16k, TARGET_SAMPLE_RATE), sequence++, { endMs: samplesToMs(samplesTotal, captureRate), last });
+    options.onSlice(encodeWav(at16k, TARGET_SAMPLE_RATE), sequence++, { endMs: samplesToMs(samplesTotal, captureRate), last, place: places.of(raw.length, samplesTotal) });
   };
 
   const timer = setInterval(() => {

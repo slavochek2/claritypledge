@@ -3,8 +3,9 @@
  * @description P1908: the moves between the main call and its breakout rooms, split from useCall (quality ratchet). The steps
  * load with the engine (call-move.ts); this hook owns the state they write and the one move at a time.
  */
-import { useCallback, useRef, useState } from 'react';
-import { CALL_ROOM_OPTIONS, MAIN_PLACE, callConnectOptions, type CallFailure, type CallPlace, type CallRoom, type CallStatus, type CallTile, type Session, type UseCall, type UseCallOptions } from './call-config';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CALL_ROOM_OPTIONS, MAIN_PLACE, callConnectOptions, type CallFailure, type CallPlace, type CallRoom, type CallStatus, type CallTile, type MovedPlace, type Session, type UseCall, type UseCallOptions } from './call-config';
+import { setCallPlace } from '@/lib/audio/call-place-signal';
 import { keepPassTerms, type CallPass } from './call-pass';
 import { runtime } from './call-loader';
 import type { CallRefs, CameraSetters } from './use-camera-toggle';
@@ -40,9 +41,11 @@ export function useCallMove(refs: CallRefs, status: CallStatus, d: MoveDeps) {
   const setPlace = useCallback((s: Session, next: CallPlace, conversationId?: string, pass?: CallPass) => {
     s.place = next;
     if (conversationId) [s.conversationId, s.callId] = [conversationId, pass?.callId ?? null];
+    setCallPlace(next.room ?? s.callId);
     setPlaceState(next);
   }, []);
   const resetPlace = useCallback(() => {
+    setCallPlace(null);
     setPlaceState(MAIN_PLACE);
     setMoving(null);
   }, []);
@@ -60,7 +63,7 @@ export function useCallMove(refs: CallRefs, status: CallStatus, d: MoveDeps) {
     });
   }, [session, muteKey]);
 
-  const moveTo = useCallback(async (to: string | null, opts?: { quiet?: boolean }): Promise<CallPlace | null> => {
+  const moveTo = useCallback(async (to: string | null, opts?: { quiet?: boolean }): Promise<MovedPlace | null> => {
     const { setMuted, setTiles, camera } = latest.current;
     const { setCameraOn, setCameraError, setCameraSendFailed } = camera;
     const s = session.current;
@@ -77,7 +80,10 @@ export function useCallMove(refs: CallRefs, status: CallStatus, d: MoveDeps) {
     try {
       const end = await rt.moveSteps({
         s, to, quiet: opts?.quiet === true, live,
-        requestPass: (room, missed) => depsRef.current.requestPass(conversationId, s.abort.signal, true, room, true, missed),
+        requestPass: (room, missed) => {
+          setCallPlace(null); // the old room is left: what is said until the next one is reached belongs to no room
+          return depsRef.current.requestPass(conversationId, s.abort.signal, true, room, true, missed);
+        },
         roomsClosed: (room, refused) => {
           // This page's own pass is the newest there is, so the copy never reads as another device's.
           const answer = latest.current.onRoomGone?.(refused ? 'ended' : 'removed', { ...s.place, room, seat: Number.MAX_SAFE_INTEGER });
@@ -117,7 +123,7 @@ export function useCallMove(refs: CallRefs, status: CallStatus, d: MoveDeps) {
       latest.current.onJoined(room, s);
       onPlayback();
       latest.current.move('in-call');
-      return end.place;
+      return end.refused ? { ...end.place, refused: true } : end.place;
     } finally {
       holdDevices(s, false);
       s.moving = false;
@@ -142,5 +148,7 @@ export function useCallMove(refs: CallRefs, status: CallStatus, d: MoveDeps) {
 
   const takenOver = useCallback(() => latest.current.end('taken_over'), []);
   const up = status === 'in-call' || status === 'reconnecting';
+  const over = status === 'idle' || status === 'failed' || status === 'leaving';
+  useEffect(() => { if (over) setCallPlace(null); }, [over]);
   return { places: { place: up ? place : MAIN_PLACE, moving: up ? moving : null, moveTo, takenOver }, setPlace, resetPlace, wire };
 }

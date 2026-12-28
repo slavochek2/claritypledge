@@ -82,6 +82,7 @@ export const ROOM_CALL_COPY = {
     taken_over: 'You joined this call on another device.',
     removed: 'You were removed from the call.',
     room_closed: 'That breakout room is closed.', // [copy] P1908
+    room_not_yours: 'That breakout room is not open to you.', // [copy] P1908
     own_time_over: "Your time in this call ended. The host's free plan allows one-on-one calls.", // [copy] draft
     ended: 'The call ended.',
   } satisfies Record<CallFailure, string>,

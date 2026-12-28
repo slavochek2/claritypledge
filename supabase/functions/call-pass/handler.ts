@@ -52,8 +52,9 @@ export type PassRefusal =
   | 'host_hours_used'
   // P1865: the host removed this person from the call.
   | 'removed'
-  // P1908: that breakout room is closed, gone, or not this person's.
-  | 'room_closed';
+  // P1908: the breakout rooms are closed; or they are open and this one is not for this person (deleted, or the host's switch is off).
+  | 'room_closed'
+  | 'room_not_yours';
 
 /** P1908: `room` is where this pass goes (null: the main call); `muted`: the host muted this person on their way here;
  *  `until` (unix seconds): when the rooms close, as set at this moment. `seat`: the number of this person's pass in this
@@ -118,6 +119,7 @@ const REFUSALS: Record<string, PassRefusal> = {
   CC030: 'upgrade_needed',
   CC031: 'host_hours_used',
   CC040: 'room_closed',
+  CC042: 'room_not_yours',
 };
 
 /**

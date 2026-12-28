@@ -63,6 +63,11 @@ const CRITICAL_TOKENS: ReadonlyArray<string> = ['p878_relationship_scope'];
  *             "<functionName>:token:<tokenString>" for token guards.
  */
 const KNOWN_INTENTIONAL_REMOVALS = new Set<string>([
+  // P1908 (20261227084600_p1908_people_choose_rooms.sql): a second form of the function, with the host's switch as a fifth
+  // argument, next to the first one, which is untouched. The new form PERFORMs the first as its first statement, so both
+  // refusals still answer. This guard goes by name, not by arguments. Pinned by src/tests/p1908-open-keeps-refusals.test.ts.
+  'chat_call_breakout_open:calls: breakout rooms need Premium',
+  'chat_call_breakout_open:breakout: rooms are already open',
   // P1865 (20261223162415_p1865_host_call_controls.sql): the whole of chat_call_check_join's old body moved, unchanged, into
   // _chat_call_check_access (tracked by this test from now on), which chat_call_check_join PERFORMs as its first statement
   // and chat_call_offered / _chat_call_may call directly. Not a removal. Pinned by src/tests/p1865-access-rule-moved.test.ts.

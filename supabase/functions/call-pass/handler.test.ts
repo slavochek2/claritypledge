@@ -252,8 +252,9 @@ Deno.test('refusalFromError: known codes map; unknown code and no code throw', (
     ['CC015', 'meeting_not_open'],
     // P1822: the third person's grace ran out.
     ['CC030', 'upgrade_needed'],
-    // P1908: a breakout room that is closed, gone, or not theirs.
+    // P1908: the breakout rooms are closed; or open, and this one is not theirs.
     ['CC040', 'room_closed'],
+    ['CC042', 'room_not_yours'],
   ];
   for (const [code, reason] of table) assertEquals(refusalFromError({ code }), reason);
   for (const err of [{ code: '' }, { code: 'PGRST202' }, {}, { code: '42P01' }, { code: 'CC009' }, { code: 'cc001' }]) {

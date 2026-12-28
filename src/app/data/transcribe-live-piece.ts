@@ -10,7 +10,7 @@
  *
  * Deploy order: this client may reach a server that does not know the fields yet. That server answers 400
  * "Unrecognised field", and the client then resends the slice once without them, remembers it for the life of the
- * page, and sends the old shape from then on. The end marker has no audio, so against an old server it is not sent.
+ * page, and sends the old shape from then on. The place (P1908) is newer, so it is the first field to go. The end marker has no audio, so against an old server it is not sent.
  */
 import { supabase } from '@/lib/supabase';
 import { withDeadline } from '@/lib/with-deadline';
@@ -80,7 +80,12 @@ export interface LivePiece {
   closing: boolean;
   /** Date.now() when the piece was cut. What is sent is how long it then waited, never the time itself. */
   cutAt: number;
+  /** P1908: the call's room the whole piece was recorded in, when it was one. */
+  place?: string | null;
 }
+
+/** P1908: the server knows the run fields but not the place. */
+let serverHasNoPlace = false;
 
 /** The server rejected the run fields as unknown: it has not been deployed with them yet. */
 let serverIsOld = false;
@@ -88,6 +93,7 @@ let serverIsOld = false;
 /** Test seam: forget that the server was found old. */
 export function resetLivePieceServerForTests(): void {
   serverIsOld = false;
+  serverHasNoPlace = false;
 }
 
 /** The request fields for a piece. `last` and `closing` are sent only when true. */
@@ -97,6 +103,7 @@ export function pieceFields(piece: LivePiece): Record<string, unknown> {
     endMs: piece.endMs,
     ...(piece.last ? { last: true } : {}),
     ...(piece.closing ? { closing: true } : {}),
+    ...(piece.place && !serverHasNoPlace ? { place: piece.place } : {}),
     ageMs: waited(Date.now() - piece.cutAt),
   };
 }
@@ -116,6 +123,10 @@ export async function postLiveSlice(
     return await post({ ...base, ...pieceFields(piece) });
   } catch (err) {
     if (!isUnrecognisedField(err)) throw err;
+    if (piece.place && !serverHasNoPlace) {
+      serverHasNoPlace = true;
+      return postLiveSlice(post, base, piece);
+    }
     serverIsOld = true;
     return post(base);
   }

@@ -58,7 +58,7 @@ const NO_AUDIO = new Uint8Array(0);
 export function createLiveRun(deps: LiveRunDeps): LiveRun {
   const { roomId, gen, h, refs } = deps;
   const runId = crypto.randomUUID();
-  const pieces = new Map<number, { endMs: number; last: boolean; marker: boolean; cutAt: number }>();
+  const pieces = new Map<number, { endMs: number; last: boolean; marker: boolean; cutAt: number; place?: string | null }>();
   let recorder: SliceRecorder | null = null;
   /** The final piece or marker was produced: the run is stopped. */
   let stopped = false;
@@ -82,7 +82,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       const piece = pieces.get(sequence);
       if (cancel.signal.aborted) return Promise.resolve(null);
       if (piece?.marker) return sendRunEnd(roomId, sequence, { runId, endMs: piece.endMs, cutAt: piece.cutAt }, cancel.signal).then(() => null);
-      const live = piece && { runId, endMs: piece.endMs, last: piece.last, closing: stopped, cutAt: piece.cutAt };
+      const live = piece && { runId, endMs: piece.endMs, last: piece.last, closing: stopped, cutAt: piece.cutAt, place: piece.place };
       return sendAudioSlice(roomId, sequence, wav, live, cancel.signal);
     },
     {
@@ -132,13 +132,13 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     return !(callMuted() && !callMutedHere());
   };
 
-  const finish = (wav: Uint8Array, sequence: number, endMs: number, marker: boolean) => {
+  const finish = (wav: Uint8Array, sequence: number, endMs: number, marker: boolean, place?: string | null) => {
     stopped = true;
     if (!mayFinish()) {
       if (pending <= 0) h.liveRuns.delete(abort);
       return;
     }
-    pieces.set(sequence, { endMs, last: true, marker, cutAt: Date.now() });
+    pieces.set(sequence, { endMs, last: true, marker, cutAt: Date.now(), place });
     tailSequence = sequence;
     // A quick pause and resume leaves two runs closing at once: the report waits for both.
     const own = new Promise<void>((resolve) => { settleTail = resolve; });
@@ -151,9 +151,9 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     runId,
     attach: (r) => { recorder = r; },
     onSlice: (wav, sequence, piece) => {
-      if (piece?.last) return finish(wav, sequence, piece.endMs, false);
+      if (piece?.last) return finish(wav, sequence, piece.endMs, false, piece.place);
       if (refs.paused.current || !current() || callMuted()) return;   // P1802: never a slice while muted in a call
-      if (piece) pieces.set(sequence, { endMs: piece.endMs, last: false, marker: false, cutAt: Date.now() });
+      if (piece) pieces.set(sequence, { endMs: piece.endMs, last: false, marker: false, cutAt: Date.now(), place: piece.place });
       send(wav, sequence);
     },
     onEnd: (sequence, endMs) => finish(NO_AUDIO, sequence, endMs, true),

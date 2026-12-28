@@ -175,6 +175,7 @@ Deno.serve((req: Request) =>
         outcome: p.outcome,
         message_id: p.messageId,
         received_at: p.receivedAt,
+        place: p.place, // P1908
       }, { onConflict: 'member_id,run_id,sequence', ignoreDuplicates: true });
       if (error) throw new Error(error.message);
     },

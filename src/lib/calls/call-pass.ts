@@ -70,13 +70,15 @@ export type PassRefusal =
   | 'host_hours_used'
   // P1865: the host removed this person from this call; only the host can let them back in.
   | 'removed'
-  // P1908: that breakout room is closed, gone, or not this person's.
-  | 'room_closed';
+  // P1908: the breakout rooms are closed (CC040); or they are open and this one is not for this person (CC042: deleted, or the
+  // host's switch is off).
+  | 'room_closed'
+  | 'room_not_yours';
 
 export const PASS_REFUSALS: readonly PassRefusal[] = [
   'refused', 'not_open', 'month_used', 'sweep_down', 'call_full', 'busy', 'share_used', 'too_many', 'call_over',
   'not_answered', 'answered_elsewhere', 'meeting_cancelled', 'meeting_not_open',
-  'upgrade_needed', 'host_hours_used', 'removed', 'room_closed',
+  'upgrade_needed', 'host_hours_used', 'removed', 'room_closed', 'room_not_yours',
 ];
 
 /** signed_out: 401 or no session. A PassRefusal: 403. unavailable: 503, a hidden page or an abort. failed: anything else. */
