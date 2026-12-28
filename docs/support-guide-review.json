@@ -594,6 +594,26 @@
       "at": "af16eb735732",
       "guide": "no change",
       "why": "In the Android app the speaker list now also offers the phone speaker, earpiece and headset, chosen apart from the microphone; the guide's line that the three dots open the microphone, speaker and camera lists stays true, and the app version carrying it is not published yet."
+    },
+    "2026-12-28 [product]: No third lane for feelings, and no \"did you feel understood?\" question after a session. Founder decision": {
+      "at": "a210d8d1968b",
+      "guide": "no change",
+      "why": "Nothing is built; the guide offers no feelings lane or felt-understood question, and its story lines already say a feeling is part of what someone meant."
+    },
+    "2026-11-24 [product]: Change-lead outreach path: event, then one-on-one, then a letter only where a gap remains; sending waits for the call with the game. Founder decision, UNTESTED": {
+      "at": "196fe2209c41",
+      "guide": "no change",
+      "why": "Only the link to the archived P1708 spec moved; the outreach path is the team's sales process, not something a member uses."
+    },
+    "change f2cb6db3cf9c": {
+      "at": "8e2a2fdcbe3f",
+      "guide": "no change",
+      "why": "Old Android web views now open the site instead of failing; the guide never said they fail, and the rest is the team's daily checks."
+    },
+    "P1943": {
+      "at": "2ad7dc37d842",
+      "guide": "no change",
+      "why": "The guide does not describe how the locked-phone ringing screen looks, and the new look reaches people only with the next Google Play version."
     }
   }
 }
