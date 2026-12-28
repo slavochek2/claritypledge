@@ -11,12 +11,14 @@ import type { RoomSheets } from '../room/use-room-sheets';
 import { BREAKOUT_COPY as COPY } from './breakout-copy';
 import { useSecondsLeft } from './use-seconds-left';
 
-/** On a narrow phone the room's name goes first, then the words "Breakout rooms"; the icon and the time stay. */
+/** On a narrow phone the room's name goes first, then the words "Breakout rooms", and with everything else in the bar at once
+ *  the icon too; the time always stays, whole. */
 const WORDS = {
   room: 'hidden [@container(min-width:9.5rem)]:inline',
   main: 'hidden [@container(min-width:15rem)]:inline',
   wide: '',
 } as const;
+const PHONE = { button: 'min-w-0 flex-1 justify-center px-2 text-xs [@container(min-width:5.75rem)]:px-3 [@container(min-width:5.75rem)]:text-sm', icon: 'hidden [@container(min-width:5.75rem)]:block' } as const;
 
 export function RoomsPill({ b, sheets, reconnecting, isDesktop, className }: {
   b: Breakouts;
@@ -42,9 +44,9 @@ export function RoomsPill({ b, sheets, reconnecting, isDesktop, className }: {
       aria-expanded={open}
       title={label}
       onClick={() => (open ? sheets.close() : sheets.show('breakouts'))}
-      className={cn(className, 'px-3 text-white', last ? 'bg-red-700 hover:bg-red-800' : 'bg-black/45 hover:bg-black/60', isDesktop ? 'max-w-[16rem]' : 'min-w-0 flex-1 justify-center')}
+      className={cn(className, 'text-white', last ? 'bg-red-700 hover:bg-red-800' : 'bg-black/45 hover:bg-black/60', isDesktop ? 'max-w-[16rem] px-3' : PHONE.button)}
     >
-      <UsersRound size={14} className="shrink-0" aria-hidden="true" />
+      <UsersRound size={14} className={cn('shrink-0', !isDesktop && PHONE.icon)} aria-hidden="true" />
       <span data-testid="call-rooms-name" className={cn('min-w-0 truncate', words)}>{reconnecting ?? room ?? COPY.title}</span>
       {left !== null && <span data-testid="call-rooms-left" className="shrink-0 whitespace-nowrap tabular-nums"><span className={words}>· </span>{COPY.timeLeft(left)}</span>}
     </button>

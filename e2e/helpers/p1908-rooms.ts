@@ -31,13 +31,14 @@ export async function closeChat(p: Page) {
   await expect(chatClose(p)).toHaveCount(0);
 }
 
-/** Everything in the call's top bar stands on one line, inside the screen, with nothing over anything else. */
+/** Everything in the call's top bar stands on one line, inside the bar (beside an open panel), with nothing over anything else. */
 export async function oneLine(p: Page, width: number) {
   const size = p.viewportSize();
   await p.setViewportSize({ width, height: 700 });
   await expect.poll(() => p.evaluate(() => window.innerWidth)).toBe(width);
   await p.waitForTimeout(400);
-  const boxes = await p.getByTestId('call-top-row').evaluate((row) => [...row.querySelectorAll('button, [role="img"], [role="status"]')]
+  const bar = await p.getByTestId('call-top-row').evaluate((row) => ({ left: row.getBoundingClientRect().left, right: row.getBoundingClientRect().right }));
+  const boxes = await p.getByTestId('call-top-row').evaluate((row) => [...row.querySelectorAll('button, [role="img"], [data-testid="call-screen-status"]')]
     .map((el) => ({ what: el.getAttribute('data-testid') ?? el.getAttribute('aria-label') ?? el.tagName, r: el.getBoundingClientRect() }))
     .filter(({ r }) => r.width > 1 && r.height > 1)
     .map(({ what, r }) => ({ what, left: Math.round(r.left), right: Math.round(r.right), middle: Math.round(r.top + r.height / 2) }))
@@ -45,10 +46,14 @@ export async function oneLine(p: Page, width: number) {
   const said = JSON.stringify(boxes);
   expect(boxes.map((b) => b.what), said).toContain('call-rooms');
   boxes.forEach((b, i) => {
-    expect(b.left, said).toBeGreaterThanOrEqual(0);
-    expect(b.right, said).toBeLessThanOrEqual(width);
+    expect(b.left, said).toBeGreaterThanOrEqual(Math.floor(bar.left));
+    expect(b.right, said).toBeLessThanOrEqual(Math.ceil(bar.right));
     expect(Math.abs(b.middle - boxes[0].middle), said).toBeLessThanOrEqual(4);
     if (i) expect(b.left, said).toBeGreaterThanOrEqual(boxes[i - 1].right);
   });
+  // The time is whole, inside its button.
+  const [pill, time] = [await p.getByTestId('call-rooms').boundingBox(), await p.getByTestId('call-rooms-left').boundingBox()];
+  expect(time!.x, said).toBeGreaterThanOrEqual(pill!.x);
+  expect(time!.x + time!.width, said).toBeLessThanOrEqual(pill!.x + pill!.width);
   if (size) await p.setViewportSize(size);
 }

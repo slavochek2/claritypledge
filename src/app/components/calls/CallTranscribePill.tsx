@@ -22,12 +22,13 @@ const RECONNECT_MIC = 'Reconnect mic';
 const ACTION_BTN = 'inline-flex min-h-10 shrink-0 items-center justify-center rounded-full bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
 const PILL_BTN = 'inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-full bg-white/15 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
 
-/** P1857 D33 (b): "Transcribing everyone · started by Ada". The name is cut short first; the rest stays whole. */
+/** P1857 D33 (b): "Transcribing everyone · started by Ada". The name is cut short first; the rest stays whole, unless
+ *  the name is gone and there is still no space (P1908: the bar with breakout rooms, beside an open panel). */
 function EveryoneLine({ by }: { by: string }) {
   return (
     <span className="flex min-w-0" data-testid="call-transcribe-everyone">
-      <span className="shrink-0 whitespace-pre">{CALL_SCREEN_COPY.transcribingEveryone}</span>
-      <span className="min-w-0 truncate">{by}</span>
+      <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{CALL_SCREEN_COPY.transcribingEveryone}</span>
+      <span className="min-w-0 truncate [flex-shrink:9999]">{by}</span>
     </span>
   );
 }
@@ -47,7 +48,7 @@ function PillStatus({ phase, named }: { phase: string; named: boolean }) {
     return (
       <span className="inline-flex min-w-0 items-center gap-2 pl-1.5 pr-0.5">
         {/* On a phone the name needs the meter's room (e2e: 36 px of name at 360 px with it). */}
-        {phase !== 'observing' && <span className={`max-sm:hidden ${CALL_WAVE_METER}`}><CaptureLevelMeter quiet active={phase === 'capturing' || phase === 'stalled'} /></span>}
+        {phase !== 'observing' && <span className={`max-sm:hidden [@container(max-width:43rem)]:hidden ${CALL_WAVE_METER}`}><CaptureLevelMeter quiet active={phase === 'capturing' || phase === 'stalled'} /></span>}
         {/* Below 360 px the line does not fit beside Minimise and the buttons: as on the blue bar, it becomes a dot and
             stays readable to assistive tech. */}
         <span aria-hidden="true" data-testid="call-transcribe-pill-dot" className="hidden h-2.5 w-2.5 shrink-0 rounded-full bg-white/85 max-[359px]:inline-block" />

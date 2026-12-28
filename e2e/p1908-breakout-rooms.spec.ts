@@ -401,6 +401,9 @@ test('someone who asks to join the call reaches the host inside a room, and land
   // The most the bar can hold: a room, its people, a timer, transcription and someone waiting. One line at 320 px.
   await oneLine(host, 320);
   await shots(host, 'top-bar-full');
+  // On a desktop the panel takes its part of the width.
+  await openPanel();
+  for (const width of [1024, 1280, 1440]) await oneLine(host, width);
   await host.getByTestId('call-people').click();
   await expect(host.getByTestId('call-waiting-row')).toContainText(late.first, { timeout: 30_000 });
   await host.getByTestId('call-waiting-section').getByRole('button', { name: /^Admit/ }).first().click();
@@ -412,8 +415,9 @@ test('someone who asks to join the call reaches the host inside a room, and land
 });
 
 test('transcription stopped in the main call stops in every room', async () => {
-  const status = (p: Page) => p.getByTestId('call-transcribe-pill-status');
-  for (const p of [host, ...member]) await expect(status(p)).toBeVisible();
+  const status = (p: Page) => p.getByTestId('call-transcribe-pill-status'); // inside the wave's list once the label shrank
+  for (const p of [host, ...member]) await expect(status(p)).toHaveCount(1);
+  if (!(await member[2].getByTestId('call-transcribe-stop').isVisible())) await member[2].getByTestId('call-activity-toggle').click();
   await member[2].getByTestId('call-transcribe-stop').click();
   await member[2].getByTestId('stop-confirm-stop').click({ timeout: 15_000 });
   for (const p of [host, ...member]) await expect(status(p)).toHaveCount(0, { timeout: 60_000 });

@@ -52,9 +52,20 @@ function PeoplePill({ model, people, isDesktop, faces, bare = false, beside = fa
   );
 }
 
-function Title({ model }: { model: ScreenModel }) {
+/** A desktop's bar while breakout rooms are open holds more than fits beside an open panel. First the call's name gives way (its
+ *  time stays), then who started the transcription, then the room's name; on the narrowest, words that have an icon. */
+const TIGHT = {
+  row: '[container-type:inline-size]',
+  title: 'min-w-[7.5rem] [flex-shrink:9999] [@container(max-width:43rem)]:min-w-0 [@container(max-width:43rem)]:shrink-0 [@container(max-width:43rem)]:[&>*:not(:first-child)]:sr-only',
+  group: 'min-w-0',
+  labels: 'min-w-[5.25rem] [flex-shrink:9999]',
+  rooms: 'min-w-[7rem]',
+} as const;
+const ROOMY = { row: '', title: 'min-w-0', group: 'shrink-0', labels: '' } as const;
+
+function Title({ model, className }: { model: ScreenModel; className: string }) {
   return (
-    <div data-testid="call-title" className="flex min-w-0 items-center gap-3 rounded-full bg-black/45 px-4 text-base text-white">
+    <div data-testid="call-title" className={cn('flex items-center gap-3 rounded-full bg-black/45 px-4 text-base text-white', className)}>
       {model.status && (
         <>
           <p data-testid="call-screen-status" className="shrink-0 tabular-nums">{model.status}</p>
@@ -78,7 +89,7 @@ export interface RoomsWiring { b: Breakouts | undefined; sheets: RoomSheets; rec
 /** While rooms are open. On a desktop a lost connection stands beside the call's name already. */
 function roomsPartOf(rooms: RoomsWiring | undefined, inCall: boolean, isDesktop: boolean, status: string): ReactNode {
   if (!inCall || !rooms?.b?.open) return null;
-  return <RoomsPill b={rooms.b} sheets={rooms.sheets} reconnecting={rooms.reconnecting && !isDesktop ? status : null} isDesktop={isDesktop} className={cn(PILL, isDesktop && 'shrink-0')} />;
+  return <RoomsPill b={rooms.b} sheets={rooms.sheets} reconnecting={rooms.reconnecting && !isDesktop ? status : null} isDesktop={isDesktop} className={cn(PILL, isDesktop && TIGHT.rooms)} />;
 }
 
 /** On a phone, the people and the time; while breakout rooms are open, the room and its people. */
@@ -117,6 +128,11 @@ function PhoneJoinLine({ tr, bare }: { tr: ReturnType<typeof useCallTranscribe>;
   return <div className={cn('pointer-events-auto w-fit max-w-full rounded-full bg-black/60 px-3', bare ? 'min-w-0 [&>*]:mt-0' : 'mt-1')}><LiveLine name={tr.otherName} onJoin={tr.onJoin} starting={tr.transcribe?.starting} /></div>;
 }
 
+function DesktopJoinLine({ tr }: { tr: ReturnType<typeof useCallTranscribe> }) {
+  if (!tr.otherName) return null;
+  return <div className="pointer-events-auto ml-auto min-w-0 shrink rounded-full bg-black/45 px-3"><LiveLine name={tr.otherName} onJoin={tr.onJoin} starting={tr.transcribe?.starting} /></div>;
+}
+
 export function RoomTopBar({ model, header, tr, barVisible, minimise, people, tiles, recording, isDesktop, inCall, bare, rooms }: {
   model: ScreenModel;
   /** Safe-area padding at the top, from the screen. */
@@ -141,24 +157,25 @@ export function RoomTopBar({ model, header, tr, barVisible, minimise, people, ti
   const details = <MeetingDetailsButton conversationId={model.conversationId} chat={model.chat} />;
   const bar = bare ? BAR.bare : BAR.shown;
   const roomsPart = roomsPartOf(rooms, inCall, isDesktop, model.status);
+  const fit = isDesktop && roomsPart ? TIGHT : ROOMY;
   return (
     <div data-testid="call-top-row" className={cn('pointer-events-none absolute inset-x-0 top-0 z-30 px-2', header, bar.frame)}>
       <LiveSessionAnnouncer name={tr.otherName} line={transcribingEveryoneLine} />
-      <div className={cn('flex gap-2', bar.row)}>
+      <div className={cn('flex gap-2', bar.row, fit.row)}>
         <div className={bar.hides}>
           <MinimiseRound onClick={minimise} />
-          {isDesktop && <Title model={model} />}
+          {isDesktop && <Title model={model} className={fit.title} />}
         </div>
         {!isDesktop && <h2 className="sr-only" data-testid="call-screen-name">{model.name}</h2>}
         <Middle model={model} people={people} tiles={tiles} isDesktop={isDesktop} inCall={inCall} bare={bare !== undefined} rooms={roomsPart} />
         <OwnMutedMark bare={bare} />
         {!isDesktop && labels}
         <div className={bar.hides}>
-          <span className="pointer-events-auto empty:hidden">{details}</span>
-          {isDesktop && tr.otherName && <div className="pointer-events-auto ml-auto min-w-0 shrink rounded-full bg-black/45 px-3"><LiveLine name={tr.otherName} onJoin={tr.onJoin} starting={tr.transcribe?.starting} /></div>}
-          <div className={cn('flex shrink-0 items-center gap-2', !tr.otherName && 'ml-auto')}>
-            {isDesktop && labels}
-            <span className="pointer-events-auto empty:hidden"><MeetingWaitingChip /></span>
+          <span className="pointer-events-auto shrink-0 empty:hidden">{details}</span>
+          {isDesktop && <DesktopJoinLine tr={tr} />}
+          <div className={cn('flex items-center gap-2', fit.group, !tr.otherName && 'ml-auto')}>
+            {isDesktop && <div className={cn('flex justify-end empty:hidden', fit.labels)}>{labels}</div>}
+            <span className="pointer-events-auto shrink-0 empty:hidden"><MeetingWaitingChip /></span>
             {isDesktop && inCall && <>{roomsPart}<PeoplePill model={model} people={people} isDesktop faces={tiles} /></>}
           </div>
         </div>
