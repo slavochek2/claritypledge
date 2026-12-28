@@ -37,7 +37,7 @@ export function AppReturnPage() {
         <p className="text-muted-foreground">{failed ? 'Go back to the app and try again.' : 'Tap below to finish in the app.'}</p>
       </div>
       <Button asChild className="h-12 w-full text-base">
-        <a href={backToAppHref(window.location.href)}>Open Clarity Pledge</a>
+        <a href={backToAppHref(window.location.href)}>Open ClarityPledge</a>
       </Button>
     </div>
   );

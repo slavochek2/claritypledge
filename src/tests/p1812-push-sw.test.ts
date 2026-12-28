@@ -152,7 +152,7 @@ describe('P1812 stop push', () => {
 });
 
 describe('P1812 malformed payloads show something neutral', () => {
-  const neutral = { title: 'Clarity Pledge', body: 'Open Clarity to see what is new', data: { url: '/chats' } };
+  const neutral = { title: 'ClarityPledge', body: 'Open ClarityPledge to see what is new', data: { url: '/chats' } };
   it('control: a good payload is not neutral', async () => {
     await push(message());
     expect(notes[0]!.title).toBe('Anna');

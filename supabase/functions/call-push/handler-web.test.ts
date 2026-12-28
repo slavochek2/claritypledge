@@ -71,7 +71,7 @@ Deno.test('ring: browsers get the payload, with the call as topic and the ring t
   assertEquals(f.phones.length, 1);
   assertEquals(f.webSent.length, 2);
   const w = f.webSent[0];
-  assertEquals(w.payload, { type: 'ring', call: CALL, conv: CONV, title: 'Ana Lima is calling you', body: 'Open Clarity to answer', url: `/chats/c/${CONV}` });
+  assertEquals(w.payload, { type: 'ring', call: CALL, conv: CONV, title: 'Ana Lima is calling you', body: 'Open ClarityPledge to answer', url: `/chats/c/${CONV}` });
   assertEquals(w.opts, { ttlSeconds: 45, urgency: 'high', topic: CALL.replace(/-/g, '') });
 });
 

@@ -28,7 +28,7 @@ export function PrivacyPolicyPage() {
     <>
       <SEO
         title="Privacy Policy"
-        description="Learn how Clarity Pledge protects your data. We explain what information we collect, how we use it, and your GDPR rights."
+        description="Learn how ClarityPledge protects your data. We explain what information we collect, how we use it, and your GDPR rights."
         url="/privacy-policy"
       />
       <div className="min-h-screen py-20 px-4">

@@ -212,7 +212,7 @@ test.describe('P1336 registration preparation', () => {
     await expect(page.getByRole('heading', { name: /Are you open to be one of six volunteers/ })).toBeVisible();
     await expect(page.getByTestId('places-left')).toHaveText('6 of 6 volunteer places left');
     await page.getByTestId('learn-more').click();
-    await expect(page.getByTestId('research-dialog')).toContainText('Clarity Pledge, as a research programme, reads the conversation transcripts');
+    await expect(page.getByTestId('research-dialog')).toContainText('ClarityPledge, as a research programme, reads the conversation transcripts');
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Yes, sure' }).click();
     await expect(page.getByRole('heading', { name: 'Do you have a microphone to bring?' })).toBeVisible();

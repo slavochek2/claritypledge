@@ -71,9 +71,9 @@ test.describe('P1764 search engine settings', () => {
   }
 
   // Every tag but the canonical must stay what the live site showed before this release.
-  const SITE_TITLE = 'Clarity Pledge: Verify understanding before you agree or disagree';
+  const SITE_TITLE = 'ClarityPledge: Verify understanding before you agree or disagree';
   const SITE_DESCRIPTION = 'Verify shared understanding before you agree or disagree on high-stakes matters.';
-  const FEED_TITLE = 'Home — ClarityPledge | Clarity Pledge';
+  const FEED_TITLE = 'Home — ClarityPledge | ClarityPledge';
   const FEED_DESCRIPTION = 'Browse public stories and points shared by the ClarityPledge community.';
   const ICON = `${BASE}/clarity-pledge-icon.png`;
   const PLAIN_TAGS = [`description=${SITE_DESCRIPTION}`, 'robots=index, follow', `title=${SITE_TITLE}`];
@@ -84,7 +84,7 @@ test.describe('P1764 search engine settings', () => {
       title: FEED_TITLE,
       tags: [
         `description=${FEED_DESCRIPTION}`, `og:description=${FEED_DESCRIPTION}`, 'og:image:height=512', 'og:image:width=512', `og:image=${ICON}`,
-        'og:site_name=Clarity Pledge', `og:title=${FEED_TITLE}`, 'og:type=website', `og:url=${BASE}`, 'robots=index, follow', `title=${FEED_TITLE}`,
+        'og:site_name=ClarityPledge', `og:title=${FEED_TITLE}`, 'og:type=website', `og:url=${BASE}`, 'robots=index, follow', `title=${FEED_TITLE}`,
         'twitter:card=summary_large_image', `twitter:description=${FEED_DESCRIPTION}`, `twitter:image=${ICON}`, `twitter:title=${FEED_TITLE}`, `twitter:url=${BASE}`,
       ],
     },
@@ -193,7 +193,7 @@ test.describe('P1764 seeded pages', () => {
     await expect(page.getByRole('heading', { name: visible.title })).toBeVisible({ timeout: 15000 });
     await expect.poll(() => canonicalHrefs(page)).toEqual([BASE]);
     const robots = await robotsContents(page);
-    expect(await tagList(page)).toEqual(['description=Verify shared understanding before you agree or disagree on high-stakes matters.', 'robots=index, follow', 'title=Clarity Pledge: Verify understanding before you agree or disagree']);
+    expect(await tagList(page)).toEqual(['description=Verify shared understanding before you agree or disagree on high-stakes matters.', 'robots=index, follow', 'title=ClarityPledge: Verify understanding before you agree or disagree']);
     expect(robots).toHaveLength(1);
     expect(robots[0]).not.toContain('noindex');
   });

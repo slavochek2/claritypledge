@@ -262,7 +262,7 @@ export default defineConfig({
       injectRegister: 'script-defer', // P553: defer SW registration to avoid blocking first paint
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Clarity Pledge',
+        name: 'ClarityPledge',
         short_name: 'Clarity',
         description: 'Verify shared understanding before you agree or disagree on high-stakes matters.',
         // P1587: the id pins the installed app's identity to what it was when start_url was '/', so existing installs

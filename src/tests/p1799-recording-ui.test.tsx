@@ -488,7 +488,7 @@ describe('what is left to upload after a call (founder 2026-12-14)', () => {
     vi.useFakeTimers();
     const { rerender } = render(<Upload part={part} uploads={{ pendingSegments: 4, pendingBytes: 1000 }} />);
     expect(screen.getByText('Uploading your recording')).toBeInTheDocument();
-    expect(screen.getByText('Keep this tab open. If you close it, the upload continues next time you open Clarity Pledge in this browser.')).toBeInTheDocument();
+    expect(screen.getByText('Keep this tab open. If you close it, the upload continues next time you open ClarityPledge in this browser.')).toBeInTheDocument();
     expect(screen.queryByTestId('recording-upload-time-left')).toBeNull(); // P1853: nothing to tell yet
     act(() => { vi.advanceTimersByTime(30_000); });
     rerender(<Upload part={part} uploads={{ pendingSegments: 3, pendingBytes: 750 }} />);

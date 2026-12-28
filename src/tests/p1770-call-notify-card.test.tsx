@@ -243,7 +243,7 @@ describe('P1770 the card\'s answers (from P1711\'s strip)', () => {
     render(<CallNotifyCard />);
     expect(screen.queryByTestId('call-notify-offer')).toBeNull();
   });
-  it('Turn on asks the browser; after a refusal there, the line says calls ring only while Clarity is open', async () => {
+  it('Turn on asks the browser; after a refusal there, the line says calls ring only while ClarityPledge is open', async () => {
     h.perm.value = 'default';
     h.askNotifications.mockResolvedValue('denied');
     noteCallEnded('u1');

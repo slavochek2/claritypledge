@@ -41,7 +41,7 @@ function htmlEmail(title: string, body: string): string {
         <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden;">
           <tr>
             <td style="background:#002B5C;padding:24px 40px;">
-              <span style="color:#ffffff;font-size:18px;font-weight:600;letter-spacing:-0.3px;">Clarity Pledge</span>
+              <span style="color:#ffffff;font-size:18px;font-weight:600;letter-spacing:-0.3px;">ClarityPledge</span>
             </td>
           </tr>
           <tr>
@@ -52,7 +52,7 @@ function htmlEmail(title: string, body: string): string {
           <tr>
             <td style="padding:20px 40px;border-top:1px solid #e5e7eb;">
               <p style="margin:0;font-size:12px;color:#9ca3af;">
-                Clarity Pledge &middot; <a href="https://claritypledge.com" style="color:#9ca3af;">claritypledge.com</a>
+                ClarityPledge &middot; <a href="https://claritypledge.com" style="color:#9ca3af;">claritypledge.com</a>
               </p>
             </td>
           </tr>
@@ -288,7 +288,7 @@ serve(async (req: Request) => {
             <h1 style="margin:0 0 24px;font-size:24px;font-weight:700;color:#111827;">${safeSenderName} sent you a Clarity Letter</h1>
             ${button('Open the Letter', ctaUrl)}
             <p style="margin:12px 0 0;font-size:12px;color:#6b7280;">
-              By opening this letter, you'll create a Clarity Pledge account.
+              By opening this letter, you'll create a ClarityPledge account.
               <a href="https://claritypledge.com/terms-of-service" style="color:#6b7280;">Terms of Service</a>
               &middot;
               <a href="https://claritypledge.com/privacy-policy" style="color:#6b7280;">Privacy Policy</a>
@@ -298,12 +298,12 @@ serve(async (req: Request) => {
             </p>
           `);
 
-          const text = `${greeting}\n\n${senderName} sent you a Clarity Letter.\n\nOpen the Letter: ${ctaUrl}\n\nBy opening this letter, you'll create a Clarity Pledge account.\nTerms: https://claritypledge.com/terms-of-service | Privacy: https://claritypledge.com/privacy-policy\n\nYour email was shared by ${senderName}. Remove: privacy@claritypledge.com`;
+          const text = `${greeting}\n\n${senderName} sent you a Clarity Letter.\n\nOpen the Letter: ${ctaUrl}\n\nBy opening this letter, you'll create a ClarityPledge account.\nTerms: https://claritypledge.com/terms-of-service | Privacy: https://claritypledge.com/privacy-policy\n\nYour email was shared by ${senderName}. Remove: privacy@claritypledge.com`;
 
           // P884: a refusal (null) unclaims the delivery below. P1815: the shared sender, From unchanged (letters@).
           const sentOk = (await sendEmail({
             to: delivery.receiver_email, subject, html, text,
-            kind: 'letter_invitation', fromName: 'Clarity Pledge', fromLocalPart: 'letters',
+            kind: 'letter_invitation', fromName: 'ClarityPledge', fromLocalPart: 'letters',
           })) !== null;
           if (!sentOk) {
             await unclaim();

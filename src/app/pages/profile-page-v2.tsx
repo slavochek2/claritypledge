@@ -815,7 +815,7 @@ export function ProfilePageV2() {
       <>
         <SEO
           title="Verify Your Email"
-          description="Verify your email to access your Clarity Pledge profile"
+          description="Verify your email to access your ClarityPledge profile"
           url={profilePath(profile.slug)}
         />
         <div className="min-h-screen bg-background flex items-center justify-center py-12 px-4">
@@ -897,7 +897,7 @@ export function ProfilePageV2() {
     <>
       <SEO
         title={profile.name}
-        description={`${profile.name}'s profile on Clarity Pledge${profile.role ? ` - ${profile.role}` : ''}`}
+        description={`${profile.name}'s profile on ClarityPledge${profile.role ? ` - ${profile.role}` : ''}`}
         url={profilePath(profile.slug)}
         image={banner.bannerUrl || profile.avatarUrl || undefined}
         type="profile"
@@ -1356,8 +1356,8 @@ export function ProfilePageV2() {
           onOpenChange={setShowShareDialog}
           type="profile"
           url={`${window.location.origin}${profilePath(profile.slug)}`}
-          title={`${profile.name}'s Clarity Profile`}
-          description={`Check out ${profile.name}'s profile on Clarity Pledge`}
+          title={`${profile.name}'s ClarityPledge profile`}
+          description={`Check out ${profile.name}'s profile on ClarityPledge`}
         />
 
         {/* P401: Remove position warning dialog */}

@@ -62,7 +62,7 @@ describe('P1019: the calendar region is never a blank box', () => {
   it('releases pointer events and fades once the embed load event fires', () => {
     renderPage();
 
-    fireEvent.load(screen.getByTitle('Clarity Pledge Chiang Mai events calendar'));
+    fireEvent.load(screen.getByTitle('ClarityPledge Chiang Mai events calendar'));
 
     const overlay = screen.getByTestId('chiang-mai-calendar-loading');
     // Still mounted (Google is still painting) but transparent to clicks, so a
@@ -76,7 +76,7 @@ describe('P1019: the calendar region is never a blank box', () => {
     vi.useFakeTimers();
     renderPage();
 
-    fireEvent.load(screen.getByTitle('Clarity Pledge Chiang Mai events calendar'));
+    fireEvent.load(screen.getByTitle('ClarityPledge Chiang Mai events calendar'));
     act(() => {
       // Longer than FADE_MAX_MS + the 300ms backstop margin.
       vi.advanceTimersByTime(13000);
@@ -94,7 +94,7 @@ describe('P1019: the calendar region is never a blank box', () => {
     vi.useFakeTimers();
     renderPage();
 
-    const iframe = screen.getByTitle('Clarity Pledge Chiang Mai events calendar');
+    const iframe = screen.getByTitle('ClarityPledge Chiang Mai events calendar');
     const weekSrc = iframe.getAttribute('src');
 
     fireEvent.load(iframe);
@@ -109,7 +109,7 @@ describe('P1019: the calendar region is never a blank box', () => {
     });
 
     expect(
-      screen.getByTitle('Clarity Pledge Chiang Mai events calendar').getAttribute('src')
+      screen.getByTitle('ClarityPledge Chiang Mai events calendar').getAttribute('src')
     ).not.toBe(weekSrc);
     const overlay = screen.getByTestId('chiang-mai-calendar-loading');
     expect(overlay.className).toContain('opacity-100');
@@ -129,7 +129,7 @@ describe('P1019: the calendar region is never a blank box', () => {
     // reverse transition completing. The overlay must still be covering.
     renderPage();
 
-    const iframe = screen.getByTitle('Clarity Pledge Chiang Mai events calendar');
+    const iframe = screen.getByTitle('ClarityPledge Chiang Mai events calendar');
     fireEvent.load(iframe); // starts the forward fade (embedLoaded -> true)
 
     // Cross the breakpoint WHILE the fade is still in flight — the layout
@@ -155,12 +155,12 @@ describe('P1019: the calendar region is never a blank box', () => {
 
     // The spec forbids touching these: the h-10 row and calc(100dvh-2.5rem)
     // are deliberately kept in sync so row + iframe = exactly 100dvh.
-    const iframe = screen.getByTitle('Clarity Pledge Chiang Mai events calendar');
+    const iframe = screen.getByTitle('ClarityPledge Chiang Mai events calendar');
     expect(iframe.className).toContain('h-[calc(100dvh-2.5rem)]');
     expect(iframe.className).toContain('min-h-[480px]');
     expect(document.querySelector('header')?.className).toContain('h-10');
 
-    expect(screen.getByRole('link', { name: /Clarity Pledge — home/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /ClarityPledge — home/i })).toBeInTheDocument();
     expect(screen.getByText('Add this calendar to yours')).toBeInTheDocument();
   });
 });

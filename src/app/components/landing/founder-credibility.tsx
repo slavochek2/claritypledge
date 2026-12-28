@@ -95,7 +95,7 @@ function FounderPhoto() {
     <div>
       <img
         src={FOUNDER_PHOTO}
-        alt="Vyacheslav Ladischenski, founder of Clarity Pledge"
+        alt="Vyacheslav Ladischenski, founder of ClarityPledge"
         width={640}
         height={640}
         loading="lazy"

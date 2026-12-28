@@ -27,7 +27,7 @@ export function LegalFooter() {
           </a>
         </p>
         <p className="mt-2">
-          © 2026 The Clarity Pledge
+          © 2026 ClarityPledge
         </p>
       </div>
     </footer>

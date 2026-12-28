@@ -4,7 +4,7 @@
  * Plain TS with no imports so the serverless function can bundle it.
  */
 export const HOSPITALS_OG = {
-  title: "Clarity Pledge for Hospitals",
+  title: "ClarityPledge for Hospitals",
   description:
     "Reveal gaps in understanding between hospital staff before they become mistakes. Make it normal to ask how well we understand each other.",
   image: "https://claritypledge.com/banners/hospitals-og.png",

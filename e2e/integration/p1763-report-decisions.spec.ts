@@ -14,7 +14,7 @@ import { createTestDoc, createTestLetter, createTestStorySnapshot, deleteTestLet
 import { supabaseAdmin } from '../helpers/supabase-admin';
 import { createTestMembership, createTestOrganization, deleteTestOrganization } from '../helpers/test-organization';
 
-const GONE = 'Removed by Clarity Pledge';
+const GONE = 'Removed by ClarityPledge';
 
 test.describe('P1763 decisions', () => {
   test.describe.configure({ mode: 'serial' });

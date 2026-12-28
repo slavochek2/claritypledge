@@ -126,7 +126,7 @@ export function CoachPartnershipPage() {
     <FablePage
       seo={
         <SEO
-          title="Clarity Pledge for Coaches"
+          title="ClarityPledge for Coaches"
           url="/coach"
           description="Your client didn't disagree with your advice. They misunderstood it. Give them a way to tell a misunderstanding from a real disagreement."
         />

@@ -426,7 +426,7 @@ export function StakePage({ tag: tagProp, embedded = false, pointsOnly = false, 
   if (!tagIsValid) {
     return (
       <div className="min-h-screen bg-background pt-4 pb-8">
-        <SEO title="Stake — Clarity Pledge" description="Take a position." />
+        <SEO title="Stake — ClarityPledge" description="Take a position." />
         <div className="mx-auto w-full max-w-2xl px-4">
           <FocusHeader fallback={BACK_FALLBACK} />
           <div className="py-12 text-center" data-testid="stake-invalid-tag">
@@ -453,7 +453,7 @@ export function StakePage({ tag: tagProp, embedded = false, pointsOnly = false, 
   return (
     <LinksInNewTabContext.Provider value={linksInNewTab}>
     <div className={embedded ? 'bg-background' : 'min-h-screen bg-background pt-4 pb-8'}>
-      {!embedded && <SEO title={`${tag} — Clarity Pledge`} description={`Take a position on ${tag}.`} />}
+      {!embedded && <SEO title={`${tag} — ClarityPledge`} description={`Take a position on ${tag}.`} />}
       <div className={embedded ? 'w-full' : 'mx-auto w-full max-w-2xl px-4'}>
         {/* No "Home" title, no search box, no tag cloud, no sort toggle, no
             Share a Story button — every one of those is removed on purpose.

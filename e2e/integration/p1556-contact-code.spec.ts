@@ -220,7 +220,7 @@ test('P1751: start_dm_by_handle starts a 1:1 with a stranger, binds UUID, enforc
   await refused(sH.client.rpc('start_dm', { p_other: G.user.id }), 'agent caller start_dm');
 });
 
-test('P1751: admin is findable in search_chat_people with Clarity Pledge label, priority 1 beats 4, and blocks win', async () => {
+test('P1751: admin is findable in search_chat_people with ClarityPledge label, priority 1 beats 4, and blocks win', async () => {
   const { data: adminRow } = await supabaseAdmin.from('profiles').select('id, name, slug').eq('is_admin', true).maybeSingle();
   test.skip(!adminRow, 'TEST DB has no seeded is_admin profile');
   if (!adminRow) return;
@@ -236,13 +236,13 @@ test('P1751: admin is findable in search_chat_people with Clarity Pledge label, 
     );
     const hit = found.find((r) => r.profile_id === adminRow.id);
     expect(hit).toBeTruthy();
-    expect(hit?.shared).toBe('Clarity Pledge');
+    expect(hit?.shared).toBe('ClarityPledge');
 
     // start_dm(admin) succeeds without a prior shared group/event/partnership.
     const adminDm = await ok<string>(sU.client.rpc('start_dm', { p_other: adminRow.id }), 'U starts DM with admin');
     expect(adminDm).toMatch(/^[0-9a-f-]+$/);
 
-    // Active Clarity Partner beats priority 4 ('Clarity Pledge').
+    // Active Clarity Partner beats priority 4 ('ClarityPledge').
     const { data: ag, error: agErr } = await supabaseAdmin
       .from('clarity_agreements')
       .insert({

@@ -99,7 +99,7 @@ async function sendLetterResponseEmail(opts: {
     <p style="margin:0 0 16px;font-size:16px;color:#111827;">Hi ${escapeHtml(firstName)},</p>
     <h1 style="margin:0 0 8px;font-size:24px;font-weight:700;color:#111827;">Your responses are waiting</h1>
     <p style="margin:0 0 16px;font-size:16px;color:#4b5563;">
-      Click the button below to save your responses and create your Clarity Pledge account.
+      Click the button below to save your responses and create your ClarityPledge account.
       This link works on any device — you can open it on your phone or desktop.
     </p>
     ${ctaButton('Save my responses', opts.actionLink)}
@@ -112,12 +112,12 @@ async function sendLetterResponseEmail(opts: {
     </p>
   `);
 
-  const text = `Hi ${firstName},\n\nClick the link below to save your letter responses and create your Clarity Pledge account:\n\n${opts.actionLink}\n\nThis link expires in 1 hour and works on any device.\n\nIf you didn't submit a letter response form, you can ignore this email.\n\nClarity Pledge`;
+  const text = `Hi ${firstName},\n\nClick the link below to save your letter responses and create your ClarityPledge account:\n\n${opts.actionLink}\n\nThis link expires in 1 hour and works on any device.\n\nIf you didn't submit a letter response form, you can ignore this email.\n\nClarityPledge`;
 
   // P1815: the shared sender (it logs the provider's refusal); the caller still gets a throw on failure.
   const id = await sendEmail({
     to: opts.to, subject, html, text,
-    kind: 'letter_response_sign_in', fromName: 'Clarity Pledge', fromLocalPart: 'letters',
+    kind: 'letter_response_sign_in', fromName: 'ClarityPledge', fromLocalPart: 'letters',
   });
   if (id === null) throw new Error('Mailgun send failed');
 }

@@ -5,7 +5,7 @@
  * Clicks: this file acts on tags starting 'chat-' and on call tags whose data.kind is 'ended'; call-notify-sw.js acts
  * on the other call tags, so exactly one handler runs per click.
  */
-const NEUTRAL = { title: 'Clarity Pledge', body: 'Open Clarity to see what is new', url: '/chats' };
+const NEUTRAL = { title: 'ClarityPledge', body: 'Open ClarityPledge to see what is new', url: '/chats' };
 const ICON = '/icons/icon-192.png';
 
 /** A same-site path (one leading slash), or the fallback. */

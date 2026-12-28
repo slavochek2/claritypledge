@@ -18,7 +18,7 @@ import { usePwaInstall } from '@/hooks/use-pwa-install';
 // Copy approved by the founder, 2026-12-22.
 // eslint-disable-next-line react-refresh/only-export-components
 export const APP_PAGE_COPY = {
-  title: 'Clarity Pledge',
+  title: 'ClarityPledge',
   reason: 'Keep your high-stakes meetings from getting stuck. Make sure everyone is understood the way they mean it.',
   androidName: 'Android',
   androidAction: 'Get it on Google Play',

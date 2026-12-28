@@ -76,7 +76,7 @@ export function ClarityFooter() {
             })}
           </div>
           <p className="text-sm text-muted-foreground">
-            © {new Date().getFullYear()} The Clarity Pledge
+            © {new Date().getFullYear()} ClarityPledge
           </p>
         </div>
       </div>

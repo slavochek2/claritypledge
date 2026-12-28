@@ -52,7 +52,7 @@ function htmlEmail(title: string, body: string): string {
         <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden;">
           <tr>
             <td style="background:#002B5C;padding:24px 40px;">
-              <span style="color:#ffffff;font-size:18px;font-weight:600;letter-spacing:-0.3px;">Clarity Pledge</span>
+              <span style="color:#ffffff;font-size:18px;font-weight:600;letter-spacing:-0.3px;">ClarityPledge</span>
             </td>
           </tr>
           <tr>
@@ -63,7 +63,7 @@ function htmlEmail(title: string, body: string): string {
           <tr>
             <td style="padding:20px 40px;border-top:1px solid #e5e7eb;">
               <p style="margin:0;font-size:12px;color:#9ca3af;">
-                Clarity Pledge · <a href="https://claritypledge.com" style="color:#9ca3af;">claritypledge.com</a>
+                ClarityPledge · <a href="https://claritypledge.com" style="color:#9ca3af;">claritypledge.com</a>
               </p>
             </td>
           </tr>
@@ -95,7 +95,7 @@ function greeting(name: string | null | undefined): string {
 
 // P1815: the shared sender, with this function's own From (agreements@). As before, a refusal is
 // logged by the sender and never thrown, so callers carry on.
-const AGREEMENT_FROM = { fromName: 'Clarity Pledge', fromLocalPart: 'agreements' } as const;
+const AGREEMENT_FROM = { fromName: 'ClarityPledge', fromLocalPart: 'agreements' } as const;
 
 // ── Agreement types ───────────────────────────────────────────────────────────
 
@@ -203,14 +203,14 @@ async function handleInvitation(
     </p>
     ${button('Review & Sign Agreement', ctaUrl)}
     <p style="margin:20px 0 0;font-size:13px;color:#9ca3af;">
-      This invitation expires in 7 days. If you're new to Clarity Pledge,
+      This invitation expires in 7 days. If you're new to ClarityPledge,
       you'll be able to create an account as part of the signing flow.
     </p>
     <p style="margin:8px 0 0;font-size:11px;color:#d1d5db;">
       Your email was shared by ${safeCreatorName} to send this invite. Remove it: <a href="mailto:privacy@claritypledge.com" style="color:#d1d5db;">privacy@claritypledge.com</a>
     </p>
   `);
-  const text = `${greeting(partnerName)}\n\n${creatorName} invited you to a Clarity Partner Agreement.\n\nReview and sign: ${ctaUrl}\n\nThis invitation expires in 7 days.\n\nYour email was shared by ${creatorName} to send this invite. Remove it: privacy@claritypledge.com\nClarity Pledge`;
+  const text = `${greeting(partnerName)}\n\n${creatorName} invited you to a Clarity Partner Agreement.\n\nReview and sign: ${ctaUrl}\n\nThis invitation expires in 7 days.\n\nYour email was shared by ${creatorName} to send this invite. Remove it: privacy@claritypledge.com\nClarityPledge`;
 
   await sendEmail({ to: agreement.partner_email, subject, html, text, kind: 'agreement_invitation', ...AGREEMENT_FROM });
 }
@@ -255,7 +255,7 @@ async function handleAccepted(
     </p>
     ${button('View Agreement', agreementUrl)}
   `);
-  const text = `${partnerName} co-signed your Clarity Partner Agreement. It's now active.\n\nView: ${agreementUrl}\nClarity Pledge`;
+  const text = `${partnerName} co-signed your Clarity Partner Agreement. It's now active.\n\nView: ${agreementUrl}\nClarityPledge`;
 
   await sendEmail({ to: creator.email, subject, html, text, kind: 'agreement_accepted', ...AGREEMENT_FROM });
 }
@@ -291,7 +291,7 @@ async function handleDeclined(
       Consider connecting through a /live session first — agreements signed from shared experience tend to stick.
     </p>
   `);
-  const text = `${agreement.partner_email} declined your Clarity Partner Agreement invitation.\n\nConsider a /live session first.\nClarity Pledge`;
+  const text = `${agreement.partner_email} declined your Clarity Partner Agreement invitation.\n\nConsider a /live session first.\nClarityPledge`;
 
   await sendEmail({ to: creator.email, subject, html, text, kind: 'agreement_declined', ...AGREEMENT_FROM });
 }
@@ -343,7 +343,7 @@ async function handleTerminated(
         ${button('View Agreement History', agreementUrl)}
       `);
       const first = firstName(r.name);
-      const text = `${first ? `Hi ${first},\n\n` : ''}Your Clarity Partner Agreement has been terminated.\n\nView history: ${agreementUrl}\nClarity Pledge`;
+      const text = `${first ? `Hi ${first},\n\n` : ''}Your Clarity Partner Agreement has been terminated.\n\nView history: ${agreementUrl}\nClarityPledge`;
       return sendEmail({ to: r.email, subject, html, text, kind: 'agreement_terminated', ...AGREEMENT_FROM });
     })
   );

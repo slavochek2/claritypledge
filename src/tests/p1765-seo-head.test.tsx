@@ -144,29 +144,29 @@ function expectPlainHead() {
 
 describe('leaving a filled page', () => {
   it('its own SEO replaces the filled head when the app takes over', async () => {
-    fillHead('/a', 'A | Clarity Pledge', 'Description A');
+    fillHead('/a', 'A | ClarityPledge', 'Description A');
     render(<App start="/a" />);
     await waitFor(() => expect(document.querySelectorAll('[data-filled]')).toHaveLength(0));
     expect(hrefs()).toEqual([`${BASE_URL}/a`]);
     expect(content('meta[name="description"]')).toEqual(['Description A']);
     expect(content('meta[property="og:url"]')).toEqual([`${BASE_URL}/a`]);
-    await waitFor(() => expect(document.title).toBe('A | Clarity Pledge'));
+    await waitFor(() => expect(document.title).toBe('A | ClarityPledge'));
   });
 
   it('to a page with no SEO: back to the plain head, nothing old left', async () => {
-    fillHead('/a', 'A | Clarity Pledge', 'Description A');
+    fillHead('/a', 'A | ClarityPledge', 'Description A');
     render(<App start="/a" />);
-    await waitFor(() => expect(document.title).toBe('A | Clarity Pledge'));
+    await waitFor(() => expect(document.title).toBe('A | ClarityPledge'));
     await nav('/plain');
     await waitFor(() => expectPlainHead());
   });
 
   it('to another page with SEO: only the new page shows', async () => {
-    fillHead('/a', 'A | Clarity Pledge', 'Description A');
+    fillHead('/a', 'A | ClarityPledge', 'Description A');
     render(<App start="/a" />);
-    await waitFor(() => expect(document.title).toBe('A | Clarity Pledge'));
+    await waitFor(() => expect(document.title).toBe('A | ClarityPledge'));
     await nav('/b');
-    await waitFor(() => expect(document.title).toBe('B | Clarity Pledge'));
+    await waitFor(() => expect(document.title).toBe('B | ClarityPledge'));
     expect(hrefs()).toEqual([`${BASE_URL}/b`]);
     expect(content('meta[name="description"]')).toEqual(['Description B']);
     expect(content('meta[property="og:url"]')).toEqual([`${BASE_URL}/b`]);
@@ -174,15 +174,15 @@ describe('leaving a filled page', () => {
   });
 
   it('a page with no SEO that sets its own title wins', async () => {
-    fillHead('/a', 'A | Clarity Pledge', 'Description A');
+    fillHead('/a', 'A | ClarityPledge', 'Description A');
     render(<App start="/a" />);
-    await waitFor(() => expect(document.title).toBe('A | Clarity Pledge'));
+    await waitFor(() => expect(document.title).toBe('A | ClarityPledge'));
     await nav('/own');
     await waitFor(() => expect(document.title).toBe('Set by the page itself'));
   });
 
   it('a filled head with no SEO page on top goes at the first change of address, not before', async () => {
-    fillHead('/x', 'X | Clarity Pledge', 'Description X');
+    fillHead('/x', 'X | ClarityPledge', 'Description X');
     render(<App start="/plain" />);
     await new Promise((r) => setTimeout(r, 30));
     expect(document.querySelectorAll('[data-filled]').length).toBeGreaterThan(0);
@@ -201,7 +201,7 @@ describe('leaving a filled page', () => {
 
   it('SEO to no-SEO page, no filled page involved: description and title no longer stick', async () => {
     render(<App start="/a" />);
-    await waitFor(() => expect(document.title).toBe('A | Clarity Pledge'));
+    await waitFor(() => expect(document.title).toBe('A | ClarityPledge'));
     await nav('/plain');
     await waitFor(() => expectPlainHead());
   });

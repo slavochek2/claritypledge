@@ -185,7 +185,7 @@ describe('P1751: main chat Search exact-handle lookup & DM start', () => {
 
   it('deduplicates exact-handle match when the person is already in People results, keeping @handle in subtitle', async () => {
     chatSvc.searchPeople.mockResolvedValue([
-      { id: 'u-karl', name: 'Karl Deutsch', slug: 'karl-deutsch', avatarUrl: null, avatarColor: null, shared: 'Clarity Pledge', dmConversationId: null },
+      { id: 'u-karl', name: 'Karl Deutsch', slug: 'karl-deutsch', avatarUrl: null, avatarColor: null, shared: 'ClarityPledge', dmConversationId: null },
     ]);
     codeSvc.findProfileByHandle.mockResolvedValue(karl);
     renderList([]);
@@ -193,7 +193,7 @@ describe('P1751: main chat Search exact-handle lookup & DM start', () => {
     fireEvent.change(input, { target: { value: 'karl-deutsch' } });
 
     const peopleList = await screen.findByRole('list', { name: 'People results' });
-    expect(peopleList).toHaveTextContent('Clarity Pledge · @karl-deutsch');
+    expect(peopleList).toHaveTextContent('ClarityPledge · @karl-deutsch');
     expect(screen.queryByTestId('chat-search-handle-result')).not.toBeInTheDocument();
   });
 

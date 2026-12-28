@@ -63,7 +63,7 @@ export async function sendOpsEmail({ subject, body, to = process.env.OPS_EMAIL }
   assertHeaderSafe('to', to);
 
   const form = new FormData();
-  form.append('from', `Clarity Pledge Ops <ops-alerts@${domain}>`);
+  form.append('from', `ClarityPledge Ops <ops-alerts@${domain}>`);
   form.append('to', to);
   form.append('subject', subject);
   form.append('text', body);

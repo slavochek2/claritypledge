@@ -355,7 +355,7 @@ export function OrgPage() {
 
   return (
     <div className="min-h-screen">
-      <SEO title={org.name} description={org.blurb ?? `The ${org.name} community on Clarity Pledge.`} url={`/groups/${org.slug}`} />
+      <SEO title={org.name} description={org.blurb ?? `The ${org.name} community on ClarityPledge.`} url={`/groups/${org.slug}`} />
       {/* P1512: same content edge as every framed page (shell and public nav alike). */}
       <PageFrame className="space-y-8">
         {/* P1204 / P1512: Back to the parent. FocusHeader, not a fixed link to /groups: it returns to where

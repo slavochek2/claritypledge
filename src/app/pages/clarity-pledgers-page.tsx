@@ -93,7 +93,7 @@ export function ClarityPledgersPage() {
     <div className="min-h-screen py-12 px-4">
       <SEO
         title="Clarity Champions"
-        description="Meet the professionals who have committed to clear, honest communication. Browse the Clarity Pledge community."
+        description="Meet the professionals who have committed to clear, honest communication. Browse the ClarityPledge community."
         url="/pledgers"
       />
       <div className="container mx-auto max-w-7xl">

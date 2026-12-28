@@ -66,7 +66,7 @@ export function ChiangMaiPage() {
       <header className="flex h-10 items-center justify-between gap-3 px-3">
         <Link
           to="/"
-          aria-label="Clarity Pledge — home"
+          aria-label="ClarityPledge — home"
           className="flex h-full shrink-0 items-center"
         >
           <ClarityLogo size="xs" iconOnly className="sm:hidden" />
@@ -93,7 +93,7 @@ export function ChiangMaiPage() {
         {/* h-10 row above = 2.5rem — keep the calc in sync so row + iframe = exactly 100dvh */}
         <iframe
           src={buildEmbedUrl(isDesktop ? "WEEK" : "AGENDA")}
-          title="Clarity Pledge Chiang Mai events calendar"
+          title="ClarityPledge Chiang Mai events calendar"
           className="block w-full border-0 h-[calc(100dvh-2.5rem)] min-h-[480px]"
           {...iframeProps}
         />

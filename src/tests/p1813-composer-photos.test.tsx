@@ -64,7 +64,7 @@ describe('P1813 attach menu', () => {
     fireEvent.click(paperclip());
     const menu = screen.getByRole('menu');
     expect(within(menu).getByText('From your phone or computer')).toBeInTheDocument();
-    expect(within(menu).getByText('From Clarity Pledge')).toBeInTheDocument();
+    expect(within(menu).getByText('From ClarityPledge')).toBeInTheDocument();
     expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Photo', 'Point, story or canvas']);
     expect(onAttach).not.toHaveBeenCalled();
   });

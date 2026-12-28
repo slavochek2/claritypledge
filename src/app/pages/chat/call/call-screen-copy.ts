@@ -13,7 +13,7 @@ const severalNames = ([first, ...rest]: string[]) => (rest.length === 0 ? first 
 export const CALL_SIGNAL_COPY = {
   tabTitle: (name: string | null) => `📞 ${who(name)} is calling…`, // [copy]
   noticeTitle: (name: string | null) => `${who(name)} is calling you`, // [copy]
-  noticeBody: 'Open Clarity to answer', // [copy]
+  noticeBody: 'Open ClarityPledge to answer', // [copy]
 } as const;
 
 export const INCOMING_COPY = {
@@ -106,7 +106,7 @@ export const CALL_SCREEN_COPY = {
   notifyOffer: 'Get a notification when someone calls and this tab is hidden?', // P1770, founder 2026-12-03
   newMessages: (n: number) => `${n} new messages`, // [copy]
   notifyTurnOn: 'Turn on', // [copy]
-  onlyWhileOpen: 'Without notifications, calls ring only while Clarity is open in a browser tab.', // [copy]
+  onlyWhileOpen: 'Without notifications, calls ring only while ClarityPledge is open in a browser tab.', // [copy]
   notifyNotNow: 'Not now', // P1770
   notifyClose: 'Close', // [copy]
   stopTranscribing: 'Stop transcribing', // [copy] the call screen's Transcribe while it is on

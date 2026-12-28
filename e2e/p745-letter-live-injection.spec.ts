@@ -256,7 +256,7 @@ test('receiver sees banner when author seeds invite — exact UI copy from spec'
     inviteId = seeded.inviteId;
 
     // Must arrive via Realtime — no page.reload()
-    const bannerTitle = receiverPage.getByText('P745 E2E Author is inviting you to Clarity');
+    const bannerTitle = receiverPage.getByText('P745 E2E Author is inviting you to ClarityPledge');
     await waitForUIUpdate(receiverPage, bannerTitle, 20000);
 
     const joinButton = receiverPage.getByRole('button', { name: 'Join' });
@@ -298,7 +298,7 @@ test('receiver banner disappears when author cancels invite (realtime)', async (
     await openButton.click();
     await expect(openButton).not.toBeVisible({ timeout: 10000 });
 
-    const bannerTitle = receiverPage.getByText('P745 E2E Author is inviting you to Clarity');
+    const bannerTitle = receiverPage.getByText('P745 E2E Author is inviting you to ClarityPledge');
     await expect(bannerTitle).toBeVisible({ timeout: 15000 });
 
     // Author cancels
@@ -337,7 +337,7 @@ test('clicking Later dismisses banner locally but invite persists in DB', async 
     await receiverPage.goto(`/letter/${deliveryId}`);
     await receiverPage.waitForLoadState('networkidle');
 
-    const bannerTitle = receiverPage.getByText('P745 E2E Author is inviting you to Clarity');
+    const bannerTitle = receiverPage.getByText('P745 E2E Author is inviting you to ClarityPledge');
     await expect(bannerTitle).toBeVisible({ timeout: 15000 });
 
     await receiverPage.getByRole('button', { name: 'Later' }).click();
@@ -382,7 +382,7 @@ test('accepting invite saves current story index to letter_deliveries.saved_stor
     await receiverPage.goto(`/letter/${deliveryId}`);
     await receiverPage.waitForLoadState('networkidle');
 
-    const bannerTitle = receiverPage.getByText('P745 E2E Author is inviting you to Clarity');
+    const bannerTitle = receiverPage.getByText('P745 E2E Author is inviting you to ClarityPledge');
     await expect(bannerTitle).toBeVisible({ timeout: 15000 });
 
     await receiverPage.getByRole('button', { name: 'Join' }).click();
@@ -461,7 +461,7 @@ test('unverified guest sees no injection banner (structural gate via useOpenLive
 
     await expect(page.locator('body')).toBeVisible();
     await expect(
-      page.getByText('is inviting you to Clarity')
+      page.getByText('is inviting you to ClarityPledge')
     ).not.toBeVisible({ timeout: 5000 });
   } finally {
     if (inviteId) await closeInvite(inviteId);

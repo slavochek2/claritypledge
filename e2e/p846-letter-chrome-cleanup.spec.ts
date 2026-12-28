@@ -48,7 +48,7 @@ test.describe('P846: Letter chrome cleanup', () => {
     // LegalFooter renders this copyright text exclusively — if attached to DOM, bug exists
     // Before fix: FAILS — footer IS in the DOM
     // After fix:  PASSES — footer is not rendered on /letter/* routes
-    await expect(page.getByText('© 2026 The Clarity Pledge')).not.toBeAttached();
+    await expect(page.getByText('© 2026 ClarityPledge')).not.toBeAttached();
   });
 
   // ---------------------------------------------------------------------------

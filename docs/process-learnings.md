@@ -1056,6 +1056,8 @@ Around 2026-12-01, batch every Terms of Service and Privacy Policy text change m
 
 Reviewed 2026-10-21 (monthly): keep — date-triggered review around 2026-12-01, not yet due
 
+Added 2026-12-27 (P1944): the same review changes the brand's spelling in both texts. The lines, the identity and property clauses that are the founder's call, and the warning about `MIRROR_CONSENT_VERSIONS` and `SUPPORT_TERMS_VERSIONS` (without the new version, current members lose the mirror agent and Support) are in [the P1944 inventory, Legal texts](../features/verification/p1944/inventory.md#legal-texts-not-changed-in-p1944).
+
 ---
 
 ## P1307 post-deploy: push, two-phone room, and the [post-deploy] checks

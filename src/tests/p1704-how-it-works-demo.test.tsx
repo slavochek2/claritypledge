@@ -126,7 +126,7 @@ describe('P1704 the section on each of the six pages', () => {
   it('/communities has no How it works section and no founder photo', () => {
     const { container } = renderPage(<CommunitiesPage />);
     expect(container.querySelector('#how-it-works')).toBeNull();
-    expect(screen.queryByRole('img', { name: /founder of Clarity Pledge/i })).toBeNull();
+    expect(screen.queryByRole('img', { name: /founder of ClarityPledge/i })).toBeNull();
   });
 });
 

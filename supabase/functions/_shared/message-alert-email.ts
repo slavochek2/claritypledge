@@ -194,7 +194,7 @@ function soleSender(items: AlertItem[]): { name: string; first: string } | null 
 // [FOUNDER DECISION: copy] subject lines and sender names are built as recommended and can
 // change here.
 function subjectFor(items: AlertItem[], sender: { first: string } | null): string {
-  if (!sender) return 'New messages on Clarity Pledge';
+  if (!sender) return 'New messages on ClarityPledge';
   if (items.every((i) => i.trigger === 'direct')) return oneLine(`${sender.first} wrote to you`);
   // P1521: [FOUNDER DECISION: copy] a tag is the stronger reason when one email carries both.
   if (items.some((i) => i.trigger === 'mention')) return oneLine(`${sender.first} tagged you`);
@@ -224,12 +224,12 @@ function bodyLines(
   lines.push({ text: `Replies to this email don't reach ${sender?.name ?? 'anyone'}. Answer in the chat.` });
   if (envelope.is_first) {
     lines.push({
-      text: "You're getting this because someone wrote to you on Clarity Pledge. You can stop these emails with the link below.",
+      text: "You're getting this because someone wrote to you on ClarityPledge. You can stop these emails with the link below.",
     });
   }
   if (envelope.is_paused_notice) {
     lines.push({
-      text: "We'll stop emailing you about messages until you next open Clarity. Messages about an event you're going to that starts within a few hours still reach you.",
+      text: "We'll stop emailing you about messages until you next open ClarityPledge. Messages about an event you're going to that starts within a few hours still reach you.",
     });
   }
   return lines;
@@ -252,7 +252,7 @@ export function buildMessageAlertEmail(
   return {
     subject: subjectFor(items, sender),
     ...renderLines(bodyLines(envelope, groups, sender, linkBase)),
-    fromName: sender ? `"${sender.name} (Clarity Pledge)"` : 'Clarity Pledge',
+    fromName: sender ? `"${sender.name} (ClarityPledge)"` : 'ClarityPledge',
     chatIds: [...groups.keys()],
   };
 }

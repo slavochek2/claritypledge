@@ -30,7 +30,7 @@ describe('FounderCredibility', () => {
 
   it('shows the founder photo from the media bucket, square, and no video or play button (P1704)', () => {
     render(<FounderCredibility />);
-    const img = screen.getByRole('img', { name: 'Vyacheslav Ladischenski, founder of Clarity Pledge' });
+    const img = screen.getByRole('img', { name: 'Vyacheslav Ladischenski, founder of ClarityPledge' });
     expect(img).toHaveAttribute(
       'src',
       'https://storage.googleapis.com/claritypledge-story-images/founder/founder-photo-640-v1.jpg'

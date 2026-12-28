@@ -19,7 +19,7 @@ export function htmlEmail(title: string, body: string): string {
         <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden;">
           <tr>
             <td style="background:#002B5C;padding:24px 40px;">
-              <span style="color:#ffffff;font-size:18px;font-weight:600;letter-spacing:-0.3px;">Clarity Pledge</span>
+              <span style="color:#ffffff;font-size:18px;font-weight:600;letter-spacing:-0.3px;">ClarityPledge</span>
             </td>
           </tr>
           <tr>
@@ -30,7 +30,7 @@ export function htmlEmail(title: string, body: string): string {
           <tr>
             <td style="padding:20px 40px;border-top:1px solid #e5e7eb;">
               <p style="margin:0;font-size:12px;color:#9ca3af;">
-                Clarity Pledge · <a href="https://claritypledge.com" style="color:#9ca3af;">claritypledge.com</a>
+                ClarityPledge · <a href="https://claritypledge.com" style="color:#9ca3af;">claritypledge.com</a>
               </p>
             </td>
           </tr>

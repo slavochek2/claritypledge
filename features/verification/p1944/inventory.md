@@ -1,6 +1,6 @@
 # P1944 Phase 1 inventory: ClarityPledge
 
-Status: **waiting for the founder's approval** (written 2026-12-27, base `222dd476d`). No text has been changed.
+Status: **approved by the founder on 2026-12-27** (list written the same day, base `222dd476d`).
 
 Rule: **ClarityPledge** is the product. **the Clarity Pledge** is the pledge a person signs.
 Line numbers are at the base commit. Every two-word occurrence outside test files, in the folders the spec names plus `api/`, is in exactly one group below. Wording pinned in test files changes with the text it pins.
@@ -326,4 +326,14 @@ Read from the live Google Play page on 2026-12-27.
 
 ## Approval
 
-_Not given yet. The founder's answer, the answers to Q1 to Q6 and any kept items are written here._
+Founder, 2026-12-27, in the session: "approved". This accepts the whole list and every recommendation:
+
+- Q1 `About ClarityPledge`
+- Q2 `ClarityPledge call in progress`
+- Q3 `<name> is inviting you to ClarityPledge`
+- Q4 kept: `Sign up to create and host your own Clarity events.`
+- Q5 `<name>'s ClarityPledge profile`
+- Q6 redraw `public/banners/hospitals-og.png` with `ClarityPledge for Hospitals`
+- Q7 the automatic check also reads `android/app/android/app/src/main/java/`, which the spec's list of folders leaves out
+
+Kept items: the three "Stays" sections above, and Q4.

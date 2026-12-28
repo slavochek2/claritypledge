@@ -34,7 +34,7 @@ export function InstallNudge() {
       ) : (
         <button type="button" onClick={() => { void openInstall('return_nudge'); }} className={OFFER}>
           <SmartphoneIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="truncate">Add Clarity Pledge to your home screen</span>
+          <span className="truncate">Add ClarityPledge to your home screen</span>
         </button>
       )}
       <button

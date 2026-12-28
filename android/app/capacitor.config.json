@@ -1,6 +1,6 @@
 {
   "appId": "com.claritypledge.app",
-  "appName": "Clarity Pledge",
+  "appName": "ClarityPledge",
   "webDir": "www",
   "server": {
     "cleartext": false,

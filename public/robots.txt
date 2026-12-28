@@ -1,4 +1,4 @@
-# Clarity Pledge - robots.txt
+# ClarityPledge - robots.txt
 # https://claritypledge.com
 
 User-agent: *

@@ -26,7 +26,7 @@ export interface WebSender {
 /** Every user-visible string of the browser pushes, in one place. */
 export const WEB_COPY = {
   ringTitle: (name: string) => `${name} is calling you`, // [copy]
-  ringBody: 'Open Clarity to answer', // [copy]
+  ringBody: 'Open ClarityPledge to answer', // [copy]
   missedTitle: (name: string) => `Missed call from ${name}`, // [copy]
   answeredTitle: 'Answered on another device', // [copy]
   declinedTitle: 'Call declined', // [copy]

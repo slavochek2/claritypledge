@@ -34,7 +34,7 @@ async function sendSignInEmail(email: SignInEmail): Promise<void> {
     <h1 style="margin:0 0 8px;font-size:24px;font-weight:700;color:#111827;">Your letter is waiting</h1>
     <p style="margin:0 0 16px;font-size:16px;color:#4b5563;">
       Click the button below to open the letter from ${escapeHtml(sender)} and finish setting up
-      your Clarity Pledge account. This link works on any device.
+      your ClarityPledge account. This link works on any device.
     </p>
     <a href="${escapeHtml(email.link)}" style="display:inline-block;background:#002B5C;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:6px;font-size:15px;font-weight:500;margin-top:20px;">Open my letter</a>
     <p style="margin:20px 0 0;font-size:13px;color:#9ca3af;">
@@ -46,12 +46,12 @@ async function sendSignInEmail(email: SignInEmail): Promise<void> {
     </p>
   `);
 
-  const text = `Hi ${firstName},\n\nOpen the letter from ${sender} and finish setting up your Clarity Pledge account:\n\n${email.link}\n\nThis link expires in 1 hour, can be used once, and works on any device.\n\nIf you didn't ask to open a letter, you can ignore this email.\n\nClarity Pledge`;
+  const text = `Hi ${firstName},\n\nOpen the letter from ${sender} and finish setting up your ClarityPledge account:\n\n${email.link}\n\nThis link expires in 1 hour, can be used once, and works on any device.\n\nIf you didn't ask to open a letter, you can ignore this email.\n\nClarityPledge`;
 
   // P1815: the shared sender (it logs the provider's refusal); the caller still gets a throw on failure.
   const id = await sendEmail({
     to: email.to, subject, html, text,
-    kind: 'letter_sign_in', fromName: 'Clarity Pledge', fromLocalPart: 'letters',
+    kind: 'letter_sign_in', fromName: 'ClarityPledge', fromLocalPart: 'letters',
   });
   if (id === null) throw new Error('Mailgun send failed');
 }

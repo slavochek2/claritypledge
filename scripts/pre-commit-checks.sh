@@ -879,6 +879,16 @@ else
 fi
 echo ""
 
+# 4.7j. Brand spelling check canary (P1944) — runs when the matcher, its test or this file is staged.
+if grep -qE '^scripts/(lib/brand-spelling-scan|test-p1944-brand-spelling|pre-commit-checks)\.sh$' <<< "$STAGED_FILES"; then
+    if ! run_quiet "Brand spelling check canary (P1944)" bash scripts/test-p1944-brand-spelling.sh; then
+        ERRORS=$((ERRORS + 1))
+    fi
+else
+    echo ">>> Brand spelling canary skipped (matcher not staged)"
+fi
+echo ""
+
 # 4.7b. Typecheck gate canary (P861) — runs when the TypeScript gate or its
 # canary is staged. Proves scripts/typecheck-gate.sh still BLOCKS an undeclared
 # identifier in app code (the P859 ReferenceError class) and ALLOWS clean code,
@@ -2611,6 +2621,32 @@ if [ -f "$FIGURE_SCAN_LIB" ]; then
 else
     echo -e "${YELLOW}⚠ scripts/lib/privacy-figure-scan.sh missing — figure check skipped${NC}"
     WARNINGS=$((WARNINGS + 1))
+fi
+echo ""
+
+# 18e. The brand's spelling in new lines (P1944) — WARN only.
+#
+# ClarityPledge, one word, is the product; "the Clarity Pledge", two words, is the pledge a person signs. Both spellings
+# kept arriving for the product because nothing looked (docs/decisions.md 2026-12-27, P1944).
+# ADDED LINES ONLY, and WARN not block: a pattern cannot always tell the product from the pledge. Matcher, scope and known
+# limits: scripts/lib/brand-spelling-scan.sh. The lib comes from the committing checkout, so a branch older than it skips.
+echo ">>> Checking the brand's spelling in new lines (P1944)..."
+BRAND_SCAN_LIB="$(git rev-parse --show-toplevel)/scripts/lib/brand-spelling-scan.sh"
+if [ ! -f "$BRAND_SCAN_LIB" ]; then
+    echo -e "${YELLOW}  Skipped: this branch predates scripts/lib/brand-spelling-scan.sh${NC}"
+else
+    # shellcheck source=lib/brand-spelling-scan.sh
+    source "$BRAND_SCAN_LIB"
+    BRAND_HITS=$(brand_spelling_added_lines | brand_spelling_scan)
+    if [ -n "$BRAND_HITS" ]; then
+        echo -e "${YELLOW}⚠ The brand may be misspelled in new lines (warning only):${NC}"
+        echo "$BRAND_HITS" | sed 's/^/  /'
+        echo -e "${YELLOW}  The product is ClarityPledge, one word. The pledge a person signs is the Clarity Pledge, two words.${NC}"
+        echo -e "${YELLOW}  Test: could it be replaced by 'the pledge I sign'? Yes: two words. No: one word.${NC}"
+        WARNINGS=$((WARNINGS + 1))
+    else
+        echo -e "${GREEN}✓ No misspelled brand name in new lines${NC}"
+    fi
 fi
 echo ""
 

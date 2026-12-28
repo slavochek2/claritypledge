@@ -4,7 +4,7 @@ Reference for all content skills. This is what and why Slava writes.
 
 ## Philosophy: Build in Public
 
-Share the journey of building Clarity Pledge — mistakes, ideas, experiments, learnings. Brain dumps made digestible. Not a business blog. A personal blog by a founder who happens to be building a product.
+Share the journey of building ClarityPledge — mistakes, ideas, experiments, learnings. Brain dumps made digestible. Not a business blog. A personal blog by a founder who happens to be building a product.
 
 **The model:** Paul Graham writes essays → people respect the mind → YC benefits. Astral Codex Ten shares thinking → community forms around it. Patrick McKenzie shares business learnings → reputation compounds.
 

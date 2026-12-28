@@ -195,7 +195,7 @@ export function EmailsSection({ userId }: { userId: string }) {
         {newsletter?.member && (
           <SwitchRow
             label="Newsletter"
-            hint="Articles from the Clarity Pledge blog."
+            hint="Articles from the ClarityPledge blog."
             on={newsletter.subscribed}
             busy={newsletterBusy}
             onToggle={toggleNewsletter}

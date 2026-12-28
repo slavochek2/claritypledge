@@ -86,8 +86,8 @@ export function CollaboratePage() {
       const formPayload = new FormData();
       formPayload.append("access_key", "5c88ffaa-4e5a-4c82-9c73-e7fb0ad3ad01");
       formPayload.append("email", email);
-      formPayload.append("subject", "Clarity Pledge - Collaboration Interest");
-      formPayload.append("from_name", "Clarity Pledge - Collaborate Page");
+      formPayload.append("subject", "ClarityPledge - Collaboration Interest");
+      formPayload.append("from_name", "ClarityPledge - Collaborate Page");
       formPayload.append("interests", interestLabels.join(", "));
       if (message.trim()) {
         formPayload.append("message", message);
@@ -122,7 +122,7 @@ export function CollaboratePage() {
     <div className="min-h-screen py-20 px-4">
       <SEO
         title="Co-create"
-        description="Join the Clarity Pledge community. Host events, contribute code, share ideas, or help us build better communication tools."
+        description="Join the ClarityPledge community. Host events, contribute code, share ideas, or help us build better communication tools."
         url="/co-create"
       />
       <div className="container mx-auto max-w-2xl">
@@ -132,7 +132,7 @@ export function CollaboratePage() {
             Co-create With Us
           </h1>
           <p className="text-xl text-muted-foreground">
-            Clarity Pledge is{" "}
+            ClarityPledge is{" "}
             <a
               href="https://github.com/slavochek2/claritypledge"
               target="_blank"

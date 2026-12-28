@@ -99,7 +99,7 @@ describe('P1593 return-visit nudge', () => {
     renderBar();
     const e = nativePrompt();
     expect(nudge()).toBeInTheDocument();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /add clarity pledge to your home screen/i })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /add claritypledge to your home screen/i })); });
     expect(e.prompt).toHaveBeenCalled();
     expect(track).toHaveBeenCalledWith('pwa_install_prompted', { source: 'return_nudge' });
   });
@@ -109,7 +109,7 @@ describe('P1593 return-visit nudge', () => {
     seedReturnVisit();
     renderBar();
     expect(nudge()).toBeInTheDocument();
-    await click(screen.getByRole('button', { name: /add clarity pledge to your home screen/i }));
+    await click(screen.getByRole('button', { name: /add claritypledge to your home screen/i }));
     expect(await screen.findByText(/Add ClarityPledge to your Home Screen/)).toBeInTheDocument(); // P1587: the steps load after the app opens
   });
 
@@ -133,7 +133,7 @@ describe('P1593 return-visit nudge', () => {
     seedReturnVisit();
     renderBar();
     expect(nudge()).toBeInTheDocument();
-    await click(screen.getByRole('button', { name: /add clarity pledge to your home screen/i }));
+    await click(screen.getByRole('button', { name: /add claritypledge to your home screen/i }));
     expect(await screen.findByText(/Open your browser menu/)).toBeInTheDocument(); // P1587: the steps load after the app opens
     expect(track).toHaveBeenCalledWith('pwa_install_instructions_shown', { source: 'return_nudge' });
   });
@@ -265,7 +265,7 @@ describe('P1593 prompt failures and long visits', () => {
     (e.prompt as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('NotAllowedError'));
     const unhandled = vi.fn();
     process.on('unhandledRejection', unhandled);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /add clarity pledge to your home screen/i })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /add claritypledge to your home screen/i })); });
     process.off('unhandledRejection', unhandled);
     expect(await screen.findByText(/Open your browser menu/)).toBeInTheDocument(); // P1587: the steps load after the app opens
     expect(unhandled).not.toHaveBeenCalled();

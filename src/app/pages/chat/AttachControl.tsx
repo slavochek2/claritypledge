@@ -120,7 +120,7 @@ export function AttachControl({ onAttach, photos }: Props) {
               Photo
             </button>
           </Group>
-          <Group label="From Clarity Pledge">
+          <Group label="From ClarityPledge">
             <button
               type="button"
               role="menuitem"

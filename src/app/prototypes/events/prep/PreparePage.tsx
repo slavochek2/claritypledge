@@ -99,7 +99,7 @@ const COPY = {
     misunderstanding: 'Share how you think understanding works between people',
   } satisfies Record<StandaloneStep, string>,
   principleQuestion: 'Would you follow this principle in your important conversations?',
-  askerRole: 'Founder of Clarity Pledge',
+  askerRole: 'Founder of ClarityPledge',
   optedIn:
     "Thank you for opting in. You promised that anybody in an important conversation can ask you a specific question, right? Let's try it now, to show how it works.",
   optedOut:

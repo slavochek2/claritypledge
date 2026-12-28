@@ -17,8 +17,8 @@ export const MEETING_MODE_OPTIONS: { value: EventMeetingMode; label: string; hel
   },
   {
     value: 'online_cp',
-    label: 'Online on Clarity Pledge',
-    help: 'Uses a built-in Clarity Pledge meeting room link, shown to registrants and in calendar invites.',
+    label: 'Online on ClarityPledge',
+    help: 'Uses a built-in ClarityPledge meeting room link, shown to registrants and in calendar invites.',
   },
   {
     value: 'online_external',
@@ -101,7 +101,7 @@ export function MeetingModeField({
         </div>
       ) : (
         <p className="text-xs text-muted-foreground" data-testid="online-cp-room-note">
-          Your event gets its own Clarity Pledge meeting room link automatically. It is shown to registered attendees and included in calendar invites.
+          Your event gets its own ClarityPledge meeting room link automatically. It is shown to registered attendees and included in calendar invites.
         </p>
       )}
     </div>

@@ -48,8 +48,8 @@ describe('P1506 /hospitals — content', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
       'Reveal gaps in understanding between hospital staff before they become mistakes',
     );
-    // Redesign round 2: the "Clarity Pledge helps hospital teams…" lead-in is gone; the norm stands alone.
-    expect(screen.queryByText(/Clarity Pledge helps hospital teams/)).toBeNull();
+    // Redesign round 2: the "ClarityPledge helps hospital teams…" lead-in is gone; the norm stands alone.
+    expect(screen.queryByText(/ClarityPledge helps hospital teams/)).toBeNull();
     // Final round: hero is pill + H1 + CTA; the norm line became the Group Terms heading.
     expect(screen.getByText('Patient safety starts with understanding')).toBeInTheDocument();
     const order = [
@@ -68,7 +68,7 @@ describe('P1506 /hospitals — content', () => {
     const why = screen.getByRole('heading', { name: order[0] });
     expect(stat.compareDocumentPosition(why) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // "How it's different" is merged into the path section.
-    expect(screen.queryByRole('heading', { name: 'How Clarity Pledge is different' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'How ClarityPledge is different' })).toBeNull();
     // Latest round: the chart tells the workshop-fades story alone, no subtitle.
     expect(screen.queryByText(/one-off communication workshop fades/)).toBeNull();
     expect(screen.queryByText('Better patient experience')).toBeNull();
@@ -80,7 +80,7 @@ describe('P1506 /hospitals — content', () => {
     expect(screen.queryByText('Where gaps cost most')).toBeNull();
     expect(screen.queryByText('Between departments')).toBeNull();
     for (const s of ['See the cost', 'Find champions', 'Spread', 'Norm', 'Maintain']) expect(screen.getByText(s)).toBeInTheDocument();
-    expect(screen.queryByAltText(/founder of Clarity Pledge/)).toBeNull();
+    expect(screen.queryByAltText(/founder of ClarityPledge/)).toBeNull();
     expect(screen.queryByText('slava@claritypledge.com')).toBeNull();
   });
 

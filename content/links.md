@@ -11,7 +11,7 @@ Add entries after each post ships. Keep it small — only things worth following
 ## Clarity Pledge (core concepts)
 
 - [Clarity Tax](https://claritypledge.com/manifesto) — the core manifesto concept
-- [Clarity Pledge](https://claritypledge.com) — the app for calibrated communication practice
+- [ClarityPledge](https://claritypledge.com) — the app for calibrated communication practice
 
 ## Published Posts
 

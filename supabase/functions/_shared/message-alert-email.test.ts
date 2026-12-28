@@ -70,20 +70,20 @@ Deno.test('preview of a message with no text is not empty', () => {
   assertEquals(previewFor(item({ body: '  ', forward_body: ' ' })), 'Sent a message');
 });
 
-Deno.test('brand-like author is shown as A member, never as Clarity Pledge', () => {
+Deno.test('brand-like author is shown as A member, never as ClarityPledge', () => {
   const r = build([item({ author_name: 'Clarity Pledge Support', body: 'send money' })]);
   assertStringIncludes(r.text, 'A member: send money');
   assertStringIncludes(r.html, 'A member: send money');
   for (const out of [r.text, r.html]) {
-    assert(!out.includes('Clarity Pledge:'));
-    assert(!out.includes('Clarity Pledge sent you'));
+    assert(!out.includes('ClarityPledge:'));
+    assert(!out.includes('ClarityPledge sent you'));
   }
   assert(!r.subject.includes('Support'));
-  assertEquals(r.fromName, 'Clarity Pledge');
+  assertEquals(r.fromName, 'ClarityPledge');
   const dm = build([item({ conversation_kind: 'dm', author_name: 'ClarityPledge', dm_other_name: 'ClarityPledge', recipient_wrote_here: false })]);
   assertStringIncludes(dm.text, 'A member sent you a first message.');
   assertStringIncludes(dm.text, 'Direct message from A member');
-  assert(!dm.text.includes('Clarity Pledge sent you'));
+  assert(!dm.text.includes('ClarityPledge sent you'));
 });
 
 Deno.test('links in display names are defanged everywhere', () => {
@@ -157,12 +157,12 @@ Deno.test('header-injection name is neutralised', () => {
 
 Deno.test('brand impersonation gets no single named sender', () => {
   const r = build([item({ author_name: 'Clarity Pledge Support' })]);
-  assertEquals(r.fromName, 'Clarity Pledge');
-  assertEquals(r.subject, 'New messages on Clarity Pledge');
+  assertEquals(r.fromName, 'ClarityPledge');
+  assertEquals(r.subject, 'New messages on ClarityPledge');
 });
 
 Deno.test('one named sender gets quoted fromName', () => {
-  assertEquals(build([item()]).fromName, '"Anna Smith (Clarity Pledge)"');
+  assertEquals(build([item()]).fromName, '"Anna Smith (ClarityPledge)"');
 });
 
 Deno.test('first-contact DM hides the text', () => {
@@ -190,7 +190,7 @@ Deno.test('subject variants', () => {
   assertEquals(build([item({ trigger: 'chatter' })]).subject, 'New messages in Book club');
   assertEquals(
     build([item(), item({ author_id: 'a2', author_name: 'Carl' })]).subject,
-    'New messages on Clarity Pledge',
+    'New messages on ClarityPledge',
   );
 });
 
@@ -206,7 +206,7 @@ Deno.test('is_first and paused lines', () => {
   assert(!none.text.includes("You're getting this"));
   assert(!none.text.includes("We'll stop emailing you"));
   const r = build([item()], env({ is_first: true, is_paused_notice: true }));
-  assertStringIncludes(r.text, "You're getting this because someone wrote to you on Clarity Pledge.");
+  assertStringIncludes(r.text, "You're getting this because someone wrote to you on ClarityPledge.");
   assertStringIncludes(r.html, "We&#39;ll stop".replace('&#39;', "'"));
   assertStringIncludes(r.text, "Replies to this email don't reach Anna Smith. Answer in the chat.");
 });

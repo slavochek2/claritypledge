@@ -110,7 +110,7 @@ public class IncomingCallActivity extends Activity {
         root.setBackgroundColor(Color.rgb(17, 24, 39));
         root.setPadding(dp(24), dp(72), dp(24), dp(48));
 
-        root.addView(text("Clarity Pledge", 14, Color.rgb(156, 163, 175)));
+        root.addView(text("ClarityPledge", 14, Color.rgb(156, 163, 175)));
 
         photo = new ImageView(this);
         GradientDrawable circle = new GradientDrawable();

@@ -9,15 +9,15 @@ import { BASE_URL, SHOTS_DIR } from './paths';
 type StorageState = Exclude<Parameters<Browser['newContext']>[0], undefined>['storageState'];
 
 export const FILLED_PAGES = [
-  { path: '/builders', title: 'Build the Right Thing | Clarity Pledge' },
-  { path: '/communities', title: 'Clarity Group Terms for communities | Clarity Pledge' },
-  { path: '/hiring', title: "Keep the Key Hire You Can't Afford to Lose | Clarity Pledge" },
-  { path: '/founder', title: 'Clarity Program for Co-Founders | Clarity Pledge' },
-  { path: '/coach', title: 'Clarity Pledge for Coaches | Clarity Pledge' },
-  { path: '/manifesto', title: 'The Clarity Pledge Manifesto | Clarity Pledge' },
-  { path: '/about', title: 'About | Clarity Pledge' },
-  { path: '/pricing', title: 'Pricing | Clarity Pledge' },
-  { path: '/cm', title: 'Chiang Mai Events | Clarity Pledge' },
+  { path: '/builders', title: 'Build the Right Thing | ClarityPledge' },
+  { path: '/communities', title: 'Clarity Group Terms for communities | ClarityPledge' },
+  { path: '/hiring', title: "Keep the Key Hire You Can't Afford to Lose | ClarityPledge" },
+  { path: '/founder', title: 'Clarity Program for Co-Founders | ClarityPledge' },
+  { path: '/coach', title: 'ClarityPledge for Coaches | ClarityPledge' },
+  { path: '/manifesto', title: 'The Clarity Pledge Manifesto | ClarityPledge' },
+  { path: '/about', title: 'About | ClarityPledge' },
+  { path: '/pricing', title: 'Pricing | ClarityPledge' },
+  { path: '/cm', title: 'Chiang Mai Events | ClarityPledge' },
 ] as const;
 
 /** Makes the harness server answer with the plain index.html, as the address did before filling. */

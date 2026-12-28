@@ -42,12 +42,12 @@ async function sendSignInEmail(email: AgreementSignInEmail): Promise<void> {
     </p>
   `);
 
-  const text = `Hi ${firstName},\n\nSign in and complete your Clarity Partner Agreement with ${creator}:\n\n${email.link}\n\nThis link expires in 1 hour, can be used once, and works on any device.\n\nIf you didn't ask to sign an agreement, you can ignore this email.\n\nClarity Pledge`;
+  const text = `Hi ${firstName},\n\nSign in and complete your Clarity Partner Agreement with ${creator}:\n\n${email.link}\n\nThis link expires in 1 hour, can be used once, and works on any device.\n\nIf you didn't ask to sign an agreement, you can ignore this email.\n\nClarityPledge`;
 
   // P1815: the shared sender (it logs the provider's refusal); the caller still gets a throw on failure.
   const id = await sendEmail({
     to: email.to, subject, html, text,
-    kind: 'agreement_sign_in', fromName: 'Clarity Pledge', fromLocalPart: 'agreements',
+    kind: 'agreement_sign_in', fromName: 'ClarityPledge', fromLocalPart: 'agreements',
   });
   if (id === null) throw new Error('Mailgun send failed');
 }

@@ -69,7 +69,7 @@ export const RECORDING_COPY = {
   },
   /** Some of it is only in this tab's memory (the browser's storage is full or blocked). */
   uploadingBodyUnsaved: "Keep this tab open until it's done. This browser couldn't save all of it, so closing the tab would lose part of your recording.",
-  uploadingBody: 'Keep this tab open. If you close it, the upload continues next time you open Clarity Pledge in this browser.',
+  uploadingBody: 'Keep this tab open. If you close it, the upload continues next time you open ClarityPledge in this browser.',
   /** spec 2026-12-08 (b): someone joining a call that is already recording, before entering. */
   beingRecorded: (transcribed: boolean) => (transcribed ? 'This call is being recorded and transcribed' : 'This call is being recorded'),
   join: 'Join',

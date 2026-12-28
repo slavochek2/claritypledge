@@ -18,7 +18,7 @@ export function TermsOfServicePage() {
     <>
       <SEO
         title="Terms of Service"
-        description="Terms and conditions for using Clarity Pledge. Understand your rights and responsibilities when signing the pledge."
+        description="Terms and conditions for using ClarityPledge. Understand your rights and responsibilities when signing the pledge."
         url="/terms-of-service"
       />
       <div className="min-h-screen py-20 px-4">

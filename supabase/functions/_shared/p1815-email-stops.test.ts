@@ -130,7 +130,7 @@ Deno.test({ name: 'sendEmail: a notification carries the stop link, List-Unsubsc
     assert(html.indexOf('Unsubscribe or choose emails') < html.indexOf('</body>'), 'footer goes before </body>');
     assertEquals(form.get('h:List-Unsubscribe'), `<${m[1]}>`);
     assert(String(form.get('text')).includes(`Unsubscribe or choose emails: ${m[1]}`));
-    assert(String(form.get('from')).startsWith('Clarity Pledge Events <events@mg.p1815.example.com>'));
+    assert(String(form.get('from')).startsWith('ClarityPledge Events <events@mg.p1815.example.com>'));
     const ticket = db.rows('email_stop_tickets')[0];
     assertEquals(ticket.token_hash, await hashTicket(m[2]), 'only the hash is stored');
     assertEquals(ticket.profile_id, PERSON);

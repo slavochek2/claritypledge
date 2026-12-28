@@ -25,7 +25,7 @@ export function LetterLiveBanner({ invite, onJoin, onLater }: LetterLiveBannerPr
             isPledger={invite.inviterIsPledger}
           />
           <span className="text-sm font-medium text-blue-900">
-            {invite.authorName} is inviting you to Clarity
+            {invite.authorName} is inviting you to ClarityPledge
           </span>
         </div>
         <div className="flex items-center gap-3">

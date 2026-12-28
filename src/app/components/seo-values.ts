@@ -42,7 +42,7 @@ export interface SeoHeadValues {
   jsonLd: object | object[];
 }
 
-export const DEFAULT_TITLE = "Clarity Pledge: Verify understanding before you agree or disagree";
+export const DEFAULT_TITLE = "ClarityPledge: Verify understanding before you agree or disagree";
 export const DEFAULT_DESCRIPTION =
   "Reveal and bridge the understanding gap with your business partner, before it costs you the partnership.";
 export const DEFAULT_IMAGE = "https://claritypledge.com/clarity-pledge-icon.png";
@@ -51,7 +51,7 @@ export const DEFAULT_IMAGE = "https://claritypledge.com/clarity-pledge-icon.png"
 const organizationSchema = {
   "@context": "https://schema.org",
   "@type": "Organization",
-  name: "Clarity Pledge",
+  name: "ClarityPledge",
   url: BASE_URL,
   logo: DEFAULT_IMAGE,
   description:
@@ -103,7 +103,7 @@ function articleSchema(article: NonNullable<SEOProps["article"]>, fullUrl: strin
 const webSiteSchema = {
   "@context": "https://schema.org",
   "@type": "WebSite",
-  name: "Clarity Pledge",
+  name: "ClarityPledge",
   url: BASE_URL,
   description: DEFAULT_DESCRIPTION,
   potentialAction: {
@@ -121,7 +121,7 @@ function fullTitleFor(title: string | undefined, profile: SEOProps["profile"]): 
   // Profile pages get a longer, more descriptive title.
   return profile
     ? `${title}'s Clarity Pledge - Public Commitment to Clear Communication`
-    : `${title} | Clarity Pledge`;
+    : `${title} | ClarityPledge`;
 }
 
 function metaList(v: { fullTitle: string; description: string; type: string; fullUrl: string; image: string }): MetaTag[] {
@@ -138,7 +138,7 @@ function metaList(v: { fullTitle: string; description: string; type: string; ful
     p("og:image", v.image),
     p("og:image:width", wide ? "1200" : "512"),
     p("og:image:height", wide ? "630" : "512"),
-    p("og:site_name", "Clarity Pledge"),
+    p("og:site_name", "ClarityPledge"),
     n("twitter:card", "summary_large_image"),
     n("twitter:url", v.fullUrl),
     n("twitter:title", v.fullTitle),

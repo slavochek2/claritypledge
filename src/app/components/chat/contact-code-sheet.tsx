@@ -38,7 +38,7 @@ const COPY = {
   copied: "Copied",
   copyFailed: "Could not copy. Select the link and copy it.",
   share: "Share",
-  shareText: "Message me on Clarity Pledge",
+  shareText: "Message me on ClarityPledge",
   resetOpen: "Reset code",
   resetWarning: "Old links and printed codes will stop working.",
   reset: "Reset",

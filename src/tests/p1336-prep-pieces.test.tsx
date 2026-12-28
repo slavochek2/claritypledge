@@ -92,7 +92,7 @@ describe('per-event setup', () => {
 describe('research copy + clips', () => {
   it('the access answer names the research programme and excludes organisers/hosts', () => {
     const first = String(RESEARCH_QA[0]!.a);
-    expect(first).toMatch(/Clarity Pledge, as a research programme, reads the conversation transcripts/);
+    expect(first).toMatch(/ClarityPledge, as a research programme, reads the conversation transcripts/);
     expect(first).toMatch(/Event organisers and hosts don't read them/);
   });
 

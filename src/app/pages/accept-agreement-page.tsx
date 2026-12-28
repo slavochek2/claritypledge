@@ -417,7 +417,7 @@ export function AcceptAgreementPage() {
           href="https://claritypledge.com"
           className="text-sm text-blue-600 hover:underline mt-2"
         >
-          Return to Clarity Pledge
+          Return to ClarityPledge
         </a>
       </div>
     );

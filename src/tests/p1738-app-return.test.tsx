@@ -51,7 +51,7 @@ describe('Google sign-in from the store app', () => {
   it('in Chrome, the return page says the sign-in worked and offers one button to the app', () => {
     render(<MemoryRouter initialEntries={['/auth/app-return?code=abc']}><Routes><Route path="/auth/app-return" element={<AppReturnPage />} /></Routes></MemoryRouter>);
     expect(screen.getByRole('heading', { name: 'Signed in with Google' })).toBeTruthy();
-    expect(screen.getByText('Open Clarity Pledge')).toBeTruthy(); // the test page is http, so it carries no intent link
+    expect(screen.getByText('Open ClarityPledge')).toBeTruthy(); // the test page is http, so it carries no intent link
   });
 
   it('the button names the app, because Chrome keeps a plain link to the same site in Chrome (seen on the phone)', () => {
@@ -80,7 +80,7 @@ describe('Google sign-in from the store app', () => {
       <Route path="/auth/callback" element={<Where />} />
     </Routes></MemoryRouter>);
     expect(screen.getByText('at /auth/callback?code=abc&redirect=%2Fme')).toBeTruthy();
-    expect(screen.queryByText('Open Clarity Pledge')).toBeNull();
+    expect(screen.queryByText('Open ClarityPledge')).toBeNull();
     window.history.replaceState(null, '', '/');
   });
 });

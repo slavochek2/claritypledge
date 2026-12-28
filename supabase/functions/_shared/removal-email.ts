@@ -35,7 +35,7 @@ export function buildRemoval(event: EventRow, name?: string | null): { subject: 
     </p>
   `);
   const first = firstName(name);
-  const text = `${first ? `Hi ${first},` : 'Hi,'}\n\nThe host of ${event.title} (${when}) has cancelled your registration, so you are no longer on the guest list.\n\n— Clarity Pledge`;
+  const text = `${first ? `Hi ${first},` : 'Hi,'}\n\nThe host of ${event.title} (${when}) has cancelled your registration, so you are no longer on the guest list.\n\n— ClarityPledge`;
   return { subject, html, text };
 }
 

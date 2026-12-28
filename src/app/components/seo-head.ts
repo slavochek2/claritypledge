@@ -82,7 +82,7 @@ export function addJsonLd(json: string): () => void {
 export const FILLED_ATTR = "data-filled";
 
 /** What index.html itself ships (a test checks both against the file). */
-export const INDEX_HTML_TITLE = "Clarity Pledge: Verify understanding before you agree or disagree";
+export const INDEX_HTML_TITLE = "ClarityPledge: Verify understanding before you agree or disagree";
 export const INDEX_HTML_DESCRIPTION =
   "Verify shared understanding before you agree or disagree on high-stakes matters.";
 

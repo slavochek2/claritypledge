@@ -94,7 +94,7 @@ export function MePage() {
     <>
       <SEO
         title="Verify Your Email"
-        description="Verify your email to access your Clarity Pledge profile"
+        description="Verify your email to access your ClarityPledge profile"
         url="/me"
       />
       <div className="min-h-screen bg-background flex items-center justify-center py-12 px-4">

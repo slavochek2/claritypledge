@@ -1,7 +1,7 @@
-# Clarity Pledge Android app (P1738 Part A)
+# ClarityPledge Android app (P1738 Part A)
 
 A Capacitor shell that loads the live website. No ringing yet (that is Part B). App ID
-`com.claritypledge.app`, name "Clarity Pledge", launcher label "Clarity".
+`com.claritypledge.app`, name "ClarityPledge", launcher label "Clarity".
 
 ## Build
 
@@ -39,7 +39,7 @@ gitignored. Without it the build works and the page's `getInfo` reports `tokenEr
 - The native plugin `StoreShell` (its methods are listed in `StoreShellPlugin.java`) refuses with `origin`
   unless the WebView is at `https://<TRUSTED_HOST>`. The page's side of the names is checked by
   `src/tests/p1910-app-page-contract.test.ts` for the call window and the status bar.
-- Can't reach the site: a native "Can't reach Clarity Pledge" screen with Retry.
+- Can't reach the site: a native "Can't reach ClarityPledge" screen with Retry.
 - Message notifications (P1930, `MessageNotice.java`): a `message` push shows one notification per chat, tag `msg:<chat>`,
   channel "Messages". The page tells the app which chat is in view (`setChatInView`) and
   when one was read (`clearChat`), and hears a tap (`openChat`).

@@ -25,7 +25,7 @@ Deno.test('greets by first name in both parts, and says the registration was rem
   assertStringIncludes(text, 'Hi Ann,');
   assertStringIncludes(html, 'Hi Ann,');
   assertStringIncludes(text, 'has cancelled your registration, so you are no longer on the guest list.');
-  assertStringIncludes(text, '— Clarity Pledge');
+  assertStringIncludes(text, '— ClarityPledge');
 });
 
 Deno.test('no name: the shared greeting ("Hi,") in both parts', () => {

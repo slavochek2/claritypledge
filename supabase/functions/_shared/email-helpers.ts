@@ -88,7 +88,7 @@ export function htmlEmail(title: string, body: string, opts: { preheader?: strin
           <!-- Header -->
           <tr>
             <td style="background:#2563eb;padding:24px 40px;">
-              <span style="color:#ffffff;font-size:18px;font-weight:600;letter-spacing:-0.3px;">Clarity Pledge</span>
+              <span style="color:#ffffff;font-size:18px;font-weight:600;letter-spacing:-0.3px;">ClarityPledge</span>
             </td>
           </tr>
           <!-- Body -->
@@ -101,7 +101,7 @@ export function htmlEmail(title: string, body: string, opts: { preheader?: strin
           <tr>
             <td style="padding:20px 40px;border-top:1px solid #e5e7eb;">
               <p style="margin:0;font-size:12px;color:#9ca3af;">
-                ${opts.footerNote ? `${escapeHtml(opts.footerNote)}<br>` : ''}Clarity Pledge · <a href="https://claritypledge.com" style="color:#9ca3af;">claritypledge.com</a>
+                ${opts.footerNote ? `${escapeHtml(opts.footerNote)}<br>` : ''}ClarityPledge · <a href="https://claritypledge.com" style="color:#9ca3af;">claritypledge.com</a>
               </p>
             </td>
           </tr>
@@ -317,7 +317,7 @@ export function buildConfirmation(
       base,
       startLine: true,
     });
-    const text = `${hi}You're registered for ${event.title}.\n\n${PREP_WHY_TITLE}. ${PREP_WHY_BODY}\n${prepQuestionOf(event)}\n${prepPayoffOf(event)}\nPrepare now: ${prepareUrl}\n\n${onTimeLine(event)}\n${details}\n\nSee you there!\nClarity Pledge`;
+    const text = `${hi}You're registered for ${event.title}.\n\n${PREP_WHY_TITLE}. ${PREP_WHY_BODY}\n${prepQuestionOf(event)}\n${prepPayoffOf(event)}\nPrepare now: ${prepareUrl}\n\n${onTimeLine(event)}\n${details}\n\nSee you there!\nClarityPledge`;
     return { subject, html, text };
   }
   const subject = `You're in: ${event.title}`;
@@ -332,7 +332,7 @@ export function buildConfirmation(
       Questions? Reply to this email and we'll get back to you.
     </p>
   `);
-  const text = `${hi}You're going to: ${event.title}\n\n${details}\n\nSee you there!\nClarity Pledge`;
+  const text = `${hi}You're going to: ${event.title}\n\n${details}\n\nSee you there!\nClarityPledge`;
   return { subject, html, text };
 }
 
@@ -385,8 +385,8 @@ export function buildReminder(
       startLine: true,
     });
     const text = done
-      ? `${hi}${event.title} is tomorrow. You're prepared ✓\n\n${onTimeLine(event)}\n${details}\n\nSee you there!\nClarity Pledge`
-      : `${hi}${event.title} is tomorrow.\n\n${PREP_WHY_TITLE}. ${PREP_WHY_BODY}\n${question}\n${prepPayoffOf(event)}${target ? `\n${label}: ${target}` : ''}\n\n${onTimeLine(event)}\n${details}\n\nSee you there!\nClarity Pledge`;
+      ? `${hi}${event.title} is tomorrow. You're prepared ✓\n\n${onTimeLine(event)}\n${details}\n\nSee you there!\nClarityPledge`
+      : `${hi}${event.title} is tomorrow.\n\n${PREP_WHY_TITLE}. ${PREP_WHY_BODY}\n${question}\n${prepPayoffOf(event)}${target ? `\n${label}: ${target}` : ''}\n\n${onTimeLine(event)}\n${details}\n\nSee you there!\nClarityPledge`;
     return { subject, html, text };
   }
   const subject = `Tomorrow: ${event.title}`;
@@ -401,7 +401,7 @@ export function buildReminder(
       Questions? Reply to this email.
     </p>
   `);
-  const text = `${hi}Reminder: ${event.title} is tomorrow.\n\n${details}\n\nSee you there!\nClarity Pledge`;
+  const text = `${hi}Reminder: ${event.title} is tomorrow.\n\n${details}\n\nSee you there!\nClarityPledge`;
   return { subject, html, text };
 }
 
@@ -433,7 +433,7 @@ export function buildStartingSoon(
         ${emailButton('Join now', join)}
       </div>
     `, { preheader: 'One tap opens the event.', footerNote: BUTTON_NOTE });
-    return { subject, html, text: `${kicker}.\n\nJoin now: ${join}\n\nClarity Pledge` };
+    return { subject, html, text: `${kicker}.\n\nJoin now: ${join}\n\nClarityPledge` };
   }
 
   const ask = venue ? `Have you arrived at ${venue}?` : 'Have you arrived?';
@@ -454,7 +454,7 @@ export function buildStartingSoon(
     </div>
     ${address}
   `, { preheader: 'Tap "I\'m here" when you walk in. One tap and the app guides your evening.', footerNote: BUTTON_NOTE });
-  const text = `${kicker}.\n\n${ask}\nI'm here: ${here}\n${benefit}\nNot yet: ${notYet}\n\n${event.location ?? ''}\n\nClarity Pledge`;
+  const text = `${kicker}.\n\n${ask}\nI'm here: ${here}\n${benefit}\nNot yet: ${notYet}\n\n${event.location ?? ''}\n\nClarityPledge`;
   return { subject, html, text };
 }
 
@@ -472,7 +472,7 @@ export function buildCancellation(event: EventRow, name?: string | null, base: s
       We're sorry this didn't work out. Questions? Reply to this email.
     </p>
   `);
-  const text = `${event.title} has been cancelled.\n\nWe're sorry for the inconvenience.\nClarity Pledge`;
+  const text = `${event.title} has been cancelled.\n\nWe're sorry for the inconvenience.\nClarityPledge`;
   return { subject, html, text };
 }
 
@@ -491,7 +491,7 @@ export function buildUncancel(event: EventRow, name?: string | null, base: strin
       Questions? Reply to this email.
     </p>
   `);
-  const text = `Good news — ${event.title} is back on!\n\n${formatDate(event.datetime, event.timezone)}\n${event.location ?? ''}\n\nSee you there!\nClarity Pledge`;
+  const text = `Good news — ${event.title} is back on!\n\n${formatDate(event.datetime, event.timezone)}\n${event.location ?? ''}\n\nSee you there!\nClarityPledge`;
   return { subject, html, text };
 }
 
@@ -509,7 +509,7 @@ export function buildUpdate(event: EventRow, name?: string | null, base: string 
       Questions? Reply to this email.
     </p>
   `);
-  const text = `${event.title} has been updated.\n\n${formatDate(event.datetime, event.timezone)}\n${event.location ?? ''}\n\nClarity Pledge`;
+  const text = `${event.title} has been updated.\n\n${formatDate(event.datetime, event.timezone)}\n${event.location ?? ''}\n\nClarityPledge`;
   return { subject, html, text };
 }
 
@@ -538,7 +538,7 @@ export async function sendEmail(
   const domain = domainForClass(spec.sendingClass, mailgunDomain());
   const apiKey = mailgunApiKey();
   const base = mailgunBase();
-  const from = `${opts.fromName ?? 'Clarity Pledge Events'} <${opts.fromLocalPart ?? 'events'}@${domain}>`;
+  const from = `${opts.fromName ?? 'ClarityPledge Events'} <${opts.fromLocalPart ?? 'events'}@${domain}>`;
   const footers = await applyFooters(opts, spec);
   if (footers === null || footers === EMAIL_STOPPED || footers === EMAIL_STOP_UNKNOWN) return footers;
   const body = buildMessageForm(opts, from, footers);

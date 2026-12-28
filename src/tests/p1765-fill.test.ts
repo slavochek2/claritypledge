@@ -23,12 +23,12 @@ const input = (over: Partial<Parameters<typeof fillIndexHtml>[1]> = {}) => ({
 describe('fillIndexHtml', () => {
   it('replaces title and description and adds canonical, preview tags and site data, all marked', () => {
     const html = fillIndexHtml(PLAIN, input());
-    expect(html).toContain('<title data-filled>Page | Clarity Pledge</title>');
-    expect(html).toContain('<meta name="title" content="Page | Clarity Pledge" data-filled />');
+    expect(html).toContain('<title data-filled>Page | ClarityPledge</title>');
+    expect(html).toContain('<meta name="title" content="Page | ClarityPledge" data-filled />');
     expect(html).toContain('<meta name="description" content="A description" data-filled />');
     expect(html).toContain('<link rel="canonical" href="https://claritypledge.com/page" data-filled />');
     expect(html).toContain('<meta property="og:url" content="https://claritypledge.com/page" data-filled />');
-    expect(html).toContain('<meta name="twitter:title" content="Page | Clarity Pledge" data-filled />');
+    expect(html).toContain('<meta name="twitter:title" content="Page | ClarityPledge" data-filled />');
     expect(html).toContain('<script type="application/ld+json" data-filled>');
     expect(html).toContain('<div id="root" data-filled>');
     expect(html.match(/<title/g)).toHaveLength(1);
@@ -69,7 +69,7 @@ describe('fillIndexHtml', () => {
     const html = fillIndexHtml(PLAIN, input({ seo: seo({ title: 'A "q" <b> & \'s\'', description: '"><script>alert(1)</script>' }) }));
     expect(html).not.toContain('<script>alert(1)</script>');
     expect(html).toContain('content="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;" data-filled');
-    expect(html).toContain('<title data-filled>A &quot;q&quot; &lt;b&gt; &amp; &#39;s&#39; | Clarity Pledge</title>');
+    expect(html).toContain('<title data-filled>A &quot;q&quot; &lt;b&gt; &amp; &#39;s&#39; | ClarityPledge</title>');
   });
 
   it('escapes < in site data so no value can close the script tag', () => {

@@ -128,7 +128,7 @@ describe('labels: a version is a number and a date, or "v{next} · Draft", never
     // 3c X6 (premise change): the closed picker shows the number only, but its draft ROW says "(Draft)" (a native option holds text, not the tag component)
     expect(labels[0]).toBe('v2 (Draft)'); // one above the newest published version
     expect(labels[1]).toMatch(/^v1 · Oct 1, 2026$/);
-    expect(seoTitle.value).toBe('Ana · #canvas · v2 · Draft — Clarity Pledge');
+    expect(seoTitle.value).toBe('Ana · #canvas · v2 · Draft — ClarityPledge');
     expect(shownText()).not.toContain(DRAFT_NAME);
     expect(shownText()).not.toContain(V1_NAME);
   });
@@ -141,7 +141,7 @@ describe('labels: a version is a number and a date, or "v{next} · Draft", never
     expect(screen.getByTestId('canvas-title')).toHaveTextContent(/^Canvas$/);
     expect(screen.queryByTestId('canvas-version-label')).toBeNull(); // no lone "v1 · date" label: the picker carries the number
     expect(within(screen.getByTestId('canvas-project-slot')).getByTestId('canvas-version-short')).toHaveTextContent(/^v1$/);
-    expect(seoTitle.value).toBe('Ana · #canvas · v1 · Oct 1, 2026 — Clarity Pledge');
+    expect(seoTitle.value).toBe('Ana · #canvas · v1 · Oct 1, 2026 — ClarityPledge');
     expect(shownText()).not.toContain(V1_NAME);
   });
 

@@ -278,7 +278,7 @@ describe('P1674 the gap exchange on every page: its own view event, once, with n
 describe('P1704 the founder photo replaces the talk clip', () => {
   it.each(['/hiring', '/coach', '/founder', '/hospitals'] as const)('%s shows the founder photo and no founder clip', (path) => {
     renderAt(path);
-    expect(screen.getByRole('img', { name: /founder of Clarity Pledge/i })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /founder of ClarityPledge/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /play the founder talk clip/i })).toBeNull();
   });
 });
@@ -395,7 +395,7 @@ describe('P1674 numbering follows the fable pages', () => {
 describe('P1674 SEO (unchanged)', () => {
   it.each([
     ['/hiring', { title: "Keep the Key Hire You Can't Afford to Lose", url: '/hiring' }],
-    ['/coach', { title: 'Clarity Pledge for Coaches', url: '/coach' }],
+    ['/coach', { title: 'ClarityPledge for Coaches', url: '/coach' }],
     ['/founder', { title: 'Clarity Program for Co-Founders', url: '/founder' }],
     ['/communities', { title: 'Clarity Group Terms for communities', url: '/communities' }],
   ] as const)('%s', (path, expected) => {

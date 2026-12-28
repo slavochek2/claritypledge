@@ -188,7 +188,7 @@ export function openVersionLabel(ready: Pick<CanvasReady, 'version' | 'versions'
 /** The page's and the tab's title: the canvas, and which version of it. */
 export function canvasSeoTitle(ready: Pick<CanvasReady, 'ownerName' | 'version' | 'versions'>, projectTag: string | null): string {
   const label = openVersionLabel(ready);
-  return `${ready.ownerName} · #${projectTag ?? ''}${label ? ` · ${label}` : ''} — Clarity Pledge`;
+  return `${ready.ownerName} · #${projectTag ?? ''}${label ? ` · ${label}` : ''} — ClarityPledge`;
 }
 
 /** Founder, sixth round: disagreement found fast, so in every box the most contested card comes first. */

@@ -43,7 +43,7 @@ function renderPage() {
 }
 
 function getCalendarIframe(): HTMLIFrameElement {
-  return screen.getByTitle('Clarity Pledge Chiang Mai events calendar');
+  return screen.getByTitle('ClarityPledge Chiang Mai events calendar');
 }
 
 describe('P909: /cm full-screen chrome-free layout', () => {
@@ -136,7 +136,7 @@ describe('P909: /cm full-screen chrome-free layout', () => {
     // The h1 title row is superseded — the slim row is the only chrome.
     expect(screen.queryByRole('heading'), 'no heading — title row is superseded by P909').toBeNull();
 
-    const home = screen.getByRole('link', { name: /clarity pledge — home/i });
+    const home = screen.getByRole('link', { name: /claritypledge — home/i });
     expect(home, 'logo link is the only way back to the site').toHaveAttribute('href', '/');
 
     // P1134: subscribe link carries UTM channel-attribution params (see docs/technical/analytics.md)

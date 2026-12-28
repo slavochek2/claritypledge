@@ -19,6 +19,6 @@ export function buildMeetingInvite(hostName: string, url: string, live: boolean)
     <p style="margin:0;font-size:13px;line-height:1.5;color:#6b7280;">
       The button works once and for 7 days. If you weren't expecting this, you can ignore this email.
     </p>`;
-  const text = `${line}\n\nJoin meeting: ${url}\n\nThe link works once and for 7 days. If you weren't expecting this, you can ignore this email.\n\nClarity Pledge`;
+  const text = `${line}\n\nJoin meeting: ${url}\n\nThe link works once and for 7 days. If you weren't expecting this, you can ignore this email.\n\nClarityPledge`;
   return { subject, html: htmlEmail(subject, body, { preheader: line }), text };
 }

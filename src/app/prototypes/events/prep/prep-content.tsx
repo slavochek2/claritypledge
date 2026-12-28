@@ -107,7 +107,7 @@ const PRIVACY_CONTACT = 'privacy AT claritypledge DOT com';
 export const RESEARCH_QA: { q: string; a: ReactNode }[] = [
   {
     q: 'Who sees the audio recording?',
-    a: 'All people who are part of the recorded conversation at the event. Clarity Pledge, as a research programme, reads the conversation transcripts, analysed with AI, for research, and doesn\'t listen to the audio. Event organisers and hosts don\'t read them.',
+    a: 'All people who are part of the recorded conversation at the event. ClarityPledge, as a research programme, reads the conversation transcripts, analysed with AI, for research, and doesn\'t listen to the audio. Event organisers and hosts don\'t read them.',
   },
   {
     q: 'Will my peer be recorded too?',

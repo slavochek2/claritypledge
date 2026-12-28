@@ -134,7 +134,7 @@ test('P765: receiver banner appears via realtime with enriched avatar color', as
     if (!invite) throw new Error('invite insert failed');
 
     // (1) Banner title arrives via Realtime — proves enrichment SELECT reached dispatch.
-    const bannerTitle = receiverPage.getByText('P765 Regression Author is inviting you to Clarity');
+    const bannerTitle = receiverPage.getByText('P765 Regression Author is inviting you to ClarityPledge');
     await waitForUIUpdate(receiverPage, bannerTitle, 20000);
 
     // (2) The avatar inside the banner is colored with the author's profile

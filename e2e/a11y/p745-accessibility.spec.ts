@@ -185,18 +185,18 @@ test.describe('P745: Accessibility', () => {
     await expect(laterButton).toBeFocused();
   });
 
-  test('banner title "...inviting you to Clarity" is in an aria-live region', async ({ page }) => {
+  test('banner title "...inviting you to ClarityPledge" is in an aria-live region', async ({ page }) => {
     await setTestSession(page, receiver.email);
     await page.goto(`/letter/${deliveryId}`);
     await page.waitForLoadState('networkidle');
 
     await expect(
-      page.getByText(/inviting you to Clarity/)
+      page.getByText(/inviting you to ClarityPledge/)
     ).toBeVisible({ timeout: 15000 });
 
     const liveContainer = page.locator(
       '[aria-live], [role="status"], [role="alert"]'
-    ).filter({ has: page.getByText(/inviting you to Clarity/) });
+    ).filter({ has: page.getByText(/inviting you to ClarityPledge/) });
 
     const count = await liveContainer.count();
     expect(

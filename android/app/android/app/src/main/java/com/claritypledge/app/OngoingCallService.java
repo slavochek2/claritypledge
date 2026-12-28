@@ -101,7 +101,7 @@ public class OngoingCallService extends Service {
         try {
             TelecomManager tm = getSystemService(TelecomManager.class);
             PhoneAccountHandle handle = account(this);
-            tm.registerPhoneAccount(PhoneAccount.builder(handle, "Clarity Pledge")
+            tm.registerPhoneAccount(PhoneAccount.builder(handle, "ClarityPledge")
                 .setCapabilities(PhoneAccount.CAPABILITY_SELF_MANAGED)
                 .build());
             Bundle extras = new Bundle();

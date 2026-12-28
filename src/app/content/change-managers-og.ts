@@ -6,6 +6,6 @@
 export const CHANGE_MANAGERS_OG = {
   title: "Everyone agreed. Then nothing changed.",
   description:
-    "Clarity Pledge helps a team find out whether yes in the meeting meant the same thing to everyone, before the change quietly stalls.",
+    "ClarityPledge helps a team find out whether yes in the meeting meant the same thing to everyone, before the change quietly stalls.",
   image: "https://claritypledge.com/clarity-pledge-icon.png",
 } as const;
