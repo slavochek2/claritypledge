@@ -62,7 +62,7 @@ Pressing any call line in a direct chat opens a box (not on iPhone and iPad, whe
 - **Words (founder approved, 2026-12-29):** "Call {name}?", "Video call {name}?", "Call", "Cancel". The name is the chat's title, as in the chat header (the `chatName` prop, `chatTitle(summary)`).
 - **Every direct line behaves the same,** whatever it says: missed, cancelled, no answer, busy, declined, outgoing, incoming (the outcomes `answered`, `declined`, `cancelled`, `missed`, `busy`, as read by either side).
 - **Call** closes the box and rings with the line's audio or video. **Cancel**, Escape or a press outside closes it and does nothing.
-- Use the shared `ConfirmDialog` (`src/app/components/shared/confirm-dialog.tsx`), with Call in the primary blue (`variant="default"` with `confirmClassName="bg-blue-600 hover:bg-blue-700"`, as in `ClarifyStoryTurns.tsx`), not the default destructive red.
+- Use the shared `ConfirmDialog` (`src/app/components/shared/confirm-dialog.tsx`), with Call in the primary blue (`variant="default"`, which is the blue; no colour classes, P1568), not the default destructive red.
 
 ## Predecessor Sections Superseded
 
@@ -92,7 +92,7 @@ New: pressing a call line never rings anyone without a second, explicit press.
 
 ## Surfaces in Scope
 
-**In scope:** `CallLineRow.tsx`, `call-line-copy.ts`, `src/tests/p1711-call-lines.test.ts`.
+**In scope:** `CallLineRow.tsx`, `call-line-copy.ts`, `src/tests/p1711-call-lines.test.ts`, and the title wrapping of `ConfirmDialog` (found in the browser check: a long unbroken name pushed the title and Call off a phone screen).
 
 **Out of scope:** `CallControl.tsx`, `CallControls.tsx`, the call flow in `src/app/contexts/`, the server.
 

@@ -57,7 +57,6 @@ function CallBackButton({ text, video, name = CALL_LINE_COPY.someone, className,
         confirmLabel={CALL_LINE_COPY.confirmCall}
         cancelLabel={CALL_LINE_COPY.confirmCancel}
         variant="default"
-        confirmClassName="bg-blue-600 hover:bg-blue-700"
         onConfirm={() => {
           setAsking(false);
           onCall();

@@ -87,6 +87,7 @@ describe('CallLineRow', () => {
     fireEvent.click(screen.getByRole('button'));
     expect(ring).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: 'Video call Anna Example?' })).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe('Cancel'); // a stray Enter or Space rings no one
     fireEvent.click(screen.getByRole('button', { name: 'Call' }));
     expect(ring.mock.calls).toEqual([['conv-1', true]]);
     expect(screen.queryByRole('dialog')).toBeNull();
