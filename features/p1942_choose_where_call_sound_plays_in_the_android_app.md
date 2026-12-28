@@ -1,13 +1,13 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 471
 workstream: calls
 created_date: '2026-12-27'
 tags: [calls, android, audio, bluetooth]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
