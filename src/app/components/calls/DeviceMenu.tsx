@@ -18,7 +18,7 @@ import { levelFromTimeDomain } from '@/lib/audio/audio-level';
 import { selectedId, useDeviceLists, type DeviceKind, type DeviceLists, type DeviceOption } from '@/lib/calls/call-devices';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { useCallSound, type CallSound } from '@/lib/store-app-call-sound';
+import { useCallSound, useCallSoundMoving, type CallSound } from '@/lib/store-app-call-sound';
 import { DEVICE_MENU_COPY, soundOptions, type DeviceActions } from './device-menu-model';
 
 
@@ -164,8 +164,9 @@ function MenuBody({ sections, lists, prefs, actions, refresh, open }: {
   const micNamed = lists.named.mic;
   const reported = useCallSound();
   const app = actions.pickSound ? reported : null; // P1942: the Android app's own lists, in a call
-  // During a pick there the level lets go of the microphone: a copy left open would hold the old device.
-  const level = useMicLevel(open && showMic && micNamed && !(app && busy), app ? `${app.mic}|${app.split}` : prefs.mic);
+  // While the app moves the sound the level lets go of the microphone: a copy left open would hold the old device.
+  const soundMoves = useCallSoundMoving();
+  const level = useMicLevel(open && showMic && micNamed && !(app && (busy || soundMoves)), app ? `${app.mic}|${app.split}` : prefs.mic);
   const onPick = useCallback((kind: DeviceKind, id: string) => {
     if (busyRef.current) return;
     busyRef.current = true;

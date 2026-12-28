@@ -61,6 +61,12 @@ beforeEach(async () => {
 });
 afterEach(() => { cleanup(); stop(); h.shell = null; vi.unstubAllGlobals(); });
 
+/** A track that lists itself and every copy of it in `all`. */
+function newTrack(all: { stop: ReturnType<typeof vi.fn> }[]) {
+  const t = { kind: 'audio', readyState: 'live', enabled: true, stop: vi.fn(() => { t.readyState = 'ended'; }), clone: () => newTrack(all) };
+  all.push(t);
+  return t;
+}
 const inCall = { pick: vi.fn(async () => true), pickSound: pickCallSound };
 
 describe('P1942 the lists', () => {
@@ -216,6 +222,81 @@ describe('P1942 a headset lost during the split', () => {
     for (let i = 0; i < 4; i++) { h.emit?.(lost); await flush(); }
     expect(setCallSound.mock.calls).toEqual([[{ output: 'speaker', split: false }]]);
     expect(micIsRaw()).toBe(false); // on the phone's speaker the others would hear themselves back
+  });
+
+  it('the open menu\'s level lets go of the old microphone before the new one is opened', async () => {
+    const tracks: { stop: ReturnType<typeof vi.fn> }[] = [];
+    gum.mockImplementation(async () => new MediaStream([newTrack(tracks) as unknown as MediaStreamTrack]));
+    await pickCallSound('mic', 'usb');
+    render(<DeviceLists sections={['mic']} actions={inCall} />);
+    await flush();
+    const held = () => tracks.filter((t) => t.stop.mock.calls.length === 0).length;
+    expect(held()).toBe(1); // the level listens in
+    let atOpening: number | null = null;
+    // Until nothing records, as on the phone: Android reports the microphone for as long as the level holds it.
+    (h.shell!.getCallSound as ReturnType<typeof vi.fn>).mockImplementation(async () => ({ ...lost, mic: held() ? 'usb' : null }));
+    gum.mockImplementation(async () => { atOpening ??= held(); return new MediaStream([newTrack(tracks) as unknown as MediaStreamTrack]); });
+    h.emit?.(lost);
+    await vi.waitFor(() => expect(atOpening).not.toBeNull(), { timeout: 4000 });
+    expect(atOpening).toBe(0);
+    await flush();
+  });
+
+  it('a microphone that does not open is tried again, and the call has one', async () => {
+    vi.useFakeTimers();
+    try {
+      await pickCallSound('mic', 'usb');
+      setCallSound.mockClear();
+      const opens = gum.getMockImplementation()!;
+      let failures = 3; // the opening, and both ways back
+      gum.mockImplementation(async (c: unknown) => { if (failures-- > 0) throw new DOMException('busy', 'NotReadableError'); return opens(c); });
+      h.emit?.(lost);
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      expect(setCallSound).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(4000));
+      expect(setCallSound.mock.calls).toEqual([[{ output: 'speaker', split: false }]]);
+      expect(micIsRaw()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a headset that is back before the next try, with no microphone open: the call still gets one', async () => {
+    vi.useFakeTimers();
+    try {
+      await pickCallSound('mic', 'usb');
+      setCallSound.mockClear();
+      const opens = gum.getMockImplementation()!;
+      let failures = 3;
+      gum.mockImplementation(async (c: unknown) => { if (failures-- > 0) throw new DOMException('busy', 'NotReadableError'); return opens(c); });
+      h.emit?.(lost);
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      h.emit?.({ ...START, split: true, mic: null });
+      await act(() => vi.advanceTimersByTimeAsync(4000));
+      expect(setCallSound).toHaveBeenLastCalledWith({ output: 'headset', split: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('an opening that never answers counts as failed, and what it gives later is let go', async () => {
+    vi.useFakeTimers();
+    try {
+      await pickCallSound('mic', 'usb');
+      setCallSound.mockClear();
+      const opens = gum.getMockImplementation()!;
+      const late = newTrack([]);
+      let answer = () => {};
+      gum.mockImplementationOnce(() => new Promise((r) => { answer = () => r(new MediaStream([late as unknown as MediaStreamTrack])); })).mockImplementation(opens);
+      h.emit?.(lost);
+      await act(() => vi.advanceTimersByTimeAsync(12_000));
+      expect(setCallSound).toHaveBeenLastCalledWith({ output: 'speaker', split: false });
+      answer();
+      await act(() => vi.advanceTimersByTimeAsync(10));
+      expect(late.stop).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

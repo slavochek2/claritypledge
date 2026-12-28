@@ -65,6 +65,11 @@ function subscribe(l: () => void): () => void {
   return () => { listeners.delete(l); };
 }
 
+/** A move is under way: whoever only listens in lets go of the microphone, or the old device stays open under the new one. */
+export function useCallSoundMoving(): boolean {
+  return useSyncExternalStore(subscribe, () => moving !== null, () => false);
+}
+
 export function useCallSound(): CallSound | null {
   return useSyncExternalStore(subscribe, callSound, () => null);
 }
@@ -125,10 +130,12 @@ async function oneAtATime(run: () => Promise<boolean>): Promise<boolean> {
   while (moving) await moving;
   const mine = run().catch(() => false);
   moving = mine;
+  listeners.forEach((l) => l());
   try {
     return await mine;
   } finally {
     if (moving === mine) moving = null;
+    listeners.forEach((l) => l());
   }
 }
 
@@ -149,8 +156,17 @@ function leaveBrokenSplit(): void {
   if (now?.output === HEADSET) triedLeaving = false;
   if (moving || triedLeaving || !now?.split || !now.output || now.output === HEADSET) return;
   triedLeaving = true; // once per lost headset: a refusal must not reopen the microphone over and over
-  const output = now.output;
-  void oneAtATime(() => move({ output, split: false }));
+  const mine = callNo;
+  const leave = (triesLeft: number) => {
+    // The headset may be back by a later try: with a microphone the split is whole again, without one it is left all the same.
+    if (mine !== callNo || !now?.split || !now.output || (now.output === HEADSET && now.mic)) return;
+    const output = now.output;
+    void oneAtATime(() => move({ output, split: false })).then((ok) => {
+      // Still the split's microphone: the new one did not open, and the call has none. Android may be busy with the headset.
+      if (!ok && micIsRaw() && triesLeft > 0) setTimeout(() => leave(triesLeft - 1), 2000);
+    });
+  };
+  leave(2);
 }
 
 /** Follows the app for as long as the call is connected; returns the call that stops it. */

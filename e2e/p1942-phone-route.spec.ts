@@ -13,7 +13,7 @@
  */
 // e2e-exclusive: the allow list and call rows are read by every run's call checks, and the call engine is shared.
 import { test, expect, chromium, type Browser } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeWalk, DESKTOP, type Walk } from './helpers/p1857-walk';
@@ -51,7 +51,7 @@ async function probe(label: string, ask: string[] = ['report'], settle = 1500) {
 
 test('where the call sounds and what it records', async ({ browser }) => {
   test.skip(!PHONE, 'opt-in: P1942_PHONE');
-  test.setTimeout((process.env.P1942_TAP ? 900_000 : 240_000) + HOLD_S * 1000);
+  test.setTimeout((process.env.P1942_TAP || process.env.P1942_LOSE_HEADSET ? 900_000 : 240_000) + HOLD_S * 1000);
   let walk: Walk | undefined;
   let speaker: Browser | undefined;
   // Opened here, not before the run: a run can wait minutes for the TEST server, and a Wi-Fi link drops forwards.
@@ -153,6 +153,29 @@ test('where the call sounds and what it records', async ({ browser }) => {
         await ask('3 of 3', 'the headset, ordinary call, after the split');
         return;
       }
+      if (process.env.P1942_LOSE_HEADSET) expect(await pick('mic', OWN_MIC), 'a headset to lose').toEqual({ checked: [expect.anything(), expect.not.stringMatching(/Earpiece|Phone speaker/)], error: false });
+      else if (process.env.P1942_SAY) {
+        // The Mac speaks aloud beside the phone: does the other side get it through the microphone in use?
+        const compare = async (where: string) => {
+          const quiet = await loudest(mac, 4000);
+          const voice = spawn('say', ['-r', '170', 'One two three four five, this is a test of the microphone, six seven eight nine ten.']);
+          await pause(500);
+          const spoken = await loudest(mac, 4000);
+          voice.kill();
+          await probe(`${where}: quiet ${quiet}, the Mac speaking ${spoken}`);
+          return spoken / Math.max(quiet, 0.0001);
+        };
+        await pick('mic', OWN_MIC);
+        const gains = [await compare('split')];
+        await pick('speaker', 'speaker');
+        gains.push(await compare('phone speaker'));
+        await pick('speaker', 'headset');
+        adb('shell', 'svc', 'bluetooth', 'disable');
+        try { await pause(9000); gains.push(await compare('headset lost')); } finally { adb('shell', 'svc', 'bluetooth', 'enable'); }
+        console.log(`[P1942 say] speaking against quiet: ${gains.map((g) => g.toFixed(1)).join(', ')}`);
+        for (const g of gains) expect(g).toBeGreaterThan(3);
+        return;
+      }
       if (process.env.P1942_TAP) {
         await pick('mic', OWN_MIC);
         await whereHeard(phone, '1 of 3', 'the headset, split');
@@ -169,16 +192,20 @@ test('where the call sounds and what it records', async ({ browser }) => {
       }
       for (let i = 0; i < Number(process.env.P1942_REPEAT ?? 0); i++) { await pick('mic', OWN_MIC); await pick('speaker', 'speaker'); await pick('speaker', 'headset'); }
       if (process.env.P1942_REPEAT) return;
-      await pick('speaker', 'speaker');
-      await pick('speaker', 'headset');
-      await pick('mic', OWN_MIC);
-      await phone.screenshot({ path: 'test-results/p1942-menu-split.png' });
-      await pause(30_000);
-      await probe('split, 30 seconds later');
-      await pick('speaker', 'speaker');
-      await pick('speaker', 'headset');
-      await pick('mic', 'headset');
-      await pick('mic', OWN_MIC);
+      if (!process.env.P1942_LOSE_HEADSET) {
+        await pick('speaker', 'speaker');
+        await pick('speaker', 'headset');
+        await pick('mic', OWN_MIC);
+        await phone.screenshot({ path: 'test-results/p1942-menu-split.png' });
+        await pause(30_000);
+        await probe('split, 30 seconds later');
+        await pick('speaker', 'speaker');
+        await pick('speaker', 'headset');
+        await pick('mic', 'headset');
+        const split = await pick('mic', OWN_MIC);
+        // Android records the plugged-in microphone, so the phone's own is refused and nothing moves.
+        if (OWN_MIC === 'usb') expect(await pick('mic', 'phone')).toEqual({ checked: split.checked, error: true });
+      }
     } else if (WAY === 'music') {
       await probe('1. calling system told: earpiece', ['telecom', '--ei', 'route', '1'], 4500);
       await probe('1. then the web view\'s request cleared', ['clear'], 9500);
@@ -192,16 +219,51 @@ test('where the call sounds and what it records', async ({ browser }) => {
     }
     for (let t = 15; t <= HOLD_S; t += 15) { await pause(15_000); await probe(`held ${t} s`, ['report'], 700); }
     if (process.env.P1942_LOSE_HEADSET) {
-      const shown = () => phone.evaluate(() => [...document.querySelectorAll('[data-testid="device-menu-body"] [role="radio"]')].map((e) => `${e.getAttribute('aria-checked') === 'true' ? '*' : ''}${e.textContent}`).join(', '));
-      adb('shell', 'svc', 'bluetooth', 'disable');
-      try {
-        await pause(9000);
-        await probe(`headset lost: ${await shown()}`);
-      } finally {
-        adb('shell', 'svc', 'bluetooth', 'enable');
+      // Each microphone opening and each request to the app, with its time, and what the app reports once a second.
+      await phone.evaluate(() => {
+        const w = window as unknown as { p1942: string[]; Capacitor: { Plugins: { StoreShell?: { getCallSound: () => Promise<{ split?: boolean; output?: string; mic?: string }> } } } };
+        const t0 = Date.now(); w.p1942 = [];
+        const say = (s: string) => w.p1942.push(`${((Date.now() - t0) / 1000).toFixed(1)} ${s}`);
+        const md = navigator.mediaDevices; const gum = md.getUserMedia.bind(md); let n = 0;
+        md.getUserMedia = async (c) => {
+          const k = ++n; say(`open ${k} ${JSON.stringify(c?.audio)}`);
+          try { const r = await gum(c); say(`open ${k} ok`); return r; } catch (e) { say(`open ${k} ${String(e)}`); throw e; }
+        };
+        let last = ''; let lastApp = '';
+        const timer = setInterval(() => {
+          const list = [...document.querySelectorAll('[data-testid="device-menu-body"] [role="radio"]')].map((e) => `${e.getAttribute('aria-checked') === 'true' ? '*' : ''}${e.textContent}`).join(', ');
+          if (list !== last) say(`list ${last = list}`);
+          void w.Capacitor.Plugins.StoreShell?.getCallSound().then((a) => { const x = `split ${a.split} output ${a.output} mic ${a.mic}`; if (x !== lastApp) say(`app ${lastApp = x}`); });
+          if (Date.now() - t0 > 600_000) clearInterval(timer);
+        }, 200);
+      });
+      const steps = () => phone.evaluate(() => (window as unknown as { p1942: string[] }).p1942.splice(0).join('\n    '));
+      const lost: number[] = [];
+      for (let round = 1; round <= Number(process.env.P1942_LOSE_HEADSET); round++) {
+        await pick('mic', OWN_MIC);
+        await pick('speaker', 'speaker');
+        await pick('speaker', 'headset');
+        adb('shell', 'svc', 'bluetooth', 'disable');
+        try {
+          await pause(12_000);
+          await probe(`round ${round}, headset lost`, ['report'], 300);
+          const sound = await loudest(mac, 1500); // even a quiet room is never exactly 0
+          console.log(`[P1942 lost] round ${round}: the other side receives ${sound}`);
+          lost.push(sound === 0 ? 1 : await phone.evaluate(async () => {
+            const a = await (window as unknown as { Capacitor: { Plugins: { StoreShell: { getCallSound: () => Promise<{ split?: boolean; mic?: string }> } } } }).Capacitor.Plugins.StoreShell.getCallSound();
+            return a.split === false && typeof a.mic === 'string' ? 0 : 1;
+          }));
+        } finally {
+          adb('shell', 'svc', 'bluetooth', 'enable');
+        }
+        await phone.waitForSelector('[data-testid="device-option-speaker"][data-device-id="headset"]', { timeout: 60_000 }).catch(() => undefined);
+        await pause(3000);
+        console.log(`[P1942 lost] round ${round} ${lost.at(-1) ? 'NOTHING RECORDS' : 'ok'}\n    ${await steps()}`);
+        if (!(await phone.$('[data-testid="device-option-speaker"][data-device-id="headset"]'))) { console.log('[P1942 lost] the headset did not come back'); break; }
       }
-      await pause(12_000);
-      await probe(`Bluetooth back on: ${await shown()}`);
+      expect(lost.length, 'a round ran').toBeGreaterThan(0);
+      expect(lost.filter(Boolean), 'the call records again after every lost headset').toEqual([]);
+      return;
     }
     // What the other side gets from the phone: the loudest sample over 4 seconds. Loudness only.
     const heard = await mac.evaluate(async () => {
@@ -213,7 +275,7 @@ test('where the call sounds and what it records', async ({ browser }) => {
     });
     console.log(`[P1942 ${WAY}] the other side receives: ${JSON.stringify(heard)}`);
     keepAppLines();
-    if (process.env.P1942_REPEAT) expect(appLines, 'nothing here is another app\'s call').toEqual([]);
+    if (WAY === 'menu') expect(appLines.filter((l) => l.includes('another call')), 'nothing here is another app\'s call').toEqual([]);
   } catch (e) {
     await phone.screenshot({ path: `test-results/p1942-${WAY}-phone.png` }).catch(() => undefined);
     await walk?.failedShots();

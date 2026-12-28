@@ -125,11 +125,24 @@ export async function reopenMic(released: () => Promise<void>, undo: () => void)
   const gap = silence();
   if (!gap || !(await moveMic(async () => gap.stream))) return false;
   await released();
-  const open = () => moveMic(() => openWithWish('mic'));
+  const open = () => moveMic(() => inTime(openWithWish('mic')));
   if (await open()) return true;
   undo();
   if (!(await open()) && !(await open())) gap.end();
   return false;
+}
+
+/** An opening that has not answered after 5 seconds has failed; a microphone it still gives later is let go. */
+function inTime(opened: Promise<MediaStream>): Promise<MediaStream> {
+  return new Promise((resolve, reject) => {
+    let late = false;
+    const timer = setTimeout(() => { late = true; reject(new Error('the microphone did not open in time')); }, 5000);
+    opened.then((s) => {
+      clearTimeout(timer);
+      if (late) s.getTracks().forEach((t) => t.stop());
+      else resolve(s);
+    }, (e: unknown) => { clearTimeout(timer); reject(e); });
+  });
 }
 
 async function moveMic(open: () => Promise<MediaStream>, moved?: () => void): Promise<boolean> {
