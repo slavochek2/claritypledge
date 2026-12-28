@@ -1,17 +1,20 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 471
 severity: high
 date_reported: 2026-12-28
+date_resolved: 2026-12-29
+root_cause: "A 4 s timer, not the server's answer, decided when the slider went back to the stored number; saves ran side by side and a failed one was never sent again"
+resolution: "One saver holds the unsaved number, sends one save at a time and retries; the slider shows it and says when it is not saved yet"
 created_date: 2026-12-28
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 tags: [calls, listening-round, slider, network]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: src/tests/p1950-slider-keeps-unsaved-value.test.tsx
   root_cause: "useLocalSlider guesses whether a save landed from a 4 s timer; saves are sent in parallel and a failed one is never retried"
@@ -94,12 +97,18 @@ Sentry: at most one event per page load, sent when a save that had failed is set
 
 ## Acceptance Criteria
 
-- [ ] A save that fails: the slider stays, the save is sent again, and the number is stored
-- [ ] A save that takes 6 s: the slider never moves by itself
-- [ ] Two quick moves on a slow network: the last number is the one on screen and stored
-- [ ] A save that passes its time limit and lands late does not replace the newer number
-- [ ] `call ending` from a briefly locked call is tried again; a round or call that is over is not
-- [ ] "Not saved yet" shows while saves fail and goes when one lands, without moving the slider
-- [ ] Ending the round while a number is unsaved stores that number
-- [ ] A change made on the person's other device still shows once nothing is unsaved
-- [ ] Failed saves are reported once per page load
+- [x] A save that fails: the slider stays, the save is sent again, and the number is stored (`p1950-slider-keeps-unsaved-value`, "a save that fails")
+- [x] A save that takes 6 s: the slider never moves by itself (`p1950-slider-keeps-unsaved-value`, "a save that takes 6 s")
+- [x] Two quick moves on a slow network: the last number is the one on screen and stored (`p1950-slider-keeps-unsaved-value`, "two moves on a slow network")
+- [x] A save that passes its time limit and lands late does not replace the newer number (`p1950-slider-saver`, "a save without an answer" (3 tests))
+- [x] `call ending` from a briefly locked call is tried again; a round or call that is over is not (`p1950-slider-keeps-unsaved-value`, "call ending"; `p1950-slider-saver`, "round is not active" and "call has ended")
+- [x] "Not saved yet" shows while saves fail and goes when one lands, without moving the slider (`p1950-slider-keeps-unsaved-value`, "says Not saved yet"; measured in Chrome at 5 sizes: slider and End round do not move, note fully visible)
+- [x] Ending the round while a number is unsaved stores that number (`p1950-slider-keeps-unsaved-value`, "ending the round" and "outside the call")
+- [x] A change made on the person's other device still shows once nothing is unsaved (`p1950-slider-keeps-unsaved-value`, "a change made on your other device")
+- [x] Failed saves are reported once per page load (`p1950-slider-saver`, "what Sentry hears")
+
+## Known limitations
+
+- Outside the call, closing the round's thread while a save is failing forgets that number. Before this fix the number was lost in that case too.
+- A connection that comes back in the middle of a drag sends the number under the finger; the final number follows when the drag pauses.
+- The bottom of the round's screen was not measured on a real phone: the ClarityPledge app was open on it. The note is out of the page's flow, so "End round" stays where it was.

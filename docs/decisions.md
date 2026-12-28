@@ -6,6 +6,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-29 [technical]: A number you set stays on screen until the server has it; no timer decides what is shown (P1950)
+
+**Context:** In a call, a person's own slider in a listening round moved back by itself. The screen showed their number for 4 seconds after the last move and then whatever the server last said, saves went out side by side, and a failed one was never sent again. The 4 seconds were deliberate (P1725, review 27): a number that was never stored must not stay on screen as if it were.
+**Decision:** One saver (`src/app/hooks/slider-saver.ts`) holds the number the server has not confirmed. It sends one save at a time, always the newest number, and tries again after 1, 2, 4, then every 8 seconds until the round or the call is over. The slider shows the held number, and after a failed try it says "Not saved yet", which answers the earlier worry openly instead of taking the number away. `listening_game: call ending` is tried again, because the server also says it when the call's row is locked for a moment.
+**Alternatives rejected:** A longer timer (a slower network still beats it). Going back to the stored number with an error message (the person was right, the network was not). Sending every move in order (the numbers in between are of no use to anybody). `useSyncExternalStore` for the held number: it renders ahead of the round's own update, so the old number shows for a moment when a save lands.
+**Consequences:** Failed saves reach Sentry as "Listening slider save failed", once per page load. Which failure happened in the reported call stays unknown, because until now it was recorded nowhere. In tests of timed screens, move fake timers in short steps: one long step inside a single `act` holds React back and makes a good network look like the bug.
+**Falsifier:** Somebody sees their own slider move by itself in a round after this is live, without having moved it on another device.
+**References:** [P1950](../features/p1950_round_slider_jumps_back_on_weak_connection.md)
+
 ## 2026-12-28 [product]: No third lane for feelings, and no "did you feel understood?" question after a session. Founder decision
 
 **Context:** The product shows two lanes: agreement (points) and cognitive understanding (stories). The founder asked whether feelings deserve a third, picked by people in a meeting or guessed by agents.
