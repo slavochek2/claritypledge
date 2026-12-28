@@ -248,11 +248,12 @@ describe('P1942 a headset lost during the split', () => {
       await pickCallSound('mic', 'usb');
       setCallSound.mockClear();
       const opens = gum.getMockImplementation() as (c?: unknown) => Promise<unknown>;
-      let failures = 3; // the opening, and both ways back
+      let failures = 2;
       gum.mockImplementation(async (c: unknown) => { if (failures-- > 0) throw new DOMException('busy', 'NotReadableError'); return opens(c); });
       h.emit?.(lost);
       await act(() => vi.advanceTimersByTimeAsync(500));
       expect(setCallSound).not.toHaveBeenCalled();
+      expect(silenceEnds).not.toHaveBeenCalled(); // an ended track is muted by the call library, for good
       await act(() => vi.advanceTimersByTimeAsync(4000));
       expect(setCallSound.mock.calls).toEqual([[{ output: 'speaker', split: false }]]);
       expect(micIsRaw()).toBe(false);
@@ -261,19 +262,17 @@ describe('P1942 a headset lost during the split', () => {
     }
   });
 
-  it('a headset that is back before the next try, with no microphone open: the call still gets one', async () => {
+  it('no microphone opens at all: after the last try the call is told', async () => {
     vi.useFakeTimers();
     try {
       await pickCallSound('mic', 'usb');
-      setCallSound.mockClear();
-      const opens = gum.getMockImplementation() as (c?: unknown) => Promise<unknown>;
-      let failures = 3;
-      gum.mockImplementation(async (c: unknown) => { if (failures-- > 0) throw new DOMException('busy', 'NotReadableError'); return opens(c); });
+      silenceEnds.mockClear();
+      gum.mockImplementation(async () => { throw new DOMException('busy', 'NotReadableError'); });
       h.emit?.(lost);
-      await act(() => vi.advanceTimersByTimeAsync(500));
-      h.emit?.({ ...START, split: true, mic: null });
-      await act(() => vi.advanceTimersByTimeAsync(4000));
-      expect(setCallSound).toHaveBeenLastCalledWith({ output: 'headset', split: false });
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      expect(silenceEnds).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(silenceEnds).toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

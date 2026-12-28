@@ -83,7 +83,7 @@ export function planPick(s: CallSound, kind: 'mic' | 'speaker', id: string, keep
 }
 
 /** Opens the microphone the way this plan needs it. False: it did not move, and stays as it was. */
-async function micFor(split: boolean): Promise<boolean> {
+async function micFor(split: boolean, tries = 1): Promise<boolean> {
   // A microphone remembered from the browser's own list is a route on Android, and would pull the sound back to itself.
   const pinned = preferredDevice('mic');
   if (micIsRaw() === split && !pinned) return true;
@@ -94,7 +94,7 @@ async function micFor(split: boolean): Promise<boolean> {
   return reopenMic(micReleased, () => {
     setMicRaw(before && mine === callNo);
     rememberDevice('mic', pinned);
-  });
+  }, tries);
 }
 
 /** Until Android reports that nothing records, at most 2 seconds. */
@@ -113,10 +113,10 @@ async function ask(plan: SoundPlan): Promise<boolean> {
   return (r as { ok?: unknown } | null)?.ok === true;
 }
 
-async function move(plan: SoundPlan): Promise<boolean> {
+async function move(plan: SoundPlan, tries = 1): Promise<boolean> {
   const from = now;
   const mine = callNo;
-  if (!from || !(await micFor(plan.split)) || mine !== callNo) return false;
+  if (!from || !(await micFor(plan.split, tries)) || mine !== callNo) return false;
   if (await ask(plan)) return true;
   // Refused: back to where the call was, never a half-made split (its microphone has no echo removal). A split whose headset
   // is gone is not gone back to: the call is on the phone's speaker, and keeps the echo removal it now has.
@@ -156,17 +156,9 @@ function leaveBrokenSplit(): void {
   if (now?.output === HEADSET) triedLeaving = false;
   if (moving || triedLeaving || !now?.split || !now.output || now.output === HEADSET) return;
   triedLeaving = true; // once per lost headset: a refusal must not reopen the microphone over and over
-  const mine = callNo;
-  const leave = (triesLeft: number) => {
-    // The headset may be back by a later try: with a microphone the split is whole again, without one it is left all the same.
-    if (mine !== callNo || !now?.split || !now.output || (now.output === HEADSET && now.mic)) return;
-    const output = now.output;
-    void oneAtATime(() => move({ output, split: false })).then((ok) => {
-      // Still the split's microphone: the new one did not open, and the call has none. Android may be busy with the headset.
-      if (!ok && micIsRaw() && triesLeft > 0) setTimeout(() => leave(triesLeft - 1), 2000);
-    });
-  };
-  leave(2);
+  const output = now.output;
+  // Android may be busy with the lost headset: the new microphone gets three tries, or the call would have none.
+  void oneAtATime(() => move({ output, split: false }, 3));
 }
 
 /** Follows the app for as long as the call is connected; returns the call that stops it. */

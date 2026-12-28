@@ -26,7 +26,7 @@ type Shell = {
   setStatusBar?: (o: { hidden: boolean }) => Promise<void>;
   /** P1942 (store-app-call-sound.ts). */
   getCallSound?: () => Promise<unknown>;
-  setCallSound?: (o: { output: string; split: boolean }) => Promise<unknown>;
+  setCallSound?: (o: { output: string; split: boolean; mic?: string }) => Promise<unknown>;
   /** P1930 (store-app-messages.ts). */
   clearChat?: (o: { conversationId: string }) => Promise<void>;
   setChatInView?: (o: { conversationId: string | null }) => Promise<void>;

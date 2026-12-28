@@ -120,14 +120,14 @@ Same phone, headset and Lark, in real two-person calls, picking from the menu.
 | Split, phone speaker, headset, repeated | 10 of 10 rounds, 2 to 5 s a switch (phone's microphone in the Lark's place). Before the last fix 2 of 5 returns to the speaker were refused |
 | Tap test, loudest sample at the other side | Lark 1.0, headset 0.65, phone's edge 0.33 |
 | Heard by the founder | split: only the headset; phone speaker: only the phone; ordinary headset call: only the headset, 5 of 6 |
-| Bluetooth switched off during the split, before the last fix | 5 of 6 times the sound and microphone moved to the phone's own by themselves. Once nothing recorded afterwards and the other side received 0, even with the Mac speaking beside the phone |
+| Bluetooth switched off during the split, before the last fix | 4 of 5 times the sound and microphone moved to the phone's own by themselves. Once nothing recorded afterwards and the other side received 0, even with the Mac speaking beside the phone |
 | The same, after the fix | 2 of 2: the phone's microphone recorded. Once the Mac spoke, and the other side received 0.30 (0 in the quiet before it: the phone's noise removal). The headset did not reconnect by itself, so there were no more rounds |
 | The Mac speaking beside the phone, loudest sample at the other side | split (Lark) 0.52 against 0.016 quiet; phone speaker 0.50 against 0.12 quiet |
 | "Phone microphone" picked with the Lark plugged in | refused, the error shows, the Lark stays |
 | Lark switches after the last change | 12 of 12, none taken for another call |
 | Another app's call during the split (Chrome opening a processed microphone, which uses the same call mode as a calling app) | Clarity held at once: its sound off, the other side received 0. 16 s later the call ended, and the sound, the Lark and the headset came back |
 
-**The fault behind the silent call is likely, not proven:** the open menu's level kept the old microphone open under the new one after each lost headset (2.7 s until the new one opened, 0.7 s since). It now lets go first, and a microphone that does not open is tried again, at most twice.
+**The fault behind the silent call is likely, not proven:** the open menu's level kept the old microphone open under the new one after each lost headset (2.7 s until the new one opened, 0.7 s since). It now lets go first, and a microphone that does not open is tried again, at most twice (added to the page after the phone check, proven by automated tests only).
 
 **Unexplained:** once, after picking the headset's microphone while on the phone speaker, the founder heard no voice. The same step was heard 2 of 2 times afterwards.
 
@@ -181,7 +181,7 @@ Fits today and at 10x: the feature adds nothing per user, and the trial is one-o
 - **Choice failed:** the existing "device" error line of the menu; the check mark stays on the real output.
 - **No microphone permission (listening only):** no Speaker list, as the menu works today.
 - **Headset disconnects:** it leaves the list, and the check mark moves.
-- Names: the device's own name when Android gives it (it did, without a permission), else "Bluetooth", "USB microphone" or "Headphones"; the phone's own parts are "Phone speaker", "Earpiece" and "Phone microphone". [FOUNDER DECISION: confirm these names]
+- Names: the device's own name when Android gives it (it did, without a permission), else "Bluetooth", "USB microphone" or "Headphones"; the phone's own parts are "Phone speaker", "Earpiece" and "Phone microphone". Confirmed by the founder, 2026-12-28.
 
 ## Acceptance Criteria
 
@@ -190,7 +190,7 @@ These apply: the verdict was 3, and the founder chose to build the first alterna
 - [x] In a call in the Android app, with a Bluetooth headset and a USB microphone connected, a person opens More → "Mic, camera, speaker" (called Devices in this spec) and picks each separately, hears the call in the headset, and the other side hears a tap on the USB microphone louder than one on the headset or the phone.
 - [x] Switching to the phone's speaker and back works during the call: the call stays connected and both sides still hear each other.
 - [x] Turning the headset off mid-call: the call is still heard, and the list shows where.
-- [ ] A phone call answered during a Clarity call, then ended: the Clarity call's sound comes back.
+- [x] A phone call answered during a Clarity call, then ended: the Clarity call's sound comes back. Shown with an imitated call on the phone, which has no SIM; accepted by the founder as enough to release, 2026-12-28.
 
 ## Done-When
 
