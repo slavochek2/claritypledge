@@ -1,0 +1,132 @@
+---
+status: week
+type: story
+rank: 471
+workstream: calls
+created_date: '2026-12-27'
+tags: [calls, android, audio, bluetooth]
+disclosure: public
+delivery_stage: create-spec
+pipeline_ran: [create-spec]
+drafted_by: opus
+exec_model: opus
+exec_effort: high
+driver: anomaly
+spec_review_hash: 195c85c91ec97bffc14238bca4c78c48ac1b9f74da53bde93f2acaa693e1b868
+spec_review_vendors: [gemini, openrouter]
+---
+
+# P1942: In the Android app, choose where a call's sound plays, separately from the microphone
+
+## Problem
+
+**Situation:** In a call on an Android phone, More → Devices lists microphones and cameras, and no speakers. The speaker list appears only where the browser can switch sound output (P1777), and P1857 measured on a Galaxy S22 Ultra that Chrome on Android cannot.
+**Complication:** The founder wants to hear a call in a Bluetooth headset while speaking into a wireless microphone (Hollyland Lark M2) whose receiver sits in the phone's USB-C port. Nothing on our side offers that.
+**Question:** Can our Android app play call sound in the headset while the USB microphone stays the microphone, and if so, how does a person choose it?
+
+> Founder, 2026-12-27, verbatim: "i like to have audio out on bluettoht headset and audio in via microphone that i connect hollyland lark m2 on my phone … i cant change the audio out and mic separately?"
+
+> Founder, earlier (P1906), verbatim: "I want to be granular on where I get my audio input and output: output on my Bluetooth headphones if connected, input on a Bluetooth microphone."
+
+## Appetite
+
+Blast radius: normal. A mistake can send any app call's sound to the wrong place, so the app changes nothing until a person picks an output. Reversibility: medium, the app part needs a Google Play release, the page part does not. Decision density: low, one founder call after the trial if the two cannot be separated.
+
+## Solution
+
+**Part 0: the trial. Nothing else is built until it is answered.** A build of the test app (`apptest`, installed beside the real app) on the founder's S22 Ultra, with the headset and the Lark connected. During a real call it moves the sound between outputs and records, for each step: what was asked and through which API, the output Android reports, the input Android reports for the active recording (`AudioManager.getActiveRecordingConfigurations`), and what people hear.
+
+Android's report alone is not proof. **The tap test decides which microphone is live:** the founder taps the Lark, the headset and the phone's bottom edge in turn, and the other side says which tap is loud.
+
+Before any routing, the trial checks two things: that the Lark appears in the web view's microphone list as its own entry, and whether Android also counts its receiver as an *output*. The receiver has no speaker, so sound sent there is silence.
+
+Three parties can steer the sound, and the trial must say which one wins:
+1. Android's calling system (Telecom). The app already places each call there as a self-managed call (`OngoingCallService`, `CallConnection`), so it may own the route. Its own route calls (`requestCallEndpointChange` on Android 14+, `setAudioRoute` before) are tried first.
+2. The web view, which makes its own choice when it opens the microphone. On this phone it listed microphones as "Speakerphone" and "Headset earpiece" (P1857), which look like routes rather than microphones. Hypothesis, not checked. Opening the Devices menu also opens the microphone for its level meter, so the trial opens and closes the menu during the call.
+3. Our own request through `AudioManager.setCommunicationDevice` (Android 12+), tried second.
+
+**Part 1: the menu, if the trial passes.** Inside the Android app, More → Devices gains the Speaker list that computers already have: the connected headset, the phone's speaker, and the earpiece. The page asks the app for the outputs and the choice through the existing `StoreShell` bridge. The check mark shows the output Android reports as in use, not the one asked for. The list follows devices as they connect and disconnect, told by the app, since the web view's own device event may not fire for it.
+
+- **Today's menu cannot show the real output:** it passes no in-use speaker and falls back to the remembered one, then the first (`DeviceMenu.tsx`, `selectedId`). In the app, an unknown output shows no check mark.
+- **The choice lasts for the call.** It is not remembered for the next one, and the app gives the route back to Android when the call ends.
+- **In the call only.** The same menu also opens in the event lobby and while ringing, before the app has a call to route; there the Speaker list stays hidden.
+- **An output with no speaker is not offered**, and sound never falls back to it.
+
+An app version without this part, or a phone whose Android offers no way to choose, shows no Speaker list, as today.
+
+## Decision Criteria
+
+Judged on the S22 Ultra in a two-person call, from Android's own report plus what the founder and the other side hear.
+
+0. **The control must read correctly first.** With the Lark unplugged, the report must name a different microphone and the tap test must agree. If not, the trial is invalid: fix the measuring and repeat, no verdict.
+1. **Sound in the headset and the Lark still live, for 5 minutes, and again after switching output away and back** → build Part 1.
+2. **Moving the sound also moves the microphone, but choosing the Lark again restores it and it then holds as in 1** → build Part 1, with the page choosing the microphone again after each output switch.
+3. **Anything else** (the Lark is not listed, the headset cannot be chosen, the web view takes the route back, or the pair does not hold) → stop. Bring the founder the alternatives with what each sounds like: play the call to the headset as media, or offer the speaker choice without a separate microphone.
+
+The trial also records which of the three parties set the final route, because Part 1 is built on that one.
+
+## Invariants
+
+- Choosing an output never mutes, ends or drops a call.
+- A headset that disconnects mid-call never leaves the call silent: sound moves to an output that exists, and the list shows which.
+- Answering a phone call still holds the Clarity call, and ending it resumes with sound, wherever Android accepted the call into its calling system (P1738 Solution 6; P1934 covers when it did not).
+- Only the trusted page can ask the app to change the route (P1738 Solution 9).
+- A person who never picks an output hears calls where they hear them today; a route picked in one call never carries over to the next call or another app.
+- The new app with the old page, and the old app with the new page, both behave as today.
+
+## Risks / Non-Goals
+
+| Risk | Label | Note |
+|---|---|---|
+| The web view changes the route back after we set it | MITIGATE | Part 0 decides; the check mark shows the real output |
+| In a call the headset's sound is of phone-call quality, not music quality | ACCEPT | Normal for calls; noted in the trial, and it matters for alternative 3 |
+| Bluetooth names need an extra Android permission | MITIGATE | The app asks for none today. Part 0 records whether names are readable without one; if not, the list says "Bluetooth" and no permission is added without the founder |
+| Other phone makers behave differently | DEFER | Checked on the S22 Ultra; reports from others open a bug |
+
+**Non-Goals**
+- Do NOT change calls in Chrome on Android, on iPhone or on computers.
+- Do NOT release to Google Play. That needs the founder's separate yes.
+- Do NOT change which microphone a call uses by default.
+- Do NOT fix the call guards of P1934 here.
+
+## Cost Budget
+
+The trial uses real test calls. Adds no timer, retry or per-user traffic.
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Requests | 0 new requests x 1 = 0 | 0 | 6 trial calls x the requests of one ordinary call |
+| Egress (bytes) | 0 | 0 | audio only, 60 minutes x 60 s x 4 KB/s (32 kbit/s, assumed) = 14.4 MB |
+| Log lines | 0 | 0 | 0 on the server; the report stays on the phone |
+| Service unit | 0 | 0 | 6 calls (control, Telecom route, `setCommunicationDevice` route, menu opened mid-call, phone call answered, one repeat) x 2 people x 5 minutes = 60 participant minutes, once, on our own TEST call server (no per-minute fee) |
+
+Fits today and at 10x: the feature adds nothing per user, and the trial is one-off. Upgrade: none needed.
+
+## UX Notes
+
+- **No headset connected:** the list shows the phone's speaker and earpiece.
+- **Choice failed:** the existing "device" error line of the menu; the check mark stays on the real output.
+- **No microphone permission (listening only):** no Speaker list, as the menu works today.
+- **Headset disconnects:** it leaves the list, and the check mark moves.
+- Names: the headset's own name when Android gives it, else "Bluetooth", and [FOUNDER DECISION: names for the other two; suggested "Phone speaker" and "Earpiece"].
+
+## Acceptance Criteria
+
+These apply if the trial's verdict is 1 or 2. On verdict 3 the spec closes on the first Done-When box and the founder's answer.
+
+- [ ] In a call in the Android app, with a Bluetooth headset and a USB microphone connected, a person picks each separately, hears the call in the headset, and the other side hears a tap on the USB microphone louder than one on the headset or the phone.
+- [ ] Switching to the phone's speaker and back works during the call: the call stays connected and both sides still hear each other.
+- [ ] Turning the headset off mid-call: the call is still heard, and the list shows where.
+- [ ] A phone call answered during a Clarity call, then ended: the Clarity call's sound comes back.
+
+## Done-When
+
+- [ ] The trial's readings (one row per step: asked, API, reported output, reported input, tap test, heard), the control run and the verdict are written here.
+- [ ] Verdict 1 or 2: automated tests show that the app's outputs appear with the real one checked; an old app shows no Speaker list and no error; a refused choice shows the error and keeps the check mark on the real output; the route is given back when the call ends.
+- [ ] Verdict 1 or 2: without the app and without `setSinkId`, as in Chrome on Android today, no Speaker list appears.
+
+## Related
+
+- [P1906](p1906_phone_camera_view_and_bluetooth_in_calls.md): measures Bluetooth headphones on the phone; the trial here answers its Android app half
+- P1857 R4 (measured microphones and cameras), P1777 (the device menu), P1738 (the app, its call service and bridge)
+- [P1934](p1934_app_call_guards_read_the_service_not_the_call.md): when Android refuses the call service, the call is not placed with Telecom, so the route may have a different owner
