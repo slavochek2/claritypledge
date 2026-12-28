@@ -87,7 +87,7 @@ test('the tables are closed to clients', async () => {
 });
 
 test('only the host opens rooms, and only the host is offered them', async () => {
-  const args = { p_call: call, p_rooms: [{ name: 'Red' }, { name: 'Blue' }], p_people: { [member.userId]: 0 }, p_seconds: null };
+  const args = { p_call: call, p_rooms: [{ name: 'Red' }, { name: 'Blue' }], p_people: { [member.userId]: 0 }, p_seconds: null, p_choose: false }; // off: the strict rule, for the next test
   expect((await rpc(host.client, 'chat_call_host_view', { p_call: call })).data).toMatchObject({ breakout: 'ok' });
   expect((await rpc(member.client, 'chat_call_breakout_open', args)).code).toBe('42501');
   expect((await rpc(outsider.client, 'chat_call_breakout_open', args)).code).toBe('42501');
@@ -116,7 +116,7 @@ test('the switch lets a person choose a room; only the host turns it, and off th
   const c = await copy();
   const turn = (who: SignedIn, on: boolean) => rpc(who.client, 'chat_call_breakout_choose', { p_call: call, p_on: on });
   for (const who of [member, outsider]) expect((await turn(who, true)).code).toBe('42501');
-  expect((await copy()).choose).toBe(false); // opened by a page that does not know the switch
+  expect((await copy()).choose).toBe(false); // as it was opened
   expect((await turn(host, true)).code).toBeNull();
   expect((await copy()).choose).toBe(true);
   expect((await pass(member, c.rooms[1].id)).code).toBeNull();
@@ -141,4 +141,11 @@ test('edit, not now and close; then the rooms take nobody', async () => {
   expect((await pass(member, c.rooms[1].id)).code).not.toBeNull();
   expect((await pass(member, call)).code).toBeNull();
   expect((await copy()).open).toBe(false);
+});
+
+test('rooms opened without a word about the switch let people choose', async () => {
+  expect((await rpc(host.client, 'chat_call_breakout_open', { p_call: call, p_rooms: [{ name: 'Red' }, { name: 'Blue' }], p_people: {}, p_seconds: null })).code).toBeNull();
+  const c = await copy();
+  expect([c.open, c.choose]).toEqual([true, true]);
+  expect((await pass(member, c.rooms[1].id)).code).toBeNull(); // nobody gave them this room
 });
