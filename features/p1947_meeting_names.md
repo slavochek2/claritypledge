@@ -153,26 +153,26 @@ chat's menu stays as it is, and clearing the name brings back the default.
 
 ## Acceptance Criteria
 
-- [ ] A new meeting with only the host shows "Slava's meeting" in the Chats list, header and call screen, and shows it again after everyone else leaves
-- [ ] After Anna joins Slava's meeting, both see "Anna & Slava" in the list, header and call screen
-- [ ] With three others in the meeting, everyone sees "Anna, Ben, Chris & Slava"
-- [ ] When Anna leaves, her name disappears from the default. When Slava (host) leaves, the earliest-joined non-guest's name moves to the end
-- [ ] With only three guests left, the name reads "Ana, Ben & Chris" in join order, with no host
-- [ ] A meeting with 27 others shows "Anna, Ben, Chris +24 & Slava". At 320 px, a long name is cut off with "…" and does not push the row wider
-- [ ] The host can type a name in New meeting and it is used by "Start an instant meeting", "Create a meeting for later" and "Schedule in calendar"; every member sees it
+- [x] A new meeting with only the host shows "Slava's meeting" in the Chats list, header and call screen, and shows it again after everyone else leaves — `e2e/p1947-meeting-names.spec.ts` tests 3 and 5
+- [x] After Anna joins Slava's meeting, both see "Anna & Slava" in the list, header and call screen — `e2e/p1947-meeting-names.spec.ts` tests 3 and 5, both people in a real call
+- [x] With three others in the meeting, everyone sees "Anna, Ben, Chris & Slava" — `e2e/integration/p1947-meeting-names.spec.ts` test 1, each person's own list; the list, header and call screen draw that one name
+- [x] When Anna leaves, her name disappears from the default. When Slava (host) leaves, the earliest-joined non-guest's name moves to the end — `e2e/integration/p1947-meeting-names.spec.ts` test 1
+- [x] With only three guests left, the name reads "Ana, Ben & Chris" in join order, with no host — `e2e/integration/p1947-meeting-names.spec.ts` test 2, real guest accounts
+- [x] A meeting with 27 others shows "Anna, Ben, Chris +24 & Slava". At 320 px, a long name is cut off with "…" and does not push the row wider — `e2e/integration/p1947-meeting-names.spec.ts` test 3; cut-off with a 60-character name at 320 px in `e2e/p1947-meeting-names.spec.ts` test 4
+- [x] The host can type a name in New meeting and it is used by "Start an instant meeting", "Create a meeting for later" and "Schedule in calendar"; every member sees it — `e2e/p1947-meeting-names.spec.ts` test 2 (later, calendar), `src/tests/p1748-meeting-new.test.tsx` (instant), `e2e/integration/p1947-meeting-names.spec.ts` test 4 (every member)
 - [ ] Opening New meeting on a real phone shows no keyboard, and "Start an instant meeting" pressed without typing opens the call with no extra step
-- [ ] Clearing the name with Rename brings back the default
-- [ ] A group made with New group without a name shows the default
-- [ ] "Schedule in calendar" with a typed name opens the calendar with that name as the title. Without one, the title is unchanged
-- [ ] An invitation email for a meeting named "Product demo" reads "Slava invites you to a meeting: Product demo", and "Happening now: Slava invites you to a meeting: Product demo" while the call runs. An unnamed meeting's email is unchanged
-- [ ] The link page before admission shows the host only, never members' names or the typed name
-- [ ] A saved Clarify copy of an unnamed meeting is still called "Meeting"
-- [ ] Existing unnamed meetings and groups on production show the default
+- [x] Clearing the name with Rename brings back the default — `e2e/p1947-meeting-names.spec.ts` test 4
+- [x] A group made with New group without a name shows the default — `e2e/integration/p1947-meeting-names.spec.ts` test 5, `e2e/integration/p1800-new-groups.spec.ts` test 1
+- [x] "Schedule in calendar" with a typed name opens the calendar with that name as the title. Without one, the title is unchanged — `e2e/p1947-meeting-names.spec.ts` test 2, `e2e/p1852-meeting-first.spec.ts` (unnamed)
+- [x] An invitation email for a meeting named "Product demo" reads "Slava invites you to a meeting: Product demo", and "Happening now: Slava invites you to a meeting: Product demo" while the call runs. An unnamed meeting's email is unchanged — the real function run against TEST with only the mail provider's request held back: all six subjects; `handler.test.ts`
+- [x] The link page before admission shows the host only, never members' names or the typed name — `e2e/integration/p1947-meeting-names.spec.ts` test 6
+- [x] A saved Clarify copy of an unnamed meeting is still called "Meeting" — `e2e/integration/p1947-meeting-names.spec.ts` test 7
+- [x] Existing unnamed meetings and groups on production show the default — on TEST, unnamed meetings made since 2026-12-09, before the migration, show the default with nothing stored. `[post-deploy]` look at the founder's own meetings on production
 
 ## Done-When
 
-- [ ] A test sends the server a meeting name containing a line break and the invitation email puts it on one line
-- [ ] The change ships with no data change to existing meetings (no backfill), checked in the migration
+- [x] A test sends the server a meeting name containing a line break and the invitation email puts it on one line — the same live run of the function, and `handler.test.ts`
+- [x] The change ships with no data change to existing meetings (no backfill), checked in the migration — two `CREATE OR REPLACE FUNCTION` and their grants, no table or row statement
 
 ## Related
 
