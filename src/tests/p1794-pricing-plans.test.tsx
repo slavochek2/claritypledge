@@ -238,8 +238,13 @@ describe('PlansSection (P1794)', () => {
     await renderPlans();
     expect(screen.getAllByText('Group calls')).toHaveLength(2);
     expect(screen.getAllByText('Priority support')).toHaveLength(2);
-    // Free lacks group calls, video recording and priority support; Premium has every row.
-    expect(screen.getAllByText('(not included)', { exact: false })).toHaveLength(3);
+    // Free lacks group calls, breakout rooms, video recording and priority support; Premium has every row.
+    expect(screen.getAllByText('(not included)', { exact: false })).toHaveLength(4);
+    // Breakout rooms split a group call, so they stand right after it (P1908).
+    const [free, premium] = screen.getAllByTestId('plan-includes').map((card) => [...card.querySelectorAll('li')].map((li) => li.textContent));
+    for (const rows of [free, premium]) expect(rows[rows.findIndex((r) => r?.startsWith('Group calls')) + 1]).toMatch(/^Breakout rooms/);
+    expect(free).toContain('Breakout rooms (not included)');
+    expect(premium).toContain('Breakout rooms');
     expect(screen.getByText('up to 45 min')).toBeTruthy();
     expect(screen.getByText('up to 14 people')).toBeTruthy();
     expect(screen.getByText('5 hours')).toBeTruthy();

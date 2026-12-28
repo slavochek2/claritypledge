@@ -660,11 +660,16 @@ The top bar keeps its own colours; only the last 30 seconds are red, using our d
       organisation chat's call opens them there. Any other member of that organisation chat is
       refused by the server.
       *Evidence: `scripts/test-p1908-breakouts.sh` 9 and 10.*
-- [ ] On a real Android phone, a participant joins a room, speaks and is heard, returns, and is heard
-      in the main room. `phone-check-android.mjs` shows the top bar and the panel footer clear of the
-      browser toolbar.
-      *Owed on the final code: the run before the changes measured the banner that is gone. The same two flows of
-      `e2e/p1908-android` pass on the final code in a phone-sized window, which cannot show the browser's toolbar.*
+- [x] On a real Android phone, a participant joins a room, speaks and is heard, returns, and is heard
+      in the main room. The top bar and the panel footer are clear of the browser toolbar.
+      *Evidence: `e2e/p1908-android` with `P1908_PHONE=real` on a Galaxy S22 Ultra, 2026-12-28, on the final code: 2 of 2, sound
+      measured in both directions in the room and in the main call. The test measures each control against the phone's visible area itself;
+      `phone-check-android.mjs` opens an address and cannot reach a screen inside a call, so it was not used.*
+- [x] A Free host who presses Breakout rooms sees that they are part of Premium. In a browser, Upgrade to Premium opens `/pricing`
+      with the call still running; in the Android app the same panel is text only, with no link. `/pricing` lists Breakout rooms right after
+      Group calls: not in Free, included in Premium.
+      *Evidence: `e2e/p1908-free-host` (the server's own answer, 1280, 375 and 320 px); the installed Android test app on the same phone, 2026-12-28,
+      running this branch's page: no link, Close the only button; `p1794-pricing-plans`, `e2e/p1794-pricing` layouts.*
 
 The acceptance criteria above are what ships. Meet decides what is needed; look and place follow our own call
 (Changed after the first try). It is not an extra test.
@@ -693,7 +698,10 @@ estimate for one session: 14 people (the host and 13 spread as 3, 2, 2, 2, 2, 2 
       `call-pass` deploy, redefine `_chat_call_host_of` from P1865's latest body with the `group` arm
       and `host_revoked_at`, and add the breakout session, rooms and thread roots, assignments, room
       history, the three deadlines, the leave action, the breakout branch of the cleanup's poster and its segments, and the sweep and pass changes.
+      *Checked 2026-12-28: P1865 (`20261223162415`) is on prod. P1944's `20261227085502` is there too and is newer than nine of these;
+      it defines no function that they define, so applying them after it undoes nothing.*
 - [ ] `call-pass` redeployed with the target-room pass path and the sweep's room handling.
 - [ ] `transcribe-slice` redeployed after `20261227084700`: it stores the place each live piece was recorded in, in a column that migration adds.
 - [ ] The transcript cleanup worker (`services/transcribe-room-batch`) redeployed: a round job reads its `segments` when it has them, so an event
       round is split per breakout room, and the last part-second of a segment is scored. Deploy it before the migration: the new worker reads today's jobs unchanged.
+      *`/push` does not do this step. The service is Cloud Run `transcribe-room-batch` (`us-east4`), there is no test copy, and on 2026-12-28 it runs the image of 2026-12-24 (P1907), without this change.*

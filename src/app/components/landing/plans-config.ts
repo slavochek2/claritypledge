@@ -42,6 +42,7 @@ export const PLAN_ROWS: PlanRow[] = [
   { label: "Meetings each month", free: "5 hours", subscription: "30 hours", footnote: true },
   { label: "Meeting duration", free: "up to 45 min", subscription: "up to 3 hours" },
   { label: "Group calls", free: false, subscription: "up to 14 people" },
+  { label: "Breakout rooms", free: false, subscription: true },
   { label: "Video recording", free: false, subscription: true },
   {
     label: "Mirror agent messages",
