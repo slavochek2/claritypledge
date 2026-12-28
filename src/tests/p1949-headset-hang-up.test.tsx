@@ -98,6 +98,24 @@ describe('P1949: the phone ends the call from outside the page', () => {
     expect(h.ringCall).toHaveBeenCalledTimes(2);
   });
 
+  // Review round 1: the hang-up usually arrives with the phone locked, so the page is hidden (metered-services rule 3).
+  it('with the screen locked the one hang-up goes out at once; a second event sends nothing more', async () => {
+    await inDirectCall();
+    const was = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    try {
+      const ended = h.events.get('ended');
+      await system('ended');
+      expect(h.respondCall.mock.calls).toEqual([['call1', 'hang_up']]);
+      expect(ctx?.direct.directCallId).toBeNull();
+      await act(async () => { ended?.(undefined); await settle(); });
+      expect(h.respondCall).toHaveBeenCalledTimes(1);
+    } finally {
+      if (was) Object.defineProperty(document, 'visibilityState', was);
+      else delete (document as unknown as Record<string, unknown>).visibilityState;
+    }
+  });
+
   it('control: a group call is only left, with no hang-up', async () => {
     view = render(tree());
     await act(async () => { await ctx?.start('g1'); });
