@@ -22,7 +22,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Alternatives rejected:** Only this person leaves, with Call bringing them back (the other person sits alone, which P1920 ended). Holding back because Android may end a call for its own reasons: an answered phone call puts the Clarity call on hold and does not end it.
 **Consequences:** A hang-up a headset sends by itself ends the call for both; calling again works at once. UNTESTED on a phone with the fix.
 **Falsifier:** One-on-one calls keep ending when a headset connects, with nobody pressing its button. Then a hang-up right after a headset connects should be questioned, not obeyed.
-**References:** [P1949](../features/p1949_headset_hang_up_leaves_call_buttons_dead.md), [P1920](../features/done/2026-06-10/p1920_red_button_ends_a_one_to_one_call_for_both.md), `src/app/contexts/call-provider.tsx`
+**References:** [P1949](../features/done/2026-06-10/p1949_headset_hang_up_leaves_call_buttons_dead.md), [P1920](../features/done/2026-06-10/p1920_red_button_ends_a_one_to_one_call_for_both.md), `src/app/contexts/call-provider.tsx`
 
 ## 2026-12-28 [product]: No third lane for feelings, and no "did you feel understood?" question after a session. Founder decision
 

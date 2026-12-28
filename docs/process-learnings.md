@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 660
+**Next ID:** 662
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6028,16 +6028,7 @@ None of the four tests in p537-useauth-reference-stability.test.tsx fails when t
 
 ---
 
-## Decide whether an Android system or headset hang-up ends a one-to-one call for both (P1920 follow-up)
-
-**ID:** INBOX-633
-**Date:** 2026-12-25
-**Status:** proposed
-**due:** month
-
-On the Android store app, a one-to-one call ended from the system or a headset button (use-store-app-call.ts, onCallEndedBySystem, which calls the engine's leave) only leaves: no hang-up is sent and the direct flow keeps the call, so the other person stays alone until the server's alone rule ends it. Since P1920 the red button ends the call for both. Founder decision: make the system hang-up end for both too (leaveDirect('hang-up')), or keep it a leave because the system may end a call for reasons that are not the person's (an incoming phone call). Done when decided and, if changed, built; droppable if the store app stops handling system hang-ups.
-
----
+<!-- Resolved 2026-12-29: "Decide whether an Android system or headset hang-up ends a one-to-one call for both": it does, built in P1949; see decisions.md 2026-12-28 (P1949) -->
 
 <!-- Resolved 2026-12-26: "Publish Android app build 3 on Google Play, and make /push notice when an app release is owed": Google reports version 3 live; P1925 is on origin/main -->
 
@@ -6305,5 +6296,27 @@ The prod drift check reads the deploy record from origin/main, so in the minutes
 **due:** week
 
 docs/support-guide.md leaves 2 of 15,000 estimated tokens free in the worst case (longest question, no history), measured 2026-12-27 while adding the floating call window. The limit is MAX_IN_TOKENS in supabase/functions/_shared/support-agent.ts; the 24,000 characters that scripts/support-guide.mjs checks is reached later, so that script says "ok" while src/tests/p1555-support-agent.test.ts fails and blocks the commit. Every new member-visible change needs a line in the guide, so the next one is blocked until something is cut. Done when the guide has room for several more changes without losing an answer members ask for, and support-guide.mjs checks the limit that really applies; drop it if the limit is raised instead (a cost decision for the founder).
+
+---
+
+## android-release: a landed commit with extra files is reported as not landed and leaves build.gradle behind
+
+**ID:** INBOX-660
+**Date:** 2026-12-28
+**Status:** proposed
+**due:** week
+
+In scripts/lib/android_release.py, commit_to_main() raises Refused before its disk-sync step whenever git-ops commit-to-main exits non-zero. That includes the P1279 case where the commit LANDED but also recorded a co-tenant's staged files. On 2026-12-28 (1a8942c1b) HEAD had versionCode 7 while the working build.gradle still said 6, and the script printed "did not land". A later broad commit of that file would have quietly put the version code back to 6. Fix: when HEAD:path already equals the intended content, still bring an untouched working file up to it, and report "landed, with extra files" instead. save_release (play-releases.json) uses the same function. Done when a test reproduces the extra-file case and shows the working file synced.
+
+---
+
+## Try the headset hang-up on the S22 once P1949 is live
+
+**ID:** INBOX-661
+**Date:** 2026-12-28
+**Status:** proposed
+**due:** week
+
+P1949 was shipped without a phone check. With a Bluetooth headset, call somebody one-to-one from the Android app and hang up from the headset: the other side's call ends, and Call and Video call both ring again at once. Also connect the headset in the middle of a call: if the call ends with no button pressed, file a bug (P1949 does not prevent that). Done when both were tried; droppable if the store app stops handling headset buttons.
 
 ---
