@@ -155,22 +155,25 @@ chat's menu stays as it is, and clearing the name brings back the default.
 
 What is new: when somebody joins a meeting call, each person already in it reads their chat list once, and so does
 the person who joined (`use-name-follows-people.ts`). People let in within a second of each other make one read, and a
-hidden tab makes none. Assumptions: 300 group calls a month (as in P1865), 4 people in each, 50 chats per person. One
-read is 1,469 bytes for 2 chats on TEST = 0.73 KB a chat; 50 x 0.73 = 37 KB.
+hidden tab makes none. Assumptions: 300 group calls a month (as in P1865), 4 people in each, 50 chats and 10 unseen tags
+per person. One read is two requests (`readChatList`): the chats, 1,469 bytes for 2 on TEST = 0.73 KB a chat, 50 x 0.73 =
+37 KB; and the unseen tags, 166 bytes a row, 10 x 166 = 1.7 KB. Together 39 KB. (500 unseen tags or more would add a
+third request and 83 KB a page.)
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Database reads | a call of 4: (1 + 2 + 3) by people already in it + 3 by those joining = 9; 9 / 4 = 2.3 per person | 300 x 9 = 2,700 a month; 2,700 / 730 = 3.7 | live call test, 3 people: (1 + 2) + 2 = 5 |
-| Egress | 2.3 x 37 KB = 85 KB per call | 2,700 x 37 KB = 100 MB a month; 100 / 730 = 0.14 MB | 5 x 1.5 KB = 7.5 KB |
+| List reads | a call of 4: (1 + 2 + 3) by people already in it + 3 by those joining = 9; 9 / 4 = 2.3 per person | 300 x 9 = 2,700 a month; 2,700 / 730 = 3.7 | live call test, 3 people: (1 + 2) + 2 = 5 |
+| Requests | 2.3 x 2 = 4.6 per call | 2,700 x 2 = 5,400 a month; 5,400 / 730 = 7.4 | 5 x 2 = 10 |
+| Egress | 2.3 x 39 KB = 90 KB per call | 2,700 x 39 KB = 105 MB a month; 105 / 730 = 0.14 MB | 5 x 1.5 KB = 7.5 KB |
 | Log lines | 0; a failed read is not retried | 0 | 0 |
 | Test accounts | none | 0 | integration file 4 + 24 + 3 guests = 31 made and deleted; browser file 3 |
 | Call minutes (LiveKit) | 0 new | 0 | 3 people x 1 minute = 3, only with `P1947_LIVE=1` |
 
 The name itself is worked out inside the existing list read: 3.9 ms for a 30-person chat on TEST, 2.4 ms before.
 
-1. **Fits the plan limit today?** Yes. 100 MB of 5 GB egress a month = 2%. A single 28-person call with everyone
-   joining separately is (1 + ... + 27) + 27 = 405 reads x 37 KB = 15 MB.
-2. **Fits at 10x?** Yes. 1 GB of 5 GB = 20%.
+1. **Fits the plan limit today?** Yes. 105 MB of 5 GB egress a month = 2.1%; the registry sets no limit on database requests. A single 28-person call with everyone
+   joining separately is (1 + ... + 27) + 27 = 405 reads x 39 KB = 16 MB.
+2. **Fits at 10x?** Yes. 1.05 GB of 5 GB = 21%.
 3. No upgrade needed.
 
 ## Known limitation

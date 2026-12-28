@@ -127,8 +127,13 @@ test('27 others: three names, +24, and the host', async () => {
   await join(m, anna);
   await join(m, ben);
   await join(m, chris);
-  const crowd = await Promise.all(Array.from({ length: 24 }, (_, i) => createTestUser({ name: `Crowd${i} ${RUN}` })));
-  users.push(...crowd.map((u) => u.user.id));
+  // Each account is noted as soon as it exists, and all are waited for, so one that fails leaves none behind on TEST.
+  const made = await Promise.allSettled(Array.from({ length: 24 }, async (_, i) => {
+    const u = await createTestUser({ name: `Crowd${i} ${RUN}` });
+    users.push(u.user.id);
+    return u;
+  }));
+  const crowd = made.map((r) => { if (r.status === 'rejected') throw r.reason; return r.value; });
   const { error } = await supabaseAdmin.from('chat_circle_members')
     .insert(crowd.map((u) => ({ conversation_id: m.id, profile_id: u.user.id, way: 'link' })));
   if (error) throw new Error(`crowd: ${error.message}`);
