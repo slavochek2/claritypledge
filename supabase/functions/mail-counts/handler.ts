@@ -1,3 +1,4 @@
+import { EMAIL_KINDS, type EmailKindSpec } from '../_shared/email-kinds.ts';
 import { secretMatches } from '../_shared/secret-matches.ts';
 
 // P1850: mail numbers for the daily check, read with the provider key the site already holds.
@@ -111,12 +112,23 @@ async function pagedItems(read: Read, first: string): Promise<Record<string, unk
   throw new ReadError('provider_page_cap');
 }
 
+/** True for a kind people may opt out of without losing service mail: newsletters and event invitations. */
+const isCampaign = (tag: unknown) =>
+  Object.entries(EMAIL_KINDS as Record<string, EmailKindSpec>).some(([kind, spec]) => kind === tag && spec.tier === 'product');
+
+/**
+ * Entries added since `since`. An unsubscribe can be for one kind of mail only (its `tags`). An opt-out from campaigns
+ * alone still leaves all service mail, so it is not counted (2026-12-28: one was reported as a block). Everything else
+ * is: '*', no tags, a service kind, or a kind we do not know.
+ */
 async function newSuppressions(read: Read, domain: string, kind: string, since: number): Promise<number> {
   const items = await pagedItems(read, `/v3/${domain}/${kind}?limit=${SUPPRESSIONS_PER_PAGE}`);
   let count = 0;
   for (const item of items) {
     const at = Date.parse(String(item.created_at));
     if (Number.isNaN(at)) throw new ReadError('provider_missing_number');
+    const tags = kind === 'unsubscribes' && Array.isArray(item.tags) ? item.tags : [];
+    if (tags.length > 0 && tags.every(isCampaign)) continue;
     if (at >= since) count++;
   }
   return count;

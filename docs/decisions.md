@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-28 [process]: A daily check raises a card only for what it can tell apart from normal, and a review report names the model that ran (784d794ee)
+
+**Context:** The /day run of 2026-12-28 raised 24 items. Several were normal states read as faults: a day without a /day run (no funnel row), an opt-out from event invitations (reported as "blocks service mail"), an ignored `deno.lock` (kept a finished worktree), generated Android files (failed lint), one failed answer from the monitoring API. An earlier fix session had recorded the funnel gap as accepted on 2026-12-22, but its text changes with each gap, so that verdict never matched again.
+**Decision:** Fix the check, not the verdict. The funnel check now warns only when a /day run that included the ClarityPledge half wrote no row. `mail-counts` no longer counts an opt-out from newsletters or event invitations alone as a block on service mail. An ignored `deno.lock` is regenerable. Lint ignores the generated Android project. The GPU check tries a passing error again and still reports a lasting one. Separately, 784d794ee: the Reviewers line prints the model that was really served, because the slot name (glm) stayed while the model behind it changed.
+**Also decided:** Old Android web views (before Chrome 92) get `Array.at`, `String.at` and `Object.hasOwn` from `src/lib/old-browser-methods.ts`, because a missing one took down whole pages. This is not a promise to support them: `crypto.randomUUID` and `AbortSignal.timeout` are missing there too and are not added.
+**Alternatives rejected:** Matching verdicts more loosely in `day-same.ts` (it would let an old verdict hide a new problem). A scheduled job for the funnel row (one more thing to run for days nobody looks at).
+**Falsifier:** One of these cards returns with the same cause before 2027-03-28.
+
 ## 2026-12-28 [technical]: The locked phone's call screen is a native copy of the page's, held together by a test (P1943)
 
 **Context:** A call looked different on a locked phone and inside the app: the two screens were built separately and nothing compared them. The founder wants one call screen.

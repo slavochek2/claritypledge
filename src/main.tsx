@@ -1,3 +1,4 @@
+import "@/lib/old-browser-methods"; // first: everything below may use what it adds
 import React, { useLayoutEffect } from "react";
 import * as ReactDOM from "react-dom";
 import { createRoot } from "react-dom/client";

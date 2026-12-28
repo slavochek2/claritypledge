@@ -184,3 +184,8 @@ _is_held_caller()                             # called by the gate and by every 
 _own_is_test_account()                        # the profiles UPDATE rule, which applies to every role, calls it; answers only about the caller (P1896) — supabase/migrations/20261222061353_p1896_own_profile_update.sql
 _held_functions()                             # the list the gate reads for function calls (P1809) — supabase/migrations/20261214163515_p1809_guests_held_accounts.sql:953
 _held_tables()                                # the list the gate reads for table reads (P1809) — supabase/migrations/20261214163515_p1809_guests_held_accounts.sql:954
+
+# --- The waiting list (P1927) ---
+# Returns one number for one event: places left, or nothing when the event has no limit or does not exist. No names,
+# no list of who signed up. A hidden event answers only to someone who already has its exact link (P1603).
+get_event_places_left(text)                   # the public event page shows a signed-out visitor "full" before any tap (P1927) — src/app/data/event-waitlist.ts:234

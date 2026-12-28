@@ -162,3 +162,24 @@ Deno.test('P1850: one unreadable domain does not hide the other', async () => {
   assertEquals(r.body.domains[0].last_7d.accepted, 10);
   assertEquals(r.body.domains[1], { domain: 'notify.claritypledge.com', error: 'provider_http' });
 });
+
+Deno.test('an opt-out from campaigns is not a block on service mail; one from everything, a service mail or an unknown kind is', async () => {
+  const recent = new Date(NOW - 3_600_000).toUTCString();
+  const lists: Record<string, unknown[]> = {
+    unsubscribes: [
+      { address: 'a@fixture.claritypledge.com', tags: ['event_invitation'], created_at: recent },
+      { address: 'b@fixture.claritypledge.com', tags: ['*'], created_at: recent },
+      { address: 'c@fixture.claritypledge.com', tags: [], created_at: recent },
+      { address: 'e@fixture.claritypledge.com', tags: ['letter_invitation'], created_at: recent },
+      { address: 'f@fixture.claritypledge.com', tags: ['event_invitation', 'agreement_sign_in'], created_at: recent },
+      { address: 'g@fixture.claritypledge.com', tags: ['a_kind_nobody_registered'], created_at: recent },
+    ],
+    bounces: [{ address: 'd@fixture.claritypledge.com', tags: ['event_invitation'], created_at: recent }],
+  };
+  const r = await call((url, init) => {
+    const kind = url.pathname.split('/').pop() ?? '';
+    return kind in lists ? paged(url, lists[kind]) : healthy(url, init);
+  });
+  assertEquals(r.body.domains[0].new_suppressions_7d.unsubscribes, 5);
+  assertEquals(r.body.domains[0].new_suppressions_7d.bounces, 1);
+});

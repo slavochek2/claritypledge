@@ -119,6 +119,9 @@ worktree_user_change_lines() {
       _wc_dir_only_regenerable "$wt" "$name" && continue
       case "$name" in
         .activity|.activity.*|.hold|.hold.*) continue ;;
+        # Deno writes one next to wherever it is run. The real ones are tracked, so never ignored (P1923's slot was kept
+        # for one, 2026-12-28). A folder of that name is work.
+        deno.lock|*/deno.lock) [[ -f "$wt/$name" && ! -L "$wt/$name" ]] && continue ;;
         .env*.local) [[ -L "$wt/$name" ]] && continue ;;   # P1705: any setup symlink; a real file still counts
         .private)
           # Directory reported collapsed; look inside for anything that is not e2e login state.

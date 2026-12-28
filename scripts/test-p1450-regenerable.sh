@@ -50,6 +50,21 @@ teardown "$W" >/dev/null
 [[ ! -d "$W" ]] && pass "1: ship's teardown removes a slot whose only extras are those (the w8/w2 shape)" \
   || fail "1: ship teardown RETAINED the slot"
 
+# 1b. an ignored deno.lock (written by any local deno run) is not work; an untracked or edited tracked one is
+mk
+echo deno.lock > "$REPO/.git/info/exclude"; echo '{}' > "$W/deno.lock"
+out="$(changes "$W")"
+[[ -z "$out" ]] && pass "1b: an ignored deno.lock is not work" || fail "1b: counted as work: $out"
+: > "$REPO/.git/info/exclude"
+out="$(changes "$W")"
+[[ "$out" == *deno.lock* ]] && pass "1b: the same file, not ignored, is still work" || fail "1b: an untracked deno.lock was dropped"
+
+rm "$W/deno.lock"; echo deno.lock > "$REPO/.git/info/exclude"
+mkdir "$W/deno.lock"; echo note > "$W/deno.lock/notes.md"
+out="$(changes "$W")"
+[[ "$out" == *deno.lock* ]] && pass "1b: an ignored FOLDER named deno.lock is still work" || fail "1b: a folder named deno.lock was dropped"
+: > "$REPO/.git/info/exclude"
+
 # 2. S1: UNTRACKED is never disposable, whatever its name, at any depth. Only a symlinked node_modules.
 mk
 mkdir -p "$W/a/b/playwright-report" "$W/a/coverage" "$W/pkg/node_modules/x" "$W/a/__pycache__"

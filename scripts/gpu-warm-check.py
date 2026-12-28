@@ -15,7 +15,7 @@ which /day rendered as COST LEAK daily. A GPU service MUST run with cpu-throttli
 instance time does: 24h/day during the May keep-warm leak, ~1h/day from the 2-hourly
 tx-job-janitor wake. It also catches keep-warm causes that are not a scheduler.
 """
-import json, subprocess, sys, urllib.parse, urllib.request
+import http.client, json, os, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
 
 if len(sys.argv) < 3:
@@ -23,8 +23,24 @@ if len(sys.argv) < 3:
 project, svc = sys.argv[1], sys.argv[2]
 threshold = float(sys.argv[3]) if len(sys.argv) > 3 else 3.0
 
+API = os.environ.get("GPU_CHECK_API", "https://monitoring.googleapis.com")  # a test points it at a local server
+
 def fail(reason):
     print(f"GPU_CHECK_FAILED: {svc} {reason} — do not report clean"); sys.exit(0)
+
+def fetch(req, waits=(2, 6)):
+    """One failed answer from the monitoring API is not a finding (2026-12-28: an HTTPError, clean minutes
+    later). Server errors, 429 and network errors are tried again; a 4xx is our own mistake and is not."""
+    for wait in (*waits, None):
+        try:
+            return json.load(urllib.request.urlopen(req, timeout=30))
+        except urllib.error.HTTPError as e:
+            if wait is None or (e.code < 500 and e.code != 429):
+                raise
+        except (OSError, http.client.HTTPException):  # URLError, timeout, dropped or cut-off connection
+            if wait is None:
+                raise
+        time.sleep(wait)
 
 try:
     tok = subprocess.run(["gcloud", "auth", "print-access-token"], capture_output=True, text=True, timeout=30)
@@ -39,12 +55,14 @@ try:
         "aggregation.perSeriesAligner": "ALIGN_SUM",
         "aggregation.crossSeriesReducer": "REDUCE_SUM",
     })
-    req = urllib.request.Request(f"https://monitoring.googleapis.com/v3/projects/{project}/timeSeries?{q}",
+    req = urllib.request.Request(f"{API}/v3/projects/{project}/timeSeries?{q}",
                                  headers={"Authorization": f"Bearer {tok.stdout.strip()}"})
-    data = json.load(urllib.request.urlopen(req, timeout=30))
+    data = fetch(req)
 except SystemExit:
     raise
-except Exception as e:  # network, HTTP 4xx/5xx, bad JSON
+except urllib.error.HTTPError as e:
+    fail(f"query error (HTTP {e.code})")
+except Exception as e:  # network, bad JSON
     fail(f"query error ({type(e).__name__})")
 
 # No series = no billed time in the window (scaled to zero all day) — that is a real 0, not blindness:

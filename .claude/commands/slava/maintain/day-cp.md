@@ -855,12 +855,14 @@ echo "funnel_previous_row=${FUNNEL_PREV:-none}"
 # Strip any trailing blank line before reading the tail — an empty last line never
 # equals today's date, which would otherwise defeat the dedup below on every run.
 LAST_CSV_DATE=$(grep -v '^[[:space:]]*$' "$CSV_FILE" 2>/dev/null | tail -1 | cut -d, -f1)
-if [ -n "$LAST_CSV_DATE" ]; then
-  LAST_CSV_EPOCH=$(date -j -f "%Y-%m-%d" "$LAST_CSV_DATE" +%s 2>/dev/null || date -d "$LAST_CSV_DATE" +%s 2>/dev/null)
-  if [ -n "$LAST_CSV_EPOCH" ]; then
-    STALE_DAYS=$(( ( $(date +%s) - LAST_CSV_EPOCH ) / 86400 ))
-    [ "$STALE_DAYS" -gt 2 ] && echo "⚠ FUNNEL CSV STALE: $STALE_DAYS days since last row ($LAST_CSV_DATE) — check this append is actually firing"
-  fi
+# Rows are written by /day runs that include this half, so a day without one has no row and that is normal, not a fault.
+# The fault is a run that wrote none: the last such run of an earlier day is newer than the last row.
+FUNNEL_REPORTS="${KANBAN_DAY_DIR:-$HOME/.claude-day}/reports"
+PREV_RUN_DATE=$(grep -l '"cp\.' "$FUNNEL_REPORTS"/*.json 2>/dev/null | sed 's|.*/||' | grep -oE '^[0-9]{4}-[0-9]{2}-[0-9]{2}' | awk -v t="$(date -u +%Y-%m-%d)" '$0 < t' | sort | tail -1)
+if [ ! -d "$FUNNEL_REPORTS" ]; then
+  echo "⚠ FUNNEL CSV STALE: not checked, $FUNNEL_REPORTS is missing"
+elif [ -n "$PREV_RUN_DATE" ] && [[ ! "$LAST_CSV_DATE" =~ ^[0-9]{4}- || "$PREV_RUN_DATE" > "$LAST_CSV_DATE" ]]; then
+  echo "⚠ FUNNEL CSV STALE: /day ran on $PREV_RUN_DATE but the last row is ${LAST_CSV_DATE:-missing} — this append did not fire"
 fi
 if [[ "$FUNNEL_SIGNUPS" =~ ^[0-9]+$ ]] && [[ "$FUNNEL_STORY_USERS" =~ ^[0-9]+$ ]] && [[ "$FUNNEL_POSITION_USERS" =~ ^[0-9]+$ ]] && [[ "$FUNNEL_AGREEMENTS" =~ ^[0-9]+$ ]]; then
   TODAY_ROW="$(date -u +%Y-%m-%d)"
