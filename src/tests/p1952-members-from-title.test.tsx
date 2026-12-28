@@ -14,12 +14,13 @@ const h = vi.hoisted(() => ({
   add: vi.fn(),
   authors: vi.fn(),
   search: vi.fn(),
+  letInAll: vi.fn(),
 }));
 vi.mock('@/app/data/chat-service', () => ({ searchPeople: h.search, getConversation: vi.fn() }));
 vi.mock('@/app/data/contact-code-service', async (orig) => ({ ...(await orig<object>()), findProfileByHandle: vi.fn() }));
 vi.mock('@/app/data/meeting-people-service', () => ({ getNeverAddedIds: vi.fn(async () => []), getMeetingMemberIds: h.members, addMeetingPerson: vi.fn() }));
 vi.mock('@/app/data/meeting-service', () => ({
-  getMeetingInfo: h.info, leaveMeeting: vi.fn(), makeNewMeetingLink: vi.fn(), sendMeetingInvite: vi.fn(), meetingUrl: (c: string) => `https://x.test/m/${c}`,
+  getMeetingInfo: h.info, letInAll: h.letInAll, leaveMeeting: vi.fn(), makeNewMeetingLink: vi.fn(), sendMeetingInvite: vi.fn(), meetingUrl: (c: string) => `https://x.test/m/${c}`,
 }));
 vi.mock('@/app/data/group-service', () => ({
   addGroupPeople: h.add, removeFromGroup: vi.fn(), getGroupCreator: vi.fn(async () => null), renameGroup: vi.fn(), createGroup: vi.fn(), circleEventTexts: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock('@/auth', () => ({ useAuth: () => ({ session: { user: { id: 'p-me' } } }
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 import { ConversationHeader, type HeaderActions } from '@/app/pages/chat/ConversationHeader';
+import { admitEveryone, resetMeetingWaitingStore } from '@/app/pages/chat/meeting/meeting-waiting-store';
 import { meetingInfoChanged } from '@/app/pages/chat/meeting/use-meeting-info';
 import { MEMBERSHIP_SETTLE_MS, useMembershipLines } from '@/app/pages/chat/group/use-membership-lines';
 import type { ChatMessage, ChatSummary } from '@/app/data/chat-service';
@@ -117,6 +119,19 @@ describe('P1952: Add people in the Members list', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(await screen.findByText('Ana Test')).toBeInTheDocument();
     expect(screen.getByTestId('group-members')).toBeInTheDocument();
+    // Keyboard focus is back inside the list, not dropped on the page.
+    await waitFor(() => expect(screen.getByTestId('group-members').contains(document.activeElement)).toBe(true));
+  });
+
+  it('opened from the menu, closing the list does not send focus to the title', async () => {
+    render(ui(circle('Trip')));
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Members' }));
+    await screen.findByTestId('group-members');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('group-members')).toBeNull());
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(titleButton()).not.toHaveFocus();
   });
 
   it('anyone else sees no Add people', async () => {
@@ -125,6 +140,18 @@ describe('P1952: Add people in the Members list', () => {
     await userEvent.click(titleButton());
     await screen.findByText('Ben Test');
     expect(screen.queryByRole('button', { name: 'Add people' })).toBeNull();
+  });
+});
+
+describe('P1952: the count follows the host letting someone in', () => {
+  it('reads again after an admit', async () => {
+    resetMeetingWaitingStore();
+    render(ui(circle('Trip')));
+    await screen.findByText('2 members');
+    h.info.mockResolvedValue(info(3));
+    h.letInAll.mockResolvedValue([{ profile: 'p-ana', result: 'ok' }]);
+    await act(() => admitEveryone('g1'));
+    expect(await screen.findByText('3 members')).toBeInTheDocument();
   });
 });
 
@@ -151,5 +178,16 @@ describe('P1952: the count follows the chat’s own lines', () => {
     expect(await screen.findByText('4 members')).toBeInTheDocument();
     await wait();
     expect(h.info).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts a line written just before the newest message but delivered after the load', async () => {
+    const msg = (id: string, at: string) => ({ id, systemKind: null, body: 'hi', createdAt: at }) as unknown as ChatMessage;
+    const loaded = [msg('a', '2026-01-01T00:00:00Z'), msg('b', '2026-01-05T00:00:00.200Z')];
+    const tree = (messages: ChatMessage[]) => <><Probe messages={messages} /><MemoryRouter><ConversationHeader chat={circle('Trip')} blocked={false} actions={actions} /></MemoryRouter></>;
+    const view = render(tree(loaded));
+    await screen.findByText('2 members');
+    h.info.mockResolvedValue(info(3));
+    view.rerender(tree([loaded[0] as ChatMessage, line('c', 'added', '2026-01-05T00:00:00.100Z'), loaded[1] as ChatMessage]));
+    expect(await screen.findByText('3 members')).toBeInTheDocument();
   });
 });

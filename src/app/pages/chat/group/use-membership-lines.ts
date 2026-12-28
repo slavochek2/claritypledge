@@ -26,7 +26,7 @@ export function useMembershipLines(chat: Pick<ChatSummary, 'conversationId' | 'k
   const conversationId = chat.kind === 'circle' && !embedded ? chat.conversationId : null;
   const ready = conv.status === 'ready';
   const messages = conv.server;
-  /** The lines seen so far and the newest message time at load; null until the chat has loaded. */
+  /** The lines seen so far and the oldest message time at load (older pages are older still); null until the chat has loaded. */
   const known = useRef<{ id: string; since: number; seen: Set<string> } | null>(null);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -34,7 +34,8 @@ export function useMembershipLines(chat: Pick<ChatSummary, 'conversationId' | 'k
     if (!conversationId || !ready) return;
     const lines = messages.filter(changesMembers);
     if (known.current?.id !== conversationId) {
-      const since = messages.reduce((t, m) => Math.max(t, Date.parse(m.createdAt) || 0), 0);
+      const oldest = Math.min(...messages.map((m) => Date.parse(m.createdAt)));
+      const since = Number.isFinite(oldest) ? oldest : 0;
       known.current = { id: conversationId, since, seen: new Set(lines.map((m) => m.id)) };
       return;
     }
