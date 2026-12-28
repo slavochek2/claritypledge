@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: change-request
 drafted_by: opus
 exec_model: sonnet
@@ -98,14 +98,19 @@ New: pressing a call line never rings anyone without a second, explicit press.
 
 ## Acceptance Criteria
 
-- [ ] Pressing a direct call line opens the box and does not ring, for all five direct outcomes, read by the caller and by the person called.
-- [ ] Call rings once, as audio from an audio line and as video from a video line.
-- [ ] Cancel, Escape and a press outside close the box without ringing.
-- [ ] The title shows the person's name, and "Video call" for a video line.
-- [ ] Group lines, and lines on iPhone and iPad, still open nothing and ring no one.
-- [ ] The header buttons and "Call again" still ring at once.
-- [ ] The two P1711 tests that expect one press to ring now expect the box first; the other P1711 call-line tests pass unchanged.
-- [ ] The box is checked in a browser at 320px, 375px and desktop, with a long name.
+- [x] Pressing a direct call line opens the box and does not ring, for all five direct outcomes, read by the caller and by the person called.
+- [x] Call rings once, as audio from an audio line and as video from a video line.
+- [x] Cancel, Escape and a press outside close the box without ringing.
+- [x] The title shows the person's name, and "Video call" for a video line.
+- [x] Group lines, and lines on iPhone and iPad, still open nothing and ring no one.
+- [x] The header buttons and "Call again" still ring at once.
+- [x] The two P1711 tests that expect one press to ring now expect the box first; the other P1711 call-line tests pass unchanged.
+- [x] The box is checked in a browser at 320px, 375px and desktop, with a long name.
+
+## Review leftovers (not fixed)
+
+- After Cancel or Escape, keyboard focus goes to the top of the page, not back to the call line (MEDIUM, Codex). The shared `ConfirmDialog` would need an `onCloseAutoFocus` pass-through.
+- The iPad case was checked with a throwaway test on the final code; no permanent test covers it.
 
 ## Next Steps
 
