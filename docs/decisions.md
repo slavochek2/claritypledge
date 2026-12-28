@@ -6,6 +6,18 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-28 [product]: No third lane for feelings, and no "did you feel understood?" question after a session. Founder decision
+
+**Context:** The product shows two lanes: agreement (points) and cognitive understanding (stories). The founder asked whether feelings deserve a third, picked by people in a meeting or guessed by agents.
+**Decision:** No third lane. A feeling that is part of what someone meant stays inside the story: explaining it back is cognitive understanding, and the speaker can say what was missed. Feeling it with them is emotional understanding, which has no procedure to confirm it and stays out of scope ([definitions.md](definitions.md) §Types of Understanding).
+**Alternatives rejected:**
+- People pick feelings in a meeting: a third thing to track, and a list invites the polite answer.
+- Agents guess feelings: puts a guess where the product promises confirmation. Same line as the letter rule that emotions are asked from the author, never invented.
+- A closing question or slider, "how much did you feel understood?" (the agent proposed the question, the founder objected): after a session of rating cognitive understanding, it changes the subject at the end and is easily mistaken for the same question. "Understood" is the word that hides three meanings, so the answer could not be interpreted. A slider would also look like the understanding score while having no check behind it.
+**Consequences:** Nothing to build. UNTESTED: that leaving feelings out of the measurement loses nothing people need.
+**Reopen if:** in open conversations after sessions, several people who confirmed they were cognitively understood say, unprompted, that they still wanted the other person to feel what they felt.
+**References:** [story-point-model.md](story-point-model.md) · [research-programme.md](research-programme.md) (the affect-first listening rival, still undetermined) · [P1016](../features/done/2026-06-10/p1016_clarity_meeting_terms.md) (self-rated emotional scales rejected)
+
 ## 2026-12-28 [process]: A daily check raises a card only for what it can tell apart from normal, and a review report names the model that ran (784d794ee)
 
 **Context:** The /day run of 2026-12-28 raised 24 items. Several were normal states read as faults: a day without a /day run (no funnel row), an opt-out from event invitations (reported as "blocks service mail"), an ignored `deno.lock` (kept a finished worktree), generated Android files (failed lint), one failed answer from the monitoring API. An earlier fix session had recorded the funnel gap as accepted on 2026-12-22, but its text changes with each gap, so that verdict never matched again.
@@ -2860,7 +2872,7 @@ leak, since the target's own successful path can clear the evidence.
 **Consequences:**
 - goals.md §Current bet and lean-canvas §Channels are updated through /docs-strategy-update.
 - A spec is needed for the Listening Game inside the call.
-**References:** [p1711](../features/p1711_in_app_calls_in_rooms_step_two.md) · P1709 · [p1708](../features/p1708_prepare_friction_feel_the_gap_first.md) · 2026-11-17, 2026-11-06 [product]
+**References:** [p1711](../features/p1711_in_app_calls_in_rooms_step_two.md) · P1709 · [p1708](../features/archive/p1708_prepare_friction_feel_the_gap_first.md) · 2026-11-17, 2026-11-06 [product]
 
 ---
 
