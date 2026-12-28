@@ -103,6 +103,12 @@ test('where the call sounds and what it records', async ({ browser }) => {
       const md = navigator.mediaDevices; const real = md.getUserMedia.bind(md);
       md.getUserMedia = (c) => real(c?.audio ? { ...c, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } } : c);
     }, WAY === 'music');
+    // Every connection the page makes, so a lost-headset round can read what the phone itself sends.
+    await phone.evaluate(() => {
+      const w = window as unknown as { p1942pcs: RTCPeerConnection[]; RTCPeerConnection: typeof RTCPeerConnection };
+      w.p1942pcs = [];
+      w.RTCPeerConnection = new Proxy(w.RTCPeerConnection, { construct(T, a) { const pc = Reflect.construct(T, a) as RTCPeerConnection; w.p1942pcs.push(pc); return pc; } });
+    });
     await probe('before the call');
     await tap('[data-testid="chat-call-control"]');
     await phone.waitForSelector('[data-testid="call-screen"]', { timeout: 60_000 });
@@ -247,9 +253,24 @@ test('where the call sounds and what it records', async ({ browser }) => {
         try {
           await pause(12_000);
           await probe(`round ${round}, headset lost`, ['report'], 300);
-          const sound = await loudest(mac, 1500); // even a quiet room is never exactly 0
-          console.log(`[P1942 lost] round ${round}: the other side receives ${sound}`);
-          lost.push(sound === 0 ? 1 : await phone.evaluate(async () => {
+          // The Mac speaks beside the phone: a quiet room can come out of the phone's noise removal as exactly 0.
+          const sent = () => phone.evaluate(async () => {
+            const out: string[] = [];
+            for (const pc of (window as unknown as { p1942pcs: RTCPeerConnection[] }).p1942pcs) for (const x of pc.getSenders()) {
+              if (x.track?.kind !== 'audio') continue;
+              const t = x.track; const all = [...(await x.getStats()).values()] as Record<string, unknown>[];
+              const src = all.find((e) => e.type === 'media-source'); const rtp = all.find((e) => e.type === 'outbound-rtp');
+              out.push(`${pc.connectionState} track ${t.readyState}${t.muted ? ' muted' : ''}${t.enabled ? '' : ' off'} "${t.label}" level ${src?.audioLevel} energy ${src?.totalAudioEnergy} of ${src?.totalSamplesDuration} s, bytes ${rtp?.bytesSent}`);
+            }
+            return out.join(' | ');
+          });
+          const before = await sent();
+          const voice = spawn('say', ['-r', '170', 'One two three four five, this is a test of the microphone, six seven eight nine ten.']);
+          await pause(500);
+          const [sound, during] = await Promise.all([loudest(mac, 3500), pause(1500).then(sent)]);
+          voice.kill();
+          console.log(`[P1942 lost] round ${round}: the other side receives ${sound}\n    before ${before}\n    during ${during}\n    after  ${await sent()}`);
+          lost.push(sound < 0.01 ? 1 : await phone.evaluate(async () => {
             const a = await (window as unknown as { Capacitor: { Plugins: { StoreShell: { getCallSound: () => Promise<{ split?: boolean; mic?: string }> } } } }).Capacitor.Plugins.StoreShell.getCallSound();
             return a.split === false && typeof a.mic === 'string' ? 0 : 1;
           }));

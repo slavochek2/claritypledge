@@ -247,7 +247,7 @@ describe('P1942 a headset lost during the split', () => {
     try {
       await pickCallSound('mic', 'usb');
       setCallSound.mockClear();
-      const opens = gum.getMockImplementation()!;
+      const opens = gum.getMockImplementation() as (c?: unknown) => Promise<unknown>;
       let failures = 3; // the opening, and both ways back
       gum.mockImplementation(async (c: unknown) => { if (failures-- > 0) throw new DOMException('busy', 'NotReadableError'); return opens(c); });
       h.emit?.(lost);
@@ -266,7 +266,7 @@ describe('P1942 a headset lost during the split', () => {
     try {
       await pickCallSound('mic', 'usb');
       setCallSound.mockClear();
-      const opens = gum.getMockImplementation()!;
+      const opens = gum.getMockImplementation() as (c?: unknown) => Promise<unknown>;
       let failures = 3;
       gum.mockImplementation(async (c: unknown) => { if (failures-- > 0) throw new DOMException('busy', 'NotReadableError'); return opens(c); });
       h.emit?.(lost);
@@ -284,7 +284,7 @@ describe('P1942 a headset lost during the split', () => {
     try {
       await pickCallSound('mic', 'usb');
       setCallSound.mockClear();
-      const opens = gum.getMockImplementation()!;
+      const opens = gum.getMockImplementation() as (c?: unknown) => Promise<unknown>;
       const late = newTrack([]);
       let answer = () => {};
       gum.mockImplementationOnce(() => new Promise((r) => { answer = () => r(new MediaStream([late as unknown as MediaStreamTrack])); })).mockImplementation(opens);
