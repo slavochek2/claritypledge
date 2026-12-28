@@ -165,6 +165,7 @@ third request and 83 KB a page.)
 | List reads | a call of 4: (1 + 2 + 3) by people already in it + 3 by those joining = 9; 9 / 4 = 2.3 per person | 300 x 9 = 2,700 a month; 2,700 / 730 = 3.7 | live call test, 3 people: (1 + 2) + 2 = 5 |
 | Requests | 2.3 x 2 = 4.6 per call | 2,700 x 2 = 5,400 a month; 5,400 / 730 = 7.4 | 5 x 2 = 10 |
 | Egress | 2.3 x 39 KB = 90 KB per call | 2,700 x 39 KB = 105 MB a month; 105 / 730 = 0.14 MB | 5 x 1.5 KB = 7.5 KB |
+| Reconnects | 0 reads for anyone back within a minute; at most 1 read a minute per person after that, asserted in `src/tests/p1947-name-follows-people.test.ts` | at most the joins above again, if everyone is away over a minute once: 2,700 / 730 = 3.7 list reads | 0 |
 | Log lines | 0; a failed read is not retried | 0 | 0 |
 | Test accounts | none | 0 | integration file 4 + 24 + 3 guests = 31 made and deleted; browser file 3 |
 | Call minutes (LiveKit) | 0 new | 0 | 3 people x 1 minute = 3, only with `P1947_LIVE=1` |

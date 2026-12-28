@@ -6,7 +6,7 @@ import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
 
 const tile = (identity: string, isLocal = false) => ({ identity, name: identity, isLocal, isSpeaking: false, micMuted: false, video: null });
 const inCall = (id: string, ...others: string[]) =>
-  fakeCtx({ conversationId: id, call: fakeCall({ status: 'connected', tiles: [tile('me', true), ...others.map((o) => tile(o))] }) } as never);
+  fakeCtx({ conversationId: id, call: fakeCall({ status: 'in-call', tiles: [tile('me', true), ...others.map((o) => tile(o))] }) } as never);
 
 describe('useNameFollowsPeople', () => {
   const refresh = vi.fn(async () => null);
@@ -16,7 +16,7 @@ describe('useNameFollowsPeople', () => {
   afterEach(() => vi.useRealTimers());
   const settle = () => vi.advanceTimersByTime(1000);
 
-  it('reads the list once when somebody joins, not again while they talk or leave, and again when they come back', () => {
+  it('reads the list once when somebody joins, not again while they talk or leave, and again when they come back after more than a minute', () => {
     const { rerender } = mount(inCall('m1'));
     settle();
     expect(refresh).not.toHaveBeenCalled(); // alone
@@ -25,12 +25,26 @@ describe('useNameFollowsPeople', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
     for (const c of [inCall('m1', 'anna'), inCall('m1')]) { rerender({ c }); settle(); }
     expect(refresh).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(61_000);
     rerender({ c: inCall('m1', 'anna') });
     settle();
     expect(refresh).toHaveBeenCalledTimes(2);
     rerender({ c: inCall('m1', 'anna', 'ben') });
     settle();
     expect(refresh).toHaveBeenCalledTimes(3);
+  });
+
+  it('makes no more reads however often a connection drops and comes back: theirs, or our own', () => {
+    const { rerender } = mount(inCall('m1', 'anna', 'ben'));
+    settle();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 10; i++) {
+      for (const c of [inCall('m1', 'ben'), inCall('m1', 'anna', 'ben'), null, inCall('m1', 'anna', 'ben')]) {
+        rerender({ c });
+        vi.advanceTimersByTime(20_000);
+      }
+    }
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it('makes one read of several people let in together', () => {
