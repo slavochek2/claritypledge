@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 470
 severity: high
@@ -10,8 +10,16 @@ exec_model: opus
 exec_effort: medium
 tags: [calls, android, bluetooth, hang-up]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
+root_cause: "the store-app hook was given the engine's leave, not the red button's, so no hang_up was sent and the direct flow kept the call"
+reproduce_artifact:
+  test_file: src/tests/p1949-headset-hang-up.test.tsx
+  root_cause: "call-provider.tsx passed call.leave to useCallSignals; directRef kept the call, so ring returned silently"
+  confidence: high
+  surfaces_in_scope: [android-system-hang-up]
+  surfaces_deferred: []
+  reproduced_at: 2026-12-28
 ---
 
 # P1949: After a headset hangs up a call, the call buttons do nothing and the other person stays in the call
@@ -83,8 +91,12 @@ Give the store-app hook the provider's own `leave` (from `useAfterLeave`) instea
 
 ## Acceptance Criteria
 
-- [ ] After a system hang-up in an answered one-to-one, one hang-up is sent to the server and the call ends for both.
-- [ ] Call in the same chat rings again right after.
-- [ ] A system hang-up in a group call only leaves it, and no hang-up is sent.
-- [ ] A phone call answered meanwhile still only holds the Clarity call.
+- [x] After a system hang-up in an answered one-to-one, one hang-up is sent to the server and the call ends for both.
+- [x] Call and Video call in the same chat ring again right after.
+- [x] A system hang-up in a group call only leaves it, and no hang-up is sent.
+- [x] A phone call answered meanwhile still only holds the Clarity call.
 - [ ] On the S22 with a Bluetooth headset: hang up from the headset, the other side's call ends, and Call works at once.
+
+## Evidence
+
+`src/tests/p1949-headset-hang-up.test.tsx` drives the real call provider with the phone's event. Before the fix, 2 of 4 failed: Call and Video call did not ring again. The group-call and phone-call controls passed before and after.

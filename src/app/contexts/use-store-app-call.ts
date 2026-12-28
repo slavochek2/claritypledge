@@ -23,7 +23,8 @@ interface Args {
   toggleMute: () => unknown;
   /** Accept was pressed on the page's own card (Android's microphone question may now pause the app). */
   answering?: boolean;
-  /** Leaves the call (Android ended it from outside the page). */
+  /** Android ended the call from outside the page (a headset's hang-up): the red button's leave, so a one-to-one ends for
+   *  both and the direct flow lets go of it (P1949). The engine's own leave would do neither. */
   leave?: () => unknown;
 }
 

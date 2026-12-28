@@ -195,8 +195,9 @@ export function useAfterLeave(
   const { leave: leaveCall, muted } = call;
   const leave = useCallback(async (opts?: { afterLeave?: boolean }) => {
     ++attempt.current; // review round 13 (Gemini 1): a switch still waiting on the old call's leave does not join after this
-    // P1920: every caller of this leave is a red button, which ends a direct call for both ('ended', with no leave
-    // screen: there is nothing to rejoin). 'left' remains only for a join into a call answered on another device (D8).
+    // P1920: every caller of this leave is a red button, or a hang-up from the phone or its headset (P1949), which ends a
+    // direct call for both ('ended', with no leave screen: there is nothing to rejoin). 'left' remains only for a join into a
+    // call answered on another device (D8).
     const was = directCallId;
     const kept = leaveDirect('hang-up');
     if (opts?.afterLeave && conversationId && callBusy(status) && kept !== 'ended') {

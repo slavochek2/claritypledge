@@ -333,7 +333,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   // D16-D23: a direct call rings first and connects only after the answer.
   const { direct, askJoin, declineJoin, opening, shownCall } = useDirectWiring(call, start, setScreenOpen, attempt, { account, accessToken: session?.access_token ?? null, busy, endedByServer, quietEnd });
-  useCallSignals(direct, call, conversationId, call.leave);
   const { ring: ringDirect, closeOutgoing, leaveDirect } = direct;
   const ring = useRing(busy, conversationId, call.status, direct.outgoing, ringDirect, setScreenOpen, attempt);
 
@@ -357,6 +356,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // P1777 D3: a Leave pressed on the call screen keeps the screen, with Rejoin (use-after-leave.ts).
   const { left: leftCall, rejoin, closeLeft, leave, forgetWish } = useAfterLeave(call, running, readChat, tryStartRoom, screenOpen, account, conversationId, attempt, closeOutgoing, direct, dismiss);
   useEffect(() => { forgetWishRef.current = forgetWish; }, [forgetWish]);
+  useCallSignals(direct, call, conversationId, leave); // P1949: the red button's leave, never the engine's alone
 
   // The screen closes once nothing is open any more (ended, left, declined and closed).
   // D24: an abnormal end shows on the call screen with OK, so the screen stays open until it is dismissed.
