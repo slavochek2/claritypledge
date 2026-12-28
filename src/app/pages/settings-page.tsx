@@ -5,6 +5,7 @@
  */
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
+import { AppVersionLine } from "@/app/components/settings/app-version-line";
 import { EmailsSection } from "@/app/components/settings/emails-section";
 import { LogOutEverywhere } from "@/app/components/settings/log-out-everywhere";
 import { useAuth } from "@/auth";
@@ -121,6 +122,15 @@ function OwnSections({ user }: { user: { id: string } | null }) {
       <EmailsSection userId={user.id} />
       {hasReports && <YourReportsSection userId={user.id} />}
       <LogOutEverywhere userId={user.id} />
+    </>
+  );
+}
+
+function DangerZoneHeading() {
+  return (
+    <>
+      <h2 className="text-sm font-semibold mb-1 text-destructive">Danger zone</h2>
+      <p className="text-xs text-muted-foreground mb-3">Deleting your account can&apos;t be undone.</p>
     </>
   );
 }
@@ -488,8 +498,7 @@ export function SettingsPage() {
 
       {/* P520: Account deletion */}
       <div className="mt-12 rounded-lg border border-destructive/40 p-4">
-        <h2 className="text-sm font-semibold mb-1 text-destructive">Danger zone</h2>
-        <p className="text-xs text-muted-foreground mb-3">Deleting your account can&apos;t be undone.</p>
+        <DangerZoneHeading />
 
         {!showDeleteConfirm ? (
           <button
@@ -577,6 +586,8 @@ export function SettingsPage() {
         {/* P524: withdraw sits below deletion, so the caption above Delete stays next to it (founder, P1815 UAT) */}
         {user?.hasPledged && <WithdrawPledge slug={user.slug} refreshProfile={refreshProfile} />}
       </div>
+
+      <AppVersionLine />
     </PageFrame>
   );
 }

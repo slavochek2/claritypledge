@@ -7,6 +7,7 @@ import { SettingsPage } from "./settings-page";
 import * as auth from "@/auth";
 import * as api from "@/app/data/api";
 import type { Profile } from "@/app/types";
+import { __resetStoreAppForTests } from "@/lib/store-app";
 
 // Mock modules
 vi.mock("@/auth");
@@ -76,6 +77,21 @@ describe("SettingsPage", () => {
       </MemoryRouter>
     );
   };
+
+  it("ends with the installed version inside the Android app", () => {
+    sessionStorage.setItem("cp_store_app", JSON.stringify({ shell: "capacitor", version: "1.6" }));
+    __resetStoreAppForTests();
+    try {
+      vi.spyOn(auth, "useAuth").mockReturnValue(createAuthMock({ user: mockProfile, sessionUserId: mockProfile.id }));
+      renderSettingsPage();
+      const line = screen.getByText("ClarityPledge for Android 1.6");
+      const danger = screen.getByText("Danger zone");
+      expect(danger.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      sessionStorage.removeItem("cp_store_app");
+      __resetStoreAppForTests();
+    }
+  });
 
   describe("Route Protection", () => {
     it("should show loading state while auth is loading", () => {
