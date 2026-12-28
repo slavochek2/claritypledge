@@ -94,7 +94,7 @@ async function micFor(split: boolean, tries = 1): Promise<boolean> {
   return reopenMic(micReleased, () => {
     setMicRaw(before && mine === callNo);
     rememberDevice('mic', pinned);
-  }, tries);
+  }, () => mine !== callNo, tries);
 }
 
 /** Until Android reports that nothing records, at most 2 seconds. */

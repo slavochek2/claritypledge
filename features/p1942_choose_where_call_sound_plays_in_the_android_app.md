@@ -136,6 +136,7 @@ Same phone, headset and Lark, in real two-person calls, picking from the menu.
 **Known limitations** (small, from the last review round, written down and not fixed):
 - When some part of the page refuses to let its microphone go, a pick fails and the "no voice processing" setting can stay on until the next pick or the end of the call.
 - While Android names no output, another microphone cannot be picked: the error shows.
+- If Android named no output at all after a lost headset, and reported nothing later, the call would keep the microphone without echo removal while on the phone's speaker. Not seen on the phone.
 - Another app's call answered in the few seconds a switch takes may make the switch fail instead of holding Clarity at once (not reproduced).
 
 ## Invariants

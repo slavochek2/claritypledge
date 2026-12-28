@@ -278,6 +278,45 @@ describe('P1942 a headset lost during the split', () => {
     }
   });
 
+  it('a call that ends between two tries opens no microphone again', async () => {
+    vi.useFakeTimers();
+    try {
+      await pickCallSound('mic', 'usb');
+      gum.mockImplementation(async () => { throw new DOMException('busy', 'NotReadableError'); });
+      gum.mockClear();
+      silenceEnds.mockClear();
+      h.emit?.(lost);
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      expect(gum).toHaveBeenCalledTimes(1);
+      stop();
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(gum).toHaveBeenCalledTimes(1);
+      expect(silenceEnds).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('no opening ever answers: the call is told, and the next pick is not stuck behind it', async () => {
+    vi.useFakeTimers();
+    try {
+      await pickCallSound('mic', 'usb');
+      const opens = gum.getMockImplementation() as (c?: unknown) => Promise<unknown>;
+      gum.mockImplementation(() => new Promise(() => {}));
+      silenceEnds.mockClear();
+      setCallSound.mockClear();
+      h.emit?.(lost);
+      await act(() => vi.advanceTimersByTimeAsync(35_000));
+      expect(silenceEnds).toHaveBeenCalled();
+      gum.mockImplementation(opens);
+      const picked = pickCallSound('speaker', 'speaker');
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      expect(await picked).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('an opening that never answers counts as failed, and what it gives later is let go', async () => {
     vi.useFakeTimers();
     try {

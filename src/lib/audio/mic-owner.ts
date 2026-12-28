@@ -120,14 +120,15 @@ function silence(): { stream: MediaStream; end: () => void } | null {
  * keeps the old route. Every consumer holds silence meanwhile. `released` waits until the device is free. When it does not
  * open, `undo` puts back what the opening before was made with, and that is opened; when nothing opens, the silence ends and
  * the call says its microphone is lost. `tries`: openings, 2 seconds apart, before that. The silence lasts through all of
- * them: once it ends the call library mutes the track, and a microphone opened later would send nothing.
+ * them: once it ends the call library mutes the track, and a microphone opened later would send nothing. `over`: the call
+ * has ended, so nothing is opened any more.
  */
-export async function reopenMic(released: () => Promise<void>, undo: () => void, tries = 1): Promise<boolean> {
+export async function reopenMic(released: () => Promise<void>, undo: () => void, over: () => boolean, tries = 1): Promise<boolean> {
   const gap = silence();
   if (!gap || !(await moveMic(async () => gap.stream))) return false;
   await released();
-  const open = () => moveMic(() => inTime(openWithWish('mic')));
-  for (let left = tries; left > 0; left--) {
+  const open = async () => !over() && moveMic(() => inTime(openWithWish('mic')));
+  for (let left = tries; left > 0 && !over(); left--) {
     if (await open()) return true;
     if (left > 1) await new Promise((r) => setTimeout(r, 2000));
   }
