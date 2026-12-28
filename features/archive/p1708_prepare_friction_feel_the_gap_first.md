@@ -1,5 +1,6 @@
 ---
-status: week
+status: rejected
+superseded_by: p1948
 type: comment
 rank: 350
 workstream: onboarding

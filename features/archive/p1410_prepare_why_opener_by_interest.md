@@ -1,5 +1,6 @@
 ---
-status: backlog
+status: rejected
+superseded_by: p1948
 type: story
 rank: 313
 workstream: events
