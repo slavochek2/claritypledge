@@ -1,9 +1,12 @@
 package com.claritypledge.app;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import org.junit.Test;
 
 /** P1942: which Android device is which entry of the call's lists. */
@@ -18,6 +21,20 @@ public class CallSoundTest {
     public void aUsbReceiverIsAMicrophoneAndNeverAnOutput() {
         assertEquals(CallSound.USB, CallSound.inputId(AudioDeviceInfo.TYPE_USB_DEVICE));
         assertNull(CallSound.outputId(AudioDeviceInfo.TYPE_USB_DEVICE));
+    }
+
+    @Test
+    public void anotherAppsCallHoldsTheSplitUntilItEnds() {
+        assertTrue(CallSound.otherCall(AudioManager.MODE_IN_CALL, false, false));
+        assertTrue(CallSound.otherCall(AudioManager.MODE_IN_COMMUNICATION, false, true));
+        assertTrue(CallSound.otherCall(AudioManager.MODE_IN_COMMUNICATION, true, false));
+        assertFalse(CallSound.otherCall(AudioManager.MODE_NORMAL, true, true));
+    }
+
+    @Test
+    public void ourOwnWayOutOfTheSplitAndARingAreNotAnotherCall() {
+        assertFalse(CallSound.otherCall(AudioManager.MODE_IN_COMMUNICATION, false, false));
+        assertFalse(CallSound.otherCall(AudioManager.MODE_RINGTONE, false, true));
     }
 
     @Test

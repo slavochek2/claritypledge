@@ -6,6 +6,7 @@ import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.media.AudioRecordingConfiguration;
+import android.media.MediaRecorder;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -24,8 +25,8 @@ import java.util.function.Consumer;
  * Android's calling system (Telecom) gives a call ONE device for both directions: the headset's sound comes with the
  * headset's microphone. Measured on a Galaxy S22 Ultra, 2026-12-27. So the headset with any other microphone (`split`)
  * takes the call out of Telecom, and its sound plays there as media. The page must first open its microphone without voice
- * processing, or the web view asks for the headset's microphone again. Telecom no longer holds such a call for a phone
- * call, so the audio mode is watched instead.
+ * processing, or the web view asks for the headset's microphone again. Telecom no longer holds such a call for another
+ * one, so the audio mode is watched instead.
  *
  * Main thread only.
  */
@@ -51,6 +52,8 @@ final class CallSound {
     private final AudioManager am;
     private boolean split;
     private boolean held;
+    /** The last choice was reached; false while one is under way. */
+    private boolean settled;
     private int clears;
     private int asked;
     private int nextAsk;
@@ -101,7 +104,7 @@ final class CallSound {
         };
         AudioManager.OnModeChangedListener mode = this::modeChanged;
         AudioManager.OnCommunicationDeviceChangedListener route = d -> {
-            if (split && d != null && HEADSET.equals(inputId(d.getType())) && clears++ < MAX_CLEARS) am.clearCommunicationDevice();
+            if (split && !held && d != null && HEADSET.equals(inputId(d.getType())) && clears++ < MAX_CLEARS) am.clearCommunicationDevice();
             changed();
         };
         am.registerAudioDeviceCallback(devices, main);
@@ -116,15 +119,31 @@ final class CallSound {
         };
     }
 
-    /** Outside Telecom a phone call holds the Clarity call through this: answered it is held, ended it comes back. */
+    /** Outside Telecom another call holds the Clarity call through this: answered it is held, ended it comes back. */
     private void modeChanged(int mode) {
-        boolean phoneCall = mode == AudioManager.MODE_IN_CALL;
-        if (live == this && phoneCall != held && (split || held)) {
-            held = phoneCall;
-            Log.i(CallRing.TAG, "split sound: phone call " + (held ? "answered, hold" : "ended, resume"));
+        boolean other = otherCall(mode, held, split && settled && recordsRaw());
+        if (live == this && other != held && (split || held)) {
+            held = other;
+            Log.i(CallRing.TAG, "split sound: another call " + (held ? "answered, hold" : "ended, resume"));
             StoreShellPlugin.emitCallHold(held);
         }
         changed();
+    }
+
+    /**
+     * Whether another app's call has the phone. A phone call has a mode of its own. A WhatsApp call uses the one our web view
+     * uses too, when it opens its processed microphone on the way out of the split; the raw one is closed by then. So that
+     * mode counts only while the split still records raw, and, once held, until the mode is gone.
+     */
+    static boolean otherCall(int mode, boolean held, boolean splitRecording) {
+        return mode == AudioManager.MODE_IN_CALL || (mode == AudioManager.MODE_IN_COMMUNICATION && (held || splitRecording));
+    }
+
+    private boolean recordsRaw() {
+        for (AudioRecordingConfiguration r : am.getActiveRecordingConfigurations()) {
+            if (r.getClientAudioSource() == MediaRecorder.AudioSource.MIC) return true;
+        }
+        return false;
     }
 
     /** Moves the call. Answers true once Android has reported the asked devices for a while, false when it never did. */
@@ -133,6 +152,7 @@ final class CallSound {
         int mine = ++asked;
         if (held || (wantSplit && !HEADSET.equals(output)) || nameOf(output) == null) { done.accept(false); return; }
         split = wantSplit;
+        settled = false;
         clears = 0;
         nextAsk = 0;
         if (split) CallConnection.endCurrent();
@@ -146,10 +166,9 @@ final class CallSound {
         boolean right = output.equals(output()) && (!split || !HEADSET.equals(mic()));
         if (!right) ask(output, n);
         int now = right ? steady + 1 : 0;
-        CallConnection c = CallConnection.current();
-        Log.i(CallRing.TAG, "sound: want " + output + (split ? " split" : "") + ", step " + n + ": " + output() + " mic " + mic() + " mode " + am.getMode()
-            + " telecom " + (c == null ? "none" : c.getCallAudioState() == null ? "no state" : "yes"));
         if (now >= STEADY || n >= STEPS) {
+            settled = now >= STEADY;
+            if (!settled) Log.w(CallRing.TAG, "sound: refused " + output + (split ? " split" : "") + ", is " + output() + " mic " + mic() + " mode " + am.getMode());
             changed();
             done.accept(now >= STEADY);
             return;
@@ -196,6 +215,7 @@ final class CallSound {
     /** The output in use as Android reports it; null when it does not say. */
     @SuppressWarnings("deprecation")
     private String output() {
+        if (split && held) return nameOf(HEADSET) != null ? HEADSET : null; // the other call moves the sound meanwhile
         CallConnection c = CallConnection.current();
         CallAudioState t = c == null ? null : c.getCallAudioState();
         if (t != null) return outputOfRoute(t.getRoute());

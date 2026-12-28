@@ -45,7 +45,7 @@ Three parties can steer the sound, and the trial must say which one wins:
 2. The web view, which makes its own choice when it opens the microphone. On this phone it listed microphones as "Speakerphone" and "Headset earpiece" (P1857), which look like routes rather than microphones. Hypothesis, not checked. Opening the Devices menu also opens the microphone for its level meter, so the trial opens and closes the menu during the call.
 3. Our own request through `AudioManager.setCommunicationDevice` (Android 12+), tried second.
 
-**Part 1: the menu, if the trial passes.** Inside the Android app, More → Devices gains the Speaker list that computers already have: the connected headset, the phone's speaker, and the earpiece. The page asks the app for the outputs and the choice through the existing `StoreShell` bridge. The check mark shows the output Android reports as in use, not the one asked for. The list follows devices as they connect and disconnect, told by the app, since the web view's own device event may not fire for it.
+**Part 1: the menu, if the trial passes** (what was built is under "As built")**.** Inside the Android app, More → Devices gains the Speaker list that computers already have: the connected headset, the phone's speaker, and the earpiece. The page asks the app for the outputs and the choice through the existing `StoreShell` bridge. The check mark shows the output Android reports as in use, not the one asked for. The list follows devices as they connect and disconnect, told by the app, since the web view's own device event may not fire for it.
 
 - **Today's menu cannot show the real output:** it passes no in-use speaker and falls back to the remembered one, then the first (`DeviceMenu.tsx`, `selectedId`). In the app, an unknown output shows no check mark.
 - **The choice lasts for the call.** It is not remembered for the next one, and the app gives the route back to Android when the call ends.
@@ -96,6 +96,33 @@ The last row held for about 45 seconds, and the other side received sound (loude
 **Not proven:** the tap test (one attempt gave no usable reading), a control with the Lark unplugged, 5 minutes in a call, sound delay in the headset, and what an incoming phone call does.
 
 **Founder decision, 2026-12-27: "yes"**, build it: the Speaker list, and headset sound with a separate microphone, at those costs. The costs apply only while a person uses the split.
+
+## As built (2026-12-28)
+
+- **Lists.** In a call in the app on Android 12 or newer, More → Devices shows the app's own microphone and speaker lists, with the check marks on what Android reports in use. They replace the web view's list, whose entries are routes. Older apps, older Androids and browsers keep today's menu.
+- **Ordinary picks** go through Telecom, which moves sound and microphone together: the headset with its own microphone, the phone speaker or the earpiece with the phone's.
+- **The split** is the headset with any other microphone. The page lets the microphone go completely, opens it without voice processing, and the app takes the call out of Telecom. Any other output ends the split.
+- **The Lark works only with the headset.** With the phone speaker, Telecom uses the phone's microphone, and picking the Lark there shows the error.
+- **Another call during the split.** Telecom no longer holds the Clarity call, so the app watches Android's audio mode: a phone call by its own mode, another app's call (WhatsApp) by the shared call mode while our raw microphone is open.
+- **A refused pick** goes back to where the call was and shows the menu's error. **A lost headset** ends the split on the phone's own parts.
+
+## Results of the build (2026-12-28)
+
+Same phone, headset and Lark, in real two-person calls, picking from the menu.
+
+| Check | Result |
+|---|---|
+| Lark and headset held | 20 of 20 readings over 5 minutes |
+| Split, phone speaker, headset, repeated | 10 of 10 rounds, 2 to 5 s a switch (phone's microphone in the Lark's place). Before the last fix 2 of 5 returns to the speaker were refused |
+| Tap test, loudest sample at the other side | Lark 1.0, headset 0.65, phone's edge 0.33 |
+| Heard by the founder | split: only the headset; phone speaker: only the phone; ordinary headset call: only the headset, 5 of 6 |
+| Bluetooth switched off during the split | sound and microphone moved to the phone's own by themselves; the other side then read 0.0009 in a quiet room, so that it hears speech there is not proven |
+| Lark switches after the last change | 12 of 12, none taken for another call |
+| Another app's call during the split (Chrome opening a processed microphone, which uses the same call mode as a calling app) | Clarity held at once: its sound off, the other side received 0. 16 s later the call ended, and the sound, the Lark and the headset came back |
+
+**Unexplained:** once, after picking the headset's microphone while on the phone speaker, the founder heard no voice. The same step was heard 2 of 2 times afterwards.
+
+**Not tested:** a real phone call or a real WhatsApp call during the split (the test phone has no SIM and no WhatsApp in its main profile), sound delay in the headset, the screen locked during the split, a wired headset, other phones.
 
 ## Invariants
 
