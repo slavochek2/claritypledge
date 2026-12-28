@@ -589,6 +589,11 @@
       "at": "29aec4751547",
       "guide": "no change",
       "why": "Spelling and email layout code only; the guide has no two-word brand name and does not describe the agreement emails' frame."
+    },
+    "P1942": {
+      "at": "af16eb735732",
+      "guide": "no change",
+      "why": "In the Android app the speaker list now also offers the phone speaker, earpiece and headset, chosen apart from the microphone; the guide's line that the three dots open the microphone, speaker and camera lists stays true, and the app version carrying it is not published yet."
     }
   }
 }
