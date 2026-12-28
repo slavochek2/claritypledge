@@ -41,6 +41,21 @@ describe('useNameFollowsPeople', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it('makes no request while the tab is hidden, and does not catch up twice: the return to the tab reads the list itself', () => {
+    const tab = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const { rerender } = mount(inCall('m1', 'anna'));
+    settle();
+    expect(refresh).not.toHaveBeenCalled();
+    tab.mockReturnValue('visible');
+    rerender({ c: inCall('m1', 'anna') });
+    settle();
+    expect(refresh).not.toHaveBeenCalled();
+    rerender({ c: inCall('m1', 'anna', 'ben') });
+    settle();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    tab.mockRestore();
+  });
+
   it('does nothing in a one-to-one call or outside a call', () => {
     const { rerender } = mount(inCall('d1', 'anna'));
     settle();

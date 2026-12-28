@@ -23,7 +23,7 @@ export function useNameFollowsPeople(ctx: CallContextValue | null, chat: Pick<Ch
     if (!refresh || keys.every((k) => seen.current.has(k))) return;
     const timer = setTimeout(() => {
       keys.forEach((k) => seen.current.add(k));
-      void refresh();
+      if (document.visibilityState === 'visible') void refresh(); // hidden: coming back to the tab reads the list anyway
     }, SETTLE_MS);
     return () => clearTimeout(timer);
   }, [id, others, refresh]);

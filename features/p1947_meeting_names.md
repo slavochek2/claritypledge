@@ -112,7 +112,7 @@ chat's menu stays as it is, and clearing the name brings back the default.
 | **Saved Clarify copies** | typed name, else "Meeting" | **unchanged** (see Invariants) |
 | Tag notification (phone, email); a meeting sends no other message notification | typed name, else "your group" | **unchanged** (Non-Goal) |
 | Calendar entry (Schedule in calendar) | "<host's full name>'s meeting" | typed name if any, else unchanged. The dialog that offers the calendars gets only the link code today, so the typed name has to be passed to it |
-| Invitation email (Add people) | "Slava invites you to a meeting", or "Happening now: …" while the call runs | D7 with a typed name. The name gets the same cleaning as the host's name: no line breaks or control characters. Without one: unchanged |
+| Invitation email (Add people) | "Slava invites you to a meeting", or "Happening now: …" while the call runs | D7 with a typed name. The name is cleaned like any other member's words in our mail: one line, no hidden characters, and no live link ("example.com" reads "example[.]com"), because it goes to people who may not know us. Without one: unchanged |
 | Link page before being let in | host's name, photo, colour and pledge badge | unchanged (D8) |
 | Incoming call | none: meetings never ring, only one-to-one chats can | nothing to change |
 | Browser tab title | never a chat's name | nothing to change |
@@ -150,6 +150,35 @@ chat's menu stays as it is, and clearing the name brings back the default.
 - Do NOT add a "meeting or group" mark to chats.
 - Do NOT touch P1946 (reverse call) or /prepare.
 - Do NOT backfill names into existing meetings and groups. They get the default when read.
+
+## Cost Budget
+
+What is new: when somebody joins a meeting call, each person already in it reads their chat list once, and so does
+the person who joined (`use-name-follows-people.ts`). People let in within a second of each other make one read, and a
+hidden tab makes none. Assumptions: 300 group calls a month (as in P1865), 4 people in each, 50 chats per person. One
+read is 1,469 bytes for 2 chats on TEST = 0.73 KB a chat; 50 x 0.73 = 37 KB.
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Database reads | a call of 4: (1 + 2 + 3) by people already in it + 3 by those joining = 9; 9 / 4 = 2.3 per person | 300 x 9 = 2,700 a month; 2,700 / 730 = 3.7 | live call test, 3 people: (1 + 2) + 2 = 5 |
+| Egress | 2.3 x 37 KB = 85 KB per call | 2,700 x 37 KB = 100 MB a month; 100 / 730 = 0.14 MB | 5 x 1.5 KB = 7.5 KB |
+| Log lines | 0; a failed read is not retried | 0 | 0 |
+| Test accounts | none | 0 | integration file 4 + 24 + 3 guests = 31 made and deleted; browser file 3 |
+| Call minutes (LiveKit) | 0 new | 0 | 3 people x 1 minute = 3, only with `P1947_LIVE=1` |
+
+The name itself is worked out inside the existing list read: 3.9 ms for a 30-person chat on TEST, 2.4 ms before.
+
+1. **Fits the plan limit today?** Yes. 100 MB of 5 GB egress a month = 2%. A single 28-person call with everyone
+   joining separately is (1 + ... + 27) + 27 = 405 reads x 37 KB = 15 MB.
+2. **Fits at 10x?** Yes. 1 GB of 5 GB = 20%.
+3. No upgrade needed.
+
+## Known limitation
+
+Joining by a link or an email writes no line in the chat. The host who lets somebody in, and everyone in the call, sees
+the new name within seconds. A member who only has the chat or the list open, outside the call, sees it at the next
+message, on returning to the tab, or at the timed re-read (one minute with a chat open, two with only the list). This
+delay is older than this spec.
 
 ## Acceptance Criteria
 
