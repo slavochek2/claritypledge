@@ -1,6 +1,6 @@
 /**
- * The frame shared by the sign-in emails for agreements and letters (create-and-sign,
- * create-and-open-letter, request-letter-response-signin). Title is escaped; body is trusted HTML.
+ * The frame shared by the agreement emails (send-agreement-emails) and the sign-in emails for agreements and letters
+ * (create-and-sign, create-and-open-letter, request-letter-response-signin). Title is escaped; body is trusted HTML.
  */
 import { escapeHtml } from './email-helpers.ts';
 
