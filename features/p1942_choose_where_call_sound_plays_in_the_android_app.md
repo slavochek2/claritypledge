@@ -128,6 +128,11 @@ Same phone, headset and Lark, in real two-person calls, picking from the menu.
 
 **Not tested:** a real phone call or a real WhatsApp call during the split (the test phone has no SIM and no WhatsApp in its main profile), sound delay in the headset, the screen locked during the split, a wired headset, other phones.
 
+**Known limitations** (small, from the last review round, written down and not fixed):
+- When some part of the page refuses to let its microphone go, a pick fails and the "no voice processing" setting can stay on until the next pick or the end of the call.
+- While Android names no output, another microphone cannot be picked: the error shows.
+- Another app's call answered in the few seconds a switch takes may make the switch fail instead of holding Clarity at once (not reproduced).
+
 ## Invariants
 
 - Choosing an output never mutes, ends or drops a call.
