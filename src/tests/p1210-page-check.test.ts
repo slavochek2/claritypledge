@@ -48,6 +48,13 @@ describe('page-check', () => {
     expect(approved).toMatch(/a stake in this/)
     expect(run({ description: approved }).findings.filter(f => f.startsWith('PRODUCT'))).toEqual([])
   })
+
+  it('the brand is found in both spellings, and the web address is not the brand (P1944)', () => {
+    const found = (words: string) => run({ description: approved.replace('## Agenda', `${words}\n\n## Agenda`) }).findings.some(f => f.startsWith('PRODUCT'))
+    expect(found('Hosted by ClarityPledge.')).toBe(true)
+    expect(found('Hosted by Clarity Pledge.')).toBe(true)
+    expect(found('Write to us on claritypledge.com today.')).toBe(false)
+  })
 })
 
 describe('page-check: review findings of 2026-09-28, each pinned', () => {

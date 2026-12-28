@@ -19,6 +19,10 @@ expect "warns: at the start of a line"      "$(scan 'Clarity Pledge')" "$TWO"
 expect "warns: lower case"                  "$(scan 'open clarity pledge now')" "$TWO"
 expect "warns: second use on the line"      "$(scan 'the Clarity Pledge, on Clarity Pledge')" "$TWO"
 expect "warns: a word that only ends in the" "$(scan 'breathe Clarity Pledge')" "$TWO"
+expect "warns: after a line break in a string" "$(scan 'See you!\nClarity Pledge')" "$TWO"
+expect "warns: sign after a line break"     "$(scan 'Hi,\nsigned the ClarityPledge')" "$ONE"
+expect "quiet: the pledge after a line break" "$(scan 'You signed the\nClarity Pledge')" ""
+expect "warns: a colon in the path"         "$(printf 'a:b.ts:7:How Clarity Pledge works\n' | brand_spelling_scan)" "a:b.ts:7: two-word"
 expect "warns: signed the ClarityPledge"    "$(scan 'signed the ClarityPledge')" "$ONE"
 for w in sign signs signed signing take takes took taking taken Sign; do expect "warns: $w ClarityPledge" "$(scan "$w ClarityPledge")" "$ONE"; done
 for q in 'signed the Clarity Pledge' 'The Clarity Pledge' 'your Clarity Pledge' 'their Clarity Pledge' 'our Clarity Pledge' 'his Clarity Pledge' \
@@ -42,7 +46,7 @@ expect "quiet: a normal commit next to an old line" "$(step | tail -1)" "warning
 put supabase/migrations/1_old.sql '-- Clarity Pledge edited in an old migration'
 expect "quiet: an existing migration" "$(hits)" ""
 B='How Clarity Pledge works'
-IN="src/a.tsx public/p.js index.html vite.config.ts supabase/functions/x/index.ts supabase/migrations/2_new.sql android/app/android/app/src/main/res/values/strings.xml android/app/android/app/src/main/java/com/A.java android/app/capacitor.config.json android/app/www/index.html docs/support-guide.md content/voice.md src/app/content/tos.md src/app/content/privacy.md"
+IN="src/a.tsx public/p.js index.html vite.config.ts supabase/functions/x/index.ts api/og.ts supabase/migrations/2_new.sql android/app/android/app/src/main/res/values/strings.xml android/app/android/app/src/main/java/com/A.java android/app/capacitor.config.json android/app/www/index.html docs/support-guide.md content/voice.md src/app/content/tos.md src/app/content/privacy.md"
 OUT="src/tests/a.test.tsx src/b.test.ts src/c.spec.ts src/__tests__/d.ts supabase/functions/_shared/y.test.ts docs/decisions.md features/p1.md e2e/z.spec.ts scripts/q.sh README.md"
 for f in $IN $OUT; do put "$f" "$B"; done
 put "src/with space.tsx" "$B"
@@ -51,6 +55,10 @@ expect "warns in every folder of the scope, nowhere else" "$(hits)" "$(sort <<< 
 expect "it warns and never blocks" "$(step | tail -1)" "warnings=1 errors=0"
 printf 'one\ntwo\nsigned the ClarityPledge\n' > src/a.tsx; git add src/a.tsx
 expect "the line number is the file's" "$(hits | tr ' ' '\n' | grep -c '^src/a.tsx:3:$')" "1"
+git reset -q; printf 'one\n\377\376\nHow Clarity Pledge works\n' > src/bytes.ts; git add src/bytes.ts
+expect "a byte that is not text does not end the check" "$(hits)" "src/bytes.ts:3: two-word "
+git config diff.noprefix true
+expect "a git setting for the diff's look does not end the check" "$(hits)" "src/bytes.ts:3: two-word "
 rm scripts/lib/brand-spelling-scan.sh
 expect "a branch without the matcher skips it" "$(step | grep -c 'Skipped') $(step | tail -1)" "1 warnings=0 errors=0"
 

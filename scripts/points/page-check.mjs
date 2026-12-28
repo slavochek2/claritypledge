@@ -37,7 +37,7 @@ export const MAX_WORDS = 25
 const NEGATION_OPENER = /^(no|not|never|nobody|none|neither|nothing|don't|do not|doesn't|does not|isn't|is not|it's not|it is not|this is not|this isn't|you don't|you do not|we don't|we do not|forget)\b/i
 /** Product vocabulary as concepts. "points" and "stories" are plain English and allowed
  *  (rule 8), and so is "a stake in this"; these words are not, anywhere in prose. */
-const PRODUCT_TERMS = /\b(agents?|calibrat\w*|understanding scores?|clarity pledge)\b/i
+const PRODUCT_TERMS = /\b(agents?|calibrat\w*|understanding scores?|clarity ?pledge(?!\.com))\b/i
 /** The round rule is what the room does, never page copy (decisions.md 2026-09-17; founder
  *  2026-09-28: "maybe we shouldn't talk here about mechanics"). */
 const ROUND_MECHANICS = /\bout of (10|ten)\b|\b0\s*(-|to)\s*10\b|\b(under|below|at least|above|reach(es)?) (8|eight)\b|\b(8|eight) (or (more|above|higher)|\+|out of)|\b8\s*\/\s*10\b|\brates? (you|each other|them)\b/i

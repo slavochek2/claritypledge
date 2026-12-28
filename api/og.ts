@@ -109,7 +109,7 @@ export function bindClaim(selectedColumns: readonly string[], column: string, cl
 export function stripForgeableClaims(s: string): string {
   return s
     .replace(/\p{Cf}/gu, '')
-    .replace(/signed\s+the\s+clarity\s+pledge/gi, '')
+    .replace(/signed\s+the\s+clarity\s*pledge/gi, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }

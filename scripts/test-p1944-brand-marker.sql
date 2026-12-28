@@ -11,7 +11,7 @@ DECLARE
   a uuid := gen_random_uuid();  -- Ana wrote everything
   b uuid := gen_random_uuid();  -- Ben reads, forwards and reports
   m uuid := gen_random_uuid();  -- the admin
-  u uuid; conv uuid; msg uuid; early uuid; late uuid; clar uuid; msg_b uuid; s uuid; v uuid; p uuid; d uuid; l uuid[]; i int; r uuid; x jsonb; t text;
+  u uuid; conv uuid; msg uuid; early uuid; late uuid; late2 uuid; clar uuid; msg_b uuid; s uuid; v uuid; p uuid; d uuid; l uuid[]; i int; r uuid; x jsonb; t text;
   reps uuid[] := '{}'; k text; it uuid; q text;
   cfg jsonb;
 BEGIN
@@ -29,7 +29,7 @@ BEGIN
   SELECT y.id INTO v FROM public.story_versions y WHERE y.story_id = s ORDER BY y.version_number LIMIT 1;
   INSERT INTO public.points (statement, first_validator_id) VALUES ('P1944 point', a) RETURNING id INTO p;
   INSERT INTO public.clarity_docs (title, owner_id) VALUES ('P1944 letter', a) RETURNING id INTO d;
-  FOR i IN 1..4 LOOP
+  FOR i IN 1..5 LOOP
     INSERT INTO public.clarity_letters (source_doc_id, sender_id, mode, status) VALUES (d, a, 'one-to-many', 'draft') RETURNING id INTO r;
     l := l || r;
   END LOOP;
@@ -97,6 +97,7 @@ BEGIN
   PERFORM set_config('request.jwt.claims', jsonb_build_object('sub', b, 'role', 'authenticated')::text, true);
   SET LOCAL ROLE authenticated;
   SELECT f.id INTO late FROM public.forward_chat_message(msg, conv) f;
+  SELECT f.id INTO late2 FROM public.forward_chat_message(late, conv) f;
   SELECT f.id INTO clar FROM public.clarify_chat_message(msg_b) f;
   RESET ROLE;
   cfg := jsonb_build_object('storyText', was, 'storyAuthorId', a, 'storyAuthorName', was, 'points', jsonb_build_array(jsonb_build_object('id', p, 'text', was)));
@@ -124,6 +125,7 @@ BEGIN
   PERFORM public.admin_restore_item('letter', l[1]);
   IF (SELECT body FROM public.chat_messages WHERE id = msg) IS DISTINCT FROM 'P1944 words, finished' THEN RAISE EXCEPTION 'FAIL 5a: message %', (SELECT body FROM public.chat_messages WHERE id = msg); END IF;
   IF (SELECT forward_snapshot ->> 'body' FROM public.chat_messages WHERE id = late) IS DISTINCT FROM 'P1944 words, finished' THEN RAISE EXCEPTION 'FAIL 5b: forward made while removed: %', (SELECT forward_snapshot FROM public.chat_messages WHERE id = late); END IF;
+  IF (SELECT forward_snapshot ->> 'body' FROM public.chat_messages WHERE id = late2) IS DISTINCT FROM 'P1944 words, finished' THEN RAISE EXCEPTION 'FAIL 5b2: forward of a forward: %', (SELECT forward_snapshot FROM public.chat_messages WHERE id = late2); END IF;
   IF (SELECT forward_snapshot ->> 'author_name' FROM public.chat_messages WHERE id = late) IS DISTINCT FROM 'P1944 Ana' THEN RAISE EXCEPTION 'FAIL 5c: forward author name'; END IF;
   IF (SELECT forward_snapshot ->> 'conversation_title' FROM public.chat_messages WHERE id = clar) IS DISTINCT FROM 'P1944 Ana' THEN RAISE EXCEPTION 'FAIL 5d: Clarify title'; END IF;
   SELECT point_config INTO x FROM public.letter_story_snapshots WHERE letter_id = l[2];
@@ -141,6 +143,10 @@ BEGIN
     SELECT point_config INTO x FROM public.letter_story_snapshots WHERE letter_id = l[i];
     IF x ->> 'storyText' IS DISTINCT FROM 'P1944 story' OR x -> 'points' -> 0 ->> 'text' IS DISTINCT FROM 'P1944 point' THEN RAISE EXCEPTION 'FAIL 6 (%): %', t, x; END IF;
   END LOOP;
+  -- only a point still shows the old notice, the story does not
+  INSERT INTO public.letter_story_snapshots (letter_id, story_id, version_id, position, visibility, point_config)
+  VALUES (l[5], s, v, 0, 'public', jsonb_build_object('storyText', 'P1944 story', 'points', jsonb_build_array(jsonb_build_object('id', p, 'text', was))));
+  IF (SELECT point_config -> 'points' -> 0 ->> 'text' FROM public.letter_story_snapshots WHERE letter_id = l[5]) IS DISTINCT FROM 'P1944 point' THEN RAISE EXCEPTION 'FAIL 6b: old notice left in a point'; END IF;
 
   -- ── 7. Removed for good (the kept original is deleted): the copies keep the new notice ─────
   PERFORM set_config('request.jwt.claims', jsonb_build_object('sub', m, 'role', 'authenticated')::text, true);

@@ -92,9 +92,9 @@ describe('api/og.ts — the pledge phrase cannot be forged through name/role (P1
   const originalFetch = global.fetch;
   afterEach(() => { global.fetch = originalFetch; vi.restoreAllMocks(); });
 
-  it('a non-pledger cannot forge the claim by putting it in their own role', async () => {
+  it.each(['Clarity Pledge', 'ClarityPledge'])('a non-pledger cannot forge the claim by putting it in their own role (%s)', async (written) => {
     stubOgFetch({
-      name: 'Mallory', role: 'Engineer. Signed the Clarity Pledge',
+      name: 'Mallory', role: `Engineer. Signed the ${written}`,
       avatar_url: null, banner_url: null, has_pledged: false,
     });
 
@@ -103,7 +103,7 @@ describe('api/og.ts — the pledge phrase cannot be forged through name/role (P1
     await handler(ogReq('/p/mallory'), res);
 
     const html = getBody();
-    expect(html).not.toMatch(/signed\s+the\s+clarity\s+pledge/i);
+    expect(html).not.toMatch(/signed\s+the\s+clarity\s*pledge/i);
     expect(html).toContain('Mallory');
   });
 

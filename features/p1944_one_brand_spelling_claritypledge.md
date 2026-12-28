@@ -67,7 +67,7 @@ The list is saved at `features/verification/p1944/inventory.md`. **No text chang
 
 **Phase 2: apply the approved list.** Copy assertions in tests change with the copy (the tests pin wording, not behaviour). The database texts change by a new migration that redefines the functions. Rows already saved keep the old wording.
 
-**The automatic check.** A step in `pre-commit-checks.sh` that reads only the added lines of staged files in: `src/`, excluding test files (`src/tests/`, any `*.test.*`/`*.spec.*`, `__tests__/`); `public/`; `index.html`; `vite.config.ts`; `supabase/functions/`; new files in `supabase/migrations/`; `android/app/android/app/src/main/res/`, `android/app/capacitor.config.json`, `android/app/www/`; `docs/support-guide.md`; `content/voice.md`; `src/app/content/tos.md` and `privacy.md`. It warns on:
+**The automatic check.** A step in `pre-commit-checks.sh` that reads only the added lines of staged files in: `src/`, excluding test files (`src/tests/`, any `*.test.*`/`*.spec.*`, `__tests__/`); `public/`; `index.html`; `vite.config.ts`; `supabase/functions/`; new files in `supabase/migrations/`; `android/app/android/app/src/main/res/`, `android/app/capacitor.config.json`, `android/app/www/`; `docs/support-guide.md`; `content/voice.md`; `src/app/content/tos.md` and `privacy.md`; and, added while building, `api/` (link previews) and the Android `java/` folder. It warns on:
 - the whole word "Clarity Pledge" not preceded by one of: the, your, their, our, his, her, a, this (case-insensitive);
 - "ClarityPledge" after any form of sign or take ("sign/signs/signed/signing/take/takes/took/taking/taken"), with or without "the".
 
@@ -83,7 +83,7 @@ It warns and does not block, prints file:line, and has its own test script with 
 | The quarterly review's terms bump drops current members out of the mirror agent and Support: `MIRROR_CONSENT_VERSIONS` and `SUPPORT_TERMS_VERSIONS` end with the current version (`_shared/terms-version.ts:23,34`) | DEFER | Belongs to the quarterly review; the Phase 1 legal section is handed over with this note |
 | The check passes a brand use after "the" ("The Clarity Pledge is operated by…") | ACCEPT | A pattern can't separate these; the Phase 1 review catches existing cases, and reviewers catch new ones |
 | Lines broken mid-name ("The" / "Clarity Pledge" in wrapped markdown) slip past the check | ACCEPT | Warn-only aid, not a guarantee |
-| Android text in `strings.xml` reaches phones only with the next app version | ACCEPT | No build is made for this alone |
+| Android text in `strings.xml` reaches phones only with the next app version | ACCEPT | No build is made for this alone. Found in review (2026-12-28): the five changed files under `android/app/` count as app code, so the first `/push` after this ships raises the version, builds it and puts it in internal testing by itself (`push.md` steps 2.05 and 7.5). The founder says before that push whether it goes or waits |
 | Web copy reaches the installed Android app as soon as the website deploys (the app loads the website) | ACCEPT | Intended: it is the same copy; it goes out only with the founder's push |
 | Comments in scanned files trigger warnings | ACCEPT | Warn-only; a comment that names the product is rare and the warning is harmless |
 | Saved content rows keep "Removed by Clarity Pledge" | ACCEPT | Rewriting stored rows is outside scope |

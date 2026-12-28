@@ -195,7 +195,7 @@ Deno.test('messageCopy: group and event titles, fallbacks, brand-like names, def
   assertEquals(messageCopy({ ...base, conversation_kind: 'group', author_name: 'Ana' }, 1).title, 'Ana · your group');
   assertEquals(messageCopy({ ...base, conversation_kind: 'event', event_title: 'Sunday hike', author_name: 'Ana' }, 1).title, 'Ana · Sunday hike');
   assertEquals(messageCopy({ ...base, conversation_kind: 'event', author_name: 'Ana' }, 1).title, 'Ana · your event');
-  assertEquals(messageCopy({ ...base, conversation_kind: 'dm', author_name: 'Clarity Pledge' }, 1).title, 'A member');
+  assertEquals(messageCopy({ ...base, conversation_kind: 'dm', author_name: 'ClarityPledge' }, 1).title, 'A member');
   assertEquals(messageCopy({ ...base, conversation_kind: 'dm', author_name: 'Ana', body: 'see https://evil.com/x' }, 1).body, 'see evil[.]com/x');
   assertEquals(messageCopy({ ...base, conversation_kind: 'dm', author_name: 'Ana', is_voice: true, body: null }, 2).body, 'Voice message (+1 more)');
   assert(WEB_COPY.ringBody.length > 0);
@@ -234,7 +234,7 @@ Deno.test('messages: a throwing sender is counted as failed; a database failure 
 });
 
 Deno.test('a caller named like the product is shown as a member in browser pushes, an ordinary name as itself (control)', async () => {
-  for (const [caller, shown] of [['Clarity Pledge', 'A member'], ['Ana Lima', 'Ana Lima']]) {
+  for (const [caller, shown] of [['Clarity Pledge', 'A member'], ['ClarityPledge', 'A member'], ['Ana Lima', 'Ana Lima']]) {
     const titles: string[] = [];
     const row = {
       call_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', conversation_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', callee: 'b',

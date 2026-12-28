@@ -11,15 +11,17 @@
 #   two-word  "Clarity Pledge" with none of the/your/their/our/his/her/a/this before it: probably the product.
 #   one-word  "ClarityPledge" after a form of sign or take: probably the pledge.
 #
-# Known limits, accepted in the spec: "The Clarity Pledge is operated by" passes (a pattern cannot tell it from the pledge), a
-# name broken across two lines passes, and "Clarity" alone is not looked for (family names such as Clarity Night use it).
+# Known limits, accepted in the spec: "The Clarity Pledge is operated by" and "your Clarity Pledge profile" pass
+# (a pattern cannot tell them from the pledge), a name broken across two lines passes, and "Clarity" alone is not looked for
+# (family names such as Clarity Night use it).
 # Perl, not grep: `git grep -E` and BSD grep have no \b here and answer "no match".
 
 brand_spelling_scan() {
   perl -ne '
     chomp;
-    next unless /^([^:]+):(\d+):(.*)$/;
+    next unless /^(.+?):(\d+):(.*)$/;
     my ($f, $n, $t) = ($1, $2, $3);
+    $t =~ s/\\[nrt]/  /g;   # in source, a line break inside a text is the two characters \ and n
     my $two = 0;
     while ($t =~ /\bClarity Pledge\b/gi) {
       $two = 1 unless substr($t, 0, $-[0]) =~ /\b(?:the|your|their|our|his|her|a|this)\s+$/i;
@@ -34,7 +36,7 @@ brand_spelling_in_scope() {
   local f="$1"
   case "$f" in
     src/tests/*|*/__tests__/*|*.test.*|*.spec.*) return 1 ;;
-    src/*|public/*|index.html|vite.config.ts|supabase/functions/*) return 0 ;;
+    src/*|public/*|index.html|vite.config.ts|supabase/functions/*|api/*) return 0 ;;
     android/app/android/app/src/main/res/*|android/app/android/app/src/main/java/*) return 0 ;;
     android/app/capacitor.config.json|android/app/www/*) return 0 ;;
     docs/support-guide.md|content/voice.md) return 0 ;;
@@ -50,7 +52,7 @@ brand_spelling_added_lines() {
     if brand_spelling_in_scope "$f"; then files+=("$f"); fi
   done < <(git diff --cached --name-only -z --no-renames --diff-filter=AM)
   [ "${#files[@]}" -gt 0 ] || return 0
-  git -c core.quotePath=false diff --cached -U0 --no-renames --no-ext-diff --no-color -- "${files[@]}" | awk '
+  git -c core.quotePath=false diff --cached -U0 --no-renames --no-ext-diff --no-color --src-prefix=a/ --dst-prefix=b/ -- "${files[@]}" | LC_ALL=C awk '
     /^diff --git / { file = ""; inhunk = 0; next }
     !inhunk && /^\+\+\+ "?b\// { file = $0; sub(/^\+\+\+ "?b\//, "", file); sub(/"?\t?$/, "", file); next }
     /^@@ / { inhunk = 1; match($0, /\+[0-9]+/); n = substr($0, RSTART + 1, RLENGTH - 1) + 0; next }

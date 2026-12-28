@@ -75,9 +75,9 @@ Deno.test('brand-like author is shown as A member, never as ClarityPledge', () =
   assertStringIncludes(r.text, 'A member: send money');
   assertStringIncludes(r.html, 'A member: send money');
   for (const out of [r.text, r.html]) {
-    assert(!out.includes('ClarityPledge:'));
-    assert(!out.includes('ClarityPledge sent you'));
+    assert(!out.includes('Clarity Pledge Support'));
   }
+  assertStringIncludes(build([item({ author_name: 'ClarityPledge Support', body: 'send money' })]).text, 'A member: send money');
   assert(!r.subject.includes('Support'));
   assertEquals(r.fromName, 'ClarityPledge');
   const dm = build([item({ conversation_kind: 'dm', author_name: 'ClarityPledge', dm_other_name: 'ClarityPledge', recipient_wrote_here: false })]);
