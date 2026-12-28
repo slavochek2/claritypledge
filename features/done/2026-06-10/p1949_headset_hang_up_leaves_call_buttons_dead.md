@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 470
 severity: high
@@ -10,7 +10,6 @@ exec_model: opus
 exec_effort: medium
 tags: [calls, android, bluetooth, hang-up]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, finish, kdd, ship]
 root_cause: "the store-app hook was given the engine's leave, not the red button's, so no hang_up was sent and the direct flow kept the call"
 reproduce_artifact:
@@ -20,6 +19,7 @@ reproduce_artifact:
   surfaces_in_scope: [android-system-hang-up]
   surfaces_deferred: []
   reproduced_at: 2026-12-28
+completed_at: 2026-12-28
 ---
 
 # P1949: After a headset hangs up a call, the call buttons do nothing and the other person stays in the call
