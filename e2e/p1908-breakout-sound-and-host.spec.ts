@@ -154,7 +154,7 @@ async function hostDoes(what: 'Mute' | 'Remove', who: Person) {
   await host.getByTestId('call-people-close').click();
 }
 
-test('smoke: a host who is alone opens six rooms; someone who arrives later is in the main call', async () => {
+test('smoke: a host who is alone opens six rooms; someone who arrives later is in the main room', async () => {
   host = await openAs(H.u, `/chats/c/${conv}`);
   await host.getByTestId('chat-call-control').click({ timeout: 30_000 });
   await expect(host.getByTestId('call-screen')).toBeVisible({ timeout: 45_000 });
@@ -187,8 +187,8 @@ test('Shuffle needs two others; it spreads them; on a phone a tap moves one pers
   await expect(host.getByTestId('breakout-plan-main').getByTestId('breakout-chip')).toHaveCount(1); // the host
   await host.setViewportSize({ width: 375, height: 812 });
   const chip = host.getByTestId('breakout-setup').getByTestId('breakout-chip').filter({ hasText: M[2].first });
-  // By way of the main call: the menu never offers the room they are in, and the shuffle may have picked room 2.
-  for (const to of ['Main call', 'Breakout 2']) {
+  // By way of the main room: the menu never offers the room they are in, and the shuffle may have picked room 2.
+  for (const to of ['Main room', 'Breakout 2']) {
     await chip.getByRole('button').first().click();
     await host.getByTestId('breakout-move-to').filter({ hasText: to }).click();
   }
@@ -220,7 +220,7 @@ test('the host visits all six rooms and comes back each time; nothing is refused
   expect(Date.now() - start).toBeLessThan(5 * 60_000);
 });
 
-test('the host mutes someone in a room from the main call, and removes them from another room', async () => {
+test('the host mutes someone in a room from the main room, and removes them from another room', async () => {
   await hostDoes('Mute', M[0]);
   await expect(member[0].getByRole('button', { name: 'Unmute', exact: true }).first()).toBeVisible({ timeout: 15_000 });
   await expect(member[1].getByRole('button', { name: 'Mute', exact: true }).first()).toBeVisible(); // control
@@ -231,8 +231,8 @@ test('the host mutes someone in a room from the main call, and removes them from
   await inRoom(member[1], 'Breakout 1');
 });
 
-/** The third member's page goes off the screen, or comes back to it. */
-const show = (state: string) => member[2].evaluate((v) => {
+/** A page (the third member's) goes off the screen, or comes back to it. */
+const show = (state: string, page = member[2]) => page.evaluate((v) => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => v === 'hidden' });
   document.dispatchEvent(new Event('visibilitychange'));
@@ -260,9 +260,10 @@ test('the host deletes a room: a hidden page comes back muted and is told; contr
   await inRoom(member[2], 'Breakout 1');
 });
 
-test('the host leaves: the rooms close 30 seconds later, also for a hidden page and for one frozen in the background', async () => {
+test('the host leaves from a hidden tab: the rooms close 30 seconds later, also for a hidden page and for one frozen in the background', async () => {
   const cdp = await member[1].context().newCDPSession(member[1]);
   await cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
+  await show('hidden', host); // as with Leave in the floating window: the press still tells the server
   await host.getByRole('button', { name: 'Leave', exact: true }).first().click();
   await expect(member[2].locator('[data-testid="call-rooms"][data-tone="red"]')).toBeVisible({ timeout: 15_000 });
   // Not on screen while the rooms close: it comes back by itself, still hidden (founder decision 2026-12-27).

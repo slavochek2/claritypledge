@@ -206,7 +206,7 @@ test.afterAll(async () => {
   await deleteTestUsers(ids).catch(() => undefined);
 });
 
-test('a participant on the phone: into a room, heard there, back, heard in the main call', async ({ browser }) => {
+test('a participant on the phone: into a room, heard there, back, heard in the main room', async ({ browser }) => {
   const m = await meetingOf(H);
   const host = await openLocal(browser, H, `/chats/c/${m.conv}`);
   await host.getByTestId('chat-call-control').click({ timeout: 30_000 });

@@ -22,7 +22,7 @@ export function usePeopleInRooms(people: CallPerson[], ctx: CallContextValue | n
     const here = new Set(people.map((p) => p.identity));
     return [...people, ...all.filter((p) => !here.has(p.id) && copy.people[p.id]?.present).map((p) => ({
       identity: p.id, name: p.name, isLocal: false, micMuted: false, slug: null, avatarUrl: p.avatarUrl, avatarColor: p.avatarColor, hasPledged: p.hasPledged,
-      where: roomOf(copy, copy.people[p.id]?.current)?.name ?? BREAKOUT_COPY.mainCall,
+      where: roomOf(copy, copy.people[p.id]?.current)?.name ?? BREAKOUT_COPY.mainRoom,
     }))];
   }, [people, all, copy]);
 }

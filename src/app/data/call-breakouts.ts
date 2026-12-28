@@ -24,7 +24,7 @@ async function hostRpc(name: string, args: Record<string, unknown>): Promise<Bre
   }
 }
 
-/** Who goes where: an index into the rooms sent beside it, or null for the main call. */
+/** Who goes where: an index into the rooms sent beside it, or null for the main room. */
 export type BreakoutPlaces = Record<string, number | null>;
 
 /** `choose`: people may join any room themselves. */

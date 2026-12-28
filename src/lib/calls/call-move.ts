@@ -1,11 +1,11 @@
 /**
  * @file call-move.ts
- * @description P1908 decision 8: a move between the main call and a breakout room. Not a leave: the old engine room is let go,
+ * @description P1908 decision 8: a move between the main room and a breakout room. Not a leave: the old engine room is let go,
  * the microphone and the camera stay open, and the same tracks are sent into the next room. Loads with the engine
  * (call-runtime.ts).
  *
  * The old room goes first and the pass is asked for after, so what was said before the move belongs to the old room. A room
- * that cannot be joined is tried once more, then the main call is; a main call that cannot be joined ends the call here. A
+ * that cannot be joined is tried once more, then the main room is; a main room that cannot be joined ends the call here. A
  * room the server refuses while the rooms are open brings the person back to the room they came from.
  * A move also runs on a page that is not on screen (metered-services rule 3, seventh exception): waiting would leave the person
  * in no room, and the call could end without them. At most ROOM_TRIES + MAIN_TRIES requests per move.
@@ -24,7 +24,7 @@ const BUSY_LOOK_MS = 50;
 
 export interface MoveSteps {
   s: Session;
-  /** A breakout room's id, or null for the main call. */
+  /** A breakout room's id, or null for the main room. */
   to: string | null;
   /** The rooms closed under the person: they arrive muted and with the camera off. */
   quiet: boolean;

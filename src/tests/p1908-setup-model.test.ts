@@ -23,12 +23,12 @@ describe('P1908 first setup', () => {
     expect(placeIn(one, 'a', null)).toBe(one.rooms[0]?.key);
     expect(toSend(startPlan(null, ['host'], 'host'), ['host'], null).people).toEqual({ host: null });
   });
-  it('leaves someone who arrives later in the main call', () => expect(placeIn(p, 'late', null)).toBeNull());
+  it('leaves someone who arrives later in the main room', () => expect(placeIn(p, 'late', null)).toBeNull());
 });
 
 describe('P1908 changing the plan', () => {
   const p = startPlan(null, people, 'host');
-  it('adds rooms at the end and takes the last away, whose people return to the main call', () => {
+  it('adds rooms at the end and takes the last away, whose people return to the main room', () => {
     const four = withCount(p, 4);
     expect(four.rooms.map((r) => r.name)).toEqual(['Breakout 1', 'Breakout 2', 'Breakout 3', 'Breakout 4']);
     const put = placed(four, 'a', four.rooms[3]?.key ?? '');
@@ -78,7 +78,7 @@ describe('P1908 setup again, and Edit rooms', () => {
     expect(toSend(placed(p, 'a', 'r1'), people, copy).people).toEqual({}); // put back where they are
     expect(toSend(withTimer(p, null), people, copy).timer).toBeNull();
   });
-  it('deleting an occupied room leaves its people to the server, which puts them in the main call', () => {
+  it('deleting an occupied room leaves its people to the server, which puts them in the main room', () => {
     const copy = copyOf(true);
     const p = withoutRoom(editPlan(copy), 'r1');
     expect(placeIn(p, 'a', copy)).toBeNull();

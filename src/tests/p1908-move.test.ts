@@ -1,5 +1,5 @@
 /**
- * P1908: moves between the main call and a breakout room. The engine, the devices and the pass request are stand-ins; the
+ * P1908: moves between the main room and a breakout room. The engine, the devices and the pass request are stand-ins; the
  * state machine is the real one. The point of most tests: one microphone opening for the whole call.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -145,7 +145,7 @@ describe('P1908 a move between rooms', () => {
     expect(b.result.current.muted).toBe(false);
     expect(micOf(open.rooms[1])?.muted).toBe(false);
   });
-  it('the rooms closed: back in the main call, muted and with the camera off', async () => {
+  it('the rooms closed: back in the main room, muted and with the camera off', async () => {
     const r = rig();
     const { result } = await inCall(r);
     await act(async () => { await result.current.moveTo('r1'); });
@@ -167,7 +167,7 @@ describe('P1908 a move between rooms', () => {
 });
 
 describe('P1908 a move that does not get there', () => {
-  it('a room that is closed: the main call at once, and the caller learns where it is', async () => {
+  it('a room that is closed: the main room at once, and the caller learns where it is', async () => {
     const r = rig();
     const { result } = await inCall(r);
     r.requestPass.mockResolvedValueOnce({ ok: false, reason: 'room_closed' });
@@ -177,7 +177,7 @@ describe('P1908 a move that does not get there', () => {
     expect(result.current.status).toBe('in-call');
     expect(r.requestPass.mock.calls.slice(1).map((c) => c[3])).toEqual(['r1', 'call1']);
   });
-  it('a room that cannot be connected is tried twice, then the main call', async () => {
+  it('a room that cannot be connected is tried twice, then the main room', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const r = rig();
     const { result } = await inCall(r);
@@ -190,7 +190,7 @@ describe('P1908 a move that does not get there', () => {
     let p: Promise<unknown> = Promise.resolve();
     act(() => { p = result.current.moveTo('r1'); });
     await act(async () => { await vi.advanceTimersByTimeAsync(3_000); await p; });
-    // The last value: the main call was not their choice, so the server keeps their place in the room.
+    // The last value: the main room was not their choice, so the server keeps their place in the room.
     expect((r.requestPass.mock.calls.slice(1) as unknown[][]).map((c) => [c[3], c[5]])).toEqual([['r1', false], ['r1', false], ['call1', true]]);
     expect([result.current.status, result.current.place.room]).toEqual(['in-call', null]);
     expect(r.acquireMic).toHaveBeenCalledTimes(1);
@@ -260,7 +260,7 @@ describe('P1908 review round 1', () => {
     expect(r.requestPass.mock.calls.slice(2).map((c) => c[3])).toEqual(['r2', 'r1']);
     expect(r.onRoomGone).not.toHaveBeenCalled();
   });
-  it.each(['too_many', 'sweep_down', 'busy', 'call_full'] as const)('no pass for any room at this moment (%s): the main call at once, microphone and camera as they were', async (reason) => {
+  it.each(['too_many', 'sweep_down', 'busy', 'call_full'] as const)('no pass for any room at this moment (%s): the main room at once, microphone and camera as they were', async (reason) => {
     const r = rig();
     const { result } = await inCall(r);
     await act(async () => { await result.current.moveTo('r1'); });
@@ -275,7 +275,7 @@ describe('P1908 review round 1', () => {
     expect(r.requestPass.mock.calls.slice(2).map((c) => c[3])).toEqual(['r2', 'call1']);
     expect(r.onRoomGone).toHaveBeenCalledExactlyOnceWith('removed', expect.objectContaining({ room: 'r2' })); // never told as rooms that ended
   });
-  it('the same from the main call: they stay there', async () => {
+  it('the same from the main room: they stay there', async () => {
     const r = rig();
     const { result } = await inCall(r);
     r.requestPass.mockResolvedValueOnce({ ok: false, reason: 'room_not_yours' });
@@ -306,7 +306,7 @@ describe('P1908 review round 1', () => {
     expect(r.requestPass.mock.calls.length - before).toBe(6);
     expect(result.current.status).toBe('failed');
   });
-  it('someone who was in the main call keeps their microphone when the room they press is closed', async () => {
+  it('someone who was in the main room keeps their microphone when the room they press is closed', async () => {
     const r = rig();
     const { result } = await inCall(r);
     r.requestPass.mockResolvedValueOnce({ ok: false, reason: 'room_closed' });

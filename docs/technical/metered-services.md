@@ -101,7 +101,7 @@ Then three lines:
 2. **Polling, timers and schedulers need a written reason** naming why push, realtime or on-demand
    will not do. A scheduled ping states its interval against the target's idle or scale-to-zero window.
 3. **A hidden tab makes no requests** (`document.visibilityState === 'hidden'`). Visibility checks are
-   local only. **Seven exceptions.** First (founder decision 2026-11-15, P1529 INBOX-338): a recording that keeps
+   local only. **Eight exceptions.** First (founder decision 2026-11-15, P1529 INBOX-338): a recording that keeps
    capturing in a hidden tab uploads what it records: each audio chunk's first try, with the upload
    helper's own bounded retries inside it, while no earlier chunk is waiting to retry. Holding them
    would keep the audio only in the tab, where closing it loses the audio. Once a chunk's try has
@@ -140,11 +140,16 @@ Then three lines:
    This exception covers these presses only: the older hang-ups that also go out
    first try from a hidden tab (an answered join that failed, a switch to another one-on-one) predate it and are
    filed for a decision (INBOX-647).
-   Seventh (founder decision 2026-12-27, P1908): someone in a group call who is moved between the main call and a breakout
+   Seventh (founder decision 2026-12-27, P1908): someone in a group call who is moved between the main room and a breakout
    room (the rooms close, the host moves them, or their own press just before the tab was hidden) finishes that move while
-   the tab is hidden: at most 6 `call-pass` requests per move (2 for a room, 4 for the main call), with backoff and jitter.
+   the tab is hidden: at most 6 `call-pass` requests per move (2 for a room, 4 for the main room), with backoff and jitter.
    Waiting would leave them in no room, and a call whose people all look elsewhere would end as empty. A first join, a
    refresh and every background read still wait until the tab is shown.
+   Eighth (founder decision 2026-12-28, P1908): a person's own press of Leave in a call with open breakout rooms, made while the
+   call's tab is hidden (the floating call window), sends its one `chat_call_leave` at once, so a host who leaves closes the
+   rooms after 30 seconds. One request per press, no retry; if it fails, the sweep sees that they left. A leave nobody pressed (the
+   "Are you still there?" countdown) sends nothing. A press is a person at the
+   keyboard, not background traffic.
 4. **Retries are bounded, with backoff and jitter.** Retry and reconnect code carries a request-volume
    assertion (decisions.md 2026-10-01 [process]).
 5. **Error-driven control flow is counted:** a design that learns by provoking failures pays a log line,

@@ -50,7 +50,7 @@ export function SetupView({ plan, onPlan, people, host, copy, left }: {
         <h3 className="text-sm font-semibold">{COPY.assign}</h3>
         <p className="text-sm text-muted-foreground">{COPY.assignHint}</p>
       </div>
-      <PlaceList room={null} heading={<div className="flex items-center gap-2"><h4 className="text-sm font-semibold">{COPY.mainCall}</h4><Count n={main.length} /></div>} people={main} others={notIn(null)} rooms={plan.rooms} onMove={move} />
+      <PlaceList room={null} heading={<div className="flex items-center gap-2"><h4 className="text-sm font-semibold">{COPY.mainRoom}</h4><Count n={main.length} /></div>} people={main} others={notIn(null)} rooms={plan.rooms} onMove={move} />
       <div className="flex gap-2 empty:hidden">
         {ids.filter((id) => id !== host).length >= 2 && <Button variant="outline" className="min-h-10" data-testid="breakout-shuffle" onClick={() => onPlan(spread(plan, ids, host))}>{COPY.shuffle}</Button>}
         {main.length < people.length && <Button variant="outline" className="min-h-10" data-testid="breakout-clear" onClick={() => onPlan(cleared(plan, ids))}>{COPY.clear}</Button>}

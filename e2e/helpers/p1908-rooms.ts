@@ -1,7 +1,7 @@
 /** P1908: what a person in a call with breakout rooms does and sees, for the live suites. */
 import { expect, type Page } from '@playwright/test';
 
-/** The top bar's name of the place this page is in: the room, or "Breakout rooms" in the main call. */
+/** The top bar's name of the place this page is in: the room, or "Breakout rooms" in the main room. */
 export const place = (p: Page) => p.getByTestId('call-rooms-name');
 /** The time left there. */
 export const left = (p: Page) => p.getByTestId('call-rooms-left');

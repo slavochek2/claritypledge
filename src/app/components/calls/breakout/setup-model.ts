@@ -11,7 +11,7 @@ import { BREAKOUT_COPY } from './breakout-copy';
 export interface PlanRoom { key: string; id: string | null; name: string }
 export interface Plan {
   rooms: PlanRoom[];
-  /** Where the host put people here: a room's key, or null for the main call. Someone not listed is where the copy has them. */
+  /** Where the host put people here: a room's key, or null for the main room. Someone not listed is where the copy has them. */
   places: Record<string, string | null>;
   /** Seconds, or null without a timer. */
   timer: number | null;
@@ -66,7 +66,7 @@ export function startPlan(copy: Breakout | null, people: readonly string[], host
 /** Edit rooms: the open rooms as they are; nothing is changed until the host changes it. */
 export const editPlan = (copy: Breakout): Plan => ({ rooms: copy.rooms.map((r) => ({ key: r.id, id: r.id, name: r.name })), places: {}, timer: null, timerChanged: false, choose: copy.choose, next: 0 });
 
-/** Where a person is in the plan: a room's key, or null for the main call. `copy`: the open rooms, in Edit rooms. */
+/** Where a person is in the plan: a room's key, or null for the main room. `copy`: the open rooms, in Edit rooms. */
 export function placeIn(plan: Plan, id: string, copy: Breakout | null): string | null {
   const key = id in plan.places ? plan.places[id] : copy?.people[id]?.assigned;
   return key && plan.rooms.some((r) => r.key === key) ? key : null;
@@ -74,7 +74,7 @@ export function placeIn(plan: Plan, id: string, copy: Breakout | null): string |
 
 export const validCount = (n: number) => Number.isInteger(n) && n >= ROOMS_MIN && n <= ROOMS_MAX;
 
-/** More rooms are added at the end; fewer take away the last ones, whose people go back to the main call. */
+/** More rooms are added at the end; fewer take away the last ones, whose people go back to the main room. */
 export function withCount(plan: Plan, count: number): Plan {
   if (!validCount(count)) return plan;
   if (count <= plan.rooms.length) return { ...plan, rooms: plan.rooms.slice(0, count) };

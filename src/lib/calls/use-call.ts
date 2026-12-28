@@ -138,7 +138,7 @@ function mutedWithoutMic(mine: Session, setMuted: (m: boolean) => void, muteKey:
   return true;
 }
 
-/** The pass of a join. P1908: someone coming back to a breakout room that closed meanwhile joins the main call. */
+/** The pass of a join. P1908: someone coming back to a breakout room that closed meanwhile joins the main room. */
 async function passForJoin(requestPass: UseCallDeps['requestPass'], conversationId: string, signal: AbortSignal, opts?: JoinOptions) {
   const hidden = joinsWhileHidden(opts);
   if (!opts?.room) return requestPass(conversationId, signal, hidden);
@@ -268,7 +268,7 @@ export function useCall(options: UseCallOptions): UseCall {
     await s.ending;
   }, [move, resetFlags]);
 
-  // P1908: an engine room's events, and the moves between the main call and its breakout rooms (use-call-move.ts).
+  // P1908: an engine room's events, and the moves between the main room and its breakout rooms (use-call-move.ts).
   const { places, setPlace, resetPlace, wire } = useCallMove(refs, status, { ...flags, onRoomGone: options.onRoomGone, end, move, onJoined, setShare });
 
   const join = useCallback(async (conversationId: string, opts?: JoinOptions) => {

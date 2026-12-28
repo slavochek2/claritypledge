@@ -108,7 +108,7 @@ test('a pass goes only to a room the person was given; every pass has its own nu
   expect((await copy()).people[member.userId]).toMatchObject({ current: c.rooms[0].id, prompt: false, seat: before + 1 });
   expect((await pass(member, c.rooms[0].id)).code).toBeNull(); // the same room from another device
   expect((await copy()).people[member.userId].seat).toBe(before + 2);
-  expect((await pass(member, call)).code).toBeNull(); // the call's own id: back to the main call
+  expect((await pass(member, call)).code).toBeNull(); // the call's own id: back to the main room
   expect((await copy()).people[member.userId].current).toBeNull();
 });
 

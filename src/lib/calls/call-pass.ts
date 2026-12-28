@@ -38,7 +38,7 @@ export interface CallPass {
   graceUntil?: number;
   /** P1892: whole minutes of the person's own month left, when this call can outlast them; only the host gets it. */
   hostMinutesLeft?: number;
-  /** P1908: only while the call's breakout rooms are open. `room`: where this pass goes (null: the main call). `muted`: the
+  /** P1908: only while the call's breakout rooms are open. `room`: where this pass goes (null: the main room). `muted`: the
    *  host muted this person on their way. `session` and `seat`: which opening of the rooms, and the number of this person's
    *  pass in it (use-room-watch.ts reads another device's later pass from it). */
   breakout?: { room: string | null; muted: boolean; until: number | null; session: string; seat: number };

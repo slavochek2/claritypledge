@@ -2,7 +2,7 @@
  * @file OpenRoomsView.tsx
  * @description P1908: the list while the rooms are open, for everyone in the call. Each person is listed where they are; a
  * filled green dot says they are where they were sent, a hollow blue one with the room's name that they have not gone there
- * yet. Join stands on every room this person may enter, Return on the main call. The host also has the switch for choosing.
+ * yet. Join stands on every room this person may enter, Return on the main room. The host also has the switch for choosing.
  */
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
@@ -27,7 +27,7 @@ function PersonLine({ person, copy }: { person: RoomPerson; copy: Breakout }) {
   );
 }
 
-/** The main call, or a room: its name, how many are in it, what this person can press, and who is there. */
+/** The main room, or a room: its name, how many are in it, what this person can press, and who is there. */
 function PlaceBox({ name, testId, room, here, people, copy, action }: { name: string; testId: string; room?: string; here: boolean; people: readonly RoomPerson[]; copy: Breakout; action: ReactNode }) {
   return (
     <section aria-label={name} aria-current={here || undefined} data-testid={testId} data-room={room} className={`rounded-lg border p-3 ${here ? 'border-blue-600' : ''}`}>
@@ -57,7 +57,7 @@ export function OpenRoomsView({ b, copy, people, onJoin, onReturn, onChoose, bus
   return (
     <div data-testid="breakout-open" className="flex flex-col gap-3 p-3">
       {onChoose && <SwitchRow testId="breakout-choose" label={COPY.choose} on={copy.choose} busy={busy} onToggle={() => onChoose(!copy.choose)} />}
-      <PlaceBox testId="breakout-main" name={COPY.mainCall} here={b.room === null} people={at(null)} copy={copy} action={back} />
+      <PlaceBox testId="breakout-main" name={COPY.mainRoom} here={b.room === null} people={at(null)} copy={copy} action={back} />
       {copy.rooms.map((r) => {
         const here = b.room?.id === r.id;
         const join = !here && mayJoin(r.id) && <Button variant="outline" className="min-h-10 shrink-0" data-testid="breakout-room-join" aria-label={COPY.joinRoom(r.name)} onClick={() => onJoin(r.id)}>{COPY.join}</Button>;

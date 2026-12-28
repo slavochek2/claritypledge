@@ -126,7 +126,7 @@ BEGIN
     '''Breakout 1'' · breakout room,''Breakout 2'' · breakout room,''Breakout 3'' · breakout room');
   PERFORM pg_temp.is('1 opening twice is refused', pg_temp.open_(1, c, 3), 'CC041');
   PERFORM pg_temp.join_(c, 2);
-  PERFORM pg_temp.is('1 a later arrival is in the main call', pg_temp.at(2, c), '0/0/false/true');
+  PERFORM pg_temp.is('1 a later arrival is in the main room', pg_temp.at(2, c), '0/0/false/true');
   PERFORM pg_temp.is('1 a guest cannot edit', pg_temp.edit(2, c, pg_temp.keep(c)), '42501');
   PERFORM pg_temp.is('1 nor close', pg_temp.close_(2, c), '42501');
   -- The host lets nobody choose: the strict rule, for sections 1 to 5. Section 18 has the switch itself.
@@ -161,10 +161,10 @@ BEGIN
   j := pg_temp.pass(2, c, pg_temp.r(c, 1));
   PERFORM pg_temp.is('2 a refresh then keeps the room and the question', pg_temp.at(2, c), '2/1/true/true');
   PERFORM pg_temp.pass(2, c, pg_temp.k(c));
-  PERFORM pg_temp.is('2 Return to main call is their own choice', pg_temp.at(2, c), '0/0/false/true');
+  PERFORM pg_temp.is('2 Return to main room is their own choice', pg_temp.at(2, c), '0/0/false/true');
   PERFORM pg_temp.is('2 so the room is closed to them now', pg_temp.pass(2, c, pg_temp.r(c, 1)) ->> 'err', 'CC042');
   PERFORM pg_temp.is('2 the host enters any room', (pg_temp.pass(1, c, pg_temp.r(c, 3)) ? 'err')::text, 'false');
-  PERFORM pg_temp.is('2 the main call is still open to all', (pg_temp.pass(1, c) ? 'err')::text, 'false');
+  PERFORM pg_temp.is('2 the main room is still open to all', (pg_temp.pass(1, c) ? 'err')::text, 'false');
 
   -- 3. Editing: rename, add, delete an occupied room.
   PERFORM pg_temp.edit(1, c, pg_temp.keep(c), pg_temp.ppl(2,1, 3,1)); PERFORM pg_temp.pass(2, c, pg_temp.r(c, 1)); PERFORM pg_temp.pass(3, c, pg_temp.r(c, 1));
@@ -180,19 +180,12 @@ BEGIN
   PERFORM pg_temp.edit(1, c, pg_temp.keep(c), '{}', true, NULL);
   PERFORM pg_temp.is('3 the timer removed', pg_temp.b(c) ->> 'timer_ends_at', NULL);
 
-  -- 4. Help.
+  -- 4. Ask for help is gone: no function, no columns, nothing in the copy.
   PERFORM pg_temp.edit(1, c, pg_temp.keep(c), pg_temp.ppl(2,1, 3,1)); PERFORM pg_temp.pass(2, c, pg_temp.r(c, 1));
-  txt := format('SELECT public.chat_call_breakout_help(%L, true)', pg_temp.k(c));
-  PERFORM pg_temp.by(3, txt);
-  PERFORM pg_temp.is('4 no help from outside a room', pg_temp.b(c) #>> '{rooms,0,help_by}', NULL);
-  PERFORM pg_temp.by(2, txt);
-  PERFORM pg_temp.is('4 asked', pg_temp.b(c) #>> '{rooms,0,help_by}', pg_temp.u(2)::text);
-  PERFORM pg_temp.by(2, replace(txt, 'true', 'false'));
-  PERFORM pg_temp.is('4 taken back', pg_temp.b(c) #>> '{rooms,0,help_by}', NULL);
-  PERFORM pg_temp.by(2, txt); PERFORM pg_temp.pass(1, c, pg_temp.r(c, 1));
-  PERFORM pg_temp.is('4 the host''s arrival answers it', pg_temp.b(c) #>> '{rooms,0,help_by}', NULL);
-  PERFORM pg_temp.pass(1, c); PERFORM pg_temp.by(2, txt); PERFORM pg_temp.pass(2, c);
-  PERFORM pg_temp.is('4 an emptied room asks for nothing', pg_temp.b(c) #>> '{rooms,0,help_by}', NULL);
+  PERFORM pg_temp.is('4 no function', to_regprocedure('public.chat_call_breakout_help(uuid,boolean)')::text, NULL);
+  PERFORM pg_temp.is('4 no columns', (SELECT count(*)::text FROM pg_attribute a WHERE a.attrelid = 'public.chat_breakout_rooms'::regclass AND a.attname LIKE 'help%' AND NOT a.attisdropped), '0');
+  PERFORM pg_temp.is('4 what the copy says of a room', (SELECT string_agg(q.k, ',' ORDER BY q.k) FROM jsonb_object_keys(pg_temp.b(c) #> '{rooms,0}') q(k)), 'id,name,root');
+  PERFORM pg_temp.pass(2, c);
 
   -- 5. Close: thirty seconds, then the deadline itself, with nothing running on the server.
   PERFORM pg_temp.edit(1, c, pg_temp.keep(c), pg_temp.ppl(2,1)); PERFORM pg_temp.pass(2, c, pg_temp.r(c, 1));
@@ -426,12 +419,12 @@ BEGIN
   PERFORM pg_temp.is('16 an event with a round: room words to the room, the others as today', txt,
     'room=early in room 1 | outside_rounds=early in the main room | round_thread=round, back in the main room | room=round, in room 1 | round_thread=round, in the main room');
 
-  -- 17. A room that could not be entered: back in the main call, still given the room, and asked again.
+  -- 17. A room that could not be entered: back in the main room, still given the room, and asked again.
   c := pg_temp.circle(21, ARRAY[22]); PERFORM pg_temp.premium(21); PERFORM pg_temp.join_(c, 21, 22); k := pg_temp.k(c);
   PERFORM pg_temp.open_(21, c, 3, pg_temp.ppl(22,1)); PERFORM pg_temp.pass(22, c, pg_temp.r(c, 1));
   PERFORM pg_temp.edit(21, c, pg_temp.keep(c), pg_temp.ppl(22,2));
   PERFORM pg_temp.is('17 missed, before any pass for the room', pg_temp.missed(22, c, k) ->> 'err', NULL);
-  PERFORM pg_temp.is('17 in the main call, the room kept, asked again', pg_temp.at_(c, 22), 'main,2,true');
+  PERFORM pg_temp.is('17 in the main room, the room kept, asked again', pg_temp.at_(c, 22), 'main,2,true');
   PERFORM pg_temp.is('17 the copy says so too', pg_temp.b(c) #>> ARRAY['people', pg_temp.u(22)::text, 'assigned'], pg_temp.r(c, 2)::text);
   PERFORM pg_temp.pass(22, c, pg_temp.r(c, 2)); PERFORM pg_temp.missed(22, c, k);
   PERFORM pg_temp.is('17 missed, after the pass was counted', pg_temp.at_(c, 22), 'main,2,true');
@@ -512,7 +505,7 @@ BEGIN
   PERFORM pg_temp.is('19 a silent room has nothing to clarify', pg_temp.press(34, x)::text, NULL);
   PERFORM pg_temp.age(c, '600 seconds');
   PERFORM pg_temp.line(x, m[2], 'late upload, not said where', 597, 2);
-  PERFORM pg_temp.line(x, m[2], 'late upload from the main call', 596, 2, k);
+  PERFORM pg_temp.line(x, m[2], 'late upload from the main room', 596, 2, k);
   PERFORM pg_temp.line(x, m[2], 'two at once in room 1', 595, 4, pg_temp.r(c, 1));
   PERFORM pg_temp.line(x, m[3], 'three says room 1', 594, 2, pg_temp.r(c, 1));
   PERFORM pg_temp.line(x, m[2], 'no ledger, two minutes in', 480);
@@ -531,20 +524,20 @@ BEGIN
   PERFORM pg_temp.is('19 pressed in room 1', pg_temp.read_(d), 'two at once in room 1 | two in room 1 | two, no ledger');
   PERFORM pg_temp.done_(d, 'P-one'); o := d;
   d := pg_temp.press(33, x);
-  PERFORM pg_temp.is('19 pressed in the main call', pg_temp.read_(d), 'host early | two early | late upload from the main call | host in main | host in main, not said <- P-before');
+  PERFORM pg_temp.is('19 pressed in the main room', pg_temp.read_(d), 'host early | two early | late upload from the main room | host in main | host in main, not said <- P-before');
   PERFORM pg_temp.done_(d, 'P-main');
   d := pg_temp.press(35, x);
   PERFORM pg_temp.is('19 pressed in room 2', pg_temp.read_(d), 'three in room 2');
   PERFORM pg_temp.done_(d, 'P-two');
-  -- Pressed in the gap itself: the recorded room, not the main call.
+  -- Pressed in the gap itself: the recorded room, not the main room.
   UPDATE public.chat_breakout_stays SET ended_at = now() WHERE call_id = k AND user_id = pg_temp.u(35) AND ended_at IS NULL;
   d := pg_temp.press(35, x);
   PERFORM pg_temp.is('19 pressed in a gap of the record', pg_temp.read_(d), 'three in room 2 <- P-two');
   PERFORM pg_temp.done_(d, 'P-two-b');
-  -- 34 goes back to the main call and presses again: another place, so not from the room's draft. Then follows up on the room's.
+  -- 34 goes back to the main room and presses again: another place, so not from the room's draft. Then follows up on the room's.
   PERFORM pg_temp.pass(34, c, k);
   d := pg_temp.press(34, x);
-  PERFORM pg_temp.is('19 back in the main call: its words, a fresh start', pg_temp.read_(d), 'host early | two early | late upload from the main call | host in main | host in main, not said');
+  PERFORM pg_temp.is('19 back in the main room: its words, a fresh start', pg_temp.read_(d), 'host early | two early | late upload from the main room | host in main | host in main, not said');
   PERFORM pg_temp.done_(d, 'P-one-main');
   INSERT INTO public.clarify_drafts(owner_id, mirror_conversation_id, thread_root_id, source_conversation_id, source_message_id, instruction, refine_target_id)
     SELECT owner_id, mirror_conversation_id, thread_root_id, source_conversation_id, source_message_id, 'shorter', id FROM public.clarify_drafts WHERE id = o RETURNING id INTO d;
@@ -605,7 +598,7 @@ import json, sys
 res = json.loads(sys.argv[1])[0]['res']
 for n in res['names']: print('  ', n)
 for b in res['bad']: print('FAIL', b)
-want = 180
+want = 178
 if res['n'] < want: print(f"FAIL only {res['n']} checks ran, at least {want} expected"); sys.exit(1)
 if res['bad']: sys.exit(1)
 print(f"PASS: {res['n']} checks")

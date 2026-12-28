@@ -20,13 +20,13 @@ export interface Breakouts {
   /** This page's own pass in the open rooms, which a Leave names; null while a move asks for the next one. */
   seat: number | null;
   isHost: boolean;
-  /** The room this page is in; null in the main call. */
+  /** The room this page is in; null in the main room. */
   room: BreakoutRoom | null;
   /** The room this person is given and is not in. */
   invitedTo: BreakoutRoom | null;
   /** The invitation waits for an answer. */
   asked: boolean;
-  /** A move under way: the room's name, or null for the main call. */
+  /** A move under way: the room's name, or null for the main room. */
   joining: { name: string | null } | null;
   /** The rooms closed and this page was brought back. */
   broughtBack: boolean;
@@ -45,7 +45,7 @@ export interface Breakouts {
 
 const seatIn = (b: Breakout, place: CallPlace) => (place.session === b.session ? place.seat : 0);
 
-/** The host brings someone to the main call while they are not looking at the page: more people would hear and see them than they
+/** The host brings someone to the main room while they are not looking at the page: more people would hear and see them than they
  *  know of, so they arrive as when the rooms close, muted and with the camera off. */
 const unseen = () => document.visibilityState === 'hidden';
 
@@ -119,7 +119,7 @@ function useMoves({ status, place, moving, moveTo, takenOver }: MovingCall, copy
     else if (due === 'closed') void moveTo(null, { quiet: true });
   }, [due, moveTo, takenOver]);
 
-  // Brought back quietly, by this hook or by the engine's word: said once the main call is reached.
+  // Brought back quietly, by this hook or by the engine's word: said once the main room is reached.
   const quiet = useRef(false);
   if (moving) quiet.current = moving.quiet;
   useEffect(() => {
@@ -133,7 +133,7 @@ function useMoves({ status, place, moving, moveTo, takenOver }: MovingCall, copy
     setFailedJoin(null);
   }, [callId]);
 
-  // The rooms are over: which of them could not be joined no longer matters, also for someone who was in the main call all along.
+  // The rooms are over: which of them could not be joined no longer matters, also for someone who was in the main room all along.
   const openRooms = copy && breakoutOpen(copy, now) ? copy.session : null;
   useEffect(() => { if (!openRooms) setFailedJoin(null); }, [openRooms]);
 
@@ -199,10 +199,11 @@ export function useBreakouts(call: MovingCall, { running, putBreakout }: { runni
   }), [copy, open, seat, isHost, place.room, invitedTo, asked, moving, broughtBack, failedJoin, othersPresent, join, returnToMain, notNow, gotIt, closeFailed, put]);
 }
 
-/** The red button also tells the server while rooms are open: a host who leaves closes them (decision 7). */
+/** The red button also tells the server while rooms are open: a host who leaves closes them (decision 7). Also from a hidden
+ *  tab, as in the floating window: one request per press, no retry (metered-services rule 3, eighth exception). Only for a press, never for a timed leave. */
 export function useTellLeft<A extends unknown[]>(leave: (...args: A) => Promise<void>, callId: MutableRefObject<string | null>, { open, seat }: Pick<Breakouts, 'open' | 'seat'>) {
   return useCallback((...args: A) => {
-    if (callId.current && open && !unseen()) void tellServerLeft(callId.current, seat); // a hidden page sends nothing: the sweep sees it left
+    if (callId.current && open) void tellServerLeft(callId.current, seat);
     return leave(...args);
   }, [leave, callId, open, seat]);
 }

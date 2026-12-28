@@ -66,7 +66,7 @@ describe('P1908 what the page does about a copy', () => {
     expect(dueMove(inRoom(), 'me', at('r1', 2), T0)).toBe('none');
     expect(dueMove(inRoom({ assigned: 'r2', prompt: true }), 'me', at('r1', 2), T0)).toBe('none'); // asked, not moved
   });
-  it('goes back when the rooms close, and not when it is in the main call already', () => {
+  it('goes back when the rooms close, and not when it is in the main room already', () => {
     const b = copy({ close_at: iso(0) });
     expect(dueMove(b, 'me', at('r1'), T0)).toBe('closed');
     expect(dueMove(b, 'me', at(null), T0)).toBe('none');
@@ -106,7 +106,7 @@ describe('P1908 the room a person is invited to', () => {
 });
 
 describe('P1908 the engine room is gone', () => {
-  it('ends the call from the main call, and never from a room', () => {
+  it('ends the call from the main room, and never from a room', () => {
     expect(answerRoomGone('ended', copy(), 'me', at(null), T0)).toBe('end');
     expect(answerRoomGone('ended', copy({ close_at: iso(0) }), 'me', at('r1'), T0)).toEqual({ quiet: true });
   });

@@ -220,7 +220,7 @@ test('opening asks everyone given a room; Join goes there, Not now stays and sur
   await expect(member[2].getByTestId('breakout-room')).toHaveCount(3);
   const red = member[2].getByTestId('breakout-room').filter({ hasText: 'Red' });
   for (const p of [M[0], M[1]]) await expect(red).toContainText(p.first, { timeout: 15_000 });
-  await expect(member[2].getByTestId('breakout-here').locator('xpath=ancestor::section')).toHaveAttribute('aria-label', 'Main call');
+  await expect(member[2].getByTestId('breakout-here').locator('xpath=ancestor::section')).toHaveAttribute('aria-label', 'Main room');
   for (const id of ['breakout-set-up', 'breakout-edit', 'breakout-close', 'breakout-choose', 'breakout-return']) await expect(member[2].getByTestId(id)).toHaveCount(0);
   await shots(member[2], 'list-participant');
   const copy = await copyOf();
@@ -304,7 +304,7 @@ test('a message written in a room reaches the host anywhere and the people of th
     await box.press('Enter');
   };
   for (const p of [host, member[0], member[2]]) await closeChat(p);
-  await write('are we done?'); // the host is in the main call
+  await write('are we done?'); // the host is in the main room
   await expect(roomNotice(host)).toHaveText(`Red · ${M[1].first}: are we done?`, { timeout: 15_000 });
   await expect(roomNotice(member[0])).toHaveText(`Red · ${M[1].first}: are we done?`);
   await expect(roomNotice(member[1])).toHaveCount(0);
@@ -364,7 +364,7 @@ test('what was written while the host had no connection is said when it is back'
 });
 
 test('anyone may choose a room; with the switch off neither the page offers it nor the server takes it', async () => {
-  const [p, other] = [member[0], member[2]]; // p is in Red; other was given Breakout 2, said Not now, and is in the main call
+  const [p, other] = [member[0], member[2]]; // p is in Red; other was given Breakout 2, said Not now, and is in the main room
   const joins = (q: Page) => q.getByTestId('breakout-room-join');
   await joinRoom(p, 2); // nobody gave p this room
   await inRoom(p, 'Breakout 3');
@@ -398,13 +398,13 @@ test('anyone may choose a room; with the switch off neither the page offers it n
   await goBack(other);
 });
 
-test('transcription started in one room starts in the main call and in every room', async () => {
+test('transcription started in one room starts in the main room and in every room', async () => {
   await member[0].getByTestId('call-transcribe').click();
   await confirmStart(member[0]);
   for (const p of [host, member[1], member[2]]) await expect(p.getByTestId('call-transcribe-pill-status')).toContainText('Transcribing', { timeout: 60_000 });
 });
 
-test('someone who asks to join the call reaches the host inside a room, and lands in the main call', async () => {
+test('someone who asks to join the call reaches the host inside a room, and lands in the main room', async () => {
   const p = await openAs(late.u, `/m/${code}`);
   await p.getByRole('button', { name: 'Ask to join' }).click();
   await inRoom(host, 'Red');
@@ -439,7 +439,7 @@ test('someone who asks to join the call reaches the host inside a room, and land
   await p.context().close();
 });
 
-test('transcription stopped in the main call stops in every room; started there again, it starts in every room', async () => {
+test('transcription stopped in the main room stops in every room; started there again, it starts in every room', async () => {
   const status = (p: Page) => p.getByTestId('call-transcribe-pill-status'); // inside the wave's list once the label shrank
   const everywhere = async (count: number) => { for (const p of [host, ...member]) await expect(status(p)).toHaveCount(count, { timeout: 60_000 }); };
   const inMain = member[2];
@@ -459,7 +459,7 @@ test('transcription stopped in the main call stops in every room; started there 
   await everywhere(0);
 });
 
-test('Return to main call is not undone: nobody is asked again until the host gives a room', async () => {
+test('Return to main room is not undone: nobody is asked again until the host gives a room', async () => {
   await goBack(member[0]);
   await expect.poll(async () => (await copyOf()).people[M[0].id]).toMatchObject({ assigned: null, current: null });
   await member[0].waitForTimeout(1_500); // the copy has arrived
@@ -491,7 +491,7 @@ test('the host moves people from inside a room: they are asked, and go', async (
   }
 });
 
-test('closing gives 30 seconds, then brings everyone back muted; a person in the main call notices nothing', async () => {
+test('closing gives 30 seconds, then brings everyone back muted; a person in the main room notices nothing', async () => {
   await openPanel();
   await host.getByTestId('breakout-close').click();
   await expect(host.getByTestId('breakout-close-question')).toContainText('in 30 seconds');
@@ -500,7 +500,7 @@ test('closing gives 30 seconds, then brings everyone back muted; a person in the
   await host.getByTestId('breakout-close-all').click();
   await expect(member[0].locator('[data-testid="call-rooms"][data-tone="red"]')).toBeVisible({ timeout: 10_000 });
   await expect(member[0].getByTestId('call-rooms-ending-notice')).toContainText('your mic and camera will be turned off');
-  await expect(member[2].locator('[data-testid="call-rooms"][data-tone="plain"]')).toBeVisible(); // in the main call
+  await expect(member[2].locator('[data-testid="call-rooms"][data-tone="plain"]')).toBeVisible(); // in the main room
   await shots(member[0], 'last-seconds');
   for (const p of [host, member[0], member[1]]) await expect(p.getByTestId('breakout-back')).toBeVisible({ timeout: 45_000 });
   expect(Date.now() - pressed, 'within 10 seconds of the deadline').toBeLessThan(42_000);

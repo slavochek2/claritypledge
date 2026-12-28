@@ -1,7 +1,7 @@
 /**
  * @file PersonChip.tsx
  * @description P1908: a person in the host's plan. Dragged to another list with a mouse; pressed, it opens "Move to" with
- * the main call and every room, which is the way on a phone and with a keyboard.
+ * the main room and every room, which is the way on a phone and with a keyboard.
  */
 import { useRef, useState } from 'react';
 import { X } from 'lucide-react';
@@ -17,8 +17,8 @@ export const PERSON_DRAG = 'application/x-breakout-person';
 export function PersonChip({ person, at, rooms, onMove }: { person: RoomPerson; at: PlanRoom | null; rooms: readonly PlanRoom[]; onMove: (key: string | null) => void }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const place = at?.name ?? COPY.mainCall;
-  const targets = [{ key: null, name: COPY.mainCall }, ...rooms].filter((r) => r.key !== (at?.key ?? null));
+  const place = at?.name ?? COPY.mainRoom;
+  const targets = [{ key: null, name: COPY.mainRoom }, ...rooms].filter((r) => r.key !== (at?.key ?? null));
   return (
     <li data-testid="breakout-chip" data-person={person.id} draggable onDragStart={(e) => { e.dataTransfer.setData(PERSON_DRAG, person.id); e.dataTransfer.effectAllowed = 'move'; }} className="relative flex max-w-full cursor-grab items-center rounded-full border bg-muted/60">
       <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-label={COPY.moveSomeone(person.name, place)} title={place} onClick={() => setOpen((o) => !o)} className="flex min-h-10 min-w-0 items-center gap-2 rounded-full py-1 pl-1.5 pr-3 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

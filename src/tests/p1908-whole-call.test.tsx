@@ -1,4 +1,4 @@
-/** P1908: transcription is one switch for the main call and every room, and a room's line in the chat opens its thread. */
+/** P1908: transcription is one switch for the main room and every room, and a room's line in the chat opens its thread. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { peopleOfCall, recorderInCall, recorderName } from '@/app/contexts/who-transcribes';

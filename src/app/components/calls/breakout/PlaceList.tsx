@@ -1,6 +1,6 @@
 /**
  * @file PlaceList.tsx
- * @description P1908: one place of the host's plan, the main call or a room: who is in it, a field that takes a typed name,
+ * @description P1908: one place of the host's plan, the main room or a room: who is in it, a field that takes a typed name,
  * and the place a dragged person is dropped on.
  */
 import { useId, useState, type ReactNode } from 'react';
@@ -31,7 +31,7 @@ function AddByName({ place, others, onAdd }: { place: string; others: readonly R
 }
 
 export function PlaceList({ room, heading, people, others, rooms, onMove }: {
-  /** null: the main call. */
+  /** null: the main room. */
   room: PlanRoom | null;
   heading: ReactNode;
   people: readonly RoomPerson[];
@@ -42,7 +42,7 @@ export function PlaceList({ room, heading, people, others, rooms, onMove }: {
 }) {
   const [over, setOver] = useState(false);
   const key = room?.key ?? null;
-  const name = room?.name ?? COPY.mainCall;
+  const name = room?.name ?? COPY.mainRoom;
   return (
     <section
       aria-label={name}

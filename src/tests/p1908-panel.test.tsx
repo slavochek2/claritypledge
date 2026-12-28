@@ -47,7 +47,7 @@ describe('P1908 the plan', () => {
   it('opens with one button, then two rooms with the others spread, and sends exactly that', async () => {
     const b = fakeBreakouts({ isHost: true });
     panel(b);
-    expect(screen.getByTestId('breakout-before')).toHaveTextContent('Main call (3)');
+    expect(screen.getByTestId('breakout-before')).toHaveTextContent('Main room (3)');
     await press('breakout-set-up');
     expect(names(screen.getByTestId('breakout-plan-main'))).toEqual(['host']);
     expect(names(room(0)).length + names(room(1)).length).toBe(2);
@@ -80,7 +80,7 @@ describe('P1908 the plan', () => {
     panel(fakeBreakouts({ isHost: true }));
     await press('breakout-set-up');
     await press('breakout-clear');
-    fireEvent.click(screen.getByRole('button', { name: 'Ann, in Main call. Move to another room' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ann, in Main room. Move to another room' }));
     const menu = await screen.findAllByTestId('breakout-move-to');
     expect(menu.map((m) => m.textContent)).toEqual(['Breakout 1', 'Breakout 2']);
     fireEvent.click(menu[0] as HTMLElement);
@@ -194,19 +194,19 @@ describe('P1908 the open rooms', () => {
     expect(joins(true, { room: red })).toEqual(["Join 'Blue'"]);
     expect(joins(false, { isHost: true })).toHaveLength(2);
   });
-  it('the place you are in is marked, and Return stands on the main call only while you are in a room', () => {
+  it('the place you are in is marked, and Return stands on the main room only while you are in a room', () => {
     const b = open({ choose: true }, { isHost: false, room: (readBreakout(raw()) as Breakout).rooms[0] ?? null });
     const phone = panel(b, { host: false, me: 'c', isDesktop: false });
     expect(screen.getByTestId('breakout-here').closest('section')).toHaveAccessibleName('Red');
     const back = within(screen.getByTestId('breakout-main')).getByTestId('breakout-return');
-    expect(back).toHaveTextContent('Return to main call');
+    expect(back).toHaveTextContent('Return to main room');
     fireEvent.click(back);
     expect(b.returnToMain).toHaveBeenCalledOnce();
     expect(phone.onClose).toHaveBeenCalledOnce();
     cleanup();
     panel(open({ choose: true }, { isHost: false }), { host: false, me: 'a' });
     expect(screen.queryByTestId('breakout-return')).toBeNull();
-    expect(screen.getByTestId('breakout-here').closest('section')).toHaveAccessibleName('Main call');
+    expect(screen.getByTestId('breakout-here').closest('section')).toHaveAccessibleName('Main room');
   });
   it("a participant's sheet closes when the rooms close; the host's stays for the next setup", () => {
     const shut = open({ open: false }, { open: false, isHost: false });
@@ -323,11 +323,13 @@ describe('P1908 the requests', () => {
     await result.current();
     expect(h.rpc.mock.calls).toEqual([['chat_call_leave', { p_call: 'call1', p_seat: 4 }]]);
     expect(leave).toHaveBeenCalledTimes(2);
-    // Control above: on screen it does tell. A page that is not on screen sends nothing, and still leaves.
+    // From a hidden tab (the floating window's Leave) too: the press sends its one request, also when that request fails.
+    h.rpc.mockClear();
+    h.rpc.mockRejectedValueOnce(new Error('offline'));
     const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     await result.current();
     seen.mockRestore();
-    expect(h.rpc).toHaveBeenCalledTimes(1);
+    expect(h.rpc.mock.calls).toEqual([['chat_call_leave', { p_call: 'call1', p_seat: 4 }]]);
     expect(leave).toHaveBeenCalledTimes(3);
   });
   it("a person's own presses answer whether they landed", async () => {

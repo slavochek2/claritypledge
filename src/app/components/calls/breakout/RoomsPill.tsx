@@ -1,6 +1,6 @@
 /**
  * @file RoomsPill.tsx
- * @description P1908: the breakout rooms' part of the call's top bar: the room you are in (in the main call, "Breakout
+ * @description P1908: the breakout rooms' part of the call's top bar: the room you are in (in the main room, "Breakout
  * rooms") and the time left. Pressing it opens the list of rooms, for anyone. Red for the last seconds in a room.
  */
 import { UsersRound, WifiOff } from 'lucide-react';

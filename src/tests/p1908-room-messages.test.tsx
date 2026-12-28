@@ -54,7 +54,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('P1908 who is told', () => {
-  it('the host, in the main call and in another room', async () => {
+  it('the host, in the main room and in another room', async () => {
     for (const room of [null, blue]) {
       cleanup();
       clearCallNotices();
@@ -64,7 +64,7 @@ describe('P1908 who is told', () => {
       expect(result.current).toEqual({ said: ['Red · Anna: are we done?'], dot: 1 });
     }
   });
-  it('the people in that room, and nobody in another one or in the main call', async () => {
+  it('the people in that room, and nobody in another one or in the main room', async () => {
     const told = async (room: Breakouts['room']) => {
       cleanup();
       clearCallNotices();
@@ -194,7 +194,7 @@ describe('P1908 after a dropped connection', () => {
     await emit({ type: 'resync' });
     expect(h.since).toHaveBeenCalledExactlyOnceWith('c1', ['m1'], new Date(T0 + 30_000).toISOString());
   });
-  it('someone in the main call reads nothing', async () => {
+  it('someone in the main room reads nothing', async () => {
     listen(guest());
     await emit({ type: 'resync' });
     expect(h.since).not.toHaveBeenCalled();

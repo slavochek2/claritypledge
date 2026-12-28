@@ -1,6 +1,6 @@
 /**
  * @file use-call-move.ts
- * @description P1908: the moves between the main call and its breakout rooms, split from useCall (quality ratchet). The steps
+ * @description P1908: the moves between the main room and its breakout rooms, split from useCall (quality ratchet). The steps
  * load with the engine (call-move.ts); this hook owns the state they write and the one move at a time.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';

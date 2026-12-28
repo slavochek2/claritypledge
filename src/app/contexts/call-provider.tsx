@@ -336,7 +336,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     <CallContext.Provider value={value}>
       {children}
       <CallRecordingLayer uploads={uploads.progress} joinNotice={joinNotice} onPhone={recording.onPhone} held={held} />
-      <AloneCheckDialog call={aloneCheckCall(call, breakouts)} conversationId={conversationId} onLeave={leave} />
+      <AloneCheckDialog call={aloneCheckCall(call, breakouts)} conversationId={conversationId} onLeave={leaveRoom} />{/* nobody pressed: it tells the server nothing (P1908) */}
     </CallContext.Provider>
   );
 }

@@ -31,7 +31,7 @@ describe('P1908 the top bar', () => {
     render(<RoomsPill b={b} sheets={sheets} reconnecting={over.reconnecting ?? null} isDesktop={false} className="" />);
     return { el: screen.getByTestId('call-rooms'), sheets };
   };
-  it('names the room and the time left, and in the main call the rooms', () => {
+  it('names the room and the time left, and in the main room the rooms', () => {
     expect(pill(inRed(copyOf(18 * 60))).el).toHaveTextContent('Red· 18 min');
     expect(pill(inRed(copyOf(null))).el).toHaveTextContent(/^Red$/);
     expect(pill(state(copyOf(61))).el).toHaveTextContent('Breakout rooms· 2 min');
@@ -53,7 +53,7 @@ describe('P1908 the top bar', () => {
     expect(open.sheets.close).toHaveBeenCalledOnce();
     expect(open.sheets.show).not.toHaveBeenCalled();
   });
-  it('turns red for the last 30 seconds in a room, and never in the main call', () => {
+  it('turns red for the last 30 seconds in a room, and never in the main room', () => {
     const { el } = pill(inRed(copyOf(31)));
     expect(el.dataset.tone).toBe('plain');
     act(() => { vi.advanceTimersByTime(1000); });
@@ -88,7 +88,7 @@ describe('P1908 the last seconds are said once', () => {
     other.rerender(<Said b={state(copyOf(25))} />);
     expect(screen.queryByText(/your mic and camera/)).toBeNull();
   });
-  it('not in the main call', () => {
+  it('not in the main room', () => {
     render(<Said b={state(copyOf(12))} />);
     expect(screen.queryByText(/your mic and camera/)).toBeNull();
   });
@@ -101,6 +101,20 @@ describe('P1908 over any page', () => {
     cleanup();
     render(<BreakoutJoining b={state(copyOf(null))} />);
     expect(screen.queryByTestId('breakout-joining')).toBeNull();
+  });
+  it.each([['a room', 'Red', "Joining 'Red'"], ['the main room', null, 'Returning to the main room']])('a slow move to %s says so after 8 seconds, once, until the person is there', (_to, name, title) => {
+    const copy = copyOf(null);
+    const view = render(<BreakoutJoining b={state(copy, { joining: { name } })} />);
+    act(() => { vi.advanceTimersByTime(7_900); });
+    view.rerender(<BreakoutJoining b={state(copy, { joining: { name } })} />); // a new copy meanwhile does not start the clock again
+    expect(screen.queryByTestId('breakout-slow')).toBeNull();
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(screen.getByRole('status')).toHaveTextContent(`${title}Your connection is slow. Still trying…`);
+    view.rerender(<BreakoutJoining b={state(copy)} />);
+    expect(screen.queryByTestId('breakout-slow')).toBeNull();
+    view.rerender(<BreakoutJoining b={state(copy, { joining: { name } })} />); // the next move begins without it
+    expect(screen.getByTestId('breakout-joining')).toBeInTheDocument();
+    expect(screen.queryByTestId('breakout-slow')).toBeNull();
   });
   it('the invitation: Join, Not now, and Escape is Not now', () => {
     const copy = copyOf(null);
@@ -131,7 +145,7 @@ describe('P1908 over any page', () => {
     };
     expect(card({ failedJoin: { roomId: 'r2', name: 'Blue', refused: true } })).toHaveTextContent('The host has turned off choosing a room.');
     expect(card({ failedJoin: { roomId: 'gone', name: 'Green', refused: true }, room: copy.rooms[0] ?? null })).toHaveTextContent("Could not join 'Green'. You are in 'Red'.");
-    expect(card({ failedJoin: { roomId: 'r2', name: 'Blue', refused: false } })).toHaveTextContent("Could not join 'Blue'. You are in the main call.");
+    expect(card({ failedJoin: { roomId: 'r2', name: 'Blue', refused: false } })).toHaveTextContent("Could not join 'Blue'. You are in the main room.");
   });
   it("a room's message over the page of a minimised call, for the host; pressing it opens that thread", () => {
     const b = state(copyOf(null), { isHost: true });

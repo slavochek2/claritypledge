@@ -226,7 +226,7 @@ export interface RemoteAudio {
 }
 
 export interface UseCallDeps {
-  /** `missed` (P1908): back to the main call from a room that could not be entered, so the person's place there is kept. */
+  /** `missed` (P1908): back to the main room from a room that could not be entered, so the person's place there is kept. */
   requestPass: (conversationId: string, signal: AbortSignal, evenHidden?: boolean, room?: string, once?: boolean, missed?: boolean) => Promise<CallPassResult>;
   acquireMic: () => Promise<MediaStream>;
   openCamera: () => Promise<MediaStream>;
@@ -320,17 +320,17 @@ export interface UseCall {
   /** P1799: the joined call's room (null when not joined), for the recording nudge (call-signal.ts) and the uplink the
    *  uploads are paced by (call-uplink.ts readUplink). */
   room: () => CallRoom | null;
-  /** P1908: where this page is connected, and the move under way (`to` null: to the main call). */
+  /** P1908: where this page is connected, and the move under way (`to` null: to the main room). */
   place: CallPlace;
   moving: { to: string | null; quiet: boolean } | null;
-  /** P1908: goes to a breakout room or back to the main call, keeping the microphone and camera open. `quiet`: arrives muted,
+  /** P1908: goes to a breakout room or back to the main room, keeping the microphone and camera open. `quiet`: arrives muted,
    *  camera off (the rooms closed). Resolves with the place reached, or null when the call ended or a move is under way. */
   moveTo: (room: string | null, opts?: { quiet?: boolean }) => Promise<MovedPlace | null>;
   /** P1908: another device of this person took over in another room of the call: it ends here, as `taken_over`. */
   takenOver: () => Promise<void>;
 }
 
-/** P1908: which place of the call this page is connected to. `room`: a breakout room, or null for the main call. `session`
+/** P1908: which place of the call this page is connected to. `room`: a breakout room, or null for the main room. `session`
  *  and `seat`: the pass that let it in (CallPass.breakout); null when no rooms were open then. */
 export interface CallPlace { room: string | null; session: string | null; seat: number }
 /** Where a move ended. `refused`: not where the person wanted, because the server said that room is not for them. */

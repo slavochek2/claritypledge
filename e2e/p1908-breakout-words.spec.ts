@@ -1,7 +1,7 @@
 /**
  * @file p1908-breakout-words.spec.ts
  * @description P1908: spoken words end in the thread of the room they were said in. A real call on TEST with three people whose
- * microphones each loop a script of their own (macOS `say`), transcription on, two rooms, the host in the main call, and the
+ * microphones each loop a script of their own (macOS `say`), transcription on, two rooms, the host in the main room, and the
  * real cleanup afterwards. On the way: the call engine's own listing (as the sweep records it) has each person in one room, and
  * a draft left in a room's composer is still in that thread. About 12 participant-minutes and one cleanup. Opt-in:
  *   P1908_WORDS=1 E2E_REQUIRE_FUNCTIONS=1 npx playwright test --project=chromium e2e/p1908-breakout-words.spec.ts
@@ -100,7 +100,7 @@ test('smoke: three people in the call, transcription on, then two rooms', async 
   await host().getByTestId('call-transcribe').click();
   await confirmStart(host());
   for (const p of [one, two]) await expect(p.page.getByTestId('call-transcribe-pill-status')).toHaveText('Transcribing', { timeout: 60_000 });
-  await host().waitForTimeout(25_000); // words in the main call first
+  await host().waitForTimeout(25_000); // words in the main room first
 
   await host().getByTestId('call-more').click();
   await host().getByTestId('more-breakouts').click();
@@ -142,7 +142,7 @@ async function givenTo(who: Who): Promise<{ who: Who | undefined; text: string }
   return lines.map((l) => ({ text: l.text, who: (Object.keys(SCRIPTS) as Who[]).find((w) => all[w].id === seats.find((x) => x.id === l.member_id)?.profile_id) }));
 }
 
-test('Clarify pressed in a room is given only what was said in that room, and in the main call only what was said there', async () => {
+test('Clarify pressed in a room is given only what was said in that room, and in the main room only what was said there', async () => {
   await host().waitForTimeout(30_000); // live lines of all three places
   const spoken = await ok<{ text: string }[]>(supabaseAdmin.from('transcribe_messages').select('text, transcribe_rooms!inner(conversation_id)').eq('transcribe_rooms.conversation_id', conv), 'spoken');
   for (const who of Object.keys(OWN) as Who[]) expect(spoken.some((l) => OWN[who].test(l.text)), `control: ${who} is heard in the recording`).toBe(true);
@@ -154,7 +154,7 @@ test('Clarify pressed in a room is given only what was said in that room, and in
   expect(new Set(inRed.map((l) => l.who))).toEqual(new Set(['one']));
   expect(inRed.map((l) => l.text).join(' ')).toMatch(OWN.one);
   expect(inMain.some((l) => l.who === 'host' && OWN.host.test(l.text))).toBe(true);
-  // The others were in the main call too, before the rooms opened; nothing they said since is in it.
+  // The others were in the main room too, before the rooms opened; nothing they said since is in it.
   const opened = (await ok<{ breakout: { opened_at: string } }>(supabaseAdmin.from('chat_calls').select('breakout').eq('conversation_id', conv).is('ended_at', null).single(), 'opened')).breakout.opened_at;
   const { sent_ids: ids } = (await ok<{ sent_ids: string[] }[]>(supabaseAdmin.from('clarify_drafts').select('sent_ids').eq('owner_id', all.host.id).order('created_at', { ascending: false }).limit(1), 'draft'))[0];
   const late = await ok<{ member_id: string }[]>(supabaseAdmin.from('transcribe_messages').select('member_id').in('id', ids).gt('spoken_at', new Date(Date.parse(opened) + 40_000).toISOString()), 'late lines');
@@ -172,7 +172,7 @@ test('a draft left in the room is still in that thread after the rooms close', a
   for (const p of [one, two]) await expect(p.page.getByTestId('breakout-back')).toBeVisible({ timeout: 45_000 });
   for (const p of [one, two]) await p.page.getByTestId('breakout-got-it').click(); // the dialog covers Leave
   await one.page.getByRole('button', { name: 'Unmute', exact: true }).first().click();
-  await one.page.waitForTimeout(25_000); // words in the main call again
+  await one.page.waitForTimeout(25_000); // words in the main room again
   for (const p of Object.values(all)) {
     await p.page.getByRole('button', { name: 'Leave', exact: true }).first().click();
     await expect(p.page.getByTestId('call-screen')).toHaveAttribute('data-mode', 'left', { timeout: 20_000 });

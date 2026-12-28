@@ -1,7 +1,7 @@
 /**
  * @file BreakoutPanel.tsx
  * @description P1908: the Breakout rooms panel. While rooms are open anyone opens it from the top bar: every room, who is in
- * it, Join and Return to main call. The host also has it in More: one button before the first setup, the plan, Edit rooms and
+ * it, Join and Return to main room. The host also has it in More: one button before the first setup, the plan, Edit rooms and
  * Close rooms. A card on a desktop, a sheet as tall as the screen on a phone, the host's one main action pinned.
  */
 import { useEffect, useState, type ReactNode } from 'react';
@@ -61,8 +61,8 @@ function CloseQuestion({ open, seconds, onCancel, onClose }: { open: boolean; se
 
 function BeforeRooms({ people }: { people: readonly RoomPerson[] }) {
   return (
-    <section aria-label={COPY.mainCall} data-testid="breakout-before" className="p-3">
-      <h3 className="text-sm font-semibold">{COPY.mainCall} <span className="font-normal tabular-nums text-muted-foreground">({people.length})</span></h3>
+    <section aria-label={COPY.mainRoom} data-testid="breakout-before" className="p-3">
+      <h3 className="text-sm font-semibold">{COPY.mainRoom} <span className="font-normal tabular-nums text-muted-foreground">({people.length})</span></h3>
       <ul>{people.map((p) => <li key={p.id} className="flex min-h-12 items-center gap-3 text-sm"><PersonFace person={p} /><span className="min-w-0 truncate">{p.name}</span></li>)}</ul>
     </section>
   );

@@ -13,9 +13,9 @@ export interface BreakoutRoom {
 }
 
 export interface BreakoutPerson {
-  /** Where the host (or their own press) put them; null: the main call. */
+  /** Where the host (or their own press) put them; null: the main room. */
   assigned: string | null;
-  /** Where the server last let them in; null: the main call. */
+  /** Where the server last let them in; null: the main room. */
   current: string | null;
   /** The invitation to `assigned` still waits for an answer. */
   prompt: boolean;
