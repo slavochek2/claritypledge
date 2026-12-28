@@ -31,6 +31,7 @@ export const GROUP_COPY = {
   alreadyIn: 'Everyone you picked is already in the group.', // [FOUNDER DECISION: copy]
   membersCount: (n: number) => `Members · ${n}`, // P1857 D125 (founder): without "of 100000"
   creator: 'Creator', // [FOUNDER DECISION: copy]
+  memberLine: (n: number) => `${n} ${n === 1 ? 'member' : 'members'}`, // P1952 [FOUNDER DECISION: copy]
 } as const;
 
 export const NAME_MAX = 60;

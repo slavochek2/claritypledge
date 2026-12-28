@@ -1,10 +1,11 @@
 /**
  * @file MembersDialog.tsx
- * @description P1800: the group's member list. The host also sees "Remove" beside each other person.
+ * @description P1800: the group's member list. The host also sees "Remove" beside each other person, and (P1952)
+ * "Add people" above the list: its box replaces this one, and closing it comes back to the list read again.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { Loader2, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -17,6 +18,7 @@ import { profilePath } from '@/lib/profile-path';
 import { ConfirmDialog } from '../ChatDialogs';
 import { FOCUS_RING, InlineError, PersonMark } from '../chat-kit';
 import { meetingInfoChanged, useMeetingInfo } from '../meeting/use-meeting-info';
+import { AddGroupPeopleDialog } from './AddGroupPeopleDialog';
 import { GROUP_COPY, removeLabel } from './group-copy';
 
 /** P1857 D125: the picture and the name are one link to the profile; a person without a page keeps the plain name. The chat stays
@@ -33,7 +35,7 @@ function PersonLink({ person, onGo }: { person: ChatAuthor; onGo: () => void }) 
   return <Link to={profilePath(person.slug)} data-testid="group-member-link" onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey) onGo(); }} className={cn(row, 'hover:underline hover:underline-offset-2', FOCUS_RING)}>{who}</Link>;
 }
 
-export function MembersDialog({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
+export function MembersDialog({ conversationId, onClose, returnFocusRef }: { conversationId: string; onClose: () => void; returnFocusRef?: RefObject<HTMLButtonElement | null> }) {
   const { session } = useAuth();
   const me = session?.user?.id ?? null;
   const { info } = useMeetingInfo(conversationId);
@@ -62,6 +64,9 @@ export function MembersDialog({ conversationId, onClose }: { conversationId: str
   const [removing, setRemoving] = useState<string | null>(null);
   /** The person the host is being asked to confirm removing. */
   const [confirming, setConfirming] = useState<ChatAuthor | null>(null);
+  const [adding, setAdding] = useState(false);
+  /** The Add people box is taking this one's place: closing for that must not send focus to the title. */
+  const swapping = useRef(false);
 
   const load = useCallback(async () => {
     setLoadFailed(false);
@@ -90,13 +95,45 @@ export function MembersDialog({ conversationId, onClose }: { conversationId: str
     if (alive.current) setRemoving(null);
   };
 
+  if (adding) {
+    return (
+      <AddGroupPeopleDialog
+        conversationId={conversationId}
+        onClose={() => {
+          swapping.current = false;
+          setAdding(false);
+          void load();
+        }}
+      />
+    );
+  }
+
   return (
     <Dialog open onOpenChange={(o) => !o && removing === null && onClose()}>
-      <DialogContent className="flex max-h-[85dvh] w-[calc(100vw-2rem)] flex-col rounded-lg sm:max-w-sm" data-testid="group-members">
+      <DialogContent className="flex max-h-[85dvh] w-[calc(100vw-2rem)] flex-col rounded-lg sm:max-w-sm" data-testid="group-members"
+        onCloseAutoFocus={(e) => {
+          if (!returnFocusRef) return;
+          e.preventDefault();
+          if (!swapping.current) returnFocusRef.current?.focus();
+        }}
+      >
         <DialogHeader className="text-left">
           <DialogTitle>{people ? GROUP_COPY.membersCount(people.length) : GROUP_COPY.members}</DialogTitle>
           <DialogDescription className="sr-only">The people in this group.</DialogDescription>
         </DialogHeader>
+        {info?.isHost && (
+          <Button
+            className="mt-2 min-h-10 w-full shrink-0"
+            disabled={removing !== null}
+            onClick={() => {
+              swapping.current = true;
+              setAdding(true);
+            }}
+          >
+            <UserPlus aria-hidden="true" />
+            {GROUP_COPY.addPeople}
+          </Button>
+        )}
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         {loadFailed && <InlineError what="members" compact onRetry={() => void load()} />}
         {people === null && !loadFailed && (

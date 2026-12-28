@@ -5,8 +5,9 @@
  * the organisation + General (link to the live group page); an event names itself with its date
  * (link to the live event page); the mirror always says whose mirror it is, also on a phone.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { takeInviteOffer } from './group/invite-offer';
+import { GroupTitle } from './group/GroupTitle';
 import { MeetingMenuDialogs, MeetingMenuItems, type MeetingDialogKind } from './meeting/MeetingHeaderMenu';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Ban, CircleDot, ExternalLink, Flag, MoreHorizontal, Pin, UserRound } from 'lucide-react';
@@ -50,27 +51,18 @@ function eventWhen(iso: string): string {
   return `${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · ${viewerTime(d)}`;
 }
 
-function MeetingTitle({ title }: { title?: string | null }) {
-  return (
-    <div className={TITLE_BOX}>
-      <ChannelMark kind="circle" size="sm" />
-      <h1 className={NAME}>{title?.trim() || 'Meeting'}</h1>
-    </div>
-  );
-}
-
 /** P1748: the meeting chat's menu items; nothing for any other kind. */
 function CircleMenuItems({ chat, onOpen }: { chat: ChatSummary; onOpen: (kind: MeetingDialogKind) => void }) {
   return chat.kind === 'circle' ? <MeetingMenuItems conversationId={chat.conversationId} onOpen={onOpen} /> : null;
 }
 
 /** P1748: the dialogs the meeting menu items open; nothing for any other kind. */
-function CircleMenuDialogs({ chat, open, onClose }: { chat: ChatSummary; open: MeetingDialogKind | null; onClose: () => void }) {
+function CircleMenuDialogs({ chat, open, onClose, returnFocusRef }: { chat: ChatSummary; open: MeetingDialogKind | null; onClose: () => void; returnFocusRef?: RefObject<HTMLButtonElement | null> }) {
   // Keyed: browser Back to another group starts the dialog over, so it never shows or acts on the last group's data.
-  return chat.kind === 'circle' ? <MeetingMenuDialogs key={chat.conversationId} conversationId={chat.conversationId} title={chat.title} open={open} onClose={onClose} /> : null;
+  return chat.kind === 'circle' ? <MeetingMenuDialogs key={chat.conversationId} conversationId={chat.conversationId} title={chat.title} open={open} onClose={onClose} returnFocusRef={returnFocusRef} /> : null;
 }
 
-function Title({ chat, onMirrorInfo }: { chat: ChatSummary; onMirrorInfo?: () => void }) {
+function Title({ chat, onMirrorInfo, onMembers, groupTitleRef }: { chat: ChatSummary; onMirrorInfo?: () => void; onMembers: () => void; groupTitleRef: RefObject<HTMLButtonElement | null> }) {
   switch (chat.kind) {
     case 'dm': {
       const other = chat.other;
@@ -128,7 +120,8 @@ function Title({ chat, onMirrorInfo }: { chat: ChatSummary; onMirrorInfo?: () =>
       );
     }
     case 'circle':
-      return <MeetingTitle title={chat.title} />;
+      // Keyed: another group never shows this one's member count.
+      return <GroupTitle key={chat.conversationId} conversationId={chat.conversationId} title={chat.title} onOpen={onMembers} buttonRef={groupTitleRef} />;
     case 'mirror': {
       const body = (
         <>
@@ -171,15 +164,31 @@ interface HeaderProps {
   callControl?: ReactNode;
 }
 
+/** Which meeting dialog is open. P1952: Members opened from the title gives focus back to it; from the menu it does not. */
+function useMeetingDialog() {
+  const [meetingDialog, setMeetingDialog] = useState<MeetingDialogKind | null>(null);
+  const [fromTitle, setFromTitle] = useState(false);
+  const groupTitleRef = useRef<HTMLButtonElement>(null);
+  const openFromMenu = (kind: MeetingDialogKind) => {
+    setFromTitle(false);
+    setMeetingDialog(kind);
+  };
+  const openFromTitle = () => {
+    setFromTitle(true);
+    setMeetingDialog('members');
+  };
+  return { meetingDialog, setMeetingDialog, openFromMenu, openFromTitle, groupTitleRef, returnFocusRef: fromTitle ? groupTitleRef : undefined };
+}
+
 export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere = false, rounds, onOpenRound, onTranscribe, transcribeBusy, pointsCount, onOpenPoints, callControl }: HeaderProps) {
   const other = chat.other;
   const canBlock = chat.kind === 'dm' && !!other?.id;
-  const [meetingDialog, setMeetingDialog] = useState<MeetingDialogKind | null>(null);
+  const { meetingDialog, setMeetingDialog, openFromMenu, openFromTitle, groupTitleRef, returnFocusRef } = useMeetingDialog();
   const { conversationId, kind } = chat;
   // P1837: right after New group's Create, the invite sheet opens once (link + QR, dismissible).
   useEffect(() => {
     if (kind === 'circle' && takeInviteOffer(conversationId)) setMeetingDialog('link');
-  }, [conversationId, kind]);
+  }, [conversationId, kind, setMeetingDialog]);
   return (
     <header className="relative z-10 flex min-h-14 shrink-0 items-center gap-1 border-b bg-background px-2 lg:px-4">
       <button
@@ -191,7 +200,7 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
         <ArrowLeft className="h-5 w-5" aria-hidden="true" />
       </button>
       <div className="min-w-0 flex-1">
-        <Title chat={chat} onMirrorInfo={actions.onMirrorInfo} />
+        <Title chat={chat} onMirrorInfo={actions.onMirrorInfo} onMembers={openFromTitle} groupTitleRef={groupTitleRef} />
       </div>{callControl}<TranscribeHeaderButton onTranscribe={onTranscribe} busy={transcribeBusy} /><EventRoomLink chat={chat} iconOnPhone />
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
@@ -231,7 +240,7 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
               </Link>
             </DropdownMenuItem>
           )}
-          <CircleMenuItems chat={chat} onOpen={setMeetingDialog} />
+          <CircleMenuItems chat={chat} onOpen={openFromMenu} />
           {chat.kind === 'mirror' && <MirrorMenuItems chat={chat} actions={actions} />}
           <ArchiveMenuItem chat={chat} onSelect={actions.onArchive} />
           <ChatMuteAlertsItem chat={chat} />
@@ -263,7 +272,7 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <CircleMenuDialogs chat={chat} open={meetingDialog} onClose={() => setMeetingDialog(null)} />
+      <CircleMenuDialogs chat={chat} open={meetingDialog} onClose={() => setMeetingDialog(null)} returnFocusRef={returnFocusRef} />
     </header>
   );
 }

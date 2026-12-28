@@ -21,6 +21,7 @@ import { MessageList } from './MessageList';
 import { MeetingChatWaiting } from './meeting/MeetingChatWaiting';
 import { ConversationTop } from './MyRounds';
 import { PendingQuote } from './PendingQuote';
+import { useMembershipLines } from './group/use-membership-lines';
 import { InlineError, MessagesSkeleton, MirrorMark } from './chat-kit';
 import { useMirror, useRestoreMirrorStatuses } from './mirror-state';
 import { useMentionPeople } from './use-mention-people';
@@ -225,6 +226,7 @@ function ConversationBody({ summary, highlightId, paneVisible, threadOpen, embed
   const conversationId = summary.conversationId;
   const channel = isChannel(summary);
   const conv = useConversationMessages({ conversationId, withThreads: true });
+  useMembershipLines(summary, embedded, conv);
   const clarifyOn = useClarifyAvailable(summary);
   const mirror = useMirror();
   const mirrorOn = mirror?.enabled === true;

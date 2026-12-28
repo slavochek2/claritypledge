@@ -19,6 +19,7 @@ import { declineAsk, getWaiting, letIn, letInAll, type LetInResult, type Waiting
 import { useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
 import { CALL_PEOPLE_MAX } from '@/lib/calls/call-config';
 import { ALL_IN_CHAT_CALL_FULL, MEETING_COPY, cantJoinText, inChatCallFullText } from './meeting-copy';
+import { meetingInfoChanged } from './use-meeting-info';
 
 export const WAITING_POLL_MS = 4000;
 
@@ -55,6 +56,12 @@ const emit = () => listeners.forEach((l) => l());
 
 /** A hidden tab makes no requests: press follow-up reads wait for polling to resume. */
 const visibleNow = () => document.visibilityState === 'visible';
+
+/** Someone was let in: the title's member count (P1952), and the chat list (a hidden tab's refetches when it is shown). */
+function announceAdmitted(id: string, onAdmitted?: () => void): void {
+  meetingInfoChanged(id);
+  if (visibleNow()) onAdmitted?.();
+}
 
 function entry(id: string): Entry {
   let e = entries.get(id);
@@ -165,7 +172,7 @@ export async function admitPerson(id: string, person: WaitingPerson, onAdmitted?
   if (result === 'ok') {
     drop(id, person.profileId);
     if (callFull()) set(id, { notices: [inChatCallFullText(person.name)] });
-    if (visibleNow()) onAdmitted?.(); // the chat list's refresh; a hidden tab's list refetches when it is shown
+    announceAdmitted(id, onAdmitted);
   } else if (result === 'blocked') {
     drop(id, person.profileId);
     // Added to the notices already shown: two overlapping refusals both stay visible (/finish round 5, Codex).
@@ -242,7 +249,7 @@ export async function admitEveryone(id: string, onAdmitted?: () => void, callFul
   }
   e.action += 1;
   set(id, { allBusy: false, notices });
-  if (admitted && visibleNow()) onAdmitted?.(); // a hidden tab's chat list refetches when it is shown
+  if (admitted) announceAdmitted(id, onAdmitted);
   if (visibleNow()) void refreshWaiting(id);
 }
 

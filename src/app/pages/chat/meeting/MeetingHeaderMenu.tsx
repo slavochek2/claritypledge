@@ -4,6 +4,7 @@
  * people, Invite link, Members and Leave group; anyone else sees Invite link, Members and Leave group (the server
  * refuses the host-only ones anyway). The dialogs live outside the menu content so they survive it closing.
  */
+import type { RefObject } from 'react';
 import { Link2, LogOut, Pencil, UserPlus, Users } from 'lucide-react';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { leaveMeeting } from '@/app/data/meeting-service';
@@ -55,13 +56,13 @@ export function MeetingMenuItems({ conversationId, onOpen }: { conversationId: s
   );
 }
 
-export function MeetingMenuDialogs({ conversationId, title, open, onClose }: { conversationId: string; title?: string | null; open: MeetingDialogKind | null; onClose: () => void }) {
+export function MeetingMenuDialogs({ conversationId, title, open, onClose, returnFocusRef }: { conversationId: string; title?: string | null; open: MeetingDialogKind | null; onClose: () => void; returnFocusRef?: RefObject<HTMLButtonElement | null> }) {
   const chat = useChat();
   const leaveChat = useLeaveChat();
   if (open === 'link') return <MeetingLinkDialog conversationId={conversationId} onClose={onClose} />;
   if (open === 'rename') return <RenameDialog conversationId={conversationId} onClose={onClose} />;
   if (open === 'add') return <AddGroupPeopleDialog conversationId={conversationId} onClose={onClose} />;
-  if (open === 'members') return <MembersDialog conversationId={conversationId} onClose={onClose} />;
+  if (open === 'members') return <MembersDialog conversationId={conversationId} onClose={onClose} returnFocusRef={returnFocusRef} />;
   if (open === 'leave') {
     return (
       <ConfirmDialog
