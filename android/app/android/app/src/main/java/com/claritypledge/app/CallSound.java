@@ -183,7 +183,7 @@ final class CallSound {
         if (now >= STEADY || otherMic >= STEADY || n >= STEPS) {
             settled = reached;
             if (now < STEADY) Log.w(CallRing.TAG, "sound: refused " + output + (split ? " split" : "") + ", is " + output() + " mic " + mic + " mode " + am.getMode());
-            changed();
+            modeChanged(am.getMode()); // another call may have been answered during the move
             done.accept(now >= STEADY);
             return;
         }

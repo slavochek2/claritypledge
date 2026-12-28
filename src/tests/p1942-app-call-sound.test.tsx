@@ -146,6 +146,17 @@ describe('P1942 a pick', () => {
     expect(micIsRaw()).toBe(true);
   });
 
+  it('a refused split from a call whose output Android did not name is still given back to the calling system', async () => {
+    await pickCallSound('mic', 'usb');
+    await pickCallSound('speaker', 'speaker');
+    state = { ...state, output: null };
+    h.emit?.(state);
+    setCallSound.mockClear().mockImplementation(async ({ split }: { split: boolean }) => ({ ...state, ok: !split }));
+    expect(await pickCallSound('speaker', 'headset')).toBe(false);
+    expect(setCallSound).toHaveBeenLastCalledWith({ output: 'headset', split: false });
+    expect(micIsRaw()).toBe(false);
+  });
+
   it('two picks at once are made one after the other, the second from where the first ended', async () => {
     const answer = setCallSound.getMockImplementation() as (p: unknown) => Promise<unknown>;
     let release = () => {};
@@ -203,7 +214,8 @@ describe('P1942 a headset lost during the split', () => {
     await pickCallSound('mic', 'usb');
     setCallSound.mockClear().mockImplementation(async () => ({ ...lost, ok: false }));
     for (let i = 0; i < 4; i++) { h.emit?.(lost); await flush(); }
-    expect(setCallSound.mock.calls.filter(([p]) => !(p as { split: boolean }).split)).toHaveLength(1);
+    expect(setCallSound.mock.calls).toEqual([[{ output: 'speaker', split: false }]]);
+    expect(micIsRaw()).toBe(false); // on the phone's speaker the others would hear themselves back
   });
 });
 

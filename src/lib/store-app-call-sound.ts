@@ -113,8 +113,10 @@ async function move(plan: SoundPlan): Promise<boolean> {
   const mine = callNo;
   if (!from || !(await micFor(plan.split)) || mine !== callNo) return false;
   if (await ask(plan)) return true;
-  // Refused: back to where the call was, never a half-made split (its microphone has no echo removal).
-  if (mine === callNo && plan.split !== from.split && (await micFor(from.split)) && from.output) await ask({ output: from.output, split: from.split });
+  // Refused: back to where the call was, never a half-made split (its microphone has no echo removal). A split whose headset
+  // is gone is not gone back to: the call is on the phone's speaker, and keeps the echo removal it now has.
+  const back = plan.split !== from.split && (!from.split || from.output === HEADSET);
+  if (mine === callNo && back && (await micFor(from.split))) await ask({ output: from.output ?? HEADSET, split: from.split });
   return false;
 }
 
