@@ -618,13 +618,24 @@ Deno.test('email: a named meeting says its name after a colon, live and not; an 
 Deno.test('email: a line break or markup in the meeting name stays on one line and is escaped', async () => {
   const { buildMeetingInvite } = await import('./email.ts');
   for (const br of ['\n', '\r\n', '\u0085', '\u2028', '\u2029', '\u0000']) {
-    const m = buildMeetingInvite('Slava', 'https://example.com/i', false, `Product${br}Bcc: x@example.com`);
-    assertEquals(m.subject, 'Slava invites you to a meeting: Product Bcc: x@example.com');
-    assert(m.text.startsWith('Slava invites you to a meeting: Product Bcc: x@example.com\n'));
+    const m = buildMeetingInvite('Slava', 'https://example.com/i', false, `Product${br}Bcc: someone`);
+    assertEquals(m.subject, 'Slava invites you to a meeting: Product Bcc: someone');
+    assert(m.text.startsWith('Slava invites you to a meeting: Product Bcc: someone\n'));
   }
   const m = buildMeetingInvite('Slava', 'https://example.com/i', false, '<img src=x>');
   assertFalse(m.html.includes('<img src=x>'));
   assert(m.html.includes('&lt;img src=x&gt;'));
+});
+
+Deno.test('email: the meeting name cannot carry a live link, hidden or direction-changing characters, or half an emoji', async () => {
+  const { buildMeetingInvite } = await import('./email.ts');
+  const url = 'https://example.com/i';
+  const subject = (host: string, name: string) => buildMeetingInvite(host, url, false, name).subject;
+  assertEquals(subject('Slava', 'Verify: https://evil.example/login'), 'Slava invites you to a meeting: Verify: evil[.]example/login');
+  assertEquals(subject('Slava', '\u202Eomed\u202C'), 'Slava invites you to a meeting: omed');
+  assertEquals(subject('Slava', '\u200B'), 'Slava invites you to a meeting'); // nothing visible: as if unnamed
+  assertEquals(subject('Slava', `a${'🚀'.repeat(59)}`), `Slava invites you to a meeting: a${'🚀'.repeat(59)}`);
+  assertEquals(subject('Slava', "v2.0 & Q1 (Anna's)"), "Slava invites you to a meeting: v2.0 & Q1 (Anna's)"); // ordinary names are untouched
 });
 
 Deno.test('send: the typed name the server answers reaches the email; none, blank or an older server sends null', async () => {

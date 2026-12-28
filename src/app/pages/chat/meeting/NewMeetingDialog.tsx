@@ -107,7 +107,7 @@ export function NewMeetingDialog({ open, onOpenChange, returnFocus }: {
         >
           <DialogHeader className="px-2 pt-1 text-left">
             <DialogTitle className="text-base">{MEETING_COPY.newMeeting}</DialogTitle>
-            <DialogDescription className="sr-only">Create a meeting link for later, start a meeting now, or schedule one in your calendar.</DialogDescription>
+            <DialogDescription className="sr-only">Add a name if you like, then create a meeting link for later, start a meeting now, or schedule one in your calendar.</DialogDescription>
           </DialogHeader>
           <input
             type="text"
@@ -116,8 +116,8 @@ export function NewMeetingDialog({ open, onOpenChange, returnFocus }: {
             disabled={busy !== null}
             enterKeyHint="done"
             onChange={(e) => setName(e.target.value)}
-            // Three choices follow, so Enter picks none of them: it only puts a phone's keyboard away.
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
+            // Three choices follow, so Enter picks none of them: it puts a phone's keyboard away, and focus stays in the dialog.
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.closest<HTMLElement>('[role="dialog"]')?.focus(); }}
             placeholder={MEETING_COPY.namePlaceholder}
             aria-label={MEETING_COPY.namePlaceholder}
             className="mx-4 mb-1 min-h-12 min-w-0 border-b bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-blue-700"

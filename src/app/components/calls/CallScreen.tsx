@@ -13,6 +13,7 @@ import { ChatContext } from '@/app/pages/chat/chat-state';
 import { onAppOpenChat } from '@/lib/store-app-messages';
 import { chatPath } from '@/app/pages/chat/chat-view-model';
 import { useKeptChat } from './use-kept-chat';
+import { useNameFollowsPeople } from './use-name-follows-people';
 import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
 import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
 import { screenModel, type ScreenModel } from './call-screen-model';
@@ -187,6 +188,7 @@ export function CallScreen() {
   useMinimiseOnNavigation(ctx);
   const now = useNow(Boolean(ctx?.screenOpen));
   const chats = useKeptChat(ctx, chat?.chats);
+  useNameFollowsPeople(ctx, chat);
   const model = ctx && chat ? screenModel(ctx, chats, now) : null;
   const open = Boolean(ctx?.screenOpen && model);
   useCallWakeLock(open ? model?.mode : undefined, ctx?.call);

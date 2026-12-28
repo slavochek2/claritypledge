@@ -161,14 +161,13 @@ test('the invitation gets the typed name only; the link shows the host only', as
   expect(await prepare(named)).toMatchObject({ outcome: 'send', title: secret });
   expect(await prepare(unnamed)).toMatchObject({ outcome: 'send', title: null });
 
-  const asked = JSON.stringify(await ok(chris.client.rpc('circle_ask', { p_code: named.code }), 'ask'));
-  expect(asked).toContain(slava.first);
   for (const m of [named, unnamed]) {
     const seen = [
       await ok(anonClient().rpc('circle_door', { p_code: m.code }), 'door'),
       await ok(chris.client.rpc('circle_peek', { p_code: m.code }), 'peek'),
+      await ok(chris.client.rpc('circle_ask', { p_code: m.code }), 'ask'),
     ].map((x) => JSON.stringify(x));
-    for (const s of [...seen, asked]) {
+    for (const s of seen) {
       expect(s, 'control: the host is there').toContain(slava.first);
       expect(s).not.toContain(anna.first);
       expect(s).not.toContain('Talk about');

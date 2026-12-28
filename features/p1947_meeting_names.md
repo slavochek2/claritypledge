@@ -106,7 +106,8 @@ chat's menu stays as it is, and clearing the name brings back the default.
 | Message box hint | "Message <shown name>" | "Message <name rule>" (alone: "Message Slava's meeting") |
 | Call screen title and minimised call | shown name | the name rule |
 | Leave dialog | `Leave "<shown name>"?` (else "Leave this group?") | the name rule inside the same words |
-| Transcription list | others' first names, worked out when read | the name rule, still worked out when read |
+| Transcription list | others' first names, worked out when read | the name rule, still worked out when read. Someone who has left reads the typed name or "Meeting" (members' names are for members) |
+| Round history (Session History) | typed name, else none | unchanged |
 | @mirror's description of the chat | others' first names, worked out when asked | the name rule, still worked out when asked |
 | **Saved Clarify copies** | typed name, else "Meeting" | **unchanged** (see Invariants) |
 | Tag notification (phone, email); a meeting sends no other message notification | typed name, else "your group" | **unchanged** (Non-Goal) |

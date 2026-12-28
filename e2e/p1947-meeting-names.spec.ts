@@ -23,6 +23,7 @@ const WIDTHS = [[320, 640], [375, 740], [768, 1024], [1280, 800]] as const;
 const LONG = 'Quarterly planning with everybody from the product team 2027'; // 60 characters: the most the field takes
 let slava: TestUser;
 let anna: TestUser;
+let ben: TestUser;
 let host: SignedIn;
 let guest: SignedIn;
 let browserRef: Browser;
@@ -67,14 +68,14 @@ const create = (title: string | null = null) =>
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(120_000);
   browserRef = browser;
-  [slava, anna] = await Promise.all([createTestUser({ name: 'Slava Tester' }), createTestUser({ name: 'Anna Tester' })]);
+  [slava, anna, ben] = await Promise.all(['Slava', 'Anna', 'Ben'].map((n) => createTestUser({ name: `${n} Tester` })));
   [host, guest] = await Promise.all([signIn(slava), signIn(anna)]);
 });
 
 test.afterAll(async () => {
   for (const c of contexts) await c.close().catch(() => undefined);
-  const ids = [slava, anna].filter(Boolean).map((u) => u.user.id);
-  if (ids.length === 2) await purgeChatFor(ids, (await circles()).map((c) => c.id));
+  const ids = [slava, anna, ben].filter(Boolean).map((u) => u.user.id);
+  if (ids.length === 3) await purgeChatFor(ids, (await circles()).map((c) => c.id));
   await deleteTestUsers(ids);
 });
 
@@ -184,13 +185,17 @@ test('in a call: started without typing, the call screen carries the default, th
   const id = (await circles()).find((c) => !before.has(c.id))!.id;
   const { data, error } = await supabaseAdmin.from('chat_circle_links').select('code').eq('conversation_id', id).single();
   if (error) throw new Error(error.message);
-  const hers = await open(anna, `/m/${data.code}`);
-  await hers.getByRole('button', { name: 'Ask to join' }).click({ timeout: 45_000 });
-  const waiting = page.getByTestId('call-waiting-row');
-  const view = page.getByTestId('meeting-waiting-popup').getByRole('button', { name: 'View' });
-  await expect(waiting.or(view).first()).toBeVisible({ timeout: 60_000 });
-  if ((await waiting.count()) === 0) await view.click();
-  await waiting.getByRole('button', { name: 'Admit', exact: true }).click();
+  const join = async (who: TestUser): Promise<Page> => {
+    const p = await open(who, `/m/${data.code}`);
+    await p.getByRole('button', { name: 'Ask to join' }).click({ timeout: 45_000 });
+    const waiting = page.getByTestId('call-waiting-row');
+    const view = page.getByTestId('meeting-waiting-popup').getByRole('button', { name: 'View' });
+    await expect(waiting.or(view).first()).toBeVisible({ timeout: 60_000 });
+    if ((await waiting.count()) === 0) await view.click();
+    await waiting.getByRole('button', { name: 'Admit', exact: true }).click();
+    return p;
+  };
+  const hers = await join(anna);
   // Both are in the call, and both screens say the same.
   await expect(page.getByTestId('call-people-row')).toHaveCount(2, { timeout: 45_000 });
   for (const p of [page, hers]) await expect(p.getByTestId('call-screen')).toHaveAttribute('aria-label', 'Anna & Slava', { timeout: 45_000 });
@@ -199,4 +204,8 @@ test('in a call: started without typing, the call screen carries the default, th
   await hers.getByTestId('call-minimise').click(); // the minimised call carries the name too
   await expect(hers.getByTestId('call-bar-return')).toContainText('Anna & Slava', { timeout: 20_000 });
   await shots(hers, 'call-minimised');
+  // Ben joins: Anna, who presses nothing, reads the new name too, well before any timed re-read (60 s).
+  const his = await join(ben);
+  await expect(his.getByTestId('call-screen')).toHaveAttribute('aria-label', 'Anna, Ben & Slava', { timeout: 45_000 });
+  await expect(hers.getByTestId('call-bar-return')).toContainText('Anna, Ben & Slava', { timeout: 10_000 });
 });

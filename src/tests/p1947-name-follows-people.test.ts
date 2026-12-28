@@ -1,0 +1,51 @@
+/** P1947: someone new in a meeting call re-reads the chat list once, so an unnamed meeting's name follows who is in it. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderHook } from '@testing-library/react';
+import { useNameFollowsPeople } from '@/app/components/calls/use-name-follows-people';
+import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
+
+const tile = (identity: string, isLocal = false) => ({ identity, name: identity, isLocal, isSpeaking: false, micMuted: false, video: null });
+const inCall = (id: string, ...others: string[]) =>
+  fakeCtx({ conversationId: id, call: fakeCall({ status: 'connected', tiles: [tile('me', true), ...others.map((o) => tile(o))] }) } as never);
+
+describe('useNameFollowsPeople', () => {
+  const refresh = vi.fn(async () => null);
+  const chat = { chats: [{ conversationId: 'm1', kind: 'circle' }, { conversationId: 'd1', kind: 'dm' }], refresh } as never;
+  const mount = (ctx: ReturnType<typeof inCall> | null) => renderHook(({ c }) => useNameFollowsPeople(c, chat), { initialProps: { c: ctx } });
+  beforeEach(() => { vi.useFakeTimers(); refresh.mockClear(); });
+  afterEach(() => vi.useRealTimers());
+  const settle = () => vi.advanceTimersByTime(1000);
+
+  it('reads the list once when somebody joins, not again while they talk or leave, and again when they come back', () => {
+    const { rerender } = mount(inCall('m1'));
+    settle();
+    expect(refresh).not.toHaveBeenCalled(); // alone
+    rerender({ c: inCall('m1', 'anna') });
+    settle();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    for (const c of [inCall('m1', 'anna'), inCall('m1')]) { rerender({ c }); settle(); }
+    expect(refresh).toHaveBeenCalledTimes(1);
+    rerender({ c: inCall('m1', 'anna') });
+    settle();
+    expect(refresh).toHaveBeenCalledTimes(2);
+    rerender({ c: inCall('m1', 'anna', 'ben') });
+    settle();
+    expect(refresh).toHaveBeenCalledTimes(3);
+  });
+
+  it('makes one read of several people let in together', () => {
+    const { rerender } = mount(inCall('m1', 'anna'));
+    vi.advanceTimersByTime(300);
+    rerender({ c: inCall('m1', 'anna', 'ben') });
+    settle();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing in a one-to-one call or outside a call', () => {
+    const { rerender } = mount(inCall('d1', 'anna'));
+    settle();
+    rerender({ c: null });
+    settle();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+});

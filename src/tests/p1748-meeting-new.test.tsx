@@ -129,7 +129,7 @@ describe('P1820 New meeting choice', () => {
     await openChoice();
     await userEvent.type(nameField(), 'Product demo{Enter}');
     expect(h.svc.createMeeting).not.toHaveBeenCalled();
-    expect(nameField()).not.toHaveFocus();
+    expect(screen.getByRole('dialog')).toHaveFocus(); // not the page behind it
     expect(nameField()).toHaveValue('Product demo');
   });
 

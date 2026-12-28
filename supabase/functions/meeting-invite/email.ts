@@ -5,17 +5,14 @@
  * [FOUNDER DECISION at UAT: copy] subject and body wording.
  */
 import { emailButton, escapeHtml, htmlEmail } from '../_shared/email-helpers.ts';
-
-/** Free text on one line: control characters and line breaks (U+0085, U+2028 and U+2029 included) become one space. */
-function oneLine(value: string): string {
-  const breaks = (c: number) => c < 32 || (c >= 127 && c < 160) || c === 0x2028 || c === 0x2029;
-  return Array.from(value, (ch) => (breaks(ch.charCodeAt(0)) ? ' ' : ch)).join('').replace(/ {2,}/g, ' ').trim().slice(0, 100);
-}
+import { safeText } from '../_shared/message-alert-email.ts';
 
 export function buildMeetingInvite(hostName: string, url: string, live: boolean, meetingName: string | null = null): { subject: string; html: string; text: string } {
-  // A profile name and a meeting name are free text: neither may break the subject or the text.
-  const host = oneLine(hostName) || 'Someone';
-  const name = oneLine(meetingName ?? '');
+  // A profile name is free text: control characters (line breaks included) never reach the subject or the text.
+  const visible = Array.from(hostName, (ch) => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? ' ' : ch)).join('');
+  const host = visible.replace(/ {2,}/g, ' ').trim().slice(0, 100) || 'Someone';
+  // Any words at all, mailed to strangers: one line, no hidden characters, no live link.
+  const name = safeText(meetingName ?? '');
   const subject = `${live ? 'Happening now: ' : ''}${host} invites you to a meeting${name && `: ${name}`}`;
   const line = `${host} invites you to a meeting${live ? ' happening now' : ''}${name ? `: ${name}` : '.'}`;
   const body = `
