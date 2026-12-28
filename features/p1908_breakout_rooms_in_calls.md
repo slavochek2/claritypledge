@@ -64,7 +64,8 @@ Blast radius: high. It changes `call-pass` (which engine room a pass is for), th
 call screen for every person in a group call, the transcript destination and the plan check.
 Reversibility: medium. The screen is a git revert, but the server change adds tables and a pass
 path that must be rolled back together. Decision density: copy approval at UAT is the only open
-founder call; the flow itself is decided by reference: copy Meet.
+founder call; the flow itself was decided by reference: copy Meet. Since the first try the reference decides only what is
+needed, and our own call where it goes (Changed after the first try).
 
 ## Reference: how Google Meet does it
 
@@ -368,8 +369,8 @@ Desktop and phone get every host and participant action. There is no desktop-onl
    only their own room. A sweep run lists a call's rooms (at most 16) together and all or nothing: if
    one cannot be read, the whole call waits for the next run, because the database takes a person who is
    not in the list as gone.
-5. **Room moves have their own allowance.** Moving within one running parent call (Join, Leave,
-   Return, a host move, the automatic return at close) does not count against the 12-pass
+5. **Room moves have their own allowance.** Moving within one running parent call (Join,
+   Return to main call, a host move, the automatic return at close) does not count against the 12-pass
    backstop (the 6-per-5-minutes rule counts different calls, so it never applied). Its own limit is 60
    moves per person in 5 minutes, a host visiting 15 rooms twice and returning each time.
 6. **Closing has three deadlines and closes at the earliest.** A timer's end, an explicit close,
@@ -563,19 +564,23 @@ The top bar keeps its own colours; only the last 30 seconds are red, using our d
       *Evidence: `p1908-panel`, `p1908-setup-model`, `e2e/p1908-breakout-sound-and-host` step 2, `e2e/p1908-breakout-rooms` step 2.*
 - [x] The same setup, open, edit and close work on a phone, checked on a real Android device.
       *Evidence: `e2e/p1908-android` on a Galaxy S22 Ultra, 2026-12-27.*
-- [ ] Each assigned participant gets the dialog naming their room. Not now keeps them
+- [x] Each assigned participant gets the dialog naming their room. Not now keeps them
       in the main call with Join in the rooms list, and a refresh does not bring the dialog back until the
       host gives them another room. Join takes them in. The engine's participant listing
       shows each person in exactly one room. A tone played in room 1 is received in room 1 and not in
       room 2.
-      *Evidence: `e2e/p1908-breakout-rooms` step 3, `e2e/p1908-breakout-sound-and-host` step 3 (sound), `e2e/p1908-breakout-words` step 2 (the engine's listing as the sweep records it).*
-- [ ] In a room the call's own top bar names the room, its people and the time left, on one line at 320 px, with and
-      without a timer, with transcription on, and for a host with a guest waiting. There is no second bar above it. It turns red over the last 30 seconds.
-- [ ] While rooms are open, a participant opens the rooms list from the top bar, sees every room and who is in it, and
+      *Evidence: `e2e/p1908-breakout-rooms` "opening asks everyone given a room", `e2e/p1908-breakout-sound-and-host` "sound stays in its room", `e2e/p1908-breakout-words` "the engine's own listing".*
+- [x] In a room the call's own top bar names the room, its people and the time left, on one line at 320 px, with and
+      without a timer, with transcription on, and for a host with a guest waiting; on a narrow phone the room's name, then the people's count, make way, never the time.
+      There is no second bar above it, in a room or in the main call. It turns red over the last 30 seconds.
+      *Evidence: `e2e/p1908-breakout-rooms` "someone who asks to join the call" (one line at 320 px holding a room, people, a timer, transcription and a waiting guest; 1024 to 1440 px with the panel open) and "closing gives 30 seconds" (red); `e2e/p1908-breakout-sound-and-host` runs without a timer; `p1908-over-pages`.*
+- [x] While rooms are open, a participant opens the rooms list from the top bar, sees every room and who is in it, and
       returns to the main call from there. Set up, Edit rooms and Close rooms are not offered to them.
-- [ ] A participant joins a room nobody assigned them to. With the host's switch off, the same press is not offered and
+      *Evidence: `e2e/p1908-breakout-rooms` "opening asks everyone given a room" (their list) and "Return to main call is not undone", "only the host is offered Breakout rooms", `scripts/test-p1908-breakouts.sh` 1.*
+- [x] A participant joins a room nobody assigned them to; the switch that lets them is on when rooms open. With the host's switch off, the same press is not offered and
       the server refuses a direct request; people already in a room stay there. A Join refused because the switch was turned off at
       that moment leaves the person in the room they were in, microphone as it was. Control: switched on again, it works.
+      *Evidence: `e2e/p1908-breakout-rooms` "anyone may choose a room", `e2e/integration/p1908-db-schema` "the switch lets a person choose a room", `scripts/test-p1908-breakouts.sh` 17 and 18, `p1908-move`.*
 - [x] The host's panel shows a green dot for people where they are and a hollow blue dot for people assigned
       elsewhere, matching the engine's listing within one sweep run. A person who pressed Return to
       main call shows green under Main call, with no hollow dot and no new dialog.
@@ -590,13 +595,13 @@ The top bar keeps its own colours; only the last 30 seconds are red, using our d
       added while open gets its own thread. Deleting an occupied room moves its people to Main call,
       and its thread keeps what was said.
       *Evidence: `e2e/p1908-breakout-rooms` step "the host moves people", `e2e/p1908-breakout-sound-and-host` step 6 (delete), `scripts/test-p1908-breakouts.sh` 3.*
-- [ ] Close rooms shows the dialog with 30 seconds (or the timer's remaining seconds when fewer). The
+- [x] Close rooms shows the dialog with 30 seconds (or the timer's remaining seconds when fewer). The
       top bar counts down and turns red over the last 30 seconds. At the deadline the server refuses
       room passes, and within 10 seconds of it everyone who was in a room, unless the browser has suspended the page, is connected to the main
       room without pressing anything, mic muted and camera off, with the Got it dialog. People already
       in the main room keep their mic and camera and see no dialog. Words said in the main room right after a close post where main-room words go. Close rooms now sets the deadline
       to the press. A timer closes the rooms the same way.
-      *Evidence: `e2e/p1908-breakout-rooms` step "closing gives 30 seconds", `scripts/test-p1908-breakouts.sh` 5 and 12, `p1908-panel`.*
+      *Evidence: `e2e/p1908-breakout-rooms` "closing gives 30 seconds", `scripts/test-p1908-breakouts.sh` 5 and 12, `p1908-panel`.*
 - [x] After a close, Set up breakout rooms reopens with the names kept, each person where they were
       when the rooms closed, no shuffle, and no timer.
       *Evidence: `e2e/p1908-breakout-rooms` last step, `p1908-setup-model`.*
@@ -606,15 +611,19 @@ The top bar keeps its own colours; only the last 30 seconds are red, using our d
 - [x] A participant presses Return to main call, refreshes, and is still in the main call. One who has a new
       prompt waiting and refreshes is still in the room they were in.
       *Evidence: `e2e/p1908-breakout-rooms` steps 3 and "Return to main call is not undone", `scripts/test-p1908-breakouts.sh` 2.*
-- [ ] There is no Ask for help anywhere. A message written in a room's thread is announced to the host while the host is in
-      another room or in the main call, and to nobody in other rooms; one sent while the host was disconnected is announced when
+- [x] There is no Ask for help anywhere. A message written in a room's thread is announced to the host while the host is in
+      another room, in the main call, in that room with the thread off screen, or on another page with the call minimised, and to nobody in other rooms; one sent while the host was disconnected is announced when
       the host is back. A knock to join the call also reaches the host in a room.
-- [ ] A room's line in the chat uses the transcript's row and opens its thread with one tap, also when it is empty, during the
+      *Evidence: no such text or action in `src/`, `e2e/` or the functions (searched); `e2e/p1908-breakout-rooms` "a message written in a room reaches the host anywhere" (minimised too; `p1908-over-pages`), "what was written while the host had no connection", "someone who asks to join the call reaches the host inside a room".*
+- [x] A room's line in the chat uses the transcript's row and opens its thread with one tap, also when it is empty, during the
       rooms and after them, for someone who was never in that room. After Back, a person returns to their room's thread the same way.
-- [ ] Transcription started by someone inside a room starts for the people in the main call and in every other room who are
-      unmuted with the call on screen; the others when they unmute or come back. A stop pressed in any of them stops it everywhere. Each room's words still land in its own thread.
-- [ ] Clarify pressed in a room draws only on words spoken in that room, and pressed in the main call only on words spoken there,
+      *Evidence: `e2e/p1908-breakout-rooms` "a room with nothing written", "after the rooms, a room's line", "what is typed in a room" (Back and return); `p1908-whole-call`.*
+- [x] Transcription started by someone inside a room starts for the people in the main call and in every other room who are
+      unmuted with the call on screen; the others when they unmute or come back. Started in the main call it starts in every room. A stop pressed in any of them stops it everywhere. Each room's words still land in its own thread.
+      *Evidence: `e2e/p1908-breakout-rooms` "transcription started in one room", "transcription stopped in the main call, started there again"; `p1908-whole-call` (muted or hidden people begin later); `e2e/p1908-breakout-words` (each room's words in its thread).*
+- [x] Clarify pressed in a room draws only on words spoken in that room, and pressed in the main call only on words spoken there,
       while other rooms talk, including words said just before a move and stored after it, which may be missing but never read in the other place. Same in an event call. Control: without breakout rooms it reads what it reads today.
+      *Evidence: `e2e/p1908-breakout-words` "Clarify pressed in a room" with real speech in three places; `scripts/test-p1908-breakouts.sh` 19 (a late line, an event call, the control without rooms).*
 - [x] With transcript posting on, opening rooms posts one thread per room in the call's chat. Words
       spoken in a room appear in that room's thread and in no other place, including words spoken in
       the second before a move. A message typed in a room appears in that room's thread; a draft left
@@ -638,12 +647,12 @@ The top bar keeps its own colours; only the last 30 seconds are red, using our d
       mid-call closes them the same way, no other member becomes host, and giving the starter access
       back does not make them host again in that call.
       *Evidence: `e2e/p1908-breakout-sound-and-host` last step, `scripts/test-p1908-breakouts.sh` 7 and 10.*
-- [ ] Server refusals, each by a direct call to the actions in decision 13, with plan enforcement on:
+- [x] Server refusals, each by a direct call to the actions in decision 13, with plan enforcement on:
       opening rooms in a call whose plan host is Free (including a meeting whose Premium host joined a
       call a Free member started); a person who is not the host opening, editing or closing rooms, or turning the switch; a
       person not assigned asking for a pass to a room while the switch is off; a pass to a room after the parent call ended
       (refused, and no call starts). With enforcement off, the Free case opens rooms.
-      *Evidence: `scripts/test-p1908-breakouts.sh` 1, 2, 9, 11.*
+      *Evidence: `scripts/test-p1908-breakouts.sh` 1, 2, 9, 11 and 18.*
 - [x] Ending the parent call removes every breakout engine room within two sweep runs, with 15 rooms
       open. When one room of a call cannot be listed twice in a row, nobody is marked gone and the rooms stay open.
       *Evidence: call-pass tests (16 rooms emptied and deleted; an unreadable room leaves the call out), `scripts/test-p1908-breakouts.sh` 11. Not run with 15 live engine rooms.*
@@ -656,8 +665,8 @@ The top bar keeps its own colours; only the last 30 seconds are red, using our d
       browser toolbar.
       *Owed on the final code: the run before the changes measured the banner that is gone.*
 
-The acceptance criteria above are what ships. Meet is the reference for look and wording, not an
-extra test.
+The acceptance criteria above are what ships. Meet decides what is needed; look and place follow our own call
+(Changed after the first try). It is not an extra test.
 
 ## Cost Budget
 

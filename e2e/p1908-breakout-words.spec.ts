@@ -15,7 +15,7 @@ import { createTestUser, deleteTestUsers, setTestSession, type TestUser } from '
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { RUN, ok, signIn, purgeChatFor } from './helpers/test-chat';
 import { confirmStart } from './helpers/confirm-start';
-import { inRoom } from './helpers/p1908-rooms';
+import { inRoom, openRooms } from './helpers/p1908-rooms';
 import { writeSpeechWav } from './helpers/p1688-proof';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
@@ -39,6 +39,7 @@ let roots: string[] = [];
 async function open(p: Person, at: string) {
   const context = await p.browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['microphone', 'camera'] });
   p.page = await context.newPage();
+  p.page.setDefaultTimeout(60_000);
   await setTestSession(p.page, p.u.email);
   await p.page.goto(at);
 }
@@ -163,8 +164,9 @@ test('Clarify pressed in a room is given only what was said in that room, and in
 
 test('a draft left in the room is still in that thread after the rooms close', async () => {
   const { one, two } = all;
-  if (!(await one.page.getByTestId('call-panel-breakout').isVisible())) await one.page.getByTestId('call-chat').click();
+  await one.page.getByTestId('call-tab-chat').click(); // Clarify left the panel on Your Mirror, and it stays on the tab it was left on (P1857 D57)
   await one.page.getByTestId('call-panel-breakout').getByTestId('composer').locator('textarea').fill(`unsent ${RUN}`);
+  await openRooms(host()); // the host's own Clarify closed it: one panel at a time
   await host().getByTestId('breakout-close').click();
   await host().getByTestId('breakout-close-all').click();
   for (const p of [one, two]) await expect(p.page.getByTestId('breakout-back')).toBeVisible({ timeout: 45_000 });

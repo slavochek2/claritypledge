@@ -439,13 +439,24 @@ test('someone who asks to join the call reaches the host inside a room, and land
   await p.context().close();
 });
 
-test('transcription stopped in the main call stops in every room', async () => {
+test('transcription stopped in the main call stops in every room; started there again, it starts in every room', async () => {
   const status = (p: Page) => p.getByTestId('call-transcribe-pill-status'); // inside the wave's list once the label shrank
-  for (const p of [host, ...member]) await expect(status(p)).toHaveCount(1);
-  if (!(await member[2].getByTestId('call-transcribe-stop').isVisible())) await member[2].getByTestId('call-activity-toggle').click();
-  await member[2].getByTestId('call-transcribe-stop').click();
-  await member[2].getByTestId('stop-confirm-stop').click({ timeout: 15_000 });
-  for (const p of [host, ...member]) await expect(status(p)).toHaveCount(0, { timeout: 60_000 });
+  const everywhere = async (count: number) => { for (const p of [host, ...member]) await expect(status(p)).toHaveCount(count, { timeout: 60_000 }); };
+  const inMain = member[2];
+  const stop = async () => {
+    if (!(await inMain.getByTestId('call-transcribe-stop').isVisible())) await inMain.getByTestId('call-activity-toggle').click();
+    await inMain.getByTestId('call-transcribe-stop').click();
+    await inMain.getByTestId('stop-confirm-stop').click({ timeout: 15_000 });
+  };
+  await expect(placeOf(inMain)).toHaveText('Breakout rooms');
+  await everywhere(1);
+  await stop();
+  await everywhere(0);
+  await inMain.getByTestId('call-transcribe').click();
+  await confirmStart(inMain);
+  await everywhere(1);
+  await stop();
+  await everywhere(0);
 });
 
 test('Return to main call is not undone: nobody is asked again until the host gives a room', async () => {
