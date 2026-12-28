@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 471
 severity: high
@@ -13,7 +13,6 @@ exec_model: opus
 exec_effort: high
 tags: [calls, listening-round, slider, network]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: src/tests/p1950-slider-keeps-unsaved-value.test.tsx
@@ -23,6 +22,7 @@ reproduce_artifact:
   surfaces_deferred: []
   reproduced_at: 2026-12-28
   fix_shape: decided
+completed_at: 2026-12-28
 ---
 
 # P1950: The slider in a listening round jumps back by itself on a weak connection
