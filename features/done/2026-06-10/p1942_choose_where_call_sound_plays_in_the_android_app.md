@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 471
 workstream: calls
 created_date: '2026-12-27'
 tags: [calls, android, audio, bluetooth]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 195c85c91ec97bffc14238bca4c78c48ac1b9f74da53bde93f2acaa693e1b868
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-28
 ---
 
 # P1942: In the Android app, choose where a call's sound plays, separately from the microphone
@@ -201,6 +201,6 @@ These apply: the verdict was 3, and the founder chose to build the first alterna
 
 ## Related
 
-- [P1906](p1906_phone_camera_view_and_bluetooth_in_calls.md): measures Bluetooth headphones on the phone; the trial here answers its Android app half
+- [P1906](../../p1906_phone_camera_view_and_bluetooth_in_calls.md): measures Bluetooth headphones on the phone; the trial here answers its Android app half
 - P1857 R4 (measured microphones and cameras), P1777 (the device menu), P1738 (the app, its call service and bridge)
-- [P1934](p1934_app_call_guards_read_the_service_not_the_call.md): when Android refuses the call service, the call is not placed with Telecom, so the route may have a different owner
+- [P1934](../../p1934_app_call_guards_read_the_service_not_the_call.md): when Android refuses the call service, the call is not placed with Telecom, so the route may have a different owner
