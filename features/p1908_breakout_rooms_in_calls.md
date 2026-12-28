@@ -663,7 +663,8 @@ The top bar keeps its own colours; only the last 30 seconds are red, using our d
 - [ ] On a real Android phone, a participant joins a room, speaks and is heard, returns, and is heard
       in the main room. `phone-check-android.mjs` shows the top bar and the panel footer clear of the
       browser toolbar.
-      *Owed on the final code: the run before the changes measured the banner that is gone.*
+      *Owed on the final code: the run before the changes measured the banner that is gone. The same two flows of
+      `e2e/p1908-android` pass on the final code in a phone-sized window, which cannot show the browser's toolbar.*
 
 The acceptance criteria above are what ships. Meet decides what is needed; look and place follow our own call
 (Changed after the first try). It is not an extra test.
