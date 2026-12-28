@@ -234,48 +234,50 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 
 ## Acceptance Criteria
 
-- [ ] In a one-to-one chat, the three dots offer "Request a call"; in a group, meeting, event or agent chat they do not.
-- [ ] After I send it, the other person sees my line and "Call <my name>"; I see "You asked for a call" and "Copy link".
+- [x] In a one-to-one chat, the three dots offer "Request a call"; in a group, meeting, event or agent chat they do not. (browser test; SQL suite C1 to C4 (group, event, circle, mirror, agent))
+- [x] After I send it, the other person sees my line and "Call <my name>"; I see "You asked for a call" and "Copy link". (browser test, live in two browsers)
 - [ ] They press the button and my locked Android phone rings.
 - [ ] After a call, answered or not, the same button rings me again. A request sent 30 days ago still works, until the same person asks again.
 - [ ] Logged out, they open the link from the email or from WhatsApp, log in, and land in our chat.
 - [ ] I miss their call and get an email naming them, about 5 to 10 minutes later. Its link opens our chat.
 - [ ] The same happens the other way round when they miss mine.
-- [ ] I get no missed-call email when I declined, opened the chat in the meantime, or muted it.
-- [ ] On an iPhone the card explains that calls are not available and shows no Call button.
-- [ ] When I ask for a call and nothing of mine can ring, the box tells me before I send.
-- [ ] After either of us blocks the other, the old request shows no Call button.
-- [ ] When I delete the request, the button is gone for them.
-- [ ] After asking, I cannot ask the same person again for 7 days, also if I delete the request; the menu says when I can.
-- [ ] When I ask again, only the new request shows a Call button. If they also asked me, theirs keeps its own.
-- [ ] On an iPhone the box says calls don't ring there, and names what can. No box asks for a permission.
-- [ ] They write to me and I miss their call: I get one email with both, not two.
-- [ ] With message emails off in Settings, I get no missed-call email. The setting's description names missed calls.
+- [x] I get no missed-call email when I declined, opened the chat in the meantime, or muted it. (SQL suite F5, F8, F13, H9)
+- [x] On an iPhone the card explains that calls are not available and shows no Call button. (unit test and a screenshot, iPhone emulated)
+- [x] When I ask for a call and nothing of mine can ring, the box tells me before I send. (unit tests; SQL suite E1 to E5)
+- [x] After either of us blocks the other, the old request shows no Call button. (browser test, unit test, SQL suite C8)
+- [x] When I delete the request, the button is gone for them. (browser test)
+- [x] After asking, I cannot ask the same person again for 7 days, also if I delete the request; the menu says when I can. (browser test; SQL suite A3 to A5)
+- [x] When I ask again, only the new request shows a Call button. If they also asked me, theirs keeps its own. (SQL suite A7, A8)
+- [x] On an iPhone the box says calls don't ring there, and names what can. No box asks for a permission. (unit tests and a screenshot, iPhone emulated)
+- [x] They write to me and I miss their call: I get one email with both, not two. (SQL suite F22, H1, H5)
+- [x] With message emails off in Settings, I get no missed-call email. The setting's description names missed calls. (SQL suite F16; unit test of the description)
 
 ## Done-When
 
-- [ ] A message that claims to be a request but was sent through the ordinary send, an edit, a forward, a quote or a direct table write shows no button.
-- [ ] The server refuses a request in a group, meeting, event or mirror chat, with an agent, a blocked person or a deleted account, and from someone who is not in the chat, one test each.
-- [ ] Sending a request with a 200-character line works and with 201 is refused. A request is always in the chat itself, never in a thread.
-- [ ] Editing a request keeps the fixed words and the button; the 201st character is refused; an empty line is accepted.
-- [ ] A request sends the same alert an ordinary message does, and an app version without this change shows its text.
-- [ ] Logged out: `/chats/c/<id>` and `/chats` return there after login by email (also opened in a different browser) and by Google. An outside address as the return target is refused. `/` and logging out go to the feed.
-- [ ] A logged-in person who is not in the chat gets the same answer for that chat as for one that does not exist.
-- [ ] Each way a call can end has a test for whether an email goes out, and so does each "not sent" condition.
-- [ ] A missed-call email is sent when the person already got a normal alert email that day.
-- [ ] The second email in an hour for the same two people, and the 21st in a day, are never sent; another person called by the same caller in that hour still gets theirs.
-- [ ] Two missed calls before the tick give one email that says so. A dropped call never appears later, and a call that ended over an hour ago is never mailed.
-- [ ] A missed-call email that fails or is cancelled gives its messages back to the normal alert.
-- [ ] A name posing as the product appears in neither the subject nor the sender.
-- [ ] Turning the switch on sends nothing for calls that ended before it.
-- [ ] A follow-up message from the caller does not stop the email; one from the person called does.
-- [ ] Two ticks at once send one email.
-- [ ] Two requests sent at the same moment create one; the server refuses a second within 7 days, including after a delete.
-- [ ] Unread messages shown in a missed-call email are not mailed again; an unread message in another chat still is.
+- [x] A message that claims to be a request but was sent through the ordinary send, an edit, a forward, a quote or a direct table write shows no button. (SQL suite A10, A11, B6 to B10; integration test)
+- [x] The server refuses a request in a group, meeting, event or mirror chat, with an agent, a blocked person or a deleted account, and from someone who is not in the chat, one test each. (SQL suite C1 to C9)
+- [x] Sending a request with a 200-character line works and with 201 is refused. A request is always in the chat itself, never in a thread. (SQL suite A9, B5)
+- [x] Editing a request keeps the fixed words and the button; the 201st character is refused; an empty line is accepted. (browser test; SQL suite B1 to B5)
+- [x] A request sends the same alert an ordinary message does, and an app version without this change shows its text. (SQL suite D1; the row's text is the whole sentence)
+- [ ] Logged out: `/chats/c/<id>` and `/chats` return there after login by email (also opened in a different browser) and by Google. An outside address as the return target is refused. `/` and logging out go to the feed. (Done: email login back to a chat, in another
+  browser too; Google is asked for the same way back; log out; outside addresses in `p1223` and `p1692`. Owed: one finished Google
+  login, and one login that starts at `/chats`.)
+- [x] A logged-in person who is not in the chat gets the same answer for that chat as for one that does not exist. (SQL suite C5, C6)
+- [x] Each way a call can end has a test for whether an email goes out, and so does each "not sent" condition. (SQL suite F1 to F17)
+- [x] A missed-call email is sent when the person already got a normal alert email that day. (SQL suite F17)
+- [x] The second email in an hour for the same two people, and the 21st in a day, are never sent; another person called by the same caller in that hour still gets theirs. (SQL suite G2, G5)
+- [x] Two missed calls before the tick give one email that says so. A dropped call never appears later, and a call that ended over an hour ago is never mailed. (SQL suite G1, G4, G8, G14)
+- [x] A missed-call email that fails or is cancelled gives its messages back to the normal alert. (SQL suite H8, H11b)
+- [x] A name posing as the product appears in neither the subject nor the sender. (email unit tests)
+- [x] Turning the switch on sends nothing for calls that ended before it. (SQL suite G9, G9b, G11)
+- [x] A follow-up message from the caller does not stop the email; one from the person called does. (SQL suite F10, F11)
+- [x] Two ticks at once send one email. (integration test)
+- [x] Two requests sent at the same moment create one; the server refuses a second within 7 days, including after a delete. (integration test; SQL suite A4)
+- [x] Unread messages shown in a missed-call email are not mailed again; an unread message in another chat still is. (SQL suite H1)
 - [ ] The card is checked at 320 px, 375 px and desktop, and on a real Android phone (P1830).
 - [ ] A link pasted into WhatsApp is opened on a real Android phone, logged out and logged in, through to a call. What fails there is recorded here before the switch goes on.
 - [ ] One real request, call and missed call between two people's devices on TEST, recorded here.
-- [ ] The privacy page names the missed-call email.
+- [x] The privacy page names the missed-call email. (`src/app/content/privacy.md`)
 
 ## Cost Budget
 
@@ -304,7 +306,9 @@ One request, answered on the second try.
 
 ## Unverified
 
-- Delivery on real devices, and how WhatsApp's own browser treats login and the microphone. Nothing was tested live.
+- Delivery on real devices, and how WhatsApp's own browser treats login and the microphone.
+- Ringing was seen on TEST between two browsers: the button rang the asker, who declined; the button stayed. An answered call,
+  a second ring from the same button, a locked phone and a delivered missed-call email were not.
 
 ## Related
 

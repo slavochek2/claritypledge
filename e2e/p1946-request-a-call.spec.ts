@@ -167,10 +167,9 @@ test('B presses the button: A is rung; A declines and the button is still there'
   await expect(incoming).toContainText(B.name);
   await pageA.getByTestId('incoming-decline').click();
   await expect(incoming).toHaveCount(0, { timeout: 30_000 });
-  const ok = pageB.getByTestId('call-screen-ok');
-  await expect(ok).toBeVisible({ timeout: 45_000 });
-  await ok.click();
-  await expect(pageB.getByTestId('call-screen')).toHaveCount(0);
+  // A declined one-to-one call closes the caller's screen by itself after 3 seconds (P1711).
+  await expect(pageB.getByTestId('call-screen')).toHaveCount(0, { timeout: 30_000 });
+  await expect(pageB.getByText('Call declined').last()).toBeVisible({ timeout: 30_000 });
   await expect(callButton(pageB)).toHaveText('Call Bartholomew-Maximilian');
 });
 
@@ -212,6 +211,21 @@ test('logged out: the chat link asks to log in and the email link comes back to 
       expect(await signedInUserId(other)).toBe(B.user.id);
       await expect(callButton(other)).toBeVisible({ timeout: 45_000 });
     });
+  });
+});
+
+test('logged out: Google gets the same way back to the chat', async ({ browser, baseURL }) => {
+  await inFreshBrowser(browser, baseURL!, async (page) => {
+    let asked = '';
+    await page.route('**/auth/v1/authorize**', async (route) => { asked = route.request().url(); await route.abort(); }); // never reaches Google
+    await page.goto(`/chats/c/${conv}`);
+    await expect(page).toHaveURL(/\/login\?redirect=/, { timeout: 30_000 });
+    await page.getByRole('button', { name: /google/i }).click();
+    await expect.poll(() => asked, { timeout: 15_000 }).not.toBe('');
+    const back = new URL(new URL(asked).searchParams.get('redirect_to')!);
+    expect(back.origin).toBe(new URL(baseURL!).origin);
+    expect(back.pathname).toBe('/auth/callback'); // the page the email link also comes back through
+    expect(back.searchParams.get('redirect')).toBe(`/chats/c/${conv}`);
   });
 });
 
