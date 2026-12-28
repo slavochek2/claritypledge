@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 472
 workstream: calls
 created_date: '2026-12-27'
 tags: [calls, android, phone, design]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 76f2870f4d7bf0cff6ccd28e8e96a7b571ccadfe8a72c0f4bc62fda2a3871f38
 spec_review_vendors: [gemini]
+completed_at: 2026-12-28
 ---
 
 # P1943: The Android app's locked-phone call screen looks like the call screen inside the app
