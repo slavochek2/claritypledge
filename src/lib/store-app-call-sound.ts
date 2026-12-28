@@ -23,7 +23,8 @@ export interface CallSound {
   outputs: SoundDevice[];
   mics: SoundDevice[];
 }
-export interface SoundPlan { output: string; split: boolean }
+/** `mic`: the microphone picked for a split. Android chooses which one it gives, and the app refuses when it is another. */
+export interface SoundPlan { output: string; split: boolean; mic?: string }
 
 const HEADSET = 'headset';
 
@@ -31,6 +32,8 @@ let now: CallSound | null = null;
 /** The person picked a microphone other than the headset's in this call: the headset, picked again, keeps it. */
 let ownMic = false;
 let triedLeaving = false;
+/** Counts calls: a move the end of its call overtook must leave nothing behind. */
+let callNo = 0;
 let moving: Promise<boolean> | null = null;
 const listeners = new Set<() => void>();
 
@@ -70,7 +73,7 @@ export function useCallSound(): CallSound | null {
 export function planPick(s: CallSound, kind: 'mic' | 'speaker', id: string, keepOwnMic: boolean): SoundPlan | null {
   if (kind === 'speaker') return { output: id, split: id === HEADSET && keepOwnMic };
   if (id === HEADSET) return { output: HEADSET, split: false };
-  if (s.output === HEADSET) return { output: HEADSET, split: true };
+  if (s.output === HEADSET) return { output: HEADSET, split: true, mic: id };
   return s.mic === id && s.output ? { output: s.output, split: false } : null;
 }
 
@@ -81,9 +84,10 @@ async function micFor(split: boolean): Promise<boolean> {
   if (micIsRaw() === split && !pinned) return true;
   rememberDevice('mic', null);
   const before = micIsRaw();
+  const mine = callNo;
   setMicRaw(split);
   return reopenMic(micReleased, () => {
-    setMicRaw(before);
+    setMicRaw(before && mine === callNo);
     rememberDevice('mic', pinned);
   });
 }
@@ -106,10 +110,11 @@ async function ask(plan: SoundPlan): Promise<boolean> {
 
 async function move(plan: SoundPlan): Promise<boolean> {
   const from = now;
-  if (!from || !(await micFor(plan.split))) return false;
+  const mine = callNo;
+  if (!from || !(await micFor(plan.split)) || mine !== callNo) return false;
   if (await ask(plan)) return true;
   // Refused: back to where the call was, never a half-made split (its microphone has no echo removal).
-  if (now && plan.split !== from.split && (await micFor(from.split)) && from.output) await ask({ output: from.output, split: from.split });
+  if (mine === callNo && plan.split !== from.split && (await micFor(from.split)) && from.output) await ask({ output: from.output, split: from.split });
   return false;
 }
 
@@ -161,6 +166,7 @@ export function watchCallSound(): () => void {
   return () => {
     on = false;
     off();
+    callNo += 1;
     ownMic = false;
     triedLeaving = false;
     setMicRaw(false);

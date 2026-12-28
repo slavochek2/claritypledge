@@ -103,7 +103,7 @@ describe('P1942 a pick', () => {
     await flush();
     expect(gum.mock.calls[0]![0]).toEqual({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     expect(gum.mock.invocationCallOrder[0]!).toBeLessThan(setCallSound.mock.invocationCallOrder[0]!);
-    expect(setCallSound).toHaveBeenCalledWith({ output: 'headset', split: true });
+    expect(setCallSound).toHaveBeenCalledWith({ output: 'headset', split: true, mic: 'usb' });
     expect(checked()).toEqual(['Wireless microphone', 'PD-BT533N']);
   });
 
@@ -132,6 +132,33 @@ describe('P1942 a pick', () => {
     await flush();
     expect(screen.getByTestId('device-menu-failed')).toBeTruthy();
     expect(checked()).toEqual(['PD-BT533N', 'PD-BT533N']);
+    expect(micIsRaw()).toBe(false);
+  });
+
+  it('the phone\'s own microphone beside a plugged-in one: refused by the app, the split and its microphone stay', async () => {
+    await pickCallSound('mic', 'usb');
+    setCallSound.mockClear().mockImplementation(async () => ({ ...state, ok: false }));
+    gum.mockClear();
+    expect(await pickCallSound('mic', 'phone')).toBe(false);
+    expect(setCallSound.mock.calls).toEqual([[{ output: 'headset', split: true, mic: 'phone' }]]);
+    expect(gum).not.toHaveBeenCalled();
+    expect(callSound()).toMatchObject({ split: true, mic: 'usb' });
+    expect(micIsRaw()).toBe(true);
+  });
+
+  it('two picks at once are made one after the other, the second from where the first ended', async () => {
+    const answer = setCallSound.getMockImplementation()!;
+    let release = () => {};
+    setCallSound.mockImplementationOnce(async (p: unknown) => {
+      await new Promise<void>((r) => { release = r; });
+      return answer(p);
+    });
+    const both = Promise.all([pickCallSound('mic', 'usb'), pickCallSound('speaker', 'speaker')]);
+    await flush();
+    expect(setCallSound).toHaveBeenCalledTimes(1);
+    release();
+    expect(await both).toEqual([true, true]);
+    expect(callSound()).toMatchObject({ split: false, output: 'speaker' });
     expect(micIsRaw()).toBe(false);
   });
 
@@ -193,6 +220,15 @@ it('the end of the call leaves nothing behind for the next one', async () => {
   expect(setCallSound).toHaveBeenLastCalledWith({ output: 'headset', split: false });
 });
 
+it('a call that ends while its microphone is being reopened leaves voice processing on for the next', async () => {
+  await pickCallSound('mic', 'usb');
+  setCallSound.mockClear();
+  gum.mockImplementationOnce(async () => { stop(); throw new Error('no'); });
+  expect(await pickCallSound('speaker', 'speaker')).toBe(false);
+  expect(micIsRaw()).toBe(false);
+  expect(setCallSound).not.toHaveBeenCalled();
+});
+
 it('a microphone Android will not give with this output is refused, not pretended', () => {
   expect(planPick({ ...START, output: 'speaker', mic: 'phone' } as CallSound, 'mic', 'usb', false)).toBeNull();
 });
@@ -200,5 +236,5 @@ it('a microphone Android will not give with this output is refused, not pretende
 it('the names the app and the page share', () => {
   const java = readFileSync('android/app/android/app/src/main/java/com/claritypledge/app/StoreShellPlugin.java', 'utf8');
   for (const m of ['getCallSound', 'setCallSound']) expect(java).toContain(`public void ${m}(PluginCall call) {\n        whenTrusted(call,`);
-  for (const k of ['notifyListeners("callSound"', 'getString("output"', 'getBoolean("split"', 'put("ok"', 'put("available"']) expect(java).toContain(k);
+  for (const k of ['notifyListeners("callSound"', 'getString("output"', 'getBoolean("split"', 'getString("mic"', 'put("ok"', 'put("available"']) expect(java).toContain(k);
 });

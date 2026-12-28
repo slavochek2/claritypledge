@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.telecom.CallAudioState;
+import android.telecom.Connection;
 import android.util.Log;
 import androidx.annotation.RequiresApi;
 import com.getcapacitor.JSArray;
@@ -57,6 +58,7 @@ final class CallSound {
     private int clears;
     private int asked;
     private int nextAsk;
+    private int otherMic;
     private Runnable unwatch = () -> {};
     private final Runnable tell = () -> { if (live == this) StoreShellPlugin.emitCallSound(state()); };
 
@@ -80,6 +82,7 @@ final class CallSound {
         s.asked++;
         s.unwatch.run();
         s.main.removeCallbacks(s.tell);
+        if (s.held) StoreShellPlugin.emitCallHold(false); // nothing is left to say it later
     }
 
     static CallSound current() { return live; }
@@ -146,34 +149,49 @@ final class CallSound {
         return false;
     }
 
-    /** Moves the call. Answers true once Android has reported the asked devices for a while, false when it never did. */
+    /**
+     * Moves the call. Answers true once Android has reported the asked devices for a while, false when it never did.
+     * `wantMic`: the microphone picked for the split, null for any but the headset's. Android chooses which one a raw
+     * recording gets (a plugged-in one before the phone's own), so it can only be checked.
+     */
     @RequiresApi(31)
-    void choose(String output, boolean wantSplit, Consumer<Boolean> done) {
+    void choose(String output, boolean wantSplit, String wantMic, Consumer<Boolean> done) {
         int mine = ++asked;
-        if (held || (wantSplit && !HEADSET.equals(output)) || nameOf(output) == null) { done.accept(false); return; }
+        CallConnection c = CallConnection.current();
+        // Taken out of Telecom while Telecom holds it, the call would never be told that the hold ended.
+        boolean onHold = held || (c != null && c.getState() == Connection.STATE_HOLDING);
+        if (onHold || (wantSplit && !HEADSET.equals(output)) || nameOf(output) == null) { done.accept(false); return; }
         split = wantSplit;
         settled = false;
         clears = 0;
         nextAsk = 0;
+        otherMic = 0;
         if (split) CallConnection.endCurrent();
         else OngoingCallService.placeInTelecom(app);
-        step(mine, output, 0, 0, done);
+        step(mine, output, wantMic, 0, 0, done);
     }
 
     @RequiresApi(31)
-    private void step(int mine, String output, int n, int steady, Consumer<Boolean> done) {
+    private void step(int mine, String output, String wantMic, int n, int steady, Consumer<Boolean> done) {
         if (mine != asked) { done.accept(false); return; } // the call ended, or a later choice took over
-        boolean right = output.equals(output()) && (!split || !HEADSET.equals(mic()));
-        if (!right) ask(output, n);
+        String mic = mic();
+        boolean reached = output.equals(output()) && (!split || !HEADSET.equals(mic));
+        boolean right = reached && isWanted(split, wantMic, mic);
+        if (!reached) ask(output, n);
         int now = right ? steady + 1 : 0;
-        if (now >= STEADY || n >= STEPS) {
-            settled = now >= STEADY;
-            if (!settled) Log.w(CallRing.TAG, "sound: refused " + output + (split ? " split" : "") + ", is " + output() + " mic " + mic() + " mode " + am.getMode());
+        otherMic = reached && !right ? otherMic + 1 : 0;
+        if (now >= STEADY || otherMic >= STEADY || n >= STEPS) {
+            settled = reached;
+            if (now < STEADY) Log.w(CallRing.TAG, "sound: refused " + output + (split ? " split" : "") + ", is " + output() + " mic " + mic + " mode " + am.getMode());
             changed();
             done.accept(now >= STEADY);
             return;
         }
-        main.postDelayed(() -> step(mine, output, n + 1, now, done), STEP_MS);
+        main.postDelayed(() -> step(mine, output, wantMic, n + 1, now, done), STEP_MS);
+    }
+
+    static boolean isWanted(boolean split, String wantMic, String mic) {
+        return !split || wantMic == null || wantMic.equals(mic);
     }
 
     @RequiresApi(31)
@@ -230,10 +248,12 @@ final class CallSound {
         return d == null ? null : outputId(d.getType());
     }
 
-    /** The microphone being recorded from; null when nothing records. */
+    /** The microphone the call records from; null when nothing records. Recordings of other kinds are other apps'. */
     private String mic() {
         String id = null;
         for (AudioRecordingConfiguration r : am.getActiveRecordingConfigurations()) {
+            boolean raw = r.getClientAudioSource() == MediaRecorder.AudioSource.MIC;
+            if (!raw && (held || r.getClientAudioSource() != MediaRecorder.AudioSource.VOICE_COMMUNICATION)) continue;
             if (r.getAudioDevice() != null) id = inputId(r.getAudioDevice().getType());
         }
         return id;

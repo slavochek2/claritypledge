@@ -205,14 +205,14 @@ public class StoreShellPlugin extends Plugin {
         });
     }
 
-    /** P1942: a person picked where the call sounds. `split`: the headset's sound with another microphone (CallSound). */
+    /** P1942: a person picked where the call sounds. `split`: the headset's sound with another microphone, `mic` (CallSound). */
     @PluginMethod
     public void setCallSound(PluginCall call) {
         whenTrusted(call, () -> {
             CallSound s = CallSound.current();
             String output = call.getString("output", "");
             if (s == null || Build.VERSION.SDK_INT < 31) { call.reject("unavailable"); return; }
-            s.choose(output, Boolean.TRUE.equals(call.getBoolean("split", false)), ok -> {
+            s.choose(output, Boolean.TRUE.equals(call.getBoolean("split", false)), call.getString("mic"), ok -> {
                 JSObject r = s.state();
                 r.put("available", true);
                 r.put("ok", ok);

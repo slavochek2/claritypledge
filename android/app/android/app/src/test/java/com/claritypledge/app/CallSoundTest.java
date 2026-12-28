@@ -38,6 +38,14 @@ public class CallSoundTest {
     }
 
     @Test
+    public void thePhonesMicrophoneIsNotGivenWhileAnotherOneRecords() {
+        assertFalse(CallSound.isWanted(true, CallSound.PHONE, CallSound.USB));
+        assertTrue(CallSound.isWanted(true, CallSound.USB, CallSound.USB));
+        assertTrue(CallSound.isWanted(true, null, CallSound.USB));
+        assertTrue(CallSound.isWanted(false, null, CallSound.HEADSET));
+    }
+
+    @Test
     public void everyOutputAsksForTheRouteThatReadsBackAsIt() {
         for (String id : new String[] { CallSound.HEADSET, CallSound.WIRED, CallSound.SPEAKER, CallSound.EARPIECE }) {
             assertEquals(id, CallSound.outputOfRoute(CallSound.routeOf(id)));

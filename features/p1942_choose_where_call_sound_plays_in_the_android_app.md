@@ -91,9 +91,9 @@ Asking Android for the headset with the Lark open (`setCommunicationDevice`) mov
 
 The last row held for about 45 seconds, and the other side received sound (loudest sample 0.36).
 
-**Verdict: 3.** As a phone-type call the two cannot be separated: Telecom owns the route and moves both. The first alternative, playing the call to the headset as media, works, at these costs: the call is no longer in Telecom, so an incoming phone call no longer puts it on hold by itself (P1738 Solution 6), and the browser's echo and noise removal are off.
+**Verdict: 3.** As a phone-type call the two cannot be separated: Telecom owns the route and moves both. The first alternative, playing the call to the headset as media, works, at these costs: the call is no longer in Telecom, so an incoming phone call no longer puts it on hold by itself (P1738 Solution 6; since built another way, see "As built"), and the browser's echo and noise removal are off.
 
-**Not proven:** the tap test (one attempt gave no usable reading), a control with the Lark unplugged, 5 minutes in a call, sound delay in the headset, and what an incoming phone call does.
+**Not proven in the trial:** the tap test (one attempt gave no usable reading), the control of criterion 0 with the Lark unplugged, 5 minutes in a call, sound delay in the headset, and what an incoming phone call does. The build's results below settle the tap test and the 5 minutes; with the Lark unplugged, Android then reported the phone's own microphone in the same steps.
 
 **Founder decision, 2026-12-27: "yes"**, build it: the Speaker list, and headset sound with a separate microphone, at those costs. The costs apply only while a person uses the split.
 
@@ -104,7 +104,11 @@ The last row held for about 45 seconds, and the other side received sound (loude
 - **The split** is the headset with any other microphone. The page lets the microphone go completely, opens it without voice processing, and the app takes the call out of Telecom. Any other output ends the split.
 - **The Lark works only with the headset.** With the phone speaker, Telecom uses the phone's microphone, and picking the Lark there shows the error.
 - **Another call during the split.** Telecom no longer holds the Clarity call, so the app watches Android's audio mode: a phone call by its own mode, another app's call (WhatsApp) by the shared call mode while our raw microphone is open.
-- **A refused pick** goes back to where the call was and shows the menu's error. **A lost headset** ends the split on the phone's own parts.
+- **Which microphone a split gets is Android's choice:** a plugged-in one comes before the phone's own. Picking the phone's microphone while the Lark is plugged in is refused with the menu's error, and the Lark stays.
+- **During a switch** the other side hears silence for up to about 5 seconds. When no microphone opens again, the call says that the microphone is lost, as it does today.
+- **A microphone remembered from the web view's list is forgotten** by a pick here: its entry is a route and would pull the sound to itself.
+- **The route is given back** by leaving Telecom at the end of the call; the app never sets a route of its own outside it.
+- **A refused pick** that changed between split and ordinary goes back to where the call was. Every refused pick shows the menu's error, and the check marks stay on what Android reports. **A lost headset** ends the split on the phone's own parts.
 
 ## Results of the build (2026-12-28)
 
@@ -128,7 +132,7 @@ Same phone, headset and Lark, in real two-person calls, picking from the menu.
 
 - Choosing an output never mutes, ends or drops a call.
 - A headset that disconnects mid-call never leaves the call silent: sound moves to an output that exists, and the list shows which.
-- Answering a phone call still holds the Clarity call, and ending it resumes with sound, wherever Android accepted the call into its calling system (P1738 Solution 6; P1934 covers when it did not).
+- Answering another call still holds the Clarity call, and ending it resumes with sound: through Android's calling system where it accepted the call (P1738 Solution 6; P1934 covers when it did not), and during the split through the audio mode (see "As built").
 - Only the trusted page can ask the app to change the route (P1738 Solution 9).
 - A person who never picks an output hears calls where they hear them today; a route picked in one call never carries over to the next call or another app.
 - The new app with the old page, and the old app with the new page, both behave as today.
@@ -167,13 +171,13 @@ Fits today and at 10x: the feature adds nothing per user, and the trial is one-o
 - **Choice failed:** the existing "device" error line of the menu; the check mark stays on the real output.
 - **No microphone permission (listening only):** no Speaker list, as the menu works today.
 - **Headset disconnects:** it leaves the list, and the check mark moves.
-- Names: the headset's own name when Android gives it, else "Bluetooth", and [FOUNDER DECISION: names for the other two; suggested "Phone speaker" and "Earpiece"].
+- Names: the device's own name when Android gives it (it did, without a permission), else "Bluetooth", "USB microphone" or "Headphones"; the phone's own parts are "Phone speaker", "Earpiece" and "Phone microphone". [FOUNDER DECISION: confirm these names]
 
 ## Acceptance Criteria
 
-These apply if the trial's verdict is 1 or 2. On verdict 3 the spec closes on the first Done-When box and the founder's answer.
+These apply: the verdict was 3, and the founder chose to build the first alternative (2026-12-27).
 
-- [ ] In a call in the Android app, with a Bluetooth headset and a USB microphone connected, a person picks each separately, hears the call in the headset, and the other side hears a tap on the USB microphone louder than one on the headset or the phone.
+- [ ] In a call in the Android app, with a Bluetooth headset and a USB microphone connected, a person opens More → Devices and picks each separately, hears the call in the headset, and the other side hears a tap on the USB microphone louder than one on the headset or the phone.
 - [ ] Switching to the phone's speaker and back works during the call: the call stays connected and both sides still hear each other.
 - [ ] Turning the headset off mid-call: the call is still heard, and the list shows where.
 - [ ] A phone call answered during a Clarity call, then ended: the Clarity call's sound comes back.
@@ -181,8 +185,8 @@ These apply if the trial's verdict is 1 or 2. On verdict 3 the spec closes on th
 ## Done-When
 
 - [ ] The trial's readings (one row per step: asked, API, reported output, reported input, tap test, heard), the control run and the verdict are written here.
-- [ ] Verdict 1 or 2: automated tests show that the app's outputs appear with the real one checked; an old app shows no Speaker list and no error; a refused choice shows the error and keeps the check mark on the real output; the route is given back when the call ends.
-- [ ] Verdict 1 or 2: without the app and without `setSinkId`, as in Chrome on Android today, no Speaker list appears.
+- [ ] Automated tests show that the app's outputs appear with the real one checked; an old app shows no Speaker list and no error; a refused choice shows the error and keeps the check mark on the real output; the route is given back when the call ends.
+- [ ] Without the app and without `setSinkId`, as in Chrome on Android today, no Speaker list appears.
 
 ## Related
 
