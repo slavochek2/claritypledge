@@ -38,7 +38,8 @@ final class CallSound {
     static final String PHONE = "phone";
 
     private static final int STEP_MS = 300;
-    private static final int STEPS = 15;
+    private static final int STEPS = 20;
+    private static final int ASK_EVERY = 5;
     /** Readings in a row that must agree: the web view took a route back after 1 to 3 seconds in the trial. */
     private static final int STEADY = 6;
     private static final int MAX_CLEARS = 20;
@@ -52,6 +53,7 @@ final class CallSound {
     private boolean held;
     private int clears;
     private int asked;
+    private int nextAsk;
     private Runnable unwatch = () -> {};
     private final Runnable tell = () -> { if (live == this) StoreShellPlugin.emitCallSound(state()); };
 
@@ -132,6 +134,7 @@ final class CallSound {
         if (held || (wantSplit && !HEADSET.equals(output)) || nameOf(output) == null) { done.accept(false); return; }
         split = wantSplit;
         clears = 0;
+        nextAsk = 0;
         if (split) CallConnection.endCurrent();
         else OngoingCallService.placeInTelecom(app);
         step(mine, output, 0, 0, done);
@@ -141,8 +144,11 @@ final class CallSound {
     private void step(int mine, String output, int n, int steady, Consumer<Boolean> done) {
         if (mine != asked) { done.accept(false); return; } // the call ended, or a later choice took over
         boolean right = output.equals(output()) && (!split || !HEADSET.equals(mic()));
-        if (!right) ask(output);
+        if (!right) ask(output, n);
         int now = right ? steady + 1 : 0;
+        CallConnection c = CallConnection.current();
+        Log.i(CallRing.TAG, "sound: want " + output + (split ? " split" : "") + ", step " + n + ": " + output() + " mic " + mic() + " mode " + am.getMode()
+            + " telecom " + (c == null ? "none" : c.getCallAudioState() == null ? "no state" : "yes"));
         if (now >= STEADY || n >= STEPS) {
             changed();
             done.accept(now >= STEADY);
@@ -153,10 +159,15 @@ final class CallSound {
 
     @RequiresApi(31)
     @SuppressWarnings("deprecation") // the newer endpoint call reports nothing this does not
-    private void ask(String output) {
-        if (split) { am.clearCommunicationDevice(); return; }
+    private void ask(String output, int n) {
+        // The web view asks for the headset itself when it opens the microphone, and that request outlives the move into
+        // Telecom: seen on the S22 Ultra, Telecom then stayed on the earpiece whatever it was asked.
+        if (split || !HEADSET.equals(output)) am.clearCommunicationDevice();
+        if (split) return;
         CallConnection c = CallConnection.current();
-        if (c != null && c.getCallAudioState() != null) c.setAudioRoute(routeOf(output));
+        if (c == null || c.getCallAudioState() == null || n < nextAsk) return;
+        c.setAudioRoute(routeOf(output));
+        nextAsk = n + ASK_EVERY; // a new request while the last one is under way starts the move over
     }
 
     JSObject state() {

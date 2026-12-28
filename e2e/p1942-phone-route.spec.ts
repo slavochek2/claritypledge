@@ -23,6 +23,8 @@ import { anonClient } from './helpers/test-chat';
 const PHONE = process.env.P1942_PHONE ?? '';
 const WAY = process.env.P1942_WAY ?? 'call';
 const DIST = process.env.P1942_DIST ?? '';
+/** The microphone picked beside the headset: `usb`, or `phone` when the cable is in the port. */
+const OWN_MIC = process.env.P1942_OWN_MIC ?? 'usb';
 const APP = 'https://app-test.claritypledge.com';
 const PKG = 'com.claritypledge.app.test';
 const adb = (...a: string[]) => execFileSync('adb', ['-s', PHONE, ...a], { encoding: 'utf8', timeout: 20_000 });
@@ -52,7 +54,8 @@ test('where the call sounds and what it records', async ({ browser }) => {
     await tap(`[data-testid="device-option-${kind}"][data-device-id="${id}"]`);
     await phone.waitForFunction(() => document.querySelector('[data-testid="device-menu-body"]')?.getAttribute('aria-busy') !== 'true', undefined, { timeout: 20_000 });
     const shown = await phone.evaluate(() => ({ checked: [...document.querySelectorAll('[data-testid="device-menu-body"] [role="radio"][aria-checked="true"]')].map((e) => e.textContent), error: !!document.querySelector('[data-testid="device-menu-failed"]') }));
-    await probe(`picked ${kind} ${id} in ${Date.now() - t0} ms: ${JSON.stringify(shown)}`);
+    if (process.env.P1942_REPEAT) console.log(`[P1942 menu] picked ${kind} ${id} in ${Date.now() - t0} ms: ${JSON.stringify(shown)}${shown.error ? `\n${adb('logcat', '-d', '-v', 'time', '-s', 'P1738').split('\n').slice(-60).join('\n')}` : ''}`);
+    else await probe(`picked ${kind} ${id} in ${Date.now() - t0} ms: ${JSON.stringify(shown)}`);
     return shown;
   };
   try {
@@ -101,16 +104,18 @@ test('where the call sounds and what it records', async ({ browser }) => {
       await phone.waitForSelector('[data-testid="device-option-speaker"]', { timeout: 15_000 });
       console.log(`[P1942 menu] list: ${JSON.stringify(await phone.evaluate(() => [...document.querySelectorAll('[data-testid="device-menu-body"] [role="radio"]')].map((e) => `${e.getAttribute('data-testid')}:${e.textContent}`)))}`);
       await phone.screenshot({ path: 'test-results/p1942-menu-start.png' });
+      for (let i = 0; i < Number(process.env.P1942_REPEAT ?? 0); i++) { await pick('mic', OWN_MIC); await pick('speaker', 'speaker'); await pick('speaker', 'headset'); }
+      if (process.env.P1942_REPEAT) return;
       await pick('speaker', 'speaker');
       await pick('speaker', 'headset');
-      await pick('mic', 'usb');
+      await pick('mic', OWN_MIC);
       await phone.screenshot({ path: 'test-results/p1942-menu-split.png' });
       await pause(30_000);
       await probe('split, 30 seconds later');
       await pick('speaker', 'speaker');
       await pick('speaker', 'headset');
       await pick('mic', 'headset');
-      await pick('mic', 'usb');
+      await pick('mic', OWN_MIC);
     } else if (WAY === 'music') {
       await probe('1. calling system told: earpiece', ['telecom', '--ei', 'route', '1'], 4500);
       await probe('1. then the web view\'s request cleared', ['clear'], 9500);
@@ -121,6 +126,18 @@ test('where the call sounds and what it records', async ({ browser }) => {
     } else {
       await probe('Android calling system asked for Bluetooth', ['telecom', '--ei', 'route', '2'], 9500);
       await probe('Android calling system asked for the speaker', ['telecom', '--ei', 'route', '8'], 9500);
+    }
+    if (process.env.P1942_LOSE_HEADSET) {
+      const shown = () => phone.evaluate(() => [...document.querySelectorAll('[data-testid="device-menu-body"] [role="radio"]')].map((e) => `${e.getAttribute('aria-checked') === 'true' ? '*' : ''}${e.textContent}`).join(', '));
+      adb('shell', 'svc', 'bluetooth', 'disable');
+      try {
+        await pause(9000);
+        await probe(`headset lost: ${await shown()}`);
+      } finally {
+        adb('shell', 'svc', 'bluetooth', 'enable');
+      }
+      await pause(12_000);
+      await probe(`Bluetooth back on: ${await shown()}`);
     }
     // What the other side gets from the phone: the loudest sample over 4 seconds. Loudness only.
     const heard = await mac.evaluate(async () => {
@@ -136,7 +153,7 @@ test('where the call sounds and what it records', async ({ browser }) => {
     await walk?.failedShots();
     throw e;
   } finally {
-    await phone.evaluate(() => { [...document.querySelectorAll<HTMLElement>('[data-testid="call-leave"]')][0]?.click(); }).catch(() => undefined);
+    await phone.evaluate(() => { [...document.querySelectorAll<HTMLElement>('[data-testid="chat-call-leave"]')][0]?.click(); }).catch(() => undefined);
     await pause(3000);
     await probe('after the call').catch(() => undefined);
     await phone.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
