@@ -133,6 +133,10 @@ function useMoves({ status, place, moving, moveTo, takenOver }: MovingCall, copy
     setFailedJoin(null);
   }, [callId]);
 
+  // The rooms are over: which of them could not be joined no longer matters, also for someone who was in the main call all along.
+  const openRooms = copy && breakoutOpen(copy, now) ? copy.session : null;
+  useEffect(() => { if (!openRooms) setFailedJoin(null); }, [openRooms]);
+
   const latest = useRef(copy);
   latest.current = copy;
   const join = useCallback((roomId: string) => {

@@ -18,8 +18,13 @@ function joinAnswered(answer: { room: string | null; session: string | null; sea
   const running = new Map([['c', { id: 'call1', breakout }]]) as unknown as Parameters<typeof useBreakouts>[1]['running'];
   const call = { status: 'in-call', place: at0, moving: null, moveTo: vi.fn(async () => answer), takenOver: vi.fn() } as unknown as Parameters<typeof useBreakouts>[0];
   const [calls, at] = [{ running, putBreakout: vi.fn() }, { me: 'me', conversationId: 'c', callId: 'call1', roomGone: { current: vi.fn() } }];
-  const hook = renderHook((place: typeof main) => useBreakouts({ ...call, place }, calls, at as never), { initialProps: at0 });
-  return { get current() { return hook.result.current; }, nowIn: hook.rerender };
+  const hook = renderHook((p: { place: typeof main; calls: typeof calls }) => useBreakouts({ ...call, place: p.place }, p.calls, at as never), { initialProps: { place: at0, calls } });
+  const closed = breakout && { ...breakout, rev: 2, open: false };
+  return {
+    get current() { return hook.result.current; },
+    nowIn: (place: typeof main) => hook.rerender({ place, calls }),
+    roomsClose: () => hook.rerender({ place: at0, calls: { ...calls, running: new Map([['c', { id: 'call1', breakout: closed }]]) as unknown as typeof running } }),
+  };
 }
 
 it('in that room after all, moved by the host: nothing is said to have failed, also after they leave it', async () => {
@@ -50,4 +55,12 @@ it('a Join the server refused says so; one that got in, or was overtaken, says n
     await act(async () => result.current.join('r1'));
     expect(result.current.failedJoin).toBeNull();
   }
+});
+
+it('the rooms closed: a Join that failed while they were open is no longer said', async () => {
+  const result = joinAnswered({ room: null, session: null, seat: 0, refused: true });
+  await act(async () => result.current.join('r1'));
+  expect([result.current.open, result.current.failedJoin?.name]).toEqual([true, 'Red']);
+  result.roomsClose();
+  expect([result.current.open, result.current.failedJoin]).toEqual([false, null]);
 });
