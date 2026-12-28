@@ -66,6 +66,8 @@ export interface ChatMessage {
   media?: ChatMediaItem[] | null;
   /** P1521: the people tagged in `body`, in text order; null / absent when nobody is. */
   mentions?: ChatMention[] | null;
+  /** P1946: its author's newest call request in this chat: the other person sees a Call button. Set only by the server. */
+  callRequest?: boolean;
 }
 
 /** P1813: one photo of a message. The id is the media id the server signs a URL for. */
@@ -216,6 +218,8 @@ export interface ChatMessageRow {
   media?: unknown;
   /** P1521: jsonb [{id, name, at}]; written only by the database. */
   mentions?: unknown;
+  /** P1946: written only by request_chat_call. Kept on a deleted row (the 7 days run on). */
+  call_request?: boolean | null;
 }
 
 export interface ChatSummaryRow {
@@ -328,6 +332,7 @@ export function mapMessageRow(row: ChatMessageRow): ChatMessage {
     boxRefs: row.box_refs?.length ? row.box_refs : null,
     media: row.deleted_at === null ? mapMedia(row.media) : null,
     mentions: row.deleted_at === null ? mapMentions(row.mentions) : null,
+    ...(row.call_request === true && row.deleted_at === null ? { callRequest: true } : {}),
   };
 }
 

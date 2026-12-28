@@ -2,7 +2,7 @@
  * @file p1801-chats-first.test.tsx
  * @description P1801: signed in, Chats is the first tab and where "/" lands; Home becomes Feed, second.
  * Pins the tab order on both surfaces, the "/" redirect for every readiness state (query and hash ride
- * along, invite links still reach the landing), the signed-out guard on /chats, the /home legacy
+ * along, invite links still reach the landing), the signed-out guard on /chats (P1946: log in and come back), the /home legacy
  * redirect, and the empty Chats screen's actions (one primary, P955).
  *
  * The rendered bar and sidebar labels are pinned in p1512-shell.test.tsx; the empty state inside the
@@ -10,7 +10,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, parsePath, useLocation } from 'react-router-dom';
 import { assertOnePrimary } from './p955-assertions';
 
 const readiness = vi.hoisted(() => ({ state: 'signed-in' as 'pending' | 'signed-in' | 'signed-out' | 'profile-error' }));
@@ -32,17 +32,21 @@ function Where() {
   return <p data-testid="where">{`${l.pathname}${l.search}${l.hash}`}</p>;
 }
 
-function renderAt(url: string) {
-  return render(
-    <MemoryRouter initialEntries={[url]}>
+let visits = 0;
+/** `key`: the history entry; a new one per visit unless given. */
+function renderAt(url: string, key = `visit-${++visits}`) {
+  // Rebuilt on each call: a rerender with the same element object is skipped by React.
+  const tree = () => (
+    <MemoryRouter initialEntries={[{ ...parsePath(url), key }]}>
       <Routes>
         <Route path="/" element={<HomeRedirect />} />
         <Route path="/chats/*" element={<HomeRoute><Where /></HomeRoute>} />
         <Route path="/home/*" element={<HomeLegacyRedirect />} />
         <Route path="*" element={<Where />} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+  return { ...render(tree()), tree };
 }
 const where = () => screen.getByTestId('where').textContent;
 
@@ -104,9 +108,28 @@ describe('P1801 landing on "/"', () => {
 });
 
 describe('P1801 other links are unchanged', () => {
-  it('signed out, /chats goes to the feed', () => {
+  it('P1946: arriving signed out at /chats or a chat link goes to log in, with the way back', () => {
     readiness.state = 'signed-out';
-    renderAt('/chats');
+    const first = renderAt('/chats');
+    expect(where()).toBe('/login?redirect=%2Fchats');
+    first.unmount();
+    renderAt('/chats/c/abc?m=1');
+    expect(where()).toBe('/login?redirect=%2Fchats%2Fc%2Fabc%3Fm%3D1');
+  });
+
+  it('P1946: a sign-in that ends inside Chats (Log out) goes to the feed, not to the login page', () => {
+    const view = renderAt('/chats/c/abc');
+    expect(where()).toBe('/chats/c/abc');
+    readiness.state = 'signed-out';
+    view.rerender(view.tree());
+    expect(where()).toBe('/feed');
+    // The layout is swapped when a session ends, so the guard itself can be a new one on the same page.
+    readiness.state = 'signed-in';
+    const before = renderAt('/chats', 'same-entry');
+    before.unmount();
+    view.unmount();
+    readiness.state = 'signed-out';
+    renderAt('/chats', 'same-entry');
     expect(where()).toBe('/feed');
   });
 

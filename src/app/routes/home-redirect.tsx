@@ -7,11 +7,13 @@
  * Chats screen offers its own way on (ChatsEmptyState), so no rule sends people with no chats elsewhere. The decision waits for the auth session to restore: before it does, a signed-in
  * person looks signed out, and redirecting then would drop them on the feed on every cold start.
  *
- * "/chats" is signed-in only (it was "/home" before P1545). A signed-out visitor who reaches it (a stale bookmark, a shared
- * link) is sent to the feed. Both ask useHomeReadiness, the same answer the chat provider uses.
+ * "/chats" is signed-in only (it was "/home" before P1545). A visitor who ARRIVES signed out (an alert email, a chat link
+ * from WhatsApp) logs in and comes back to that address (P1946); someone whose sign-in ends while they are here (Log out)
+ * goes to the feed, as from anywhere else, and so does an account that is loaded but not verified: the login page would send
+ * it straight back here. Both ask useHomeReadiness, the same answer the chat provider uses.
  */
 import { Trans } from "@lingui/react/macro";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ClarityPageLoader } from "@/components/ui/clarity-loader";
@@ -51,12 +53,25 @@ export function HomeRedirect() {
   return <Navigate to={`/feed${location.search}${location.hash}`} replace />;
 }
 
-/** Guards the signed-in home: children for a signed-in person, the feed for everyone else. */
+/**
+ * The history entry on which this page last saw a signed-in person here. Outside the component: the layout around it is
+ * swapped when a session ends, so the component that saw them is gone by the time the redirect is decided.
+ */
+let signedInEntry: string | null = null;
+
+/** Guards the signed-in home: children for a signed-in person; see the header for everyone else. */
 export function HomeRoute({ children }: { children: ReactNode }) {
-  const { state, retry } = useHomeReadiness();
+  const { state, hasAccount, retry } = useHomeReadiness();
+  const { pathname, search, key } = useLocation();
+  useEffect(() => {
+    if (state === "signed-in") signedInEntry = key;
+  }, [state, key]);
   if (state === "pending") return <ClarityPageLoader />;
   if (state === "profile-error") return <HomeProfileError onRetry={retry} />;
-  if (state === "signed-out") return <Navigate to="/feed" replace />;
+  if (state === "signed-out") {
+    // The target passes the allow-list again where it is read (redirect-allowlist.ts), so a crafted address goes nowhere.
+    return <Navigate to={hasAccount || signedInEntry === key ? "/feed" : `/login?redirect=${encodeURIComponent(`${pathname}${search}`)}`} replace />;
+  }
   return <>{children}</>;
 }
 

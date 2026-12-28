@@ -35,19 +35,31 @@ export function mapSendResult(r: unknown, sentinels: { stopped: unknown; stopUnk
   return { outcome: 'rejected', error: 'unexpected send result' };
 }
 
-export async function sendMessageAlert(input: AlertSendInput): Promise<AlertSendOutcome> {
+/** The two emails of the alert job. Each names its registered kind literally (p1815-email-registry.test.ts finds the send sites). */
+export function sendMessageAlert(input: AlertSendInput): Promise<AlertSendOutcome> {
+  return outcomeOf(() => sendEmail({ kind: 'message_alert', ...fieldsOf(input) }));
+}
+
+/** P1946: stopped by the same "messages" setting, and tagged on its own. */
+export function sendMissedCallAlert(input: AlertSendInput): Promise<AlertSendOutcome> {
+  return outcomeOf(() => sendEmail({ kind: 'missed_call', ...fieldsOf(input) }));
+}
+
+function fieldsOf(input: AlertSendInput) {
+  return {
+    to: input.to,
+    subject: input.subject,
+    html: input.html,
+    text: input.text,
+    fromName: input.fromName,
+    fromLocalPart: 'messages',
+    stopCheck: { supabase: input.supabase, profileId: input.profileId, chatIds: input.chatIds },
+  };
+}
+
+async function outcomeOf(send: () => Promise<unknown>): Promise<AlertSendOutcome> {
   try {
-    const r = await sendEmail({
-      kind: 'message_alert',
-      to: input.to,
-      subject: input.subject,
-      html: input.html,
-      text: input.text,
-      fromName: input.fromName,
-      fromLocalPart: 'messages',
-      stopCheck: { supabase: input.supabase, profileId: input.profileId, chatIds: input.chatIds },
-    });
-    return mapSendResult(r, { stopped: EMAIL_STOPPED, stopUnknown: EMAIL_STOP_UNKNOWN });
+    return mapSendResult(await send(), { stopped: EMAIL_STOPPED, stopUnknown: EMAIL_STOP_UNKNOWN });
   } catch (err) {
     // The request may have reached the provider: never retried.
     return { outcome: 'unknown', error: err instanceof Error ? err.message : 'send threw' };

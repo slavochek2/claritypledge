@@ -19,7 +19,8 @@ export type HomeReadiness = 'pending' | 'signed-in' | 'signed-out' | 'profile-er
 /** How long "still resolving" may last before it is called an error. */
 export const PENDING_TIMEOUT_MS = 15_000;
 
-export function useHomeReadiness(): { state: HomeReadiness; retry: () => void } {
+/** `hasAccount`: a profile is loaded, whatever the state says. The login page sends such a person back where they came from. */
+export function useHomeReadiness(): { state: HomeReadiness; hasAccount: boolean; retry: () => void } {
   const { sessionChecked, hasSession, isLoading, showUserMenu } = useNavAuthState();
   // The raw profile: the nav state hides it unless the person is verified, and an unverified person
   // is signed OUT here, not in error.
@@ -50,5 +51,5 @@ export function useHomeReadiness(): { state: HomeReadiness; retry: () => void } 
     if (!sessionChecked) window.location.reload();
     else void refreshProfile();
   };
-  return { state, retry };
+  return { state, hasAccount: !!profile, retry };
 }

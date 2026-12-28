@@ -26,6 +26,8 @@ import { ChatMuteAlertsItem } from './MuteAlertsMenuItem';
 import { MyRoundsMenuSection } from './MyRoundsMenu';
 import { EventRoomLink } from './EventRoomLink';
 import { MirrorMenuItems } from './MirrorMenuItems';
+import { RequestCallMenuItem } from './call/RequestCallMenuItem';
+import type { CallRequestState } from '@/app/data/chat-call-requests';
 import { viewerTime } from '@/lib/viewer-time';
 import { TranscribeHeaderButton } from './ChatTranscribe';
 import { profilePath } from '@/lib/profile-path';
@@ -40,6 +42,10 @@ export interface HeaderActions {
   onReport?: () => void;
   onUnblock: () => void;
   onRename: () => void;
+  /** P1946: opens the box that asks the other person to call; `state` is what the menu already read, if it did. */
+  onRequestCall?: (state: CallRequestState | null) => void;
+  /** P1946: scrolls to a message of this chat. */
+  onJumpTo?: (messageId: string) => void;
   /** P1520: the mirror's name opens its info panel (face, name, Rename, New portrait). */
   onMirrorInfo?: () => void;
 }
@@ -230,6 +236,7 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
               </Link>
             </DropdownMenuItem>
           )}
+          <RequestCallMenuItem chat={chat} onRequest={actions.onRequestCall} onJumpTo={actions.onJumpTo} />
           {chat.kind === 'group' && chat.org && (
             <DropdownMenuItem asChild className="min-h-10">
               <Link to={`/groups/${chat.org.slug}`}>

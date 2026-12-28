@@ -10,6 +10,9 @@ interface Opts {
   finishNull?: boolean;
   itemsRaise?: boolean;
   passStart?: unknown[];
+  /** P1946: a missed-call email is claimed, with these calls still to tell about. */
+  missed?: unknown[];
+  missedRaise?: boolean;
 }
 
 function setup(o: Opts = {}) {
@@ -19,12 +22,16 @@ function setup(o: Opts = {}) {
     switch (fn) {
       case 'message_alerts_pass_start': return Promise.resolve({ data: o.passStart ?? [], error: null });
       case 'message_alerts_due': return Promise.resolve({ data: [{ profile_id: 'p1', personal: false, oldest: 'x' }], error: null });
+      case 'message_alert_claim_missed_calls':
+        if (o.missedRaise) return Promise.resolve({ data: null, error: { message: 'no total' } });
+        return Promise.resolve({ data: o.missed ? [{ email_id: 'mc1', call_count: o.missed.length, item_count: 0 }] : [], error: null });
+      case 'message_alert_missed_calls_live': return Promise.resolve({ data: o.missed ?? [], error: null });
       case 'message_alert_claim':
         if (o.claimRaises) return Promise.resolve({ data: null, error: { message: 'cap unknown' } });
         return Promise.resolve({ data: [{ email_id: 'e1', cadence: 'normal', item_count: 1 }], error: null });
       case 'message_alert_email_envelope':
         return Promise.resolve({
-          data: [{ email_id: 'e1', to_email: o.toEmail ?? 'Tester@Example.com', to_name: 'Bob', cadence: 'normal', is_first: false, is_paused_notice: false, profile_id: 'p1' }],
+          data: [{ email_id: 'e1', to_email: o.toEmail ?? 'Tester@Example.com', to_name: 'Bob', cadence: args.p_email === 'mc1' ? 'missed_call' : 'normal', is_first: false, is_paused_notice: false, profile_id: 'p1' }],
           error: null,
         });
       case 'message_alert_begin_send': return Promise.resolve({ data: o.beginSend ?? true, error: null });
@@ -47,17 +54,19 @@ function setup(o: Opts = {}) {
     }
   };
   let sends = 0;
+  const missedSends: Array<{ subject: string; text: string; chatIds: string[] }> = [];
   const run = (send: () => Promise<AlertSendOutcome>, isProd = true, testRecipients: string[] = ['tester@example.com']) =>
     runMessageAlerts({
       rpc,
       send: () => { sends++; return send(); },
+      sendMissedCall: (i) => { missedSends.push(i); return send(); },
       isProd,
       testRecipients,
       now: new Date('2026-12-09T10:00:00Z'),
       linkBase: 'https://claritypledge.com',
       log: () => {},
     });
-  return { calls, run, sends: () => sends };
+  return { calls, run, sends: () => sends, missedSends };
 }
 
 const fns = (c: Array<{ fn: string }>) => c.map((x) => x.fn);
@@ -208,4 +217,52 @@ Deno.test('P1809: a recipient with no email address is cancelled, never sent, ne
     assertEquals(cancel.args.p_reason, 'recipient has no email address');
     assertEquals(fns(s.calls).includes('message_alert_begin_send'), false);
   }
+});
+
+// ── P1946: missed calls ─────────────────────────────────────────────────────────────────────────
+const CALL = { call_id: 'k1', conversation_id: 'c9', caller_id: 'a9', caller_name: 'Anna Smith', started_at: '2026-12-09T09:52:00Z' };
+const sent = () => Promise.resolve({ outcome: 'sent', providerId: 'mg1' } as AlertSendOutcome);
+
+Deno.test('P1946: a missed call is claimed before the normal alerts and sent as its own kind', async () => {
+  const s = setup({ missed: [CALL] });
+  const r = await s.run(sent);
+  const order = fns(s.calls);
+  assertEquals(order.indexOf('message_alert_claim_missed_calls') < order.indexOf('message_alerts_due'), true);
+  assertEquals(s.missedSends.length, 1);
+  assertEquals(s.missedSends[0].subject, 'Anna Smith tried to call you');
+  assertEquals(s.missedSends[0].chatIds, ['c9']);
+  assertEquals([s.sends(), r.claimed, r.sent], [1, 2, 2]);
+});
+
+Deno.test('P1946: with no unread message it is still sent; with no call left it is not', async () => {
+  const a = setup({ missed: [CALL], items: [] });
+  await a.run(sent);
+  assertEquals(a.missedSends.length, 1);
+  // one clock for the whole pass: a call at the edge of its hour is not begun and then found empty
+  const at = (fn: string) => a.calls.find((c) => c.fn === fn)!.args.p_now;
+  assertEquals(at('message_alert_missed_calls_live'), at('message_alert_begin_send'));
+  const b = setup({ missed: [], passStart: [{ email_id: 'mc1' }] });
+  await b.run(sent);
+  assertEquals(b.missedSends.length, 0);
+  const fin = b.calls.find((c) => c.fn === 'message_alert_finish' && c.args.p_email === 'mc1')!;
+  assertEquals(fin.args.p_outcome, 'not_sent');
+});
+
+Deno.test('P1946: when deciding missed calls fails, normal alerts still go out and the error is counted', async () => {
+  const s = setup({ missedRaise: true });
+  const r = await s.run(sent);
+  assertEquals([s.sends(), s.missedSends.length, r.errors], [1, 0, 1]);
+});
+
+Deno.test('P1946: off production only listed people are looked at; an empty list looks at nobody', async () => {
+  const s = setup({ missed: [CALL] });
+  await s.run(sent, false);
+  assertEquals(s.calls.find((c) => c.fn === 'message_alert_claim_missed_calls')!.args.p_only_emails, ['tester@example.com']);
+  const none = setup({ missed: [CALL] });
+  await none.run(sent, false, []);
+  assertEquals(fns(none.calls).includes('message_alert_claim_missed_calls'), false);
+  assertEquals(none.missedSends.length, 0);
+  const prod = setup({ missed: [CALL] });
+  await prod.run(sent, true, []);
+  assertEquals(prod.calls.find((c) => c.fn === 'message_alert_claim_missed_calls')!.args.p_only_emails, null);
 });

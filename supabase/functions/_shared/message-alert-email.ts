@@ -166,7 +166,7 @@ export function isFirstContact(item: AlertItem): boolean {
   return item.conversation_kind === 'dm' && item.recipient_wrote_here === false;
 }
 
-function itemLine(item: AlertItem): string {
+export function itemLine(item: AlertItem): string {
   const sender = senderLabel(item);
   if (isFirstContact(item)) return `${sender} sent you a first message.`;
   return `${sender}: ${previewFor(item)}`;
@@ -204,7 +204,7 @@ function subjectFor(items: AlertItem[], sender: { first: string } | null): strin
   return oneLine(`New messages in ${chatLabel(items[0])}`);
 }
 
-function greeting(toName: string | null): string {
+export function greeting(toName: string | null): string {
   const first = toName ? firstName(sanitiseDisplayName(toName)) : null;
   return first && first !== 'Someone' ? `Hi ${first},` : 'Hi,';
 }
@@ -237,7 +237,7 @@ function bodyLines(
   return lines;
 }
 
-function renderLines(lines: Line[]): { html: string; text: string } {
+export function renderLines(lines: Line[]): { html: string; text: string } {
   const htmlParts = lines.map((l) => {
     if (l.link) return `<p><a href="${escapeHtml(l.link.url)}">${escapeHtml(l.link.label)}</a></p>`;
     return `<p>${escapeHtml(l.text).replace(/\n/g, '<br>')}</p>`;

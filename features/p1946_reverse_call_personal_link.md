@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 467
 workstream: clarity-chat
 created_date: '2026-12-28'
 tags: [calls, chat, email]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -53,7 +53,7 @@ a meeting chat sends no email, so that member learns of it only by opening the a
    chat's link and paste it into WhatsApp.
 4. They open it, log in if they have to, and are in our chat. They press **Call <my name>** and my devices ring.
 5. If I miss it, I get an email saying who called, with a link to the chat, where I can call back.
-6. The button stays. They can press it tomorrow, or next month, from the same email.
+6. The button stays. They can press it tomorrow, or next month: the link in the same email still opens the chat with the button.
 
 ## Appetite
 
@@ -77,7 +77,7 @@ a meeting chat sends no email, so that member learns of it only by opening the a
   message).
 - The box says in one line what happens when ClarityPledge is closed: a phone can ring, only a browser alert can show, or
   nothing. It uses the same rules the ring uses, so a signed-out or messages-only phone does not count. On an iPhone it says
-  calls ring only the person's other devices. It points to Settings and asks for no permission (P1816 owns that).
+  calls ring only the person's other devices, or that nothing can ring when they have none. It points to Settings and asks for no permission (P1816 owns that).
 - Only the server sets the mark, and only for one-to-one chats. A forwarded or quoted copy is plain text with no button.
   Deleting removes both.
 
@@ -92,7 +92,8 @@ a meeting chat sends no email, so that member learns of it only by opening the a
   To stop someone ringing at all, block them.
 - **I can ask the same person once in 7 days**, enforced by the server. Deleting the request does not reset it. Until then the
   menu item shows when I can ask again and jumps to the last request if it still exists. The button in that request works all along.
-- **Only the newest request has a button.** A new one takes the button from the older ones, which stay as plain messages.
+- **Only my newest request has a button.** Counted per person asking: if we both ask, each of us sees the other's button. A
+  new request takes the button from my older ones, which stay as plain messages, also if I delete the new one.
 - The button follows the header's Call button in every state: "Return to call" during a call with this person, "Switch to this
   call" during another, and absent whenever the header offers no call (blocked, deleted account, calls switched off).
 - On an iPhone or iPad, where calls are off (P1711 D13), the card says so instead of showing a button. They can write back.
@@ -104,7 +105,7 @@ and every unread-message email. Change: a logged-out person who opens `/chats/c/
 that chat. `/chats` does the same, because an alert email that covers several chats links there. The return address travels
 with the login as it does for other pages, through the existing allow-list (`redirect-allowlist.ts`), so it also works when
 the login email opens in another browser. `/` still goes to the feed for a logged-out person, and so does pressing Log out
-inside Chats. Somebody who is not in that chat sees what they
+inside Chats: the login page is only for someone who arrives logged out, not for someone whose login ends on the page. Somebody who is not in that chat sees what they
 see today, and learns nothing about who is in it.
 
 ### 4. The missed-call email
@@ -116,25 +117,28 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
   the chat. This covers every one-to-one call, in both directions, not only calls that follow a request: one rule is what
   people expect, and a call has no link back to the request that prompted it.
 - **Counts as missed:** nobody answered, the line was busy, or the caller gave up after 5 seconds or more. **Does not:** a
-  declined call, an answered one, or one cancelled within 5 seconds.
-- **Not sent** if, by the time it is due, the person has opened the chat, has talked with the caller since, has muted or
+  declined call, an answered one, or one cancelled within 5 seconds. The 5 seconds apply only to a call the caller gave up; a
+  busy call ends at once and still counts.
+- **Not sent** if, by the time it is due, the person has opened the chat since the call ended, has talked with the caller since, has muted or
   archived the chat, either has blocked the other, or they turned message emails off. "Talked with
   the caller since" means the person called wrote back or the two had an answered call; a follow-up from the caller alone
   does not stop the email.
 - **When:** on the alert job's existing 5-minute tick, once the call is 5 minutes old. Several missed calls from one person
   become one email, and there is at most one an hour for the same two
-  people. A call that falls under these limits is dropped, not sent later. No call older than an hour is ever mailed, and none
+  people. A call that would need a second email is dropped, not sent later, and changes nothing about unread messages. No call older than an hour is ever mailed, and none
   from before the switch was turned on.
 - **One email, not two.** If there are unread messages from the caller in that chat, the missed-call email shows them too, under
   the same rules as the normal alert, and they do not trigger a normal alert afterwards. If a normal alert is due for that chat
-  in the same run, only the missed-call email goes out. Unread messages in other chats keep their own schedule.
+  in the same run, only the missed-call email goes out for it. Unread messages in other chats keep their own schedule, so their email can still
+  arrive the same day. If the missed-call email cannot be sent, its messages go back to the normal alert.
 - **Outside the alert job's own limits.** That job sends one person at most one normal email a day and 20 a day in total
   (P1810), so a missed call could wait a day. This email has its own total of 20 a day for everybody
   together, and one switch for the whole product, off at first. Each person's existing "messages" email setting
   turns this off too, and its description in Settings says so. No separate setting until somebody asks for one.
 - It says nothing about whether a device rang, because that is not always known.
-- Names go through the guards message alerts already use (`shownName`, `defangLinks`). The kind is registered in the same
-  change.
+- Names go through the guards message alerts already use (`shownName`, `defangLinks`), in the subject and
+  the sender too, and a name posing as the product is never printed. The words of a person I never wrote to are left out, as in
+  a normal alert. The kind is registered in the same change.
 
 ### What happens when
 
@@ -148,7 +152,8 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 | I am already talking in another call | It rings, then "No answer" | A card with "End and accept"; the email if I don't |
 | They press it five times unanswered | "You can call again in m:ss", as today | One email |
 | They have never written in our chat | The email says I "sent you a first message", without the words, as today | Same |
-| Either blocks the other, or deletes the account | The message stays, the button goes | Same |
+| Either blocks the other, or the person asked deletes the account | The message stays, the button goes | Same |
+| I delete my account | My messages are emptied, as today; no button | |
 | They used up their call hours | Today's message | Nothing |
 | They read the request and do nothing | Nothing more is sent. No reminder | I see nothing new |
 | They were emailed about unread messages in the last day | The request waits for the next email, up to a day or longer if they ignore them | The chat says nothing about it. I can copy the link into WhatsApp |
@@ -171,6 +176,17 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 | The login change sends other logged-out visitors somewhere new | MITIGATE | Only `/chats` and below change. `/` and logging out keep going to the feed, with a test each |
 | Missed-call emails and event mail share one daily allowance | MITIGATE | Own total of 20 a day |
 | "This might enable some virality" | DEFER | Not reachable with existing contacts only. UNTESTED |
+
+**Known limitations** (found in review, accepted because they are rare and lose nothing for good)
+
+- A first normal alert that is cancelled after a missed-call email went out leaves the next one without its "You're getting
+  this because" line. The unsubscribe link is always there.
+- `message_alerts_health` watches the alert job only while normal alerts are on, so with missed-call emails alone it would not
+  report a dead job.
+- Going Back to a chat after logging out on another page leads to the feed, as before, and not to the login page.
+- A line that itself starts with "Can you call me?" loses those words when it is edited: the server takes them for the fixed ones.
+- A hash in a chat address is lost on the way through login. The app's own chat links use `?m=`.
+- One person who calls many people and gives up can use up the day's 20 emails for everybody. That follows from one shared total.
 
 **Falsifier:** of the first 10 requests the founder sends, fewer than 3 lead to a call within 14 days.
 
@@ -209,6 +225,7 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 | Menu | "Request a call" |
 | Box | "Ask <first name> to call you" · "What's it about? (optional)" · "Send" |
 | Device line in the box | With ClarityPledge closed: "your phone can ring." / "only a browser alert can show." / "nothing can ring. We'll email you if they call." |
+| Device line on an iPhone | "Calls don't ring on iPhone yet." followed by what the person's other devices do, or "nothing else of yours can ring. We'll email you if they call." |
 | Message text | "Can you call me?" followed by the line |
 | Button | "Call <first name>", filled blue |
 | Own card | "You asked for a call" · "Copy link" |
@@ -220,7 +237,7 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 - [ ] In a one-to-one chat, the three dots offer "Request a call"; in a group, meeting, event or agent chat they do not.
 - [ ] After I send it, the other person sees my line and "Call <my name>"; I see "You asked for a call" and "Copy link".
 - [ ] They press the button and my locked Android phone rings.
-- [ ] After a call, answered or not, the same button rings me again. A request sent 30 days ago still works.
+- [ ] After a call, answered or not, the same button rings me again. A request sent 30 days ago still works, until the same person asks again.
 - [ ] Logged out, they open the link from the email or from WhatsApp, log in, and land in our chat.
 - [ ] I miss their call and get an email naming them, about 5 to 10 minutes later. Its link opens our chat.
 - [ ] The same happens the other way round when they miss mine.
@@ -230,14 +247,16 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 - [ ] After either of us blocks the other, the old request shows no Call button.
 - [ ] When I delete the request, the button is gone for them.
 - [ ] After asking, I cannot ask the same person again for 7 days, also if I delete the request; the menu says when I can.
-- [ ] When I ask again, only the new request shows a Call button.
+- [ ] When I ask again, only the new request shows a Call button. If they also asked me, theirs keeps its own.
+- [ ] On an iPhone the box says calls don't ring there, and names what can. No box asks for a permission.
 - [ ] They write to me and I miss their call: I get one email with both, not two.
-- [ ] With message emails off in Settings, I get no missed-call email.
+- [ ] With message emails off in Settings, I get no missed-call email. The setting's description names missed calls.
 
 ## Done-When
 
 - [ ] A message that claims to be a request but was sent through the ordinary send, an edit, a forward, a quote or a direct table write shows no button.
 - [ ] The server refuses a request in a group, meeting, event or mirror chat, with an agent, a blocked person or a deleted account, and from someone who is not in the chat, one test each.
+- [ ] Sending a request with a 200-character line works and with 201 is refused. A request is always in the chat itself, never in a thread.
 - [ ] Editing a request keeps the fixed words and the button; the 201st character is refused; an empty line is accepted.
 - [ ] A request sends the same alert an ordinary message does, and an app version without this change shows its text.
 - [ ] Logged out: `/chats/c/<id>` and `/chats` return there after login by email (also opened in a different browser) and by Google. An outside address as the return target is refused. `/` and logging out go to the feed.
@@ -245,6 +264,9 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 - [ ] Each way a call can end has a test for whether an email goes out, and so does each "not sent" condition.
 - [ ] A missed-call email is sent when the person already got a normal alert email that day.
 - [ ] The second email in an hour for the same two people, and the 21st in a day, are never sent; another person called by the same caller in that hour still gets theirs.
+- [ ] Two missed calls before the tick give one email that says so. A dropped call never appears later, and a call that ended over an hour ago is never mailed.
+- [ ] A missed-call email that fails or is cancelled gives its messages back to the normal alert.
+- [ ] A name posing as the product appears in neither the subject nor the sender.
 - [ ] Turning the switch on sends nothing for calls that ended before it.
 - [ ] A follow-up message from the caller does not stop the email; one from the person called does.
 - [ ] Two ticks at once send one email.
@@ -261,22 +283,23 @@ One request, answered on the second try.
 
 | Measure | Per user (one request) | Per hour | Per test run |
 |---|---|---|---|
-| Requests | 1 send + 1 link opened after login = 2; the 2 calls are as today | 12 ticks x 1 extra database call = 12, in the function that already runs | about 25 cases x 4 = 100 |
-| Egress (bytes) | 2 x about 1 KB = 2 KB | 0 | 100 KB |
+| Requests | 1 menu read + 1 send + 1 link opened after login = 3; the 2 calls are as today | 12 ticks x 1 extra database call = 12, in the function that already runs | about 25 cases x 4 = 100 |
+| Egress (bytes) | 3 x about 1 KB = 3 KB | 0 | 100 KB |
 | Log lines | 2 + 2 emails = 4 | 0 when nothing is due | 100 |
-| Email | 1 missed call + at most 1 existing alert = 2 | at most 1 per caller | 0: sending is stubbed |
+| Email | 1 missed call + at most 1 existing alert = 2 | at most 1 per pair of people, 20 a day in all | 0: sending is stubbed |
 | Call minutes | 45 min x 2 people = 90 for a full Free call; 0 while ringing (nobody connects before Accept, P1711) | 120 while two people talk | 0: no real call |
 
 - **Fits the plan limit today?** Calls: our own guard stops new calls at 4,500 minutes a month (LiveKit's Build plan: 5,000), so
-  4,500 / 90 = 50 full-length calls, shared with every other call. Email: at most 20 a day of the free Mailgun plan's 100.
-  At most 20 x 30 = 600 a
-  month against that plan's 3,000, whoever the calls are between. 10 requests a month are 900 minutes. Fits; the current remainder is read at build time and kept private.
+  4,500 / 90 = 50 full-length calls, shared with every other call. Email: this feature adds at most 20 a day of the free Mailgun
+  plan's 100, so 20 x 30 = 600 a month of its 3,000, whoever the calls are between. Normal alerts have their own daily total,
+  set in P1810, and that share is unchanged. 10 requests a month are 900 minutes. Fits; the current remainder is read at build time and kept private.
 - **Fits at 10x?** Email yes, by its own total. Call minutes no: 100 x 90 = 9,000.
 - **Upgrade:** LiveKit's Ship plan, from $50 a month with 150,000 minutes (registry row, read 2026-11-17).
 
 ## Pre-deploy Checklist
 
 - [ ] The email kind is registered before the first send, and the alert function is deployed with it. No new secret.
+- [ ] The migration is on production before the client that reads `call_request`: with the column missing, no chat message loads.
 - [ ] The missed-call switch is off on production until one real missed-call email has been seen on TEST.
 
 ## Unverified

@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { type ChatMessage, type ChatSummary } from '@/app/data/chat-service';
 import type { Shareable } from '@/app/data/chat-ui-helpers';
+import type { CallRequestState } from '@/app/data/chat-call-requests';
 import { ConversationDialogs } from './ConversationDialogs';
 import { useConversationDialogs } from './use-conversation-dialogs';
 import { ComposerBlocked } from './ComposerBlocked';
@@ -197,7 +198,7 @@ function mirrorLead(summary: ChatSummary, secondary: boolean, onName: () => void
 }
 
 /** The chat header's menu actions. Review round 4 (quality ratchet): kept out of ConversationBody. */
-function useHeaderActions(summary: ChatSummary, onBack: () => void, onMarkUnread: () => void, d: ReturnType<typeof useConversationDialogs>) {
+function useHeaderActions(summary: ChatSummary, onBack: () => void, onMarkUnread: () => void, d: ReturnType<typeof useConversationDialogs>, onJumpTo: (id: string) => void) {
   const chat = useChat();
   const leave = useLeaveChat();
   const conversationId = summary.conversationId;
@@ -214,6 +215,8 @@ function useHeaderActions(summary: ChatSummary, onBack: () => void, onMarkUnread
     onReport: () => d.setReporting(true),
     onUnblock: () => unblockPerson(chat.unblock, summary.other),
     onRename: () => d.setRenaming(true),
+    onRequestCall: (state: CallRequestState | null) => d.setCallRequest({ state }),
+    onJumpTo,
     onMirrorInfo: summary.kind === 'mirror' ? () => d.setInfoOpen(true) : undefined,
   };
 }
@@ -303,7 +306,9 @@ function ConversationBody({ summary, highlightId, paneVisible, threadOpen, embed
   const photos = useConversationPhotos(conversationId, summary.kind, replyTo, () => setReplyTo(null)); // P1813
   const back = useBack();
   const cameFromElsewhere = hasWayBackElsewhere(useLocation().state);
-  const headerActions = useHeaderActions(summary, back, actions.onMarkUnread, d);
+  // P1946: cleared first, so asking for the same message twice scrolls twice.
+  const jumpTo = (id: string) => { setTarget(null); setTimeout(() => setTarget(id), 0); };
+  const headerActions = useHeaderActions(summary, back, actions.onMarkUnread, d, jumpTo);
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="conversation" data-chat-open={conversationId}>

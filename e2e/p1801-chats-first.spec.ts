@@ -4,7 +4,7 @@
  * Signed in: "/" (query and hash kept) lands on /chats; the phone bar is Chats · Feed · Events · Artifacts
  * (+ You) with a newspaper on Feed; the desktop sidebar is Chats · Feed · Events · Artifacts · My Profile;
  * a person with no chat besides their mirror sees the empty Chats screen, whose one action is New meeting (P1852).
- * Signed out: "/" and /chats still land on the feed.
+ * Signed out: "/" lands on the feed; /chats and a chat link go to log in, with the way back (P1946).
  */
 import { test, expect, type Page } from '@playwright/test';
 import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
@@ -98,9 +98,11 @@ test('QA shots: empty Chats and the Feed tab at 1280, 768, 390, 375 and 320', as
   }
 });
 
-test('signed out, "/" and /chats still land on the feed', async ({ page }) => {
+test('signed out, "/" lands on the feed; /chats and a chat link go to log in with the way back (P1946)', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/feed$/, { timeout: 20_000 });
   await page.goto('/chats');
-  await expect(page).toHaveURL(/\/feed$/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/login\?redirect=%2Fchats$/, { timeout: 20_000 });
+  await page.goto('/chats/c/00000000-0000-4000-8000-000000000000');
+  await expect(page).toHaveURL(/\/login\?redirect=%2Fchats%2Fc%2F00000000-0000-4000-8000-000000000000$/, { timeout: 20_000 });
 });

@@ -11,6 +11,7 @@ import { ReportDialog } from '@/app/components/report/report-dialog';
 import { AttachDialog, ConfirmDialog, RenameMirrorDialog } from './ChatDialogs';
 import { attachConversationId } from './attach-canvases';
 import { MirrorInfoDialog } from './MirrorInfoDialog';
+import { RequestCallDialog } from './call/RequestCallDialog';
 import { useChat } from './chat-state';
 import { mirrorRole } from './chat-view-model';
 import type { ConversationDialogFlags } from './use-conversation-dialogs';
@@ -41,6 +42,9 @@ export function ConversationDialogs({ summary, d, onPick }: { summary: ChatSumma
           onClose={() => d.setRenaming(false)}
           onSaved={() => void chat.refresh()}
         />
+      )}
+      {d.callRequest && other && (
+        <RequestCallDialog conversationId={summary.conversationId} name={other.name} known={d.callRequest.state} onClose={() => d.setCallRequest(null)} onSent={() => chat.resync()} />
       )}
       {d.reporting && blockId && other && (
         <ReportDialog

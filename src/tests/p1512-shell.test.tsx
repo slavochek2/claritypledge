@@ -832,6 +832,7 @@ function renderRoutes(entry: string) {
         <Route path="/home/*" element={<HomeLegacyRedirect />} />
         <Route path="/feed" element={<Where />} />
         <Route path="/builders" element={<Where />} />
+        <Route path="/login" element={<Where />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -874,10 +875,11 @@ describe('P1512/P1545 — "/", "/chats" and the old "/home" redirects', () => {
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/builders?referrer=abc'));
   });
 
-  it('/chats sends a signed-out visitor to /feed', async () => {
+  // Changed by P1946: someone who arrives logged out logs in and comes back (was the feed).
+  it('/chats sends a signed-out visitor to log in, and back', async () => {
     mockUseAuth.mockReturnValue(signedOut);
     renderRoutes('/chats');
-    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/feed'));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/login?redirect=%2Fchats'));
   });
 
   it('/chats shows its page for a signed-in person', () => {

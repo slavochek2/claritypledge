@@ -26,7 +26,7 @@ import type { ChatSummary } from "@/app/data/chat-mappers";
 import { chatTitle } from "@/app/pages/chat/chat-view-model";
 
 const KINDS: { key: EmailPreference; label: string; hint: string }[] = copyOf(() => ([
-  { key: "messages", label: t`New messages`, hint: t`When someone writes to you in a chat.` },
+  { key: "messages", label: t`New messages`, hint: t`When someone writes to you in a chat, or you miss their call.` },
   { key: "event_reminders", label: t`Your events`, hint: t`Reminders before events you are going to. Changes and cancellations always arrive.` },
 ]));
 

@@ -19,6 +19,7 @@ import { Link } from 'react-router-dom';
 import { MessageReactions } from './MessageReactions';
 import { buildMenuItems } from './message-menu-items';
 import { allMarkable, editToSend, storedFromMessage } from './mention-text';
+import { editableWords, editErrorText } from './call/call-request';
 import { useMessageReactions } from './use-message-reactions';
 import { cn } from '@/lib/utils';
 import type { ChatMessage, ThreadStats } from '@/app/data/chat-service';
@@ -113,7 +114,7 @@ function menuReactionsOf(rx: ReturnType<typeof useMessageReactions>, viewerId: s
 
 /** Opens the edit box with the message's words (its tags kept as tokens, P1521), and no error left from an earlier try. */
 function clearThen(setError: (e: null) => void, setDraft: (b: string) => void, server: ChatMessage | null) {
-  return (b: string) => { setError(null); setDraft(storedFromMessage(b, server?.mentions)); };
+  return (b: string) => { setError(null); setDraft(editableWords(server, storedFromMessage(b, server?.mentions))); };
 }
 
 export function MessageRow({ msg, mine, viewerId, author, authors, compact, prevMessageId, continuesTranscription, highlight, stat, actions, inThread = false, privateHere = false }: Props) {
@@ -185,7 +186,7 @@ export function MessageRow({ msg, mine, viewerId, author, authors, compact, prev
   const save = async () => {
     if (!server || draft === null) return;
     const next = draft.trim();
-    if (next === storedFromMessage(server.body ?? '', server.mentions).trim()) {   // same words and same tags: nothing to save
+    if (next === editableWords(server, storedFromMessage(server.body ?? '', server.mentions)).trim()) {   // same words and same tags: nothing to save
       setDraft(null);
       return;
     }
@@ -195,7 +196,7 @@ export function MessageRow({ msg, mine, viewerId, author, authors, compact, prev
       await actions.onEdit(server.id, editToSend(next, !!server.mentions?.length, undefined, allMarkable(server.body ?? '', server.mentions)));
       setDraft(null);
     } catch (e) {
-      setEditError(e instanceof Error && /empty/.test(e.message) ? t`A message cannot be empty.` : t`Could not save. Try again.`);
+      setEditError(editErrorText(e));
     } finally {
       setSaving(false);
     }
@@ -332,7 +333,7 @@ export function MessageRow({ msg, mine, viewerId, author, authors, compact, prev
             <>
               {server?.replyToId && !(agent && server.replyToId === prevMessageId) && <QuoteBlock replyToId={server.replyToId} actions={actions} authors={authors} />}
               {local?.replyToId && <QuoteBlock replyToId={local.replyToId} actions={actions} authors={authors} />}
-              <EditableContent server={server} note={noteEl} draft={draft} saving={saving} error={editError} onChange={setDraft} onSave={() => void save()} onCancel={() => setDraft(null)} />
+              <EditableContent inThread={inThread} server={server} note={noteEl} draft={draft} saving={saving} error={editError} onChange={setDraft} onSave={() => void save()} onCancel={() => setDraft(null)} />
               {voiceNote && <VoiceBubble msg={voiceNote} translatable={!mine} />}
               {server && (server.kind === 'forward' || server.kind === 'clarify') && <ForwardedBody msg={server} viewerId={viewerId} />}
               {/* A Clarify's own note sits under its quote; a forward's note sits above it. */}

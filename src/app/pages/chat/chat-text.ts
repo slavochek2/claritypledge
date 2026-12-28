@@ -32,6 +32,10 @@ export function chatErrorText(error: unknown, fallback = t`Something went wrong.
   if (/cannot message this person|cannot start a conversation/.test(reason)) return t`You cannot message this person.`;
   if (/no longer available/.test(reason)) return t`This person is no longer available.`;
   if (/too many new conversations/.test(reason)) return t`You have started too many new conversations today. Try again tomorrow.`;
+  // P1946
+  if (/call already requested/.test(reason)) return t`You already asked in the last 7 days.`;
+  if (/call can only be requested/.test(reason)) return t`You can't ask for a call in this chat.`;
+  if (/call request too long/.test(reason)) return t`That is too long (200 characters at most).`;
   if (/message too long/.test(reason)) return t`That message is too long (4,000 characters at most).`;
   if (/not available|not found/.test(reason)) return t`That is no longer available.`;
   if (/offline|fetch|network/i.test(raw)) return t`You seem to be offline. Try again when you are back.`;

@@ -35,6 +35,7 @@ describe("P1815 EmailsSection", () => {
     setup();
     const messages = await screen.findByRole("switch", { name: "New messages" });
     expect(messages).toHaveAttribute("aria-checked", "true");
+    expect(messages).toHaveAccessibleDescription(/you miss their call/); // P1946: the same switch stops missed-call emails
     expect(screen.getByRole("switch", { name: "Your events" })).toHaveAttribute("aria-checked", "true");
     // Founder 2026-12-10: the blog link landed logged out, so it is gone; a non-member sees no newsletter row.
     expect(screen.queryByRole("link", { name: "Change on the blog" })).not.toBeInTheDocument();

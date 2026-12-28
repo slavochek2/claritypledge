@@ -301,6 +301,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
   // A search hit: page back until it is loaded, scroll to it, flash it. P1631: a card a Publish just posted and this list does not hold yet is not
   // paged for (it is newer than everything loaded): the list goes to the bottom once and waits for it (published-cards.ts).
   useEffect(() => {
+    if (!targetId) jumpedTo.current = null; // the same message can be asked for again (P1946)
     if (!targetId || status !== 'ready' || jumpedTo.current === targetId) return;
     jumpedTo.current = targetId;
     if (claimPublishedCard(targetId) && !getLoaded(targetId)) {
