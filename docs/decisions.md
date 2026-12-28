@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-28 [technical]: The locked phone's call screen is a native copy of the page's, held together by a test (P1943)
+
+**Context:** A call looked different on a locked phone and inside the app: the two screens were built separately and nothing compared them. The founder wants one call screen.
+**Decision:** (founder, 2026-12-27) The locked screen changes to match the page, never the other way round. One difference stays: the product's name at the top, because on a locked phone nothing else says which app is ringing. (agent) The screen is drawn natively and does not load the page. `src/tests/p1943-call-screen-twins.test.ts` reads both sides' real files and fails when a compared word, colour or the initials rule changes on one side only. Sizes and positions are not compared.
+**Alternatives rejected:** Showing the page itself over the lock: it needs a page load, a session and a network before anything appears, while the phone is already ringing.
+**Consequences:** A change to the incoming-call screen's look is two changes, one on the page and one in `CallScreen.java`, and the native half reaches phones only with the next app version. Real calls to a locked phone can be repeated with `e2e/p1943-locked-call.spec.ts` (opt-in; two of its four calls need a person holding the phone). Seen once while testing: an app started behind the lock right after an install reached no server, so it could not register to ring; the script checks this first. Not checked: listening to the screen with TalkBack. Falsifier: someone sees the two screens side by side and calls them different, apart from the name.
+**References:** [P1943](../features/done/2026-06-10/p1943_locked_phone_call_screen_matches_the_app.md) · the name's spelling: P1944, entry of 2026-12-27
+
 ## 2026-12-28 [technical]: In the Android app a call's headset sound can have another microphone only outside Android's calling system (P1942)
 
 **Context:** The founder wanted a call's sound in a Bluetooth headset and the voice through a USB-C microphone. Chrome on Android gives a page no choice of output, and the web view's microphone entries are routes: each one moves the sound too.
