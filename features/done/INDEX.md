@@ -1,7 +1,7 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-27
+Last updated: 2026-12-28
 
 ---
 
@@ -794,6 +794,7 @@ Last updated: 2026-12-27
 - **P1634** (Nov 26) Default spec review, Sonnet building, gate sees subagent edits — only fresh-session runs revealed the default was not firing; tests had passed.
 
 ## Product & Docs
+- **P1944** (Dec 28) One spelling for the brand, ClarityPledge — saved text keeps the old words, so code comparing it must accept both; a test that old wording is absent passes silently
 
 - **P1555** (Dec 26) ClarityPledge Support, shipped switched off — launch steps live in P1879; every menu asks `useHelpVisible`; the shell asks for access early so Help is there when the menu opens
 - **P1879** (Dec 26) Switch Support on: open to everyone. It answers only from the reviewed guide (never code or the decisions log), and start answers always offer Prepare
