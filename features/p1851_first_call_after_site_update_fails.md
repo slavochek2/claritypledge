@@ -78,6 +78,10 @@ Reproduce first with a missing engine file. Then pick one: load the engine early
 found, or give this failure its own reason and offer a reload that returns to the call. New wording is a
 founder decision. `call_join_failed` (P1847) records the reason, so check how often `failed` occurs.
 
+**Checked 2026-12-29 (read from the code, not reproduced).** The first option cannot work: a newer build is only found once it is live, and by then the server no longer has the old engine file. The service worker keeps such a file only after its first use (`shellPrecache.manifestTransform`, `vite.config.ts`). A failed engine load already makes the app look for a newer build at once and offer the update after the call (`vite:preloadError`, P1587). What is left is the second option: tell the person, and reload back into the call.
+
+[FOUNDER DECISION: the words shown when a call cannot start because the page is older than the site.]
+
 ## Acceptance Criteria
 
 - [ ] A test with a missing engine file fails on today's code and passes after the fix.
