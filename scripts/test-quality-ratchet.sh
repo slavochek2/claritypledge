@@ -122,6 +122,29 @@ git add src/app/prototypes/proto.ts src/tests/big.test.ts
 expect 0 "exempt prototype and out-of-scope test file grow" --staged
 reset_to_base
 
+echo "== translation wiring (P1945)"
+# wire FILE — the imports and the useLanguage() call the translation system requires, in an over-limit function
+wire() { node -e "const fs=require('fs');const p='$1';let s=fs.readFileSync(p,'utf8').replace('export function longFn() {','export function longFn() {\n  useLanguage();$2');fs.writeFileSync(p,\"import { t } from '@lingui/core/macro';\\nimport { useLanguage } from '@/i18n/use-language';\\n\"+s)"; }
+wire src/app/data/fns.ts ""; git add src/app/data/fns.ts
+expect 0 "an over-limit function gains only useLanguage() and the imports" --staged
+reset_to_base
+wire src/app/data/fns.ts "\n  console.warn(1);"; git add src/app/data/fns.ts
+expect 1 "one real line beside useLanguage() still counts" --staged
+expect_text "and only that line is counted" "grew from 102 lines: 103 lines" --staged
+reset_to_base
+wire src/app/data/fns.ts "\n  useLanguage(console.warn(1));"; git add src/app/data/fns.ts
+expect 1 "code passed to useLanguage() still counts" --staged
+reset_to_base
+gen 1 x | sed "s/.*/import { follow } from '@\/i18n\/copy';\nexport let A = follow(() => 'a', (w) => { A = w; console.warn(1); });/" >> src/app/data/big.ts; git add src/app/data/big.ts
+expect 1 "code hidden in follow()'s setter still counts" --staged
+reset_to_base
+node -e "const fs=require('fs');const o=Array.from({length:450},(_,i)=>'  k'+i+': '+i+',').join('\n');fs.writeFileSync('src/app/data/words.ts','export const W = {\n'+o+'\n};\n')"; git add src/app/data/words.ts; git commit -qm words
+node -e "const fs=require('fs');const p='src/app/data/words.ts';fs.writeFileSync(p,\"import { copyOf } from '@/i18n/copy';\\n\"+fs.readFileSync(p,'utf8').replace('= {','= copyOf(() => ({').replace('};','}));'))"; git add src/app/data/words.ts
+expect 0 "an over-limit object of words becomes copyOf()" --staged
+sed -i.bak 's/  k0: 0,/  k0: 0, extra: 1,/' src/app/data/words.ts && rm -f src/app/data/words.ts.bak; git add src/app/data/words.ts
+expect 1 "a new entry inside copyOf() still counts" --staged
+reset_to_base
+
 echo "== split laundering"
 # Move 100 statements out of big.ts into a new file, then add 100 new ones back.
 node -e "

@@ -247,10 +247,54 @@ function countLines(text) {
   return text.split('\n').filter((l) => l.trim() !== '').length;
 }
 
-function measure(content, file) {
+// P1945: the lines the translation system requires in every component that shows text are not a
+// change of shape. Seen through, and nothing else: the macro and helper imports, a bare
+// `useLanguage()`, and the `copyOf(() => (X))` / `follow(() => X, set)` around words (X is still
+// measured). Blanked in place, so line numbers in messages stay right.
+const I18N_IMPORTS = new Set(['@lingui/core/macro', '@lingui/react/macro', '@/i18n/copy', '@/i18n/use-language', '@/i18n/format']);
+function withoutI18nWiring(content, file) {
+  if (!content.includes('i18n/') && !content.includes('@lingui/')) return content;
   const t = typescript();
   const sf = parse(content, file);
-  const directives = collectDirectives(content, sf);
+  const cuts = [];
+  const isCall = (n, name) => t.isCallExpression(n) && t.isIdentifier(n.expression) && n.expression.text === name;
+  // `const language = useLanguage()` counts like the bare call; anything passed to it does not.
+  const isUse = (n) => isCall(n, 'useLanguage') && n.arguments.length === 0;
+  const visit = (n) => {
+    if (t.isImportDeclaration(n) && I18N_IMPORTS.has(n.moduleSpecifier.text)) return void cuts.push([n.getStart(sf), n.getEnd()]);
+    if (t.isExpressionStatement(n) && isUse(n.expression)) return void cuts.push([n.getStart(sf), n.getEnd()]);
+    if (t.isVariableStatement(n) && n.declarationList.declarations.length === 1) {
+      const d = n.declarationList.declarations[0];
+      if (d.initializer && t.isIdentifier(d.name) && isUse(d.initializer)) return void cuts.push([n.getStart(sf), n.getEnd()]);
+    }
+    if (isCall(n, 'copyOf') || isCall(n, 'follow')) {
+      const make = n.arguments[0];
+      // An expression body only: a block body could hold any code, so it stays measured.
+      // The rest of the call is blanked too, so it may only be the one assignment `follow` needs.
+      const set = n.arguments[1];
+      const step = set && t.isArrowFunction(set) && t.isBlock(set.body) && set.body.statements.length === 1 ? set.body.statements[0] : null;
+      const plainSet = step && t.isExpressionStatement(step) && t.isBinaryExpression(step.expression)
+        && t.isIdentifier(step.expression.left) && t.isIdentifier(step.expression.right);
+      const known = n.arguments.length === 1 || (n.arguments.length === 2 && plainSet);
+      if (known && make && t.isArrowFunction(make) && make.parameters.length === 0 && !t.isBlock(make.body)) {
+        const words = t.isParenthesizedExpression(make.body) ? make.body.expression : make.body;
+        cuts.push([n.getStart(sf), words.getStart(sf)], [words.getEnd(), n.getEnd()]);
+        visit(words);
+        return undefined;
+      }
+    }
+    return t.forEachChild(n, visit);
+  };
+  visit(sf);
+  let out = content;
+  for (const [from, to] of cuts) out = out.slice(0, from) + out.slice(from, to).replace(/[^\n]/g, ' ') + out.slice(to);
+  return out;
+}
+
+function measure(content, file) {
+  const t = typescript();
+  const directives = collectDirectives(content, parse(content, file));
+  const sf = parse(withoutI18nWiring(content, file), file);
 
   // Pass 1, while source positions exist: names, line numbers, complexity, and the
   // joined-line extras, credited to the file and to the innermost enclosing function.
