@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 487
 severity: high
@@ -11,8 +11,15 @@ disclosure: public
 drafted_by: opus
 exec_model: opus
 exec_effort: high
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
+reproduce_artifact:
+  test_file: e2e/integration/p1961-guest-words-posted.spec.ts
+  root_cause: "words are posted by whether the speaker is in the meeting now, not when they spoke; a guest's seat ends with the call"
+  confidence: high
+  surfaces_in_scope: [meeting-session-transcript]
+  surfaces_deferred: []
+  reproduced_at: 2026-12-29
 ---
 
 # P1961: A guest's words never reach the meeting's transcript
@@ -35,7 +42,8 @@ person in the meeting **now**" where the question is "were they in it **when the
    function returns without posting and without an error. This is the loss seen in production.
 2. The trigger `zz_p1809_held_only_in_meeting` on `chat_messages` refuses a message by a guest who is in no meeting. It never
    fired here, because check 1 returned first. **Fixing check 1 alone would make it fire**, and its exception would roll back
-   the whole posting, the host's words included.
+   the whole posting, the host's words included. Run on TEST in rolled-back transactions, one guest line and one host line: today 1 line kept;
+   check 1 alone fixed, an error and 0 lines kept; both fixed, 2 lines kept.
 
 A registered member who leaves the chat between speaking and the posting meets check 1 as well.
 
@@ -81,25 +89,31 @@ Only the host's words. Nothing says anything is missing.
 
 ## Fix Approach
 
-1. In `_post_clean_round_item`, for a meeting that is not closed, a speaker who has left counts for lines spoken before
-   `left_at`. This includes a person the host removed: what the meeting heard before that stays in its record, as their
-   messages do. Channels, events and one-to-one chats keep today's rule.
+1. In `_post_clean_round_item`, for a meeting that is not closed and still has someone in it, the lines of a speaker who has left
+   count when the whole minute was before `left_at`, or when their recording stopped as they left (within 10 seconds). A line holds
+   up to a minute of speech, so someone still recording after leaving gets no line that runs past it. This includes a person the
+   host removed: what the meeting heard before that stays in its record, as their messages do. Channels, events and one-to-one
+   chats keep today's rule.
 2. In `_held_only_in_meeting`, let through a transcript line written by the server (no signed-in caller), the exemption
    `_restrict_guard` already makes. A line written by a guest's own session is refused as before.
-3. **Repair the one affected meeting** by posting the stored lines into its existing thread, through the fixed function. The
+3. **Whoever leaves or is removed stops recording into the meeting at once** (`_held_left_stops_recording`; it was guests only).
+   Otherwise what a registered person said outside, while still recording, would be posted after they came back.
+4. **Repair the one affected meeting** by posting the stored lines into its existing thread, through the fixed function. The
    exact statement is shown to the founder before it runs on production.
 
 ## Acceptance Criteria
 
-- [ ] After a guest leaves, or the call ends, the session's thread shows the guest's words and the host's, in spoken order.
-- [ ] The same for a registered member who left, and for a person the host removed, up to when they left.
-- [ ] The guest who left still cannot read the chat or write in it.
-- [ ] A guest in no meeting is still refused when they write a message themselves.
-- [ ] Words of an account that never was in the chat, or without consent, are still not posted.
-- [ ] Integration test on TEST fails before the migration and passes after: `e2e/integration/p1961-guest-words-posted.spec.ts`.
-- [ ] The affected meeting shows the guest's 50 minutes in its thread, in order. [production write, after the founder's yes]
+- [x] After a guest leaves, or the call ends, the session's thread shows the guest's words and the host's, in spoken order. — tests 1 and 2; before the migration the first posted 2 of 4 lines, after it 4 of 4 (TEST, 2026-12-29)
+- [x] The same for a registered member who left, and for a person the host removed, up to when they left. — tests 3, 6, 7 and 8: lines before leaving are posted, lines after are not; a minute that runs past leaving is not, unless the recording stopped with them; someone who came back has every line. Test 6: leaving ends anyone's recording. Tests 6, 7 and 9 failed on earlier versions of this fix
+- [x] The guest who left still cannot read the chat or write in it. — test 1: the guest reads nothing and a message is refused
+- [x] A guest in no meeting is still refused when they write a message themselves. — test 5: by their own session and by the server for an ordinary message
+- [x] Words of an account that never was in the chat, or without consent, are still not posted. — test 4; the host's line in the same posting is kept
+- [x] Integration test on TEST fails before the migration and passes after: `e2e/integration/p1961-guest-words-posted.spec.ts`. — failed on the old functions, then 9 of 9; the suites of P1809, P1861, P1596, P1604 and P1592 also pass (144, 4 skipped), and `test-p1908-breakouts.sh` (178 checks)
+- [x] The affected meeting's missing lines can be added to its thread in spoken order: `scripts/archive/migrations/20261229-p1961-post-missing-guest-lines.sql`,
+  rehearsed on TEST in a rolled-back transaction on the same shape (host, guest, host, guest in order; a second run changes nothing; it
+  refuses while the fix is not live). [post-deploy] After the founder's yes and the migration on production: run it, and see 82 lines by 2 speakers in the thread.
 
 ## Related
 
-P1809 (guests), P1604 (a session's words go to its chat), P1861 (live text route, same posting function), P1962 (the chat after
+P1809 (guests), P1604 (a session's words go to its chat), P1861 (live text route, same posting function), P1964 (the chat after
 such a call: archive and who was there).
