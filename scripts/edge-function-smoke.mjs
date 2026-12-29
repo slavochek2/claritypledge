@@ -218,6 +218,12 @@ export const EDGE_FUNCTION_EXPECTATIONS = {
     options: { status: 200, expectCors: true },
     deny: { status: 401, bodyIncludes: 'Missing authorization header' },
   },
+  // P1946: deployed --no-verify-jwt, as event-email-link: the ticket is the credential. The deny reply is the handler's input
+  // check. Recorded from the handler code: confirm on the first post-deploy smoke.
+  'call-request-link': {
+    options: { status: 200, expectCors: true },
+    deny: { status: 400, bodyIncludes: 'invalid ticket' },
+  },
   // P1748: deployed --no-verify-jwt (the invite page calls peek/redeem before sign-in; the hashed,
   // single-use ticket is the credential, and `send` checks the caller's JWT itself). A POST {} has
   // no action and no ticket, so the deny reply is the handler's input check — a boot proof, like

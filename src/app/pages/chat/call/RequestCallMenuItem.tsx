@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { PhoneIncoming } from 'lucide-react';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import type { ChatSummary } from '@/app/data/chat-service';
+import { useLanguage } from '@/i18n/use-language';
 import { getCallRequestState, type CallRequestState } from '@/app/data/chat-call-requests';
 import { askAgainText, CALL_REQUEST_COPY } from './call-request';
 
@@ -23,6 +24,7 @@ export function RequestCallMenuItem({ chat, onRequest, onJumpTo }: Props) {
 }
 
 function Item({ conversationId, onRequest, onJumpTo }: { conversationId: string; onRequest: NonNullable<Props['onRequest']>; onJumpTo: Props['onJumpTo'] }) {
+  useLanguage();
   const [state, setState] = useState<CallRequestState | null>(null);
   useEffect(() => {
     let shown = true;

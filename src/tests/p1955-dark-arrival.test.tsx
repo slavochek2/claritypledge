@@ -6,12 +6,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { leadsToMeeting } from '@/lib/meeting-arrival';
+import { leadsToDarkPage } from '@/lib/meeting-arrival';
 import { ArrivalLoader } from '@/components/ui/arrival-loader';
 import { GuestInMeeting } from '@/auth/GuestInMeeting';
 
 const CODE = 'Ab_-'.repeat(5) + 'Zz';
 const MEETING = `/m/${CODE}`;
+const CALL_PAGE = '/chats/c/11111111-1111-4111-8111-111111111111/call'; // P1946
 const back = (to: string) => `source=signup&redirect=${encodeURIComponent(to)}`;
 const emailed = (to: string) => `?token_hash=h1&type=email&redirect_to=${encodeURIComponent(`https://example.com/auth/callback?${back(to)}`)}`;
 
@@ -28,6 +29,12 @@ const CASES: [string, string, string, boolean][] = [
   ['no destination', '/auth/callback', '', false],
   ['a broken escape', '/auth/callback', '?redirect=%', false],
   ['a short event link', '/m/deadbeef', '', false],
+  ['the page with the Call button', CALL_PAGE, '', true],
+  ['the page its email opens', '/auth/call-link', '?ticket=abc', true],
+  ['the sign-in that email starts', '/auth/verify', `?token_hash=h1&type=magiclink&redirect=${encodeURIComponent(CALL_PAGE)}`, true],
+  ['the chat below that page', CALL_PAGE.replace('/call', ''), '', false],
+  ['a sign-in that ends in the chat', '/auth/callback', `?${back(CALL_PAGE.replace('/call', ''))}`, false],
+  ['the event email\'s page', '/auth/event-link', '?ticket=abc', false],
   ['another page that carries the same words', '/login', `?redirect=${encodeURIComponent(MEETING)}`, false],
 ];
 
@@ -44,7 +51,7 @@ afterEach(() => window.history.replaceState(null, '', '/'));
 
 describe('P1955: the way into a meeting is dark', () => {
   it.each(CASES)('%s', (_what, pathname, search, dark) => {
-    expect(leadsToMeeting({ pathname, search })).toBe(dark);
+    expect(leadsToDarkPage({ pathname, search })).toBe(dark);
     expect(firstPaintIsDark(pathname, search)).toBe(dark);
     window.history.replaceState(null, '', pathname + search);
     render(<ArrivalLoader />);

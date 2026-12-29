@@ -29,7 +29,7 @@ import { analytics } from '@/lib/mixpanel';
 
 export const PRIMARY_ACTION_ATTR = 'data-primary-action';
 /** Every route a watch may report. Overlays render above any route, so they name themselves instead. */
-export const PRIMARY_ACTION_ROUTES = ['/live', '/live/:code', '/m/:code', '/chats/*'] as const;
+export const PRIMARY_ACTION_ROUTES = ['/live', '/live/:code', '/m/:code', '/chats/*', '/chats/c/:conversationId/call'] as const;
 export const PRIMARY_ACTION_OVERLAYS = ['call-overlay'] as const;
 export type PrimaryActionRoute = (typeof PRIMARY_ACTION_ROUTES)[number] | (typeof PRIMARY_ACTION_OVERLAYS)[number];
 export const OFFSCREEN_EVENT = 'primary_action_offscreen';

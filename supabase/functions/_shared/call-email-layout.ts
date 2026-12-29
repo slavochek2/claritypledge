@@ -11,6 +11,8 @@ export interface CallEmailParts {
   headline: string;
   /** Small words with their value, e.g. the topic. */
   detail?: { label: string; value: string };
+  /** A sentence in the detail's place. */
+  note?: string;
   /** That chat's unread messages, one line each. */
   messages: string[];
   button: { label: string; url: string };
@@ -28,6 +30,7 @@ export function renderCallEmail(p: CallEmailParts): { html: string; text: string
     `<p style="margin:0 0 16px;font-size:16px;color:#111827;">${e(p.greeting)}</p>`,
     `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;font-weight:700;color:#111827;overflow-wrap:anywhere;">${e(p.headline)}</h1>`,
     ...(p.detail ? [`<p style="${P}">${e(p.detail.label)}: <strong style="color:#111827;">${e(p.detail.value)}</strong></p>`] : []),
+    ...(p.note ? [`<p style="${P}">${e(p.note)}</p>`] : []),
     ...(p.messages.length ? [`<p style="${P}">${[UNREAD, ...p.messages].map(e).join('<br>')}</p>`] : []),
     `<a href="${e(p.button.url)}" style="display:inline-block;background:#002B5C;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:6px;font-size:16px;font-weight:600;margin-top:8px;">${e(p.button.label)}</a>`,
     `<p style="margin:24px 0 0;font-size:13px;color:#6b7280;overflow-wrap:anywhere;">${e(p.small)}</p>`,
@@ -35,6 +38,7 @@ export function renderCallEmail(p: CallEmailParts): { html: string; text: string
   const text = [
     p.greeting,
     p.detail ? `${p.headline}\n${p.detail.label}: ${p.detail.value}` : p.headline,
+    ...(p.note ? [p.note] : []),
     ...(p.messages.length ? [[UNREAD, ...p.messages].join('\n')] : []),
     `${p.button.label}: ${p.button.url}`,
     p.small,

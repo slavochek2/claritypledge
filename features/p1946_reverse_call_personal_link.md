@@ -38,7 +38,7 @@ a meeting chat sends no email, so that member learns of it only by opening the a
 - Only people I already have a one-to-one chat with. Guests and new people cannot be asked.
 - It rings when they press Call, never when something merely opens. Public links never ring.
 - The menu says "Request a call back", with no name in it.
-- The request is a message in the chat with a Call button. No separate page, no special sign-in link.
+- The request is a message in the chat with a Call button. No special sign-in link. ("No separate page" was reversed in the fourth round, below.)
 - It can be used again and again.
 - I get an email when I miss their call.
 - 2026-12-29: hard limits on repeat requests, and a missed call must not add a second email on top of unread messages. The
@@ -50,6 +50,18 @@ a meeting chat sends no email, so that member learns of it only by opening the a
   sent. This replaces "the existing unread-message email is enough".
 - 2026-12-29, third round: the email goes out at once instead of after minutes, looks like the sign-in emails, and has the
   topic in its subject; the card no longer announces an email; the box says when this browser rings and offers the Android app.
+- 2026-12-29, fourth round: the email's button opens a page of its own instead of the chat: black like the guest waiting
+  page, with the asker's photo, the topic, **Call now** and "Open the chat". The founder's reason: in the chat the button can be
+  overlooked. Opening the page still rings nobody (the founder first asked whether it should): links are also opened by
+  mail scanners and by people who only want to read, and the microphone needs a press.
+- 2026-12-29, fifth round: asking stays open to everybody, not only to people with the Android app (a computer with
+  ClarityPledge open gets the call too, and a missed one sends an email); the line in the box says what to do, in the founder's
+  words. A person who never wrote to the asker is told that there is a topic, not what it is. **The email signs the person in
+  with one press** ("Continue as ..."), as event emails do; this replaces "No special sign-in link" and is section 6.
+- 2026-12-29, sixth round (founder: "why not right to the page where they can call?", "one screen is white and the other is
+  black"): there is no page between the email and the call page. Signed out, the email opens the same black page, and its **Call now**
+  is the press that signs in; the call then starts by itself. The press stays because mail systems open links on their own and
+  would use the button up. No white screen on the way.
 - 2026-12-29: suggesting times (a calendar with several intervals) was looked at and is **not** built: the topic line already
   takes "weekdays after 18:00", and choosing between intervals is meeting scheduling, which P1852 D4 leaves to calendars. What
   would change this: people typing times into the topic. The drafting agent's recommendation; the founder can overrule it.
@@ -59,11 +71,13 @@ a meeting chat sends no email, so that member learns of it only by opening the a
 1. In our chat I open the three dots and choose **Request a call back**. I can add a topic, such as "Let's try the
    listening exercise".
 2. The request appears in the chat as my message, with a button: **Call <my name>**.
-3. If they don't have the chat open, they get an email within half a minute: who asks, the topic, and a button that opens the
-   chat. My card says that we emailed them once it went out.
-4. They open it, log in if they have to, and are in our chat. They press **Call <my name>** and my devices ring.
+3. If they don't have the chat open, they get an email within half a minute: who asks, the topic, and a button that opens a
+   page with my photo, the topic and **Call now**. My card says that we emailed them once it went out.
+4. They open it and press **Call now**: my devices ring. If they were signed out, the same press signs them in first. The chat is one press away, and is where
+   they are when the call ends.
 5. If I miss it, I get an email saying who called, with a link to the chat, where I can call back.
-6. The button stays. They can press it tomorrow, or next month: the link in the same email still opens the chat with the button.
+6. The button stays. They can press it tomorrow, or next month: the link in the same email still opens that page, after a normal
+   login if it was used before or is older than 7 days. When the request no longer stands, it opens the chat.
 
 ## Appetite
 
@@ -195,11 +209,30 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 | They don't open the chat within 10 seconds | One email about the request, also if they got a normal alert that day | "We emailed <first name> …" |
 | They turned message emails off, or muted or archived the chat | No email | The card says nothing about it |
 
+### 6. One press signs them in
+
+- Signed out, the email's button opens the call page as it looks to everybody: my photo, "<name> invites you to call them back",
+  **Call now** and "Open the chat". Under them it says whose account it signs in, with "Not you? Sign in". Either press signs them
+  in and then does what it says. The rules are those of event emails (P1380).
+- **The topic is not on it** until they are signed in: whoever holds the link could read it.
+- What was pressed is kept in that tab for a minute, never in an address. If it is lost on the way (a reload), or they are in
+  another call, the page shows its button and rings nobody.
+- **Opening it does nothing:** mail systems open links by themselves. Only the press uses the link up.
+- **Somebody already signed in as that person never sees it:** they land on the call page, also with a link used before, and
+  the link stays unused.
+- **It works once, for 7 days,** and not after the request is withdrawn or replaced by a newer one, one of the two blocks the
+  other, or the reader changes their address. Then the page says so and offers the normal login, which ends on the same page.
+- **Never for an admin account.** Its email has the plain link, without the line about signing in, and leads through the normal login.
+- When the link cannot be prepared, the email still goes out, and its button leads through the normal login.
+- The missed-call email has no such link; it opens the chat, after a login if needed.
+
 ## Invariants
 
 - Opening an email, a link or the chat rings nobody. Only a press on Call does.
 - Only one-to-one chats ring (P1738 D9).
-- No sign-in link or ticket travels in these emails (2026-10-02, P1380).
+- No magic link travels in these emails (2026-10-02, P1380). The request's email carries a single-use ticket, as event emails do; the
+  missed-call email carries neither.
+- Opening the email's link signs nobody in and uses nothing up. Only a press on that page does, and no address can start a call.
 - A mark that shows a Call button is set by the server, never accepted from a client's message.
 - The missed-call email goes out at most once per call, the request's email at most once per request, and a crash loses it rather than doubling it (2026-12-11, P1810).
 
@@ -211,6 +244,7 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 | Someone sends many requests to annoy | MITIGATE | One in 7 days per person; they can also be muted or blocked |
 | The login change sends other logged-out visitors somewhere new | MITIGATE | Only `/chats` and below change. `/` and logging out keep going to the feed, with a test each |
 | Missed-call emails and event mail share one daily allowance | MITIGATE | Own total of 20 a day |
+| Somebody who was forwarded an unused request email signs in as its reader | ACCEPT | As with event emails (founder, 2026-12-29). Once, 7 days, dead when the request is withdrawn, never an admin; the email asks not to forward it |
 | "This might enable some virality" | DEFER | Not reachable with existing contacts only. UNTESTED |
 
 **Known limitations** (found in review, accepted because they are rare and lose nothing for good)
@@ -229,7 +263,7 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 **Non-Goals**
 
 - Do NOT let guests or people without a chat with me use this.
-- Do NOT add a page, a token, a sign-in ticket, expiry dates or a list of requests.
+- Do NOT add a list of requests, or a link that works without an account.
 - Do NOT change ringing, call limits, who pays, or calls on iPhone.
 - Do NOT add a request to groups, meetings, events or agent chats.
 - Do NOT ask anyone to install the app or allow notifications (P1816).
@@ -260,7 +294,7 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 |---|---|
 | Menu | "Request a call back" |
 | Box | "Ask <first name> to call you back" · "Suggested topic (optional)" · "Send" |
-| Line in the box | None when my phone or browser gets the call. Otherwise "This browser rings only while ClarityPledge is open. To be reachable any time, get the Android app." (the last words open `/app` in a new tab; the second sentence appears only where the Android app is public) |
+| Line in the box | None when my phone or browser gets the call. Otherwise "To receive the callback, use the Android app or keep ClarityPledge open in your browser." ("the Android app" opens `/app` in a new tab; where the app is not public: "To receive the callback, keep ClarityPledge open in your browser.") |
 | The same inside the Android app | "Keep ClarityPledge open to get the call." |
 | The same on an iPhone | "Calls don't ring on iPhone yet." followed by "Your other phone will ring." / "You can answer on your computer." / "Keep ClarityPledge open on a computer to get the call." |
 | Message text (chat list, emails) | "Can you call me?" followed by "Suggested topic: <line>" |
@@ -271,7 +305,12 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 | Own card, once it was mailed | "We emailed <first name> an invitation to call you back" |
 | Missed-call email subject | "<name> tried to call you" |
 | Request email subject | "<name> asked you to call back: <topic>"; without a topic it ends after "back" |
-| Request email | "<name> invites you to call them back" · "Suggested topic: <line>" · "Also unread:" and that chat's other messages, if any · button "Open the chat to call" |
+| Request email | "<name> invites you to call them back" · "Suggested topic: <line>", or for a reader who never wrote in that chat "They suggested a topic. Open the page to see it." · "Also unread:" and that chat's other messages, if any · button "Call <first name>" ("Call back" where the name is not shown) |
+| The page behind that button | "<name> invites you to call them back" · "Suggested topic: <line>" · "Call now" (in a call: "Switch to this call", "Return to call") · "Open the chat" |
+| The same on an iPhone | the iPhone card's sentence, and "Open the chat" as the button |
+| The same, signed out | "<name> invites you to call them back" · "Call now" · "Open the chat" · "This signs you in as <their name>." · "Not you? Sign in" |
+| The same when the link no longer works | "This button has already been used. Sign in to continue." · "This button has expired. Sign in to continue." · "This invitation is no longer open. Sign in to see the chat." |
+| Last line of the request email | "The button signs you in, so please don't forward this email. Replies to this email don't reach <name>. Answer in the chat." |
 
 ## Acceptance Criteria
 
@@ -281,11 +320,15 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 - [x] They don't have the chat open: they get one email at once, with my name and the topic, and no second alert about it. (SQL suite D3 to D5, I3 to I7, I13, I14, I18, I21, I22, I30; email unit tests)
 - [x] My card says that we emailed them once it was sent, and nothing if it was not. (browser test, unit tests; SQL suite I8 to I10, I13c)
 - [x] They get no such email if they opened the chat, wrote back, called, muted, archived, blocked or switched message emails off, or I deleted the request. (SQL suite I1, I2, I11)
-- [ ] One real request email arrives on TEST and its link opens the chat.
+- [x] One real request email arrives on TEST and its button opens the page with **Call now**. (founder, 2026-12-30: three real emails opened, the last one on the new page)
+- [x] Opening that page rings nobody; pressing **Call now** rings me, and the chat is there when the call ends. (browser test, unit tests)
+- [x] When I withdrew the request, one of us blocked the other, or no call can be made, the same link opens the chat. (unit tests)
+- [x] Signed out, they press the email's button, then **Call now**, and it rings, without typing anything and without a white screen in between. (founder, on TEST, 2026-12-30: pressed, signed in, call started 5 seconds later; that no frame was light is from the browser test)
+- [x] Already signed in as that person, the same button opens the call page at once, also the second time. (unit test)
 - [ ] They press the button and my locked Android phone rings.
 - [ ] After a call, answered or not, the same button rings me again. A request sent 30 days ago still works, until the same person asks again.
 - [ ] Logged out, they open the link from the email or from WhatsApp, log in, and land in our chat.
-- [ ] I miss their call and get an email naming them, about 5 to 10 minutes later. Its link opens our chat.
+- [ ] I miss their call and get an email naming them, about 5 to 10 minutes later. Its link opens our chat. (Seen on TEST 2026-12-29: sent 5 minutes after the missed call. Owed: opening its link.)
 - [ ] The same happens the other way round when they miss mine.
 - [x] I get no missed-call email when I declined, opened the chat in the meantime, or muted it. (SQL suite F5, F8, F13, H9)
 - [x] On an iPhone the card explains that calls are not available and shows no Call button. (unit test and a screenshot, iPhone emulated)
@@ -325,14 +368,17 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 - [ ] One real request, call and missed call between two people's devices on TEST, recorded here.
 - [x] The privacy page names the missed-call email and the request email. (`src/app/content/privacy.md`)
 
+- [x] The sign-in link: opening it uses nothing up; it signs in once and only the person the email was for; it is refused after 7 days, after a withdrawal, a newer request or a block, for an admin, and after a change of address; no client role can read or use it. (SQL suite J1 to J16; edge function tests; unit tests; browser test `e2e/p1946-email-sign-in.spec.ts`, against the function running locally)
+- [x] When no link can be prepared, the email still goes out with the plain one. (email job test)
+
 ## Cost Budget
 
 One request, answered on the second try.
 
 | Measure | Per user (one request) | Per hour | Per test run |
 |---|---|---|---|
-| Requests | 1 menu read + 1 send + 1 link opened after login + at most 33 card reads in the first 20 minutes, only while the chat is on screen = 36, and 1 extra run of the alert job; the 2 calls are as today | 12 ticks x 2 extra database calls = 24, in the function that already runs | about 25 cases x 4 = 100 |
-| Egress (bytes) | 36 x about 1 KB = 36 KB | 0 | 100 KB |
+| Requests | 1 menu read + 1 send + 1 link opened after login (2: the page and its request) + at most 33 card reads in the first 20 minutes, only while the chat is on screen + 2 for the sign-in page = 39, and 1 extra run of the alert job; the 2 calls are as today | 12 ticks x 2 extra database calls = 24, in the function that already runs | about 25 cases x 4 = 100 |
+| Egress (bytes) | 39 x about 1 KB = 39 KB | 0 | 100 KB |
 | Log lines | 2 + 2 emails = 4 | 0 when nothing is due | 100 |
 | Email | 1 request + 1 missed call = 2 | at most 1 missed call per pair of people; both kinds together 20 a day in all | 0: sending is stubbed |
 | Call minutes | 45 min x 2 people = 90 for a full Free call; 0 while ringing (nobody connects before Accept, P1711) | 120 while two people talk | 0: no real call |
@@ -347,11 +393,15 @@ One request, answered on the second try.
 ## Pre-deploy Checklist
 
 - [ ] The email kind is registered before the first send, and the alert function is deployed with it. No new secret.
-- [ ] The migration is on production before the client that reads `call_request`: with the column missing, no chat message loads.
+- [ ] `call-request-link` is deployed (without the gateway's JWT check, as listed in `supabase/no-verify-jwt-functions.txt`) after all three
+  migrations and before the client. Its smoke answer is confirmed.
+- [ ] The client is on production before the alert function: the request email links to a page an older client does not have.
+- [ ] All three migrations are on production before the client that reads `call_request`: with the column missing, no chat message loads.
 - [ ] The missed-call switch is off on production until one real missed-call email has been seen on TEST.
 
 ## Unverified
 
+- The call page does not show the pledge ring round the asker's photo; the meeting page does. Cosmetic, left open.
 - Delivery on real devices, and how WhatsApp's own browser treats login and the microphone.
 - Ringing was seen on TEST between two browsers: the button rang the asker, who declined; the button stayed. An answered call,
   a second ring from the same button, a locked phone and a delivered missed-call email were not.

@@ -16,6 +16,7 @@ import { Trans } from "@lingui/react/macro";
 import { useEffect, type ReactNode } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { ArrivalLoader } from "@/components/ui/arrival-loader";
 import { ClarityPageLoader } from "@/components/ui/clarity-loader";
 import { CHATS_PATH } from "@/app/components/layout/app-shell/shell-nav";
 import { useHomeReadiness } from "./home-readiness";
@@ -66,7 +67,7 @@ export function HomeRoute({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (state === "signed-in") signedInEntry = key;
   }, [state, key]);
-  if (state === "pending") return <ClarityPageLoader />;
+  if (state === "pending") return <ArrivalLoader />;
   if (state === "profile-error") return <HomeProfileError onRetry={retry} />;
   if (state === "signed-out") {
     // The target passes the allow-list again where it is read (redirect-allowlist.ts), so a crafted address goes nowhere.

@@ -338,8 +338,8 @@ describe('P1946 the box', () => {
     vi.stubEnv('VITE_ANDROID_APP_PUBLIC', 'true');
     try {
       box(reach());
-      expect(screen.getByTestId('request-call-devices')).toHaveTextContent('This browser rings only while ClarityPledge is open. To be reachable any time, get the Android app.');
-      expect(screen.getByRole('link', { name: 'get the Android app' })).toHaveAttribute('href', '/app');
+      expect(screen.getByTestId('request-call-devices')).toHaveTextContent('To receive the callback, use the Android app or keep ClarityPledge open in your browser.');
+      expect(screen.getByRole('link', { name: 'the Android app' })).toHaveAttribute('href', '/app');
     } finally {
       vi.unstubAllEnvs();
     }
@@ -348,7 +348,7 @@ describe('P1946 the box', () => {
   it('opened before the menu had its answer, it reads once itself', async () => {
     h.rpc.mockResolvedValue({ data: stateRow(), error: null });
     box(null);
-    expect((await screen.findByTestId('request-call-devices')).textContent).toBe('This browser rings only while ClarityPledge is open.');
+    expect((await screen.findByTestId('request-call-devices')).textContent).toBe('To receive the callback, keep ClarityPledge open in your browser.');
     expect(screen.queryByRole('link')).toBeNull();
     expect(h.rpc).toHaveBeenCalledTimes(1);
     expect(h.rpc).toHaveBeenCalledWith('chat_call_request_state', { p_conversation: 'c1' });
@@ -359,8 +359,8 @@ describe('P1946 what can ring me', () => {
   it.each([
     [reach({ phone: true, browsers: 2 }), false, false, null],
     [reach({ browsers: 1, browsersNotIos: 1 }), false, false, null],
-    [reach({ browsers: 1 }), false, false, { text: 'This browser rings only while ClarityPledge is open.', app: true }],
-    [reach(), false, false, { text: 'This browser rings only while ClarityPledge is open.', app: true }],
+    [reach({ browsers: 1 }), false, false, { text: 'To receive the callback, keep ClarityPledge open in your browser.', app: true }],
+    [reach(), false, false, { text: 'To receive the callback, keep ClarityPledge open in your browser.', app: true }],
     [reach(), false, true, { text: 'Keep ClarityPledge open to get the call.', app: false }],
     [reach({ phone: true }), true, false, { text: "Calls don't ring on iPhone yet. Your other phone will ring.", app: false }],
     [reach({ browsers: 2, browsersNotIos: 1 }), true, false, { text: "Calls don't ring on iPhone yet. You can answer on your computer.", app: false }],

@@ -1,6 +1,7 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { type Rpc, runMessageAlerts } from './message-alerts-run.ts';
 import type { AlertSendOutcome } from './message-alert-send.ts';
+import { hashTicket } from './event-links.ts';
 
 interface Opts {
   claimRaises?: boolean;
@@ -15,6 +16,8 @@ interface Opts {
   missedRaise?: boolean;
   /** P1946: an email about a call request is claimed; the request it still has to tell about, or null. */
   request?: string | null;
+  /** P1946: what filing that email's sign-in ticket answers; an Error is a database error. */
+  ticket?: boolean | Error;
 }
 
 function setup(o: Opts = {}) {
@@ -30,6 +33,8 @@ function setup(o: Opts = {}) {
       case 'message_alert_claim_requests':
         return Promise.resolve({ data: o.request !== undefined ? [{ email_id: 'rq1', item_count: 1 }] : [], error: null });
       case 'message_alert_request_live': return Promise.resolve({ data: o.request ? [{ message_id: o.request }] : [], error: null });
+      case 'chat_call_request_link_add':
+        return Promise.resolve(o.ticket instanceof Error ? { data: null, error: { message: o.ticket.message } } : { data: o.ticket ?? true, error: null });
       case 'message_alert_missed_calls_live': return Promise.resolve({ data: o.missed ?? [], error: null });
       case 'message_alert_claim':
         if (o.claimRaises) return Promise.resolve({ data: null, error: { message: 'cap unknown' } });
@@ -288,6 +293,27 @@ Deno.test('P1946: a call request is claimed after the missed calls, before the n
   assertEquals(order.includes(-1), false);
   assertEquals(s.requestSends.map((x) => [x.subject, x.chatIds]), [['Anna Smith asked you to call back: tonight', ['c7']]]);
   assertEquals(s.missedSends.length, 0);
+});
+
+Deno.test('P1946: the request email carries a ticket whose hash was filed for it while it was being sent', async () => {
+  const s = setup({ request: 'm7', items: [REQUEST] });
+  await s.run(sent);
+  const ticket = /auth\/call-link\?ticket=([\w-]{43})(?![\w-])/.exec(s.requestSends[0].text)![1];
+  const filed = s.calls.filter((c) => c.fn === 'chat_call_request_link_add');
+  assertEquals(filed.map((c) => c.args), [{ p_email: 'rq1', p_token_hash: await hashTicket(ticket), p_to: 'Tester@Example.com' }]);
+  assertEquals(JSON.stringify(s.calls).includes(ticket), false); // the ticket itself exists in the email alone
+  const order = ['message_alert_begin_send', 'chat_call_request_link_add', 'message_alert_finish'];
+  assertEquals(fns(s.calls.filter((c) => c.args.p_email === 'rq1' && order.includes(c.fn))), order);
+});
+
+Deno.test('P1946: when the ticket cannot be filed the email still goes out, with the plain link', async () => {
+  for (const ticket of [false, new Error('no such function')]) {
+    const s = setup({ request: 'm7', items: [REQUEST], ticket });
+    const r = await s.run(sent);
+    assertEquals([s.requestSends.length, r.errors], [1, 0]);
+    assertEquals(s.requestSends[0].text.includes('https://claritypledge.com/chats/c/c7/call'), true);
+    assertEquals(s.requestSends[0].text.includes('ticket'), false);
+  }
 });
 
 Deno.test('P1946: a request that was read, or went out in a missed-call email, sends nothing of its own', async () => {

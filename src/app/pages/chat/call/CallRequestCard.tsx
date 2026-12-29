@@ -4,27 +4,27 @@
  * Call button that does what the header's Call does, in the same states; the person who asked sees whom they asked. The button follows
  * the header's own answer to "may I call here" (call-offer-reads.ts) and reads nothing itself.
  */
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Phone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { callBusy, useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
+import { useLanguage } from '@/i18n/use-language';
+import { useRoomCall } from '@/app/contexts/call-context';
 import { getCallRequestState } from '@/app/data/chat-call-requests';
 import type { ChatMessage } from '@/app/data/chat-mappers';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { useChat } from '../chat-state';
 import { MessageNote } from '../MessageParts';
-import { cachedOffer, subscribeOfferAnswers } from './call-offer-reads';
 import { CALL_REQUEST_COPY, firstNameOf, isRequestText, requestLine } from './call-request';
-import { ROOM_CALL_COPY } from './call-room-copy';
-import { CALL_HEADER_COPY } from './call-screen-copy';
+import { useCallAction } from './use-call-action';
 
 const CARD = 'mt-1 flex w-full max-w-sm flex-col items-start gap-2 rounded-lg border bg-background p-3';
 
 export function CallRequestCard({ message, note }: { message: ChatMessage; note: ReactNode }) {
+  useLanguage();
   const { userId, authors, chats } = useChat();
   if (!isRequestText(message.body)) return <>{note}</>;
   const chat = chats.find((c) => c.conversationId === message.conversationId);
-  if (message.authorId === userId) return <RequestCard message={message} own title={CALL_REQUEST_COPY.own(chat?.other?.name ?? 'them')}><EmailedNote message={message} first={firstNameOf(chat?.other?.name ?? 'them')} /></RequestCard>;
+  if (message.authorId === userId) return <RequestCard message={message} own title={CALL_REQUEST_COPY.own(chat?.other?.name || null)}><EmailedNote message={message} first={firstNameOf(chat?.other?.name ?? '') || null} /></RequestCard>;
   // Blocked either way, or the account is gone: the message stays, the button goes.
   const name = message.authorId ? authors[message.authorId]?.name ?? chat?.other?.name : undefined;
   if (!chat?.canSend || !name) return <>{note}</>;
@@ -38,12 +38,13 @@ export function CallRequestCard({ message, note }: { message: ChatMessage; note:
 }
 
 function RequestCard({ message, title, own = false, children }: { message: ChatMessage; title: string; own?: boolean; children?: ReactNode }) {
+  useLanguage();
   const line = requestLine(message.body);
   return (
     <div className={CARD} data-testid={own ? 'call-request-own' : 'call-request'}>
       <p className="text-[15px] font-semibold text-foreground [overflow-wrap:anywhere]">
         {title}
-        {!line && message.editedAt && <span className="ml-1.5 text-xs font-normal text-muted-foreground" data-testid="edited-mark">(edited)</span>}
+        {!line && message.editedAt && <span className="ml-1.5 text-xs font-normal text-muted-foreground" data-testid="edited-mark">{CALL_REQUEST_COPY.edited}</span>}
       </p>
       {line && <MessageNote body={CALL_REQUEST_COPY.topic(line)} editedAt={message.editedAt} system={false} />}
       {children}
@@ -58,7 +59,8 @@ const EMAIL_WATCH_MS = 20 * 60_000;
 const EMAIL_LAST_MS = 3 * 3_600_000;
 
 /** That an email went out, only once it did. Nothing otherwise: why not (read, muted, emails off) is the other person's business. */
-function EmailedNote({ message, first }: { message: ChatMessage; first: string }) {
+function EmailedNote({ message, first }: { message: ChatMessage; first: string | null }) {
+  useLanguage();
   const [emailed, setEmailed] = useState(false);
   const { id, conversationId, createdAt } = message;
   useEffect(() => {
@@ -88,7 +90,8 @@ function EmailedNote({ message, first }: { message: ChatMessage; first: string }
 }
 
 function CallButton({ conversationId, first }: { conversationId: string; first: string }) {
-  const action = useCallAction(useRoomCall(), conversationId, first);
+  useLanguage();
+  const action = useCallAction(useRoomCall(), conversationId, CALL_REQUEST_COPY.call(first));
   if (!action) return null;
   return (
     <Button className="h-auto min-h-11 max-w-full rounded-lg" onClick={action.run} title={action.label} data-testid="call-request-call">
@@ -96,16 +99,4 @@ function CallButton({ conversationId, first }: { conversationId: string; first: 
       <span className="truncate">{action.label}</span>
     </Button>
   );
-}
-
-/** What the header's Call button would do here now, or null when it offers no call (or this chat's call is on screen already). */
-function useCallAction(ctx: CallContextValue | null, id: string, first: string): { label: string; run: () => void } | null {
-  const account = ctx?.account ?? null;
-  const offered = useSyncExternalStore(subscribeOfferAnswers, useCallback(() => cachedOffer(id, account) === true, [id, account]));
-  if (!ctx || !offered) return null;
-  if ((ctx.conversationId === id && callBusy(ctx.call.status)) || ctx.direct.outgoing?.conversationId === id) {
-    return ctx.screenOpen ? null : { label: CALL_HEADER_COPY.returnToCall, run: () => ctx.setScreenOpen(true) };
-  }
-  const elsewhere = callBusy(ctx.call.status) || ctx.direct.outgoing !== null;
-  return { label: elsewhere ? ROOM_CALL_COPY.switchToThis : CALL_REQUEST_COPY.call(first), run: () => ctx.ring(id, false) };
 }

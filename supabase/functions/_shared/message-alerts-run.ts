@@ -3,6 +3,7 @@
  * Logs ids and counts only, never message text or email addresses.
  */
 import { buildCallRequestEmail } from './call-request-email.ts';
+import { hashTicket, newTicket } from './event-links.ts';
 import { type AlertEnvelope, type AlertItem, buildMessageAlertEmail, type BuiltAlertEmail } from './message-alert-email.ts';
 import type { AlertSendOutcome } from './message-alert-send.ts';
 import { buildMissedCallEmail, type MissedCall } from './missed-call-email.ts';
@@ -162,9 +163,22 @@ function refusedRecipient(to: unknown, isProd: boolean, allow: Set<string>): str
   return !isProd && !allow.has(to.toLowerCase()) ? 'non-production: recipient not on the test allowlist' : null;
 }
 
+/** P1946: files a sign-in ticket for a request's email; null when it could not be filed, and the email goes out with the plain link. */
+async function signInTicket(id: string, to: string, { rpc, log }: RunDeps): Promise<string | null> {
+  try {
+    const ticket = newTicket();
+    if ((await call(rpc, 'chat_call_request_link_add', { p_email: id, p_token_hash: await hashTicket(ticket), p_to: to })) === true) return ticket;
+    log('no sign-in ticket', { email_id: id });
+  } catch (err) {
+    log('no sign-in ticket', { email_id: id, error: (err as Error).message });
+  }
+  return null;
+}
+
 /** What the email says now, or null when nothing is left to say. A missed-call email needs a call, a request's
  *  email that request, a normal one a message. */
-async function buildEmail(id: string, env: Envelope, { rpc, linkBase }: RunDeps, nowIso: string): Promise<BuiltAlertEmail | null> {
+async function buildEmail(id: string, env: Envelope, deps: RunDeps, nowIso: string): Promise<BuiltAlertEmail | null> {
+  const { rpc, linkBase } = deps;
   const missed = env.cadence === 'missed_call';
   const calls = missed ? rows(await call(rpc, 'message_alert_missed_calls_live', { p_email: id, p_now: nowIso })) as unknown as MissedCall[] : [];
   const items = rows(await call(rpc, 'message_alert_email_items_live', { p_email: id })) as unknown as AlertItem[];
@@ -172,7 +186,7 @@ async function buildEmail(id: string, env: Envelope, { rpc, linkBase }: RunDeps,
   if (env.cadence === 'call_request') {
     const live = rows(await call(rpc, 'message_alert_request_live', { p_email: id }))[0]?.message_id;
     const request = live ? items.find((i) => i.message_id === live) : undefined;
-    return request ? buildCallRequestEmail({ envelope: env, request, items, linkBase }) : null;
+    return request ? buildCallRequestEmail({ envelope: env, request, items, linkBase, ticket: await signInTicket(id, env.to_email, deps) }) : null;
   }
   return items.length === 0 ? null : buildMessageAlertEmail({ envelope: env, items, linkBase });
 }

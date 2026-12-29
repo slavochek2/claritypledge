@@ -230,6 +230,19 @@ describe('P1711 CallScreen', () => {
     fireEvent.click(screen.getByTestId('nav'));
     expect(opened.setScreenOpen).toHaveBeenCalledWith(false);
   });
+  it("so does a ring to one person, before any call has been joined; a ring in another chat does not", () => {
+    // the last: back to a call, while a refused ring to somebody else still stands
+    for (const [ringing, last, kept] of [['c1', null, true], ['c2', null, false], ['c2', 'c1', true]] as const) {
+      const direct = fakeDirect({ outgoing: { conversationId: ringing, video: false, callId: null, phase: 'starting', refusal: null } });
+      const view = show(connected({ screenOpen: false, conversationId: null, lastConversationId: last }));
+      const opened = connected({ conversationId: null, lastConversationId: last, direct });
+      h.ctx.value = opened;
+      view.rerender(tree());
+      fireEvent.click(screen.getByTestId('own-chat'));
+      expect((opened.setScreenOpen as ReturnType<typeof vi.fn>).mock.calls.length === 0).toBe(kept);
+      view.unmount();
+    }
+  });
   // P1820 /finish round 1 (Gemini 5, Opus F7): the exemption covers only the move that completes the opening.
   it("a move onto the call's own chat long after the screen opened minimises it", () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);

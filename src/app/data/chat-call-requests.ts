@@ -5,6 +5,10 @@
 import { supabase } from '@/lib/supabase';
 import { withDeadline } from '@/lib/with-deadline';
 import { mapMessageRow, type ChatMessage, type ChatMessageRow } from './chat-mappers';
+import { MESSAGE_COLUMNS } from './chat-service';
+
+/** A send or read that gets no answer is given up after this: the box says so and offers another try. */
+export const REQUEST_TIMEOUT_MS = 10_000;
 
 export interface CallRequestState {
   /** False where a call cannot be asked for at all. */
@@ -46,8 +50,21 @@ export async function getCallRequestState(conversationId: string): Promise<CallR
   };
 }
 
-/** A send that gets no answer is given up after this, so the box can say so and offer another try. */
-export const REQUEST_TIMEOUT_MS = 10_000;
+/** The request `from` has standing in this chat (the database keeps at most one per person); null when there is none.
+ *  Given up after REQUEST_TIMEOUT_MS, so a page waiting for it never waits forever. */
+export async function getCallRequestFrom(conversationId: string, from: string): Promise<ChatMessage | null> {
+  const read = async () => supabase
+    .from('chat_messages')
+    .select(MESSAGE_COLUMNS)
+    .eq('conversation_id', conversationId)
+    .eq('author_id', from)
+    .eq('call_request', true)
+    .is('deleted_at', null)
+    .maybeSingle();
+  const { data, error } = await withDeadline(read(), REQUEST_TIMEOUT_MS, 'chat getCallRequestFrom');
+  if (error) throw new Error(`chat getCallRequestFrom failed: ${error.message}`);
+  return data ? mapMessageRow(data as unknown as ChatMessageRow) : null;
+}
 
 /** `clientId`: the same on every try of one box, so a lost answer cannot make two requests. */
 export async function requestChatCall(input: { conversationId: string; line: string; clientId: string }): Promise<ChatMessage> {

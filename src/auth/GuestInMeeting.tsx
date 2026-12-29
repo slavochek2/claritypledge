@@ -8,13 +8,13 @@ import { useLanguage } from '@/i18n/use-language';
 import { Trans } from '@lingui/react/macro';
 import { useState } from 'react';
 import { DARK_SECONDARY } from '@/app/pages/meeting/meeting-dark';
-import { leadsToMeeting } from '@/lib/meeting-arrival';
+import { leadsToDarkPage } from '@/lib/meeting-arrival';
 import { ArrivalGround } from '@/components/ui/arrival-loader';
 import { Button } from '@/components/ui/button';
 
 export function GuestInMeeting({ onSignIn }: { onSignIn: () => void }) {
   useLanguage();
-  const [dark] = useState(() => leadsToMeeting(window.location)); // the ground's own answer (ArrivalGround)
+  const [dark] = useState(() => leadsToDarkPage(window.location)); // the ground's own answer (ArrivalGround)
   return (
     <ArrivalGround>
     <div className="min-h-screen flex items-center justify-center p-4" data-testid="guest-in-meeting">

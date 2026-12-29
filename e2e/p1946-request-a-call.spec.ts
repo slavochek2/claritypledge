@@ -123,7 +123,7 @@ test('A asks from the menu; B sees the card live with one Call button; A sees th
   await item(pageA).click();
   const box = pageA.getByTestId('request-call-dialog');
   await expect(box.getByRole('heading', { name: 'Ask Robin to call you back' })).toBeVisible();
-  await expect(box.getByTestId('request-call-devices')).toContainText('This browser rings only while ClarityPledge is open.');
+  await expect(box.getByTestId('request-call-devices')).toContainText('keep ClarityPledge open in your browser.');
   await expect(item(pageA)).toHaveCount(0); // the menu has closed behind it
   for (const [width, height] of [[1280, 800], [375, 700], [320, 700]] as const) {
     await pageA.setViewportSize({ width, height });
@@ -264,6 +264,44 @@ test('logged out: the chat link asks to log in and the email link comes back to 
       expect(await signedInUserId(other)).toBe(B.user.id);
       await expect(callButton(other)).toBeVisible({ timeout: 45_000 });
     });
+  });
+});
+
+test('the email opens a page with one Call button; opening it rings nobody, pressing it rings A over the chat', async ({ browser, baseURL }) => {
+  const rings = async () => {
+    const { count, error } = await supabaseAdmin.from('chat_calls').select('id', { count: 'exact', head: true }).eq('conversation_id', conv);
+    if (error) throw new Error(`chat_calls: ${error.message}`);
+    return count ?? 0;
+  };
+  await inFreshBrowser(browser, baseURL!, async (page) => {
+    await page.goto(`/chats/c/${conv}/call`);
+    await expect(page).toHaveURL(new RegExp(`/login\\?redirect=${encodeURIComponent(`/chats/c/${conv}/call`)}`), { timeout: 30_000 });
+  });
+  await inFreshBrowser(browser, baseURL!, async (page) => {
+    await setTestSession(page, B.email);
+    const before = await rings();
+    await page.goto(`/chats/c/${conv}/call`);
+    const now = page.getByTestId('call-back-now');
+    await expect(now).toHaveText('Call now', { timeout: 45_000 });
+    await expect(page.getByRole('heading')).toHaveText('Bartholomew-Maximilian Featherstonehaugh invites you to call them back');
+    await expect(page.getByTestId('call-back-topic')).toContainText('Suggested topic: ');
+    for (const [width, height] of [[1280, 800], [375, 640], [320, 568]] as const) {
+      await page.setViewportSize({ width, height });
+      await fits(page, now, 44);
+      await noSidewaysScroll(page);
+      await expect(page.getByTestId('call-back-chat')).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: `${SHOTS}/call-page-${width}.png` });
+    }
+    expect(await rings(), 'opening the page rang somebody').toBe(before);
+    await now.click();
+    await expect(page).toHaveURL(new RegExp(`/chats/c/${conv}$`));
+    await expect(page.getByTestId('call-screen')).toBeVisible({ timeout: 30_000 });
+    await expect.poll(rings, { timeout: 30_000 }).toBe(before + 1);
+    const incoming = pageA.getByTestId('incoming-call');
+    await expect(incoming).toBeVisible({ timeout: 45_000 });
+    await pageA.getByTestId('incoming-decline').click();
+    await expect(page.getByTestId('call-screen')).toHaveCount(0, { timeout: 30_000 }); // and B is in the chat, with the same button
+    await expect(callButton(page)).toBeVisible();
   });
 });
 

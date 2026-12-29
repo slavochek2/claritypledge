@@ -4,11 +4,13 @@
  * get the call, what to do about it. It asks for no permission (P1816 owns that). A failed send keeps the box, the words and the key, so trying again cannot
  * make two requests. Other words get a new key: if the first request did arrive, the server says so instead of dropping them.
  */
+import { Trans } from '@lingui/react/macro';
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { useLanguage } from '@/i18n/use-language';
 import { getCallRequestState, requestChatCall, type CallRequestState } from '@/app/data/chat-call-requests';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { getStoreAppInfo } from '@/lib/store-app';
@@ -27,6 +29,7 @@ interface Props {
 }
 
 export function RequestCallDialog({ conversationId, name, known, onClose, onSent }: Props) {
+  useLanguage();
   const [state, setState] = useState(known);
   const [line, setLine] = useState('');
   const [busy, setBusy] = useState(false);
@@ -59,7 +62,7 @@ export function RequestCallDialog({ conversationId, name, known, onClose, onSent
       onSent();
       onClose();
     } catch (e) {
-      setError(chatErrorText(e, 'Could not send. Try again.'));
+      setError(chatErrorText(e, CALL_REQUEST_COPY.sendFailed));
       setBusy(false);
       sending.current = false;
     }
@@ -80,8 +83,9 @@ export function RequestCallDialog({ conversationId, name, known, onClose, onSent
             <DialogTitle className="pr-8 [overflow-wrap:anywhere]">{CALL_REQUEST_COPY.title(firstNameOf(name))}</DialogTitle>
             {reach && (
               <DialogDescription data-testid="request-call-devices">
-                {reach.text}
-                {reach.app && isAndroidAppPublic() && <>{' '}To be reachable any time, <a href="/app" target="_blank" rel="noopener noreferrer" className="font-medium text-blue-700 underline">get the Android app</a>.</>}
+                {reach.app && isAndroidAppPublic()
+                  ? <Trans>To receive the callback, use <a href="/app" target="_blank" rel="noopener noreferrer" className="font-medium text-blue-700 underline">the Android app</a> or keep ClarityPledge open in your browser.</Trans>
+                  : reach.text}
               </DialogDescription>
             )}
           </DialogHeader>

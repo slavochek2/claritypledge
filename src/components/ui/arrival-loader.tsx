@@ -1,16 +1,16 @@
 /**
  * @file arrival-loader.tsx
- * @description P1955: the page loader, dark on the way into a meeting (meeting-arrival.ts), over the site header of the sign-in pages.
+ * @description P1955: the page loader, dark on the way into a meeting or to the page behind the "call me back" email (meeting-arrival.ts), over the site header of the sign-in pages.
  * Everywhere else it is ClarityPageLoader as it was. ArrivalGround is that dark ground, for the one page on the way that asks something.
  */
 import { useState, type ReactNode } from 'react';
-import { leadsToMeeting } from '@/lib/meeting-arrival';
+import { leadsToDarkPage } from '@/lib/meeting-arrival';
 import { useDarkGround } from '@/lib/use-dark-ground';
 import { ClarityPageLoader } from './clarity-loader';
 
 export function ArrivalGround({ children }: { children: ReactNode }) {
   // Read once: the sign-in pages take the token, and with it the destination, out of the address while they wait.
-  const [dark] = useState(() => leadsToMeeting(window.location));
+  const [dark] = useState(() => leadsToDarkPage(window.location));
   useDarkGround(dark);
   if (!dark) return <>{children}</>;
   return (

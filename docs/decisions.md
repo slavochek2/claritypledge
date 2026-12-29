@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-30 [product]: "Call me back" emails open the call page, and pressing "Call now" is the sign-in (P1946)
+
+**Context:** The first build put a white "Continue as <name>" page between the email and the black call page. The founder asked why it was needed.
+**Decision:** (founder) One page. Signed out, the email opens the black call page and its "Call now" both signs in and starts the call. (agent) Opening the link still does nothing: mail systems open links on their own, so an automatic sign-in would use the link up, and an automatic call would ring people nobody meant to call. The press is kept in the tab's memory for a minute, never in an address. The topic stays hidden until the sign-in.
+**Alternatives rejected:** a login link straight in the email (anyone's scanner could spend it); starting the call when the page opens; offering requests only to people with the Android app (a computer with ClarityPledge open also rings, and a missed call sends an email); suggesting times in a calendar (the topic line takes "weekdays after 18:00").
+**Consequences:** Admin accounts get the plain link and the normal login. Falsifier: people who open the email and leave without pressing, or who say they were signed in as somebody else.
+**References:** [authentication.md](technical/authentication.md) "Event-email sign-in", spec P1946.
+
 ## 2026-12-30 [process]: A file reviewed in a worktree is asked for a second review when it lands on main unchanged (Status: proposed)
 
 **Context:** A review receipt is recorded under the worktree it was written in. After a ship puts the same bytes on main, the receipt check run from main says the file is not reviewed, and the Stop gate then names any such file the session had earlier written at the main path. The bug flow produces that state: the reproduce step leaves its failing test uncommitted on main, the fix is reviewed in a worktree, and the ship lands the test back at the main path. On P1973 the test had six review rounds in its worktree, landed on main with identical content, and the gate asked again; two more rounds on unchanged content (three model runs, 13 findings, none verified) cleared it. The receipt log shows 11 of the 116 receipts written on main since 2026-10-16 only repeated content already receipted in a worktree, about one a week. The entry of 2026-12-01 (P1744) recorded the same fact and cleared it with a founder waiver.

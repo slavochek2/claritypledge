@@ -53,7 +53,7 @@ DECLARE
   v jsonb; v_txt text; n integer; e uuid; e2 uuid; m1 uuid; m2 uuid; rec record; sid uuid; i integer;
   k87 text := 'B' || repeat('A', 86); k22 text := repeat('A', 22);
 BEGIN
-  FOR i IN 1..44 LOOP p := p || gen_random_uuid(); END LOOP;
+  FOR i IN 1..46 LOOP p := p || gen_random_uuid(); END LOOP;
   ppl := ARRAY[a, b, x, ag] || p;
   INSERT INTO auth.users (id, instance_id, aud, role, email, email_confirmed_at, created_at, updated_at)
   SELECT q, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'p1946t-' || q || '@example.invalid', now(), now(), now() FROM unnest(ppl) q;
@@ -606,6 +606,63 @@ BEGIN
     IF rec.item_count IS DISTINCT FROM 1 OR (SELECT email_id FROM public.message_alert_items WHERE message_id = m1) IS DISTINCT FROM rec.email_id
        OR EXISTS (SELECT 1 FROM public.message_alert_items WHERE message_id = m2) THEN RAISE EXCEPTION 'FAIL I30 (%): %', i, rec; END IF;
   END LOOP;
+  -- ══ J. The sign-in link in the request's email ══════════════════════════════════════════════
+  c_g := pg_temp.dm(p[45], p[46]);
+  m1 := pg_temp.ask(c_g, p[45], now());
+  INSERT INTO public.message_alert_emails (profile_id, cadence, status, request_id) VALUES (p[46], 'call_request', 'sending', m1) RETURNING id INTO e;
+  -- filed only for a request email that is being sent; the person comes from that email
+  INSERT INTO public.message_alert_emails (profile_id, cadence, status) VALUES (p[46], 'normal', 'sending') RETURNING id INTO e2;
+  IF public.chat_call_request_link_add(e2, repeat('a', 64), 'p1946t-' || p[46] || '@example.invalid') THEN RAISE EXCEPTION 'FAIL J1: a link for another kind of email'; END IF;
+  UPDATE public.message_alert_emails SET status = 'sent' WHERE id = e;
+  IF public.chat_call_request_link_add(e, repeat('a', 64), 'p1946t-' || p[46] || '@example.invalid') THEN RAISE EXCEPTION 'FAIL J2: a link for an email that is not being sent'; END IF;
+  UPDATE public.message_alert_emails SET status = 'sending' WHERE id = e;
+  UPDATE public.profiles SET is_admin = false WHERE is_admin; -- there can be only one; rolled back with the rest
+  UPDATE public.profiles SET is_admin = true WHERE id = p[46];
+  IF public.chat_call_request_link_add(e, repeat('a', 64), 'p1946t-' || p[46] || '@example.invalid') THEN RAISE EXCEPTION 'FAIL J3c: a link for an admin'; END IF;
+  UPDATE public.profiles SET is_admin = false WHERE id = p[46];
+  IF NOT public.chat_call_request_link_add(e, repeat('a', 64), 'p1946t-' || p[46] || '@example.invalid') THEN RAISE EXCEPTION 'FAIL J3: not filed'; END IF;
+  IF public.chat_call_request_link_add(e, repeat('c', 64), 'before-p1946t-' || p[46] || '@example.invalid') THEN RAISE EXCEPTION 'FAIL J3b: a link for an email that goes to an older address'; END IF;
+  -- sent again: the newer link replaces the older one
+  IF NOT public.chat_call_request_link_add(e, repeat('b', 64), 'p1946t-' || p[46] || '@example.invalid') THEN RAISE EXCEPTION 'FAIL J4: a second try'; END IF;
+  IF EXISTS (SELECT 1 FROM public.chat_call_request_link_read(repeat('a', 64))) THEN RAISE EXCEPTION 'FAIL J5: the older link still works'; END IF;
+  UPDATE public.profiles SET avatar_url = 'https://pictures.invalid/a.png', avatar_color = '#10B981' WHERE id = p[45];
+  SELECT * INTO rec FROM public.chat_call_request_link_read(repeat('b', 64));
+  IF rec.state <> 'ok' OR rec.conversation_id <> c_g OR rec.profile_id <> p[46] OR rec.asker_name IS DISTINCT FROM (SELECT name FROM public.profiles WHERE id = p[45])
+     OR rec.asker_avatar_url IS DISTINCT FROM 'https://pictures.invalid/a.png' OR rec.asker_avatar_color IS DISTINCT FROM '#10B981' THEN RAISE EXCEPTION 'FAIL J6: %', rec; END IF;
+  IF (SELECT expires_at - created_at FROM public.chat_call_request_links WHERE email_id = e) <> interval '7 days' THEN RAISE EXCEPTION 'FAIL J7: not 7 days'; END IF;
+  -- no client role reaches it
+  FOREACH v_txt IN ARRAY ARRAY['SELECT public.chat_call_request_link_spend(repeat(''b'', 64))', 'SELECT * FROM public.chat_call_request_link_read(repeat(''b'', 64))',
+                               'SELECT * FROM public.chat_call_request_links', format('SELECT public.chat_call_request_link_add(%L, repeat(''c'', 64), ''x'')', e)] LOOP
+    IF pg_temp.try(p[46], v_txt) NOT LIKE 'permission denied%' THEN RAISE EXCEPTION 'FAIL J8: % gave %', v_txt, pg_temp.try(p[46], v_txt); END IF;
+  END LOOP;
+  -- each reason it stops working: neither read as ok nor spent, and working again once the reason is gone
+  FOR rec IN SELECT * FROM (VALUES
+      ('gone', format('UPDATE public.chat_messages SET deleted_at = now(), body = NULL WHERE id = %L', m1), format('UPDATE public.chat_messages SET deleted_at = NULL, body = ''Can you call me?'' WHERE id = %L', m1)),
+      ('gone', format('UPDATE public.chat_messages SET call_request = false WHERE id = %L', m1), format('UPDATE public.chat_messages SET call_request = true WHERE id = %L', m1)),
+      ('gone', format('INSERT INTO public.chat_blocks (blocker_id, blocked_id) VALUES (%L, %L)', p[45], p[46]), format('DELETE FROM public.chat_blocks WHERE blocker_id = %L', p[45])),
+      ('gone', format('INSERT INTO public.chat_blocks (blocker_id, blocked_id) VALUES (%L, %L)', p[46], p[45]), format('DELETE FROM public.chat_blocks WHERE blocker_id = %L', p[46])),
+      ('restricted', format('UPDATE public.profiles SET is_admin = true WHERE id = %L', p[46]), format('UPDATE public.profiles SET is_admin = false WHERE id = %L', p[46])),
+      ('restricted', format('UPDATE auth.users SET email = ''moved-'' || email WHERE id = %L', p[46]), format('UPDATE auth.users SET email = substr(email, 7) WHERE id = %L', p[46])),
+      ('expired', format('UPDATE public.chat_call_request_links SET expires_at = now() WHERE email_id = %L', e), format('UPDATE public.chat_call_request_links SET expires_at = now() + interval ''7 days'' WHERE email_id = %L', e))
+    ) q(want, doit, undo) LOOP
+    PERFORM pg_temp.act(NULL);
+    EXECUTE rec.doit;
+    SELECT state INTO v_txt FROM public.chat_call_request_link_read(repeat('b', 64));
+    IF v_txt IS DISTINCT FROM rec.want THEN RAISE EXCEPTION 'FAIL J9: % after %', v_txt, rec.doit; END IF;
+    IF public.chat_call_request_link_spend(repeat('b', 64)) IS NOT NULL THEN RAISE EXCEPTION 'FAIL J10: signed in after %', rec.doit; END IF;
+    EXECUTE rec.undo;
+    SELECT state INTO v_txt FROM public.chat_call_request_link_read(repeat('b', 64));
+    IF v_txt <> 'ok' THEN RAISE EXCEPTION 'FAIL J11: % after %', v_txt, rec.undo; END IF;
+  END LOOP;
+  -- once, and then no newer link takes its place
+  IF public.chat_call_request_link_spend(repeat('b', 64)) IS DISTINCT FROM p[46] THEN RAISE EXCEPTION 'FAIL J12: not signed in'; END IF;
+  IF public.chat_call_request_link_spend(repeat('b', 64)) IS NOT NULL THEN RAISE EXCEPTION 'FAIL J13: used twice'; END IF;
+  SELECT state INTO v_txt FROM public.chat_call_request_link_read(repeat('b', 64));
+  IF v_txt <> 'used' THEN RAISE EXCEPTION 'FAIL J14: %', v_txt; END IF;
+  IF public.chat_call_request_link_add(e, repeat('d', 64), 'p1946t-' || p[46] || '@example.invalid') THEN RAISE EXCEPTION 'FAIL J15: a used link was replaced'; END IF;
+  -- the message really gone takes its link with it
+  DELETE FROM public.chat_messages WHERE id = m1;
+  IF EXISTS (SELECT 1 FROM public.chat_call_request_links WHERE token_hash = repeat('b', 64)) THEN RAISE EXCEPTION 'FAIL J16: the link outlived its request'; END IF;
 END;
 $t$;
 

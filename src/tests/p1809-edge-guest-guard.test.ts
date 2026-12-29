@@ -58,7 +58,7 @@ describe('P1809 edge functions deny guests by default', () => {
   })
 
   it('does not take public or secret-only functions for user-token functions', () => {
-    for (const fn of ['stripe-webhook', 'email-stop', 'event-email-link', 'dispatch-event-emails', 'generate-agent-banner']) {
+    for (const fn of ['stripe-webhook', 'email-stop', 'event-email-link', 'call-request-link', 'dispatch-event-emails', 'generate-agent-banner']) {
       expect(names).toContain(fn)
       expect(acceptsUserToken(sourceOf(fn)), fn).toBe(false)
     }

@@ -116,6 +116,7 @@ const DELIBERATE: Record<string, { chrome: Chrome; why: string }> = {
   '/auth/callback': { chrome: 'none', why: 'logo-only sign-in hand-off' },
   '/auth/app-return': { chrome: 'none', why: 'logo-only: Google return for a sign-in started in the store app (P1738)' },
   '/m/:code': { chrome: 'none', why: 'chromeFree: the join screens have no site header or menu, like Meet (P1809, founder); a signed-in person has the page\'s own Back' },
+  '/chats/c/:conversationId/call': { chrome: 'none', why: 'chromeFree: one person, one Call button, like the meeting link (P1946, founder); "Open the chat" is the way out' },
   '/explain-back/:id': { chrome: 'none', why: 'chromeFree focus page (P904)' },
   '/letter/:docId/preview': { chrome: 'none', why: 'chromeFree letter flow (P665)' },
   '/letter/:letterId/confirm': { chrome: 'none', why: 'chromeFree letter flow (P684)' },

@@ -10,6 +10,7 @@ export function loginReasonText(reason: string): string {
   switch (reason) {
     case 'used': return t`This button has already been used. Sign in to continue.`;
     case 'expired': return t`This button has expired. Sign in to continue.`;
+    case 'gone': return t`This invitation is no longer open. Sign in to see the chat.`; // P1946: a withdrawn or replaced call request
     case 'restricted': return t`For security, your account signs in the usual way, not from an email button.`;
     default: return t`Sign in to continue.`;
   }

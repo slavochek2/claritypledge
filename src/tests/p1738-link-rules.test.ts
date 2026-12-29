@@ -59,7 +59,7 @@ describe('the rules file', () => {
 
 describe('the banner exclusions', () => {
   const SKIPPED = [
-    '/login', '/signup', '/auth/verify', '/auth/event-link', '/sign-pledge', '/sign-pledge/confirm',
+    '/login', '/signup', '/auth/verify', '/auth/event-link', '/auth/call-link', '/sign-pledge', '/sign-pledge/confirm',
     '/agreements/confirm-email', '/pricing', '/program', '/offers', '/donate', '/donate/50', '/Login/', ...HAND_BACK,
   ];
   it.each(SKIPPED)('no banner when the first address is %s', (p) => expect(isBannerSkipped(p)).toBe(true));

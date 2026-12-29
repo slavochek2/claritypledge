@@ -272,10 +272,11 @@ describe('P1830 offscreen primary-action detector', () => {
     expect(deviceClass('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1', true)).toBe('ios-safari-touch');
   });
 
-  it('every route a watch may report is a route pattern registered in App.tsx', () => {
+  it('every route a watch may report is a route pattern registered with the router', () => {
     // The route parameter is typed PrimaryActionRoute, so the compiler refuses any other value;
     // this checks the list itself against the router.
-    const app = fs.readFileSync(path.resolve(__dirname, '../../src/App.tsx'), 'utf8');
+    // App.tsx renders account-routes.tsx inside its <Routes> (P1946's call page is declared there).
+    const app = ['App.tsx', 'app/routes/account-routes.tsx'].map((f) => fs.readFileSync(path.resolve(__dirname, '../../src', f), 'utf8')).join('\n');
     expect(PRIMARY_ACTION_ROUTES.length).toBeGreaterThan(0);
     for (const p of PRIMARY_ACTION_ROUTES) expect(app, p).toContain(`path="${p}"`);
     for (const o of PRIMARY_ACTION_OVERLAYS) expect(o.startsWith('/'), o).toBe(false); // never a path

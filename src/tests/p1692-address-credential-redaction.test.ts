@@ -250,6 +250,13 @@ const RECORDED: Array<[string, string]> = [
   ['/', ''],
 ];
 
+describe('P1946: the page behind the "call me back" email is never recorded: its address holds a sign-in ticket that can still be unused', () => {
+  it.each(['/auth/call-link', '/auth/call-link/', '/Auth/Call-Link'])('%s', (pathname) => {
+    expect(loadBlock(pathname, `?ticket=${VALUE}`).noRecord).toBe(true);
+    expect(shouldStartReplay(pathname, `?ticket=${VALUE}`)).toBe(false);
+  });
+});
+
 describe('P1692: a page load whose address carries the `token` parameter is not recorded', () => {
   it.each(NOT_RECORDED)('Mixpanel recording is off on %s%s', (pathname, search) => {
     expect(loadBlock(pathname, search).noRecord).toBe(true);

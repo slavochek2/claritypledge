@@ -271,8 +271,8 @@
         p1325NoRecord = p1325NoRecord || /^\/admin(?:\/|$)/i.test(window.location.pathname);
         /* P1512: /chats/* (and the old /home/*) is Clarity Chat (people's messages); never record it. */
         p1325NoRecord = p1325NoRecord || /^\/(?:chats|home)(?:\/|$)/i.test(window.location.pathname);
-        /* P1815: /emails/stop carries a stop ticket in its address; never record it. */
-        p1325NoRecord = p1325NoRecord || /^\/emails\/stop(?:\/|$)/i.test(window.location.pathname);
+        /* P1815: /emails/stop carries a stop ticket in its address, P1946: /auth/call-link a sign-in ticket; never record them. */
+        p1325NoRecord = p1325NoRecord || /^\/(?:emails\/stop|auth\/call-link)(?:\/|$)/i.test(window.location.pathname);
         /* P1692: a load whose address carries the token parameter (a letter link, an agreement invitation) is not
            recorded: the recorder attaches the raw address outside any hook. Decided by PARSING the query, never by the
            pattern above (it is global, so a test() call on it keeps state). Covers the load's own query and, on the
@@ -560,13 +560,13 @@
       }
     </style>
     <script data-meeting-arrival>
-      // P1955: a meeting's page is dark, so the wait before it is too, also on the way back from Google. The same check as
-      // leadsToMeeting in src/lib/meeting-arrival.ts, which says why; it picks a colour and nothing else.
+      // P1955: a meeting's page is dark, so the wait before it is too, also on the way back from Google; so is the page behind the
+      // "call me back" email (P1946). The same check as leadsToDarkPage in src/lib/meeting-arrival.ts, which says why; it picks a colour and nothing else.
       (function () {
         var path = location.pathname, plain = location.search;
         try { for (var i = 0; i < 3; i++) plain = decodeURIComponent(plain); } catch (e) { /* read as far as it goes */ }
-        if (/^\/m\/[A-Za-z0-9_-]{22}$/.test(path) || (/^\/auth\/(callback|verify)$/.test(path) &&
-          /[?&]redirect=\/m\/[A-Za-z0-9_-]{22}(&|$)/.test(plain) && !/[?&]error=/.test(plain))) {
+        if (/^\/(m\/[A-Za-z0-9_-]{22}|chats\/c\/[0-9a-f-]{36}\/call|auth\/call-link)$/.test(path) || (/^\/auth\/(callback|verify)$/.test(path) &&
+          /[?&]redirect=\/(m\/[A-Za-z0-9_-]{22}|chats\/c\/[0-9a-f-]{36}\/call)(&|$)/.test(plain) && !/[?&]error=/.test(plain))) {
           document.documentElement.setAttribute('data-to-meeting', '');
         }
       })();

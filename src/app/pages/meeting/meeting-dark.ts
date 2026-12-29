@@ -19,6 +19,9 @@ export const DARK_PRIMARY = 'focus-visible:ring-2 focus-visible:ring-white focus
  *  one: a phone keeps the hover on the spot last tapped, where "Other ways to join" then stood as a white button (seen on a Galaxy S22 Ultra). */
 export const DARK_QUIET = 'text-blue-300 hover:bg-transparent hover:text-blue-300 [@media(hover:hover)]:hover:bg-white/10 [@media(hover:hover)]:hover:text-blue-200 focus-visible:ring-2 focus-visible:ring-white';
 
+/** A link in words, with a full-height touch area. */
+export const DARK_TEXT_LINK = 'inline-flex min-h-11 items-center rounded px-3 text-sm text-blue-300 underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
+
 /** Around the shared Google button: its error line, readable on dark. The button keeps its own look. */
 export const DARK_GOOGLE = '[&_p]:!text-red-400';
 

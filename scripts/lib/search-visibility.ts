@@ -131,6 +131,8 @@ export const ROUTE_VISIBILITY: Readonly<Record<string, Visibility>> = {
   '/settings': 'private',
   '/settings/usage': 'private',
   '/emails/stop': 'private', // P1815: carries a stop ticket; never indexed
+  '/chats/c/:conversationId/call': 'private',
+  '/auth/call-link': 'private',
   // code-routes.tsx
   '/connect/:token': 'private',
   // template-routes.tsx

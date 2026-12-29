@@ -69,7 +69,8 @@ function useMinimiseOnNavigation(ctx: CallContextValue | null) {
     else if (!was.open) openedAt.current = Date.now();
     if (pathname === was.pathname) return;
     const opening = openedAt.current !== null && Date.now() - openedAt.current < OPENING_MOVE_MS;
-    const ownChat = opening && !!ctx?.lastConversationId && pathname === chatPath(ctx.lastConversationId);
+    // P1946: or the chat being rung. Either one: a finished ring to somebody else may still stand in `outgoing`.
+    const ownChat = opening && [ctx?.direct.outgoing?.conversationId, ctx?.lastConversationId].some((id) => !!id && pathname === chatPath(id));
     openedAt.current = null;
     if (open && !ownChat && !guestStaysInCall(ctx)) ctx?.setScreenOpen(false);
   }, [pathname, open, ctx]);

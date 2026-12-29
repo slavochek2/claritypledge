@@ -271,6 +271,12 @@ spends the ticket and gets `/auth/verify?token_hash=…`, which signs in via `ve
 fixed by the ticket's purpose. Admin and event-host accounts are refused (normal sign-in). Why:
 [decisions.md](../decisions.md) 2026-10-02 [technical].
 
+The "call me back" email (P1946) does the same through `/auth/call-link` (`src/auth/CallLinkPage.tsx`) and `call-request-link`; the
+logic is shared (`src/auth/use-email-link.ts`), the look is not: the page has the call's dark ground and its "Call now" is the press.
+What was pressed is kept in the tab's memory (`src/lib/call-back-press.ts`), so the call starts after the sign-in and no address can
+ring anybody. Its ticket is in `chat_call_request_links`, opens only that request's call page, works once within
+7 days, and dies when the request is withdrawn, replaced or blocked. Somebody already signed in as that person skips the page.
+
 ## Post-Auth Action Handlers
 
 `AuthCallbackPage` supports `action=` params to auto-execute an action after signup:
