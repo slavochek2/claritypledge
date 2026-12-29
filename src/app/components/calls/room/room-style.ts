@@ -81,12 +81,13 @@ export const BELOW_TOP_BAR = 'pt-[calc(max(0.5rem,env(safe-area-inset-top))+var(
  * the recording's label); beside someone else's Join line they share its row. `--edge-bottom`: the phone's own bottom bar,
  * which the stage reaches. `--label-line`: the recording's own words at full size. `--said-over`: what the call says stands
  * over the picture (SAID_OVER), and the notices stand below it; nothing said (its height counts ten times), no space.
+ * `--said-push`: how far the stage's own line (somebody left) moves down for them.
  */
-export const BARE_COLUMN = '[--top-bar:0px] [--edge-bottom:env(safe-area-inset-bottom)] has-[[data-testid=call-activity-labels]]:[--label-line:3.5rem] [--said-over:min(calc(10*var(--said-line,0px)),calc(var(--said-line,0px)+3.25rem+var(--label-line,0px)-var(--top-marks,0px)))]';
+export const BARE_COLUMN = '[--top-bar:0px] [--edge-bottom:env(safe-area-inset-bottom)] has-[[data-testid=call-activity-labels]]:[--label-line:3.5rem] [--said-push:calc(var(--said-line,0px)+var(--label-line,0px))] [--said-over:min(calc(10*var(--said-line,0px)),calc(var(--said-line,0px)+3.25rem+var(--label-line,0px)-var(--top-marks,0px)))]';
 export const BARE_MARKS = 'has-[[data-top-mark]]:[--top-marks:3rem]';
 /** P1957: what the call says while the controls are hidden, over the picture, so nothing moves. Below the marks' row, which the
  *  check mark on the picture shares. A tap beside a message is a tap on the picture. */
-export const SAID_OVER = 'pointer-events-none absolute inset-x-2 z-20 flex max-h-[60%] flex-col gap-1 overflow-y-auto top-[calc(max(0.5rem,env(safe-area-inset-top))+3rem+var(--label-line,0px)+var(--join-line,0px)+var(--round-line,0px))] [&>*]:pointer-events-auto [&_[data-said]]:rounded-xl [&_[data-said]]:bg-black/80 [&_[data-said]]:py-3';
+export const SAID_OVER = 'pointer-events-none absolute inset-x-2 z-20 flex max-h-[60%] flex-col gap-1 overflow-y-auto top-[calc(max(0.5rem,env(safe-area-inset-top))+3rem+var(--label-line,0px)+var(--join-line,0px)+var(--round-line,0px))] [&_:has(>[data-testid=call-plan-banner])]:px-0 [&>*]:pointer-events-auto [&_[data-said]]:rounded-xl [&_[data-said]]:bg-black/80 [&_[data-said]]:py-3';
 
 /** Where the round line stands: right under the bar, under the Join line on a phone. */
 export const ROUND_LINE_TOP = 'top-[calc(max(0.5rem,env(safe-area-inset-top))+3rem+var(--join-line,0px))] lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)]';

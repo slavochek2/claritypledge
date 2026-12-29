@@ -329,6 +329,16 @@ for (const [width, height] of PHONES) {
       await expectHidden(page);
     });
 
+    test('P1957: a message does not cover the line that the other person left', async ({ page }) => {
+      await open(page, TWO);
+      await hide(page);
+      await happens(page, { message: 'Test Listener left the call.', people: { 'user-id-2': { gone: true } }, call: { micLost: true } });
+      const left = page.getByTestId('call-screen-message');
+      await expect(left).toBeInViewport({ ratio: 1 });
+      const said = (await page.getByTestId('call-said').boundingBox())!;
+      expect((await left.boundingBox())!.y).toBeGreaterThanOrEqual(said.y + said.height);
+    });
+
     test('P1957: reconnecting is said beside the marks while the controls are hidden', async ({ page }) => {
       await open(page, `${TWO}&mark=1`);
       await hide(page);

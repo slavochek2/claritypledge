@@ -265,7 +265,7 @@ function Duo({ tiles, isDesktop, tileOf }: { tiles: CallTile[]; isDesktop: boole
 /** P1793: the line for the person who stays in a one-on-one: the other left or dropped. */
 function StageNotice({ message }: { message: string }) {
   return (
-    <p role="status" data-testid="call-screen-message" className="pointer-events-none absolute inset-x-0 top-16 z-10 mx-auto w-fit max-w-[90%] rounded-lg bg-black/70 px-3 py-2 text-center text-sm text-white sm:max-w-sm">
+    <p role="status" data-testid="call-screen-message" className="pointer-events-none absolute inset-x-0 top-[calc(4rem+var(--said-push,0px))] z-10 mx-auto w-fit max-w-[90%] rounded-lg bg-black/70 px-3 py-2 text-center text-sm text-white sm:max-w-sm">
       {message}
     </p>
   );
