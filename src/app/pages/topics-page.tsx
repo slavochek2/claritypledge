@@ -82,7 +82,7 @@ export function TopicsPage({ embedded = false, returnTo = '/topics', className, 
   // Founder (P1389, 2026-10-05): every topic on the page, no "Show more" — a vote is a comparison,
   // and rows behind a button were never seen, so the first page won by position, not preference.
   const { state, setState, load, pending, showPhoto, handleRate, togglePhoto, topics, listed, sortBy, changeSort } =
-    useTopicVotes({ user, authLoading, readGuest, writeGuest, keepExistingRatings: true });
+    useTopicVotes({ user, authLoading, readGuest, writeGuest });
 
   // P1414: embedded, the section is absent rather than a spinner, an error box or an empty frame —
   // and the host page is told, so nothing on it points at a section that is not there.

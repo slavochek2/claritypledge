@@ -16,7 +16,12 @@ import { useMyPhotoChoice } from '@/app/components/topics/use-my-photo-choice';
 
 export type SortBy = 'suggested' | 'mine' | 'average';
 
-type LoadState = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; topics: OpenTopic[] };
+type LoadState = { kind: 'loading' } | { kind: 'error' } | {
+  kind: 'ready';
+  topics: OpenTopic[];
+  /** Whose ratings these are: null when read signed out. */
+  readBy: string | null;
+};
 
 interface TopicVotesOptions {
   user: { id: string } | null | undefined;
@@ -24,12 +29,9 @@ interface TopicVotesOptions {
   /** Where the stars a signed-out visitor tapped are kept. */
   readGuest: () => Record<string, number>;
   writeGuest: (v: Record<string, number>) => void;
-  /** Never overwrite a rating the account already has with a kept guest star. */
-  keepExistingRatings?: boolean;
 }
 
-export function useTopicVotes({ user, authLoading, readGuest, writeGuest, keepExistingRatings = false }: TopicVotesOptions) {
-  const [showPhoto, setShowPhoto] = useState(true);
+export function useTopicVotes({ user, authLoading, readGuest, writeGuest }: TopicVotesOptions) {
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   // Taps not yet confirmed by the server, laid OVER fetched data: a refetch that left
   // before a later tap can never wipe that tap, and a failed save rolls back.
@@ -39,23 +41,27 @@ export function useTopicVotes({ user, authLoading, readGuest, writeGuest, keepEx
   const [sortedIds, setSortedIds] = useState<string[] | null>(null);
   const loadSeq = useRef(0);
 
+  const readBy = user?.id ?? null;
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
     const topics = await getOpenTopics().catch(() => null);
     if (seq !== loadSeq.current) return;
     // A failed REFRESH keeps what is on screen; only a failed first load shows the error.
-    setState((s) => (topics ? { kind: 'ready', topics } : s.kind === 'ready' ? s : { kind: 'error' }));
-  }, []);
+    setState((s) => (topics ? { kind: 'ready', topics, readBy } : s.kind === 'ready' ? s : { kind: 'error' }));
+  }, [readBy]);
+
+  const { showPhoto, togglePhoto } = usePhotoChoice({ state, userId: user?.id, load });
 
   // Signed in now with stars tapped while signed out: once this person's own votes have
   // loaded, save the stars with their existing photo choice (hidden if any vote is hidden),
   // keep any that failed for the next try, then reload.
-  const signedInLoaded = state.kind === 'ready' && !!user && !authLoading;
+  // Signing in elsewhere leaves the signed-out list on screen for a moment: it says nothing about what they rated.
+  const signedInLoaded = state.kind === 'ready' && !!user && state.readBy === user.id && !authLoading;
   useEffect(() => {
     if (!signedInLoaded || state.kind !== 'ready') return;
     const g = readGuest();
     // Never overwrite a rating this account already has: the stars may be someone else's.
-    const rated = new Set(keepExistingRatings ? state.topics.filter((t) => t.myRating !== null).map((t) => t.id) : []);
+    const rated = new Set(state.topics.filter((t) => t.myRating !== null).map((t) => t.id));
     const ids = Object.keys(g).filter((id) => !rated.has(id));
     if (!Object.keys(g).length) return;
     if (!ids.length) {
@@ -101,7 +107,6 @@ export function useTopicVotes({ user, authLoading, readGuest, writeGuest, keepEx
     [showPhoto, load, user, readGuest, writeGuest],
   );
 
-  const togglePhoto = usePhotoChoice({ state, userId: user?.id, load, setShowPhoto });
   const { topics, listed } = useTopicOrder(state, sortedIds);
 
   const changeSort = (next: SortBy) => {
@@ -114,32 +119,41 @@ export function useTopicVotes({ user, authLoading, readGuest, writeGuest, keepEx
   return { state, setState, load, pending, showPhoto, handleRate, togglePhoto, topics, listed, sortBy, changeSort };
 }
 
-/** "Hide my photo": follows the stored choice or the existing votes, and saves a change. */
-function usePhotoChoice({ state, userId, load, setShowPhoto }: {
+/**
+ * "Hide my photo". A press stays on screen until its save is answered (the P1950 rule), so a read that was sent before it
+ * never puts the old choice back; after that the stored choice shows, or, never chosen, what the person's votes say.
+ */
+function usePhotoChoice({ state, userId, load }: {
   state: LoadState;
   userId: string | undefined;
   load: () => Promise<void>;
-  setShowPhoto: (next: boolean) => void;
 }) {
-  // The photo choice follows the person's existing votes, if any.
-  const knownPublic =
-    state.kind === 'ready' && state.topics.some((t) => t.myIsPublic !== null)
+  const known =
+    state.kind === 'ready' && state.readBy === userId && state.topics.some((t) => t.myIsPublic !== null)
       ? !state.topics.some((t) => t.myIsPublic === false)
-      : undefined;
-  // P1429: the stored choice wins — it holds even with no votes to read it from.
-  const { choice: storedChoice, remember: rememberChoice } = useMyPhotoChoice(userId);
-  useEffect(() => {
-    if (storedChoice != null) setShowPhoto(storedChoice);
-    else if (knownPublic !== undefined && knownPublic !== null) setShowPhoto(knownPublic);
-  }, [storedChoice, knownPublic, setShowPhoto]);
+      : null;
+  // P1429: the stored choice wins: it holds even with no votes to read it from.
+  const { choice: stored, remember } = useMyPhotoChoice(userId);
+  const [pressed, setPressed] = useState<{ userId: string | undefined; next: boolean } | null>(null);
+  const person = useRef(userId);
+  person.current = userId;
+  // One save at a time, in the order pressed: two at once could reach the server the other way round.
+  const saves = useRef<Promise<void>>(Promise.resolve());
 
-  return async (next: boolean) => {
-    setShowPhoto(next);
-    if (await setMyVotesPublic(next)) {
-      rememberChoice(next);
-      await load();
-    } else setShowPhoto(!next);
+  const togglePhoto = (next: boolean) => {
+    const press = { userId, next };
+    setPressed(press);
+    saves.current = saves.current.then(async () => {
+      const theirs = () => person.current === press.userId; // signed out, or somebody else now: not theirs to change
+      if (theirs() && (await setMyVotesPublic(next).catch(() => false)) && theirs()) {
+        remember(next);
+        void load();
+      }
+      setPressed((p) => (p === press ? null : p)); // a later press owns the box
+    });
   };
+  const showPhoto = (pressed && pressed.userId === userId ? pressed.next : null) ?? stored ?? known ?? true;
+  return { showPhoto, togglePhoto };
 }
 
 /** The rows in their order for this visit (`topics`), and as sorted by the viewer (`listed`). */
