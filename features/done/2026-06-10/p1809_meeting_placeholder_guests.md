@@ -17,6 +17,7 @@ driver: heuristic
 spec_review_hash: 01ce574c74a656a4b114cb10d902d653d87e89e1a764c4fa0e50e253f1c77ab9
 spec_review_vendors: [codex, openrouter]
 completed_at: 2026-12-17
+superseded_by: p1955
 ---
 
 # P1809: Guests join a meeting from a link with a name, as a held account they can claim later
