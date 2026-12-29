@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 disclosure: public
 rank: 3
@@ -12,8 +12,8 @@ tags:
   - responsive
   - visual-polish
   - mobile
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
+completed_at: 2026-12-29
 ---
 
 # P894: Letter results/overview responsive + hierarchy polish (P888 visual QA findings)
