@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -10,13 +10,13 @@ tags: [redesign, p1862, p1857, p1909, calls, phone, full-screen]
 created_date: 2026-12-29
 disclosure: public
 driver: anomaly
-delivery_stage: ship
 pipeline_ran: [change-request, dev, ship]
+completed_at: 2026-12-29
 ---
 
 # P1957: Nothing ends full screen in a call by itself, and the transcription mark is as small as the check mark
 
-> **Redesign of:** [P1862: Show whose connection is weak in a call](done/2026-06-10/p1862_call_connection_bars_and_quality_record.md), its message (Solution 3), and one mark from [P1857](done/2026-06-10/p1857_calm_call_screen_phone_and_desktop.md) (D103) as [P1909](done/2026-06-10/p1909_tap_the_picture_to_hide_call_controls_on_a_phone.md) shows it with the controls hidden.
+> **Redesign of:** [P1862: Show whose connection is weak in a call](p1862_call_connection_bars_and_quality_record.md), its message (Solution 3), and one mark from [P1857](p1857_calm_call_screen_phone_and_desktop.md) (D103) as [P1909](p1909_tap_the_picture_to_hide_call_controls_on_a_phone.md) shows it with the controls hidden.
 > **What was wrong:** The line "{name}'s connection is weak" takes a row of its own, so the pictures shrink when it appears and grow when it goes. It also brings hidden controls back, and on Android full screen lasts only while they are hidden, so another person's flickering connection ended the founder's full screen. The bars on the picture already said the same. Apart from that, the transcription mark is 44 px tall in a row where the check mark is 20 px, and its warning is amber, which our design system bans.
 
 ## Founder's decisions, 2026-12-29
