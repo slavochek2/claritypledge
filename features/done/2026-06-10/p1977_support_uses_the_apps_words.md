@@ -1,25 +1,25 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 491
 workstream: product
 created_date: '2026-12-30'
 tags: [localization, i18n, support, landing]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
 driver: heuristic
+completed_at: 2026-12-29
 ---
 
 # P1977: Support uses the app's own words, and the open language checks land
 
 ## Problem
 
-[P1945](p1945_app_in_many_languages.md) landed switched off in two parts ([P1954](done/2026-06-10/p1954_languages_code_lands_hidden.md),
-[P1974](done/2026-06-10/p1974_app_texts_in_21_languages_land_hidden.md)). Working through its open checks found two faults in Support's German
+[P1945](../../p1945_app_in_many_languages.md) landed switched off in two parts ([P1954](p1954_languages_code_lands_hidden.md),
+[P1974](p1974_app_texts_in_21_languages_land_hidden.md)). Working through its open checks found two faults in Support's German
 answers: it called the Pricing page "Preisseite", and a point "Punkt" where the app says "Aussage". The correction and the new tests are
 on a branch, and P1945 cannot close yet.
 
@@ -67,5 +67,5 @@ It has a number of its own because `git-ops.sh ship pN` closes pN.
 
 ## Related
 
-- [P1945](p1945_app_in_many_languages.md): the whole feature, which stays open
-- [P1974](done/2026-06-10/p1974_app_texts_in_21_languages_land_hidden.md): the second part
+- [P1945](../../p1945_app_in_many_languages.md): the whole feature, which stays open
+- [P1974](p1974_app_texts_in_21_languages_land_hidden.md): the second part
