@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 662
+**Next ID:** 667
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6311,5 +6311,60 @@ In scripts/lib/android_release.py, commit_to_main() raises Refused before its di
 **due:** week
 
 P1949 was shipped without a phone check. With a Bluetooth headset, call somebody one-to-one from the Android app and hang up from the headset: the other side's call ends, and Call and Video call both ring again at once. Also connect the headset in the middle of a call: if the call ends with no button pressed, file a bug (P1949 does not prevent that). Done when both were tried; droppable if the store app stops handling headset buttons.
+
+---
+
+## support-guide.mjs cannot recreate a deleted or conflicted generated module
+
+**ID:** INBOX-662
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+Since INBOX-659 the script loads support-agent.ts, which imports the generated guide modules, before it writes them, so a missing or conflict-marked support-guide.generated.ts makes node scripts/support-guide.mjs exit 1 instead of regenerating it (reproduced on a scratch copy 2026-12-29; the message says to restore the module from git). Fix: in write mode, write the modules first, then measure. Droppable if nobody hits it by the next monthly review.
+
+---
+
+## Support refuses a longest question from a long-named member, or one written in emoji or markup
+
+**ID:** INBOX-663
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+support-agent.ts puts the member's profile name into every request untrimmed, and profile names have no length cap, so a long name plus a 2,000-character question goes over MAX_IN_TOKENS and the member gets an error (HTTP 422). The same happens to a 2,000-code-point question of emoji (2 estimated tokens each) or of < and > (6 each after quoting), whatever the guide says. support-guide.mjs reserves 50 characters of name and sizes the guide for one-token text. Fix: cap the name in buildSupportRequest, and cap the question by estimated tokens, not code points. Droppable if no support question is refused for size in a month of prod logs.
+
+---
+
+## Support guide review: a decision's answer goes stale when only its spec link moves to done/
+
+**ID:** INBOX-664
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+support-guide-review.mjs hashes the whole decisions.md entry, so the post-close commit that rewrites a References link to features/done/ makes an unchanged decision read "different from what was reviewed" and blocks the push until someone re-answers it (P1949, 2026-12-29: 115f2ddd22f2 to 335a55866be3, only the link changed). Fix: leave the References line out of the hash. Droppable if it does not block a push again within a month.
+
+---
+
+## p1512-chat-ui archive then unarchive test fails under load
+
+**ID:** INBOX-665
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+src/tests/p1512-chat-ui.test.tsx line 409 (rowButton after opening Archived) failed inside pre-commit's full run on 2026-12-29 at load average about 43 and passed alone 219/219 twice; another session reports the same. It cost one full pre-commit rerun. Done when it waits for the archived list's row before using it; droppable if it does not block a commit again within a month.
+
+---
+
+## Members list: label whoever manages the group now, not only its maker
+
+**ID:** INBOX-666
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+The Admin label in a group's Members list marks who made the group (P1952). A maker who leaves and returns by link has no host rights but is still labelled, and when the maker is gone the member who holds the rights is not labelled; circle_members returns ids only, so it needs a server change that says who the current host is. Drop it if the label is removed.
 
 ---

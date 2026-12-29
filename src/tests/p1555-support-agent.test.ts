@@ -10,6 +10,7 @@ import {
 import { SUPPORT_LINKS } from '../../supabase/functions/_shared/support-links.generated';
 import { buildMirrorRequest, type BeginRun } from '../../supabase/functions/_shared/mirror-agent';
 import { withSupportNote } from '../../supabase/functions/_shared/mirror-support-note';
+import { appRoutes, MAX_CHARS, readGuide } from '../../scripts/support-guide.mjs';
 import { MIRROR_CONSENT_VERSIONS, SUPPORT_TERMS_VERSIONS } from '../../supabase/functions/_shared/terms-version';
 import { isHelpHiddenRoute } from '@/app/components/layout/app-shell/help-entry';
 import { isBottomNavHiddenRoute } from '@/app/components/layout/bottom-nav-routes';
@@ -121,12 +122,19 @@ describe('the guide check', () => {
     ['a link nobody defined', real.replace('## Links', 'See [not-there].\n\n## Links'), 'unknown link'],
     ['an amount of money', real.replace('## Links', 'It is $29.\n\n## Links'), 'amount of money'],
     ['a guide over the size limit', real.replace('## Links', `${'word '.repeat(5000)}\n\n## Links`), 'the limit is'],
-    // under the character limit, over the tokens the longest question leaves (INBOX-659): the gap the old check missed
-    ['a guide the longest question no longer fits with', real.replace('## Links', `${'Extra words for the budget. '.repeat(30)}\n\n## Links`), 'MAX_IN_TOKENS'],
   ])('fails on %s', (_, source, why) => {
     const r = check(source);
     expect(r.status).not.toBe(0);
     expect(r.err).toContain(why);
+  });
+  it('fails on a guide under the character limit that the longest question no longer fits with (INBOX-659)', () => {
+    // Filled with Thai, one token a character, to just under the character limit: a shorter guide gets more filler than it
+    // freed tokens, so this stays over the token limit whatever the guide's length, as long as characters are not what binds.
+    const room = MAX_CHARS - readGuide(real, appRoutes()).guide.length - 10;
+    const r = check(real.replace('## Links', `${'ก'.repeat(room)}\n\n## Links`));
+    expect(r.status).not.toBe(0);
+    expect(r.err).toContain('MAX_IN_TOKENS');
+    expect(r.err).not.toContain('characters; the limit is');
   });
 });
 
