@@ -424,11 +424,11 @@ BEGIN
   k := pg_temp.ask(cc[12], p[23], T); UPDATE public.chat_messages SET deleted_at = T, body = NULL WHERE id = k;
   IF public._message_alert_request_refusal(k) IS DISTINCT FROM 'not a request any more' THEN RAISE EXCEPTION 'FAIL I2d: %', public._message_alert_request_refusal(k); END IF;
 
-  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '4 minutes 59 seconds');
-  IF n <> 0 THEN RAISE EXCEPTION 'FAIL I3: before 5 minutes'; END IF;
+  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '59 seconds');
+  IF n <> 0 THEN RAISE EXCEPTION 'FAIL I3: before a minute'; END IF;
   SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '5 minutes', ARRAY['nobody@example.invalid']);
   IF n <> 0 THEN RAISE EXCEPTION 'FAIL I3b: a person who is not listed'; END IF;
-  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '5 minutes');
+  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '1 minute');
   IF n <> 1 THEN RAISE EXCEPTION 'FAIL I4: % emails for one good request', n; END IF;
   SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '6 minutes');
   IF n <> 0 THEN RAISE EXCEPTION 'FAIL I5: a second pass claimed again'; END IF;
@@ -443,7 +443,15 @@ BEGIN
   IF (public.chat_call_request_state(cc[1])) ->> 'emailed' <> 'false' THEN RAISE EXCEPTION 'FAIL I8b: called sent too early'; END IF;
   PERFORM public.message_alert_finish(e, 'sent', 'mg', NULL, T + interval '6 minutes');
   IF (public.chat_call_request_state(cc[1])) ->> 'emailed' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'FAIL I9: the asker is not told'; END IF;
+  -- "we'll email them" follows the switch and its start, and is the same for a chat they muted (cc[13], p[26])
   PERFORM pg_temp.act(p[25]);
+  IF (public.chat_call_request_state(cc[13])) ->> 'mails_requests' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'FAIL I31: a mute shows'; END IF;
+  UPDATE public.message_alert_settings SET missed_call_enabled = false;
+  v_txt := (public.chat_call_request_state(cc[13])) ->> 'mails_requests';
+  UPDATE public.message_alert_settings SET missed_call_enabled = true, missed_call_since = T + interval '1 second';
+  v_txt := v_txt || ((public.chat_call_request_state(cc[13])) ->> 'mails_requests');
+  UPDATE public.message_alert_settings SET missed_call_since = T - interval '30 days';
+  IF v_txt IS DISTINCT FROM 'falsefalse' THEN RAISE EXCEPTION 'FAIL I32: %', v_txt; END IF;
   v := public.chat_call_request_state(cc[13]);
   IF v ->> 'emailed' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'FAIL I10: %', v; END IF;
 
@@ -522,6 +530,10 @@ BEGIN
   PERFORM public.message_alert_finish(e, 'sent', 'mg', NULL, T + interval '8 minutes');
   PERFORM pg_temp.act(p[3]);
   IF (public.chat_call_request_state(c_g)) ->> 'emailed' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'FAIL I22c: the asker is not told'; END IF;
+  -- the same email 2 hours or more after the request says nothing
+  UPDATE public.message_alert_emails SET created_at = T + interval '2 hours' WHERE id = e;
+  IF (public.chat_call_request_state(c_g)) ->> 'emailed' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'FAIL I33: a later missed call shows'; END IF;
+  UPDATE public.message_alert_emails SET created_at = T + interval '8 minutes' WHERE id = e;
   -- a call dropped without an email (cancelled at once) lets the request go out on its own
   c_g := pg_temp.dm(p[3], p[8]);
   m1 := pg_temp.ask(c_g, p[3], T);

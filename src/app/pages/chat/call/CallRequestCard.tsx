@@ -51,15 +51,20 @@ function RequestCard({ message, title, own = false, children }: { message: ChatM
   );
 }
 
-/** The email usually goes out 5 to 10 minutes after the request; until then the card asks every minute. */
+/** The email usually goes out 1 to 6 minutes after the request; the card says it will until then, and asks every minute. */
+const EMAIL_SOON_MS = 10 * 60_000;
 const EMAIL_WATCH_MS = 20 * 60_000;
 const EMAIL_POLL_MS = 60_000;
 /** No email goes out later than this (2 hours, and its retries); one more look after it is the last. */
 const EMAIL_LAST_MS = 3 * 3_600_000;
 
-/** "Email sent", only once it was. Nothing otherwise: why not (read, muted, emails off) is the other person's business. */
+/**
+ * That an email will go out, then that it did, only once it did. If none does, the first line ends after its time and nothing
+ * replaces it: why not (read, muted, emails off) is the other person's business.
+ */
 function EmailedNote({ message, first }: { message: ChatMessage; first: string }) {
-  const [emailed, setEmailed] = useState(false);
+  const [note, setNote] = useState<'soon' | 'sent' | null>(null);
+  const emailed = note === 'sent';
   const { id, conversationId, createdAt } = message;
   useEffect(() => {
     if (emailed) return;
@@ -69,7 +74,11 @@ function EmailedNote({ message, first }: { message: ChatMessage; first: string }
       if (document.visibilityState !== 'visible') return;
       if (Date.now() > sentAt + EMAIL_LAST_MS) document.removeEventListener('visibilitychange', read);
       getCallRequestState(conversationId).then(
-        (s) => { if (live && s.lastId === id && s.emailed) setEmailed(true); },
+        (s) => {
+          if (!live) return;
+          if (s.lastId === id && s.emailed) setNote('sent');
+          else setNote(s.lastId === id && s.mailsRequests && Date.now() < sentAt + EMAIL_SOON_MS ? 'soon' : null);
+        },
         () => { /* no line; the next read may answer */ },
       );
     };
@@ -78,8 +87,12 @@ function EmailedNote({ message, first }: { message: ChatMessage; first: string }
     read();
     return () => { live = false; clearInterval(timer); document.removeEventListener('visibilitychange', read); };
   }, [emailed, id, conversationId, createdAt]);
-  if (!emailed) return null;
-  return <p className="text-sm text-muted-foreground" data-testid="call-request-emailed">{CALL_REQUEST_COPY.emailed(first)}</p>;
+  if (!note) return null;
+  return (
+    <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]" data-testid={emailed ? 'call-request-emailed' : 'call-request-will-email'}>
+      {emailed ? CALL_REQUEST_COPY.emailed(first) : CALL_REQUEST_COPY.willEmail(first)}
+    </p>
+  );
 }
 
 function CallButton({ conversationId, first }: { conversationId: string; first: string }) {

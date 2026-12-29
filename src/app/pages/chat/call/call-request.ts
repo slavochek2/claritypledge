@@ -21,7 +21,8 @@ export const CALL_REQUEST_COPY = {
   call: (first: string) => `Call ${first}`,
   own: (name: string) => `You asked ${name} to call you back`,
   asked: (name: string) => `${name} invites you to call them back`,
-  emailed: (first: string) => `Email sent to ${first}`,
+  willEmail: (first: string) => `We'll email ${first} in a few minutes if the chat isn't opened`,
+  emailed: (first: string) => `We emailed ${first} an invitation to call you back`,
   topic: (line: string) => `Suggested topic: ${line}`,
   iphone: "Calls aren't available on iPhone yet. Write back instead.",
 } as const;

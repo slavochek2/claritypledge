@@ -167,7 +167,18 @@ async function job(fn: string, args: Record<string, unknown>) {
   return data as unknown;
 }
 
-test('B has not seen it after 5 minutes: one email is made, and A reads that it was sent', async () => {
+test('B has not seen it: A reads that an email will go out, one is made, and A reads that it was sent', async () => {
+  const shots = async (name: string) => {
+    for (const [width, height] of [[1280, 800], [375, 700], [320, 700]] as const) {
+      await pageA.setViewportSize({ width, height });
+      await expect.poll(() => pageA.evaluate(() => window.innerWidth)).toBe(width);
+      await ownCard(pageA).scrollIntoViewIfNeeded();
+      await fits(pageA, ownCard(pageA));
+      await noSidewaysScroll(pageA);
+      await pageA.screenshot({ path: `${SHOTS}/${name}-${width}.png` });
+    }
+    await pageA.setViewportSize({ width: 1280, height: 800 });
+  };
   await expect(pageA.getByTestId('call-request-emailed')).toHaveCount(0);
   await pageB.goto('/feed'); // away from the chat, so nothing there marks it read
   const unread = await supabaseAdmin.from('chat_member_state').update({ last_read_at: null }).eq('conversation_id', conv).eq('profile_id', B.user.id);
@@ -181,6 +192,9 @@ test('B has not seen it after 5 minutes: one email is made, and A reads that it 
     const on = await supabaseAdmin.from('message_alert_settings')
       .update({ missed_call_enabled: true, missed_call_since: new Date(Date.now() - 3_600_000).toISOString() }).eq('id', true);
     expect(on.error).toBeNull();
+    await pageA.reload();
+    await expect(pageA.getByTestId('call-request-will-email')).toHaveText("We'll email Robin in a few minutes if the chat isn't opened", { timeout: 45_000 });
+    await shots('own-will-email');
     const mails = await job('message_alert_claim_requests', claim) as Array<{ email_id: string }>;
     expect(mails).toHaveLength(1);
     expect(await job('message_alert_claim_requests', claim)).toHaveLength(0);
@@ -195,16 +209,8 @@ test('B has not seen it after 5 minutes: one email is made, and A reads that it 
     expect(back.error).toBeNull();
   }
   await pageA.reload();
-  await expect(pageA.getByTestId('call-request-emailed')).toHaveText('Email sent to Robin', { timeout: 45_000 });
-  for (const [width, height] of [[1280, 800], [375, 700], [320, 700]] as const) {
-    await pageA.setViewportSize({ width, height });
-    await expect.poll(() => pageA.evaluate(() => window.innerWidth)).toBe(width);
-    await ownCard(pageA).scrollIntoViewIfNeeded();
-    await fits(pageA, ownCard(pageA));
-    await noSidewaysScroll(pageA);
-    await pageA.screenshot({ path: `${SHOTS}/own-emailed-${width}.png` });
-  }
-  await pageA.setViewportSize({ width: 1280, height: 800 });
+  await expect(pageA.getByTestId('call-request-emailed')).toHaveText('We emailed Robin an invitation to call you back', { timeout: 45_000 });
+  await shots('own-emailed');
   await pageB.goto(`/chats/c/${conv}`);
   await expect(callButton(pageB)).toBeVisible({ timeout: 45_000 });
 });

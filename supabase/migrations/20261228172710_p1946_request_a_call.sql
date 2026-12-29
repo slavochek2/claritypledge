@@ -3,7 +3,7 @@
 --   2. request_chat_call: posts the request (one in 7 days per person and chat).
 --   3. edit_chat_message: a request keeps its fixed words and its 200-character line.
 --   4. chat_call_request_state: what the menu and the box need to know.
---   5. The two call emails, in P1810's alert job: a missed call, and a request nobody has seen after 5 minutes. One switch
+--   5. The two call emails, in P1810's alert job: a missed call, and a request nobody has seen after a minute. One switch
 --      (off), one daily total, a claim each.
 --
 -- diffed against: 20261211100048_p1800_new_groups.sql (edit_chat_message), 20261209101815_p1810_message_alerts.sql
@@ -229,9 +229,14 @@ BEGIN
     'browsers', v_web,
     'browsers_not_ios', v_web - v_ios,
     'emails', v_mail,
+    -- requests like mine are mailed at all; nothing about the other person's own settings
+    'mails_requests', COALESCE((SELECT s.missed_call_enabled AND s.missed_call_since <= v_last
+                                  FROM public.message_alert_settings s WHERE s.id), false),
     'emailed', EXISTS (SELECT 1 FROM public.message_alert_items it JOIN public.message_alert_emails em ON em.id = it.email_id
                         WHERE it.message_id = v_id AND it.profile_id = v_other AND em.status = 'sent'
-                          AND em.cadence IN ('call_request', 'missed_call')));
+                          AND em.cadence IN ('call_request', 'missed_call')
+                          -- a missed call days later takes an unread request along; saying so would tell that the chat was never opened
+                          AND em.created_at < v_last + interval '2 hours'));
 END;
 $$;
 
@@ -536,7 +541,8 @@ BEGIN
 END;
 $$;
 
--- One email per request that nobody has seen after 5 minutes. Runs after the missed calls and before the normal alerts. A
+-- One email per request that nobody has seen after a minute (time to correct or delete it, or for the other person to be
+-- there already). Runs after the missed calls and before the normal alerts. A
 -- request refused, or left over at the daily total, is looked at again until it is 2 hours old; the normal alert has it anyway.
 CREATE OR REPLACE FUNCTION public.message_alert_claim_requests(
   p_now timestamptz DEFAULT now(), p_only_emails text[] DEFAULT NULL)
@@ -572,7 +578,7 @@ BEGIN
       JOIN public.chat_conversations cv ON cv.id = m.conversation_id AND cv.kind = 'dm'
       JOIN public.profiles pf ON pf.id = CASE m.author_id WHEN cv.dm_user_a THEN cv.dm_user_b WHEN cv.dm_user_b THEN cv.dm_user_a END
      WHERE m.call_request AND m.deleted_at IS NULL
-       AND m.created_at <= p_now - interval '5 minutes' AND m.created_at > p_now - interval '2 hours'
+       AND m.created_at <= p_now - interval '1 minute' AND m.created_at > p_now - interval '2 hours'
        AND m.created_at >= COALESCE(s.missed_call_since, 'infinity'::timestamptz)
        AND (p_only_emails IS NULL OR lower(pf.email) = ANY (p_only_emails))
        AND NOT EXISTS (SELECT 1 FROM public.message_alert_emails em WHERE em.request_id = m.id)

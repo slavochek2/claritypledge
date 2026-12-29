@@ -52,7 +52,7 @@ const row = (over: Partial<ChatMessageRow> = {}): ChatMessageRow => ({
   reply_to_id: null, thread_root_id: null, forwarded_from_message_id: null, forward_snapshot: null, kind: 'message', attachment_kind: null, attachment_id: null, call_request: true, ...over,
 }) as ChatMessageRow;
 const stateRow = (over: Record<string, unknown> = {}) => ({ offered: true, last_id: null, next_at: null, phone: false, browsers: 0, browsers_not_ios: 0, emails: true, ...over });
-const reach = (over: Partial<CallRequestState> = {}): CallRequestState => ({ offered: true, lastId: null, nextAt: null, phone: false, browsers: 0, browsersNotIos: 0, emails: true, emailed: false, ...over });
+const reach = (over: Partial<CallRequestState> = {}): CallRequestState => ({ offered: true, lastId: null, nextAt: null, phone: false, browsers: 0, browsersNotIos: 0, emails: true, emailed: false, mailsRequests: false, ...over });
 
 beforeEach(() => {
   h.ctx.value = null;
@@ -170,7 +170,7 @@ describe('P1946 my own card', () => {
     const own = () => mapMessageRow(row({ author_id: ME }));
     h.rpc.mockResolvedValue({ data: stateRow({ last_id: 'm1', emailed: true }), error: null });
     const a = await card(own());
-    expect(await screen.findByText('Email sent to Alex')).toBeInTheDocument();
+    expect(await screen.findByText('We emailed Alex an invitation to call you back')).toBeInTheDocument();
     a.unmount();
     for (const data of [stateRow({ last_id: 'm1' }), stateRow({ last_id: 'another', emailed: true })]) {
       h.rpc.mockResolvedValue({ data, error: null });
@@ -183,6 +183,31 @@ describe('P1946 my own card', () => {
     expect(screen.queryByTestId('call-request-emailed')).toBeNull();
   });
 
+  it('says an email will go out for the first 10 minutes, then nothing if none did; and nothing where such emails are off', async () => {
+    vi.useFakeTimers();
+    try {
+      const answered = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      const soon = "We'll email Alex in a few minutes if the chat isn't opened";
+      const fresh = () => mapMessageRow(row({ author_id: ME, created_at: new Date().toISOString() }));
+      h.rpc.mockResolvedValue({ data: stateRow({ last_id: 'm1' }), error: null });
+      const off = await card(fresh(), { asked: false });
+      await answered();
+      expect(screen.queryByTestId('call-request-will-email')).toBeNull();
+      off.unmount();
+      h.rpc.mockResolvedValue({ data: stateRow({ last_id: 'm1', mails_requests: true }), error: null });
+      await card(fresh(), { asked: false });
+      await answered();
+      expect(screen.getByText(soon)).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(9 * 60_000); });
+      expect(screen.getByText(soon)).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(2 * 60_000); });
+      expect(screen.queryByText(soon)).toBeNull();
+      expect(screen.queryByTestId('call-request-emailed')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('asks again every minute while a fresh request may still be mailed, and never for an old one', async () => {
     vi.useFakeTimers();
     try {
@@ -192,7 +217,7 @@ describe('P1946 my own card', () => {
       expect(asks()).toBe(1);
       h.rpc.mockResolvedValue({ data: stateRow({ last_id: 'm1', emailed: true }), error: null });
       await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
-      expect(screen.getByText('Email sent to Alex')).toBeInTheDocument();
+      expect(screen.getByText('We emailed Alex an invitation to call you back')).toBeInTheDocument();
       await act(async () => { await vi.advanceTimersByTimeAsync(300_000); });
       expect(asks()).toBe(2); // told: no more questions
       fresh.unmount();
@@ -204,7 +229,7 @@ describe('P1946 my own card', () => {
       // back in the app after the watch has ended: asked again, and told
       h.rpc.mockResolvedValue({ data: stateRow({ last_id: 'm1', emailed: true }), error: null });
       await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
-      expect(screen.getByText('Email sent to Alex')).toBeInTheDocument();
+      expect(screen.getByText('We emailed Alex an invitation to call you back')).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
