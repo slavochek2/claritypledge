@@ -504,7 +504,7 @@ export function EventDetail() {
         if (!v) toast.error(registrationFull ? t`Couldn't join the waiting list. Please try again.` : t`Couldn't register you. Please try again.`);
       });
     },
-    event: event ? { id: event.id, slug: event.slug } : null,
+    event: event ? { id: event.id, slug: event.slug, seriesSlug: event.seriesSlug } : null,
     userId: user?.id,
     onRegistered: landRegistered,
     onRefused: showRefusal,
@@ -523,7 +523,7 @@ export function EventDetail() {
   // P1819: an event asking the meeting questions has its own step (same outcomes as the hike's).
   const asksMeeting = meetingAsksBeforeSeat(event);
   const meeting = useMeetingRegistration({
-    event: event ? { id: event.id, slug: event.slug } : null,
+    event: event ? { id: event.id, slug: event.slug, seriesSlug: event.seriesSlug } : null,
     userId: user?.id,
     full: registrationFull, // P1927: the meeting form joins the waiting list with its answers
     onListed: (a) => { registration.setOnWaitlist(true); registration.keepMeetingEntry(a); },

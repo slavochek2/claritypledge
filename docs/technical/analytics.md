@@ -938,13 +938,15 @@ User clicked the "Reserve a seat" RSVP button on an event detail page (P844). Fi
 ---
 
 ### `event_rsvp_completed`
-An RSVP was saved, on any of the three paths (P1640). Never fires on a failed RSVP.
+A new place was given, on any of the three paths (P1640), with or without questions first (P1969: hikes, sales masterminds and
+meeting questions were not counted before). Never fires on a failed RSVP, for someone who already has a place, or for the
+waiting list.
 
 | Property | Type | Description |
 |----------|------|-------------|
 | `event_id` | string | Event UUID |
 | `event_type` | string | The event's series slug, or `standalone` |
-| `path` | string | `signed_in`, `post_signup` or `close_page` |
+| `path` | string | `signed_in` (on the event page, also when the page sends answers kept from before sign-in), `post_signup` (by the sign-up callback) or `close_page` |
 
 ---
 

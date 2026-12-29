@@ -16,10 +16,11 @@ import { clearRegistrationDraft } from '@/app/data/registration-draft';
 import type { MeetingAnswers, MeetingQuestionKey } from '@/app/data/meeting-question-model';
 import { isSessionMismatch } from '@/lib/session-guard';
 import { joinWaitingList, meetingWaitAnswers } from '@/app/data/event-waitlist';
+import { trackRsvpCompleted } from '../rsvp-analytics';
 import { joinOutcome } from './use-registration-step';
 
 export function useMeetingRegistration(opts: {
-  event: { id: string; slug: string } | null | undefined;
+  event: { id: string; slug: string; seriesSlug?: string | null } | null | undefined;
   userId: string | undefined;
   onRegistered: () => void;
   onRefused: (refusal: 'full' | 'cancelled') => void;
@@ -93,6 +94,7 @@ export function useMeetingRegistration(opts: {
         // 'register': a place is free after all
       }
       const result = await registerWithMeetingAnswers(event, opts.userId, answers);
+      if (result === 'ok') trackRsvpCompleted(event, 'signed_in'); // P1969: a new place only
       if (result === 'ok' || result === 'already') {
         clearRegistrationDraft(event.slug);
         setAsking(false);

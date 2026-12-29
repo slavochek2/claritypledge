@@ -19,6 +19,7 @@ import { HIKE_NOW_ONLY_NOTICE } from './hike-copy';
 import { clearRegistrationDraft, saveHikeDraft, saveRegistrationDraft } from '@/app/data/registration-draft';
 import type { PrepChoice, RegistrationAnswers } from '@/app/data/registration-answer-model';
 import { isSessionMismatch } from '@/lib/session-guard';
+import { trackRsvpCompleted } from '../rsvp-analytics';
 import { useWaitlistState } from './use-waitlist-state';
 
 export type RsvpRefusal = 'full' | 'cancelled' | null;
@@ -48,7 +49,7 @@ export function joinOutcome(r: WaitlistResult, page: { onClosed?: () => void; on
 }
 
 export function useRegistrationStep(opts: {
-  event: { id: string; slug: string } | null | undefined;
+  event: { id: string; slug: string; seriesSlug?: string | null } | null | undefined;
   userId: string | undefined;
   /** `now`: the mastermind's person chose to prepare now (R20). P1855: the page lands on the confirmation either way. */
   onRegistered: (now?: boolean) => void;
@@ -106,6 +107,7 @@ export function useRegistrationStep(opts: {
         // 'register': a place is free after all (or they already have one), so register below
       }
       const result = await registerForEvent(opts.event, opts.userId, answers);
+      if (result === 'ok') trackRsvpCompleted(opts.event, 'signed_in'); // P1969: a new place only
       if (result === 'ok' || result === 'already') {
         clearRegistrationDraft(slug);
         setAsking(false);
@@ -169,6 +171,7 @@ export function useRegistrationStep(opts: {
         // 'register': a place is free after all
       }
       const result = await registerForHike(opts.event, opts.userId, answers, hikeAsks);
+      if (result === 'ok') trackRsvpCompleted(opts.event, 'signed_in'); // P1969: a new place only
       if (result === 'ok' || result === 'already') {
         clearRegistrationDraft(slug);
         setAsking(false);

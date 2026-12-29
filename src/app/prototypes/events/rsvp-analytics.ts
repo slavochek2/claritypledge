@@ -12,9 +12,13 @@ export function eventTypeOf(event: { seriesSlug?: string | null }): string {
   return event.seriesSlug ?? 'standalone';
 }
 
-/** Call only after rsvpToEvent returned true. */
+/** Call only when the server gave a new place. Never throws: the person has the place, whatever happens to the count. */
 export function trackRsvpCompleted(event: { id: string; seriesSlug?: string | null }, path: RsvpPath): void {
-  analytics.track('event_rsvp_completed', { event_id: event.id, event_type: eventTypeOf(event), path });
+  try {
+    analytics.track('event_rsvp_completed', { event_id: event.id, event_type: eventTypeOf(event), path });
+  } catch (error) {
+    console.error('event_rsvp_completed not recorded:', error);
+  }
 }
 
 /** Post-signup success: the existing `event_rsvp_auto` (now with event_type) plus `event_rsvp_completed`. */
