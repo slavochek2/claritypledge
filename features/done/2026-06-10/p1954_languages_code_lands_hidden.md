@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 375
 workstream: product
 created_date: '2026-12-29'
 tags: [localization, i18n, landing]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -14,13 +13,14 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 02aa0f28057200ef02b7ff6863a973206c80bb0f33cc7afb9b4e699f43742bb0
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-29
 ---
 
 # P1954: The code for the app in many languages lands on main, switched off
 
 ## Problem
 
-[P1945](p1945_app_in_many_languages.md) wraps every text of the app so that it can be translated. That touches about
+[P1945](../../p1945_app_in_many_languages.md) wraps every text of the app so that it can be translated. That touches about
 1,200 files, and every other branch that changes a screen conflicts with it a little more each day. It cannot be finished
 yet: the translations wait for the founder's Russian verdict, and the Translate button waits for a Microsoft account and key.
 
@@ -102,5 +102,5 @@ not read it. Its wording is kept in P1945 and goes in when the languages are swi
 
 ## Related
 
-- [P1945](p1945_app_in_many_languages.md): the whole feature, which stays open
+- [P1945](../../p1945_app_in_many_languages.md): the whole feature, which stays open
 - decisions.md 2026-09-01 [process], "`git-ops.sh ship pN` closes pN"
