@@ -93,23 +93,31 @@ export function formatDate(date: Date): string {
   });
 }
 
-/**
- * Format a date for card display with Today/Tomorrow support
- */
-export function formatDateShort(date: Date): string {
-  const today = new Date();
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
+/** The calendar day `at` falls on in `timeZone` (the browser's when omitted), as a number that grows by one a day. */
+function dayNumber(at: Date, timeZone?: string): number {
+  if (Number.isNaN(at.getTime())) return NaN; // Intl would throw, and one broken date would take the whole list down
+  const parts = new Intl.DateTimeFormat(MACHINE_LOCALE, { timeZone, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(at);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return Date.UTC(get('year'), get('month') - 1, get('day')) / 86_400_000;
+}
 
-  if (date.toDateString() === today.toDateString()) {
+/**
+ * Format a date for card display with Today/Tomorrow support.
+ * P1839: with `timeZone`, both the date and "today" are read in that zone; without it, the browser's.
+ */
+export function formatDateShort(date: Date, timeZone?: string): string {
+  const daysAhead = dayNumber(date, timeZone) - dayNumber(new Date(), timeZone);
+
+  if (daysAhead === 0) {
     return t`Today`;
-  } else if (date.toDateString() === tomorrow.toDateString()) {
+  } else if (daysAhead === 1) {
     return t`Tomorrow`;
   } else {
     return date.toLocaleDateString(uiLocale(), {
       weekday: 'short',
       month: 'short',
-      day: 'numeric'
+      day: 'numeric',
+      timeZone
     });
   }
 }
@@ -118,11 +126,12 @@ export function formatDateShort(date: Date): string {
  * Format time for display (e.g., "18:00"). 24-hour everywhere (founder, 2026-10-02: "always
  * 24 hour to avoid confusions") — the same clock the event emails and the on-time line use.
  */
-export function formatTime(date: Date): string {
+export function formatTime(date: Date, timeZone?: string): string {
   return date.toLocaleTimeString(uiLocale('en-GB'), {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
+    timeZone,
   });
 }
 

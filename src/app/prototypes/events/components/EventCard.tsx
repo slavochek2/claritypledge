@@ -4,7 +4,9 @@ import { t } from '@lingui/core/macro';
 import { Link } from 'react-router-dom';
 import { MapPin, Video, Calendar, CheckCircle2, Crown, Ban } from 'lucide-react';
 import type { EventWithHost } from '@/app/types';
-import { formatDateShort, formatTime } from '../utils';
+import { formatDateShort } from '../utils';
+import { getEventTimeDisplay } from '../event-time-display';
+import { eventLocationState } from './EventLocationRow';
 import { classifyLocation, getLocationDisplayLabel } from '../location-utils';
 import { AttendeeAvatarStack } from './AttendeeAvatarStack';
 import { displayGoingCount } from '@/app/utils/event-going';
@@ -31,6 +33,13 @@ export function EventCard({ event, isLoggedIn = false, userId, isUserGoing = fal
   // disagree. Past = completed, or started (not the lists' 12h grace: this is the card's own tense).
   const isPast = event.status === 'completed' || eventDate < new Date();
   const locInfo = classifyLocation(event.location);
+  // P1839: the event page's rule. In person: the event's own time. Online: the visitor's, then the host's.
+  // The zone is named only to a visitor whose clock reads another time.
+  const time = getEventTimeDisplay(eventDate, {
+    hostTz: event.timezone,
+    isOnline: eventLocationState(event, false, false).isOnlineEvent,
+    clock24: true,
+  });
 
   return (
     <Link
@@ -96,9 +105,12 @@ export function EventCard({ event, isLoggedIn = false, userId, isUserGoing = fal
       {/* Content */}
       <div className="p-4">
         {/* Time */}
-        <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
-          <Calendar className="w-4 h-4" />
-          <span><Trans>{formatDateShort(eventDate)} at {formatTime(eventDate)}</Trans></span>
+        <div className="flex items-start gap-2 text-sm text-muted-foreground mb-2">
+          <Calendar className="w-4 h-4 mt-0.5 flex-shrink-0" />
+          <span data-testid="event-card-time">
+            <Trans>{formatDateShort(eventDate, time.displayTz)} at {time.timeStart}</Trans>
+            {time.clocksDiffer && <>{time.hostPart && ` ${time.label}`} <span className="inline-block">{time.hostPart ?? `(${time.label})`}</span></>}
+          </span>
         </div>
 
         {/* Title */}

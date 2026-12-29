@@ -64,13 +64,15 @@ const source = (over: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
+  // Noon today: just after midnight "10 minutes ago" is yesterday, and the date field's own minimum refuses it before the form does.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date().setHours(12, 0, 0, 0) });
   auth.value = { user: { id: 'host-1' }, session: { user: { id: 'host-1' } }, isLoading: false, sessionChecked: true };
   svc.getEventGroupChatUrl.mockResolvedValue(null);
   svc.updateEvent.mockReset().mockResolvedValue(true);
   svc.createEvent.mockReset().mockResolvedValue({ slug: 'new-one' });
   svc.getEventBySlug.mockReset();
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 async function fillAndSubmitCreate(start: Date) {
   setValue('title', 'Evening walk talk');

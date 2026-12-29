@@ -1,5 +1,5 @@
 ---
-status: week
+status: qa
 type: bug
 rank: 411
 severity: medium
@@ -11,8 +11,8 @@ exec_model: sonnet
 exec_effort: medium
 tags: [events, timezone]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 ---
 
 # P1839: Event cards show the visitor's time without saying so, even for in-person events
@@ -31,7 +31,7 @@ Cards on `/events` and in the home side rail print the start time in the visitor
 2. Open `/events` and find an in-person event hosted in Asia/Bangkok at 09:00.
 3. Open that event's page and compare the two times.
 
-Status: the online half was observed on TEST 2026-12-12 (Berlin host at 10:00, Bangkok visitor: card read `Thu, Dec 17 at 16:00`, no label). The in-person half is read from the code, not yet reproduced.
+Status: the online half was observed on TEST 2026-12-12 (Berlin host at 10:00, Bangkok visitor: card read `Thu, Dec 17 at 16:00`, no label). The in-person half was reproduced on 2026-12-30 by `src/tests/p1839-event-card-time.test.tsx`: 5 of 7 failed on the old card (09:00 in Bangkok read 03:00 for a visitor in Berlin, and "Today" read "Tomorrow").
 
 ## Expected Behavior
 
@@ -50,18 +50,29 @@ Every card shows the visitor's time, unlabeled. The hike above would read 03:00.
 
 ## Fix Approach
 
-Use `getEventTimeDisplay` (`event-time-display.ts`, P1833) with `eventLocationState().isOnlineEvent`. Compute "Today"/"Tomorrow" in the displayed timezone. Check other callers of the two helpers before changing them.
+The card takes its zone, time, label and host time from `getEventTimeDisplay` with `eventLocationState().isOnlineEvent`, the event page's rule (P1833). `formatDateShort` and `formatTime` take an optional timezone, so "Today" and "Tomorrow" are counted in the zone of the time shown; callers that pass none behave as before.
 
-[FOUNDER DECISION: card wording and clock style. The card uses 24-hour time, the event page AM/PM.]
+- **Words:** the ones approved in P1833 ("your time", then the host's time in brackets). An in-person card adds the event page's "(UTC+7 Bangkok)", also only for a visitor whose clock reads another time: without it "Today at 09:00" would be taken for their own nine o'clock. When the clocks agree the card keeps its one time without a label, as today.
+- **Clock:** the card keeps 24 hours, the founder's rule of 2026-10-02 (commit `903cb363f`, "always 24h"). The event page has shown AM/PM since P1833. [FOUNDER DECISION: should the event page go back to 24 hours too?] Nothing here depends on the answer.
+
+**Not changed:** `EventRowCompact` (no page renders it; its tests stay). `PrepPieces`, `RsvpConfirm`, `RoomWayOn` and the meeting room texts also print the visitor's time without saying so; they are shown to people already registered and are a separate question.
+
+**Also in this branch:** `p1757-same-day-and-duplicate.test.tsx` failed in the minutes after midnight (INBOX-457, 503, 516, 586, 649). Its clock is now fixed at noon.
 
 ## Acceptance Criteria
 
-- [ ] In-person event hosted in Bangkok at 09:00, visitor in Berlin: the card shows 09:00 and the Bangkok date
-- [ ] Online event with a different host offset: the card shows the visitor's time and the host's time
-- [ ] Same offset: one time
-- [ ] "Today"/"Tomorrow" match the timezone of the displayed time
-- [ ] Card and event page agree for the same event
-- [ ] Browser check of `/events` at 320px, 375px and desktop with a non-host timezone
+- [x] In-person event hosted in Bangkok at 09:00, visitor in Berlin: the card shows 09:00 and the Bangkok date
+- [x] Online event with a different host offset: the card shows the visitor's time and the host's time
+- [x] Same offset: one time
+- [x] "Today"/"Tomorrow" match the timezone of the displayed time
+- [x] Card and event page agree for the same event
+- [x] Browser check of `/events` at 320px, 375px and desktop with a non-host timezone
+
+## Evidence
+
+- `src/tests/p1839-event-card-time.test.tsx`: 5 failed of 7 on the old card, 10 of 10 now, with three added in review. Every test that touches the card or the shared time functions: 268 of 268.
+- `e2e/p1839-event-card-time.spec.ts` on the shared TEST server, visitor in Berlin, host in Bangkok, 375, 320 and 1280 px: 3 of 3. The walk's card reads "at 09:00 (UTC+7 Bangkok)" and its page "9:00 AM"; the call's card reads "at 03:00 your time (09:00 Bangkok, host time)", on two lines, inside the card.
+- Midnight test: 2 of 11 fail with the clock at 00:05, 11 of 11 at noon. With both past-start checks in the forms broken, the same 2 fail at noon.
 
 ## Related
 
