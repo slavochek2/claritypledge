@@ -14,8 +14,8 @@ exec_model: opus
 exec_effort: medium
 tags: [meetings, email, naming]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: supabase/functions/meeting-invite/handler.test.ts
   root_cause: "buildMeetingInvite tidies the host's name with its own older routine instead of the shared safeText()"
