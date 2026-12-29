@@ -86,7 +86,7 @@ describe('CallLineRow', () => {
     const ring = mount(true, body('missed', 0, true));
     fireEvent.click(screen.getByRole('button'));
     expect(ring).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog', { name: 'Video call Anna Example?' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Want to video call Anna back?' })).toBeTruthy();
     expect(document.activeElement?.textContent).toBe('Cancel'); // a stray Enter or Space rings no one
     fireEvent.click(screen.getByRole('button', { name: 'Call' }));
     expect(ring.mock.calls).toEqual([['conv-1', true]]);
@@ -96,9 +96,15 @@ describe('CallLineRow', () => {
     const ring = mount(true, body('answered', 30, false));
     fireEvent.click(screen.getByRole('button'));
     expect(ring).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog', { name: 'Call Anna Example?' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Want to call Anna back?' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Call' }));
     expect(ring.mock.calls).toEqual([['conv-1', false]]);
+  });
+  it('P1953: a deleted account keeps its whole placeholder name in the title', () => {
+    render(createElement(CallContext.Provider, { value: { ring: vi.fn() } as never },
+      createElement(CallLineRow, { ...props, chatName: 'Deleted user', body: body('missed'), direct: true })));
+    fireEvent.click(screen.getByRole('button'));
+    expect(screen.getByRole('dialog', { name: 'Want to call Deleted user back?' })).toBeTruthy();
   });
   it.each(['answered', 'declined', 'cancelled', 'missed', 'busy'].flatMap((o) => [[o, 'me'], [o, 'other']]))(
     'P1953: pressing a %s line (author %s) opens the box and rings no one', (o, authorId) => {

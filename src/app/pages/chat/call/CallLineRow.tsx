@@ -10,6 +10,7 @@ import { Phone, Video } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { ConfirmDialog } from '@/app/components/shared/confirm-dialog';
+import { getFirstName } from '@/app/components/partners/utils';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { messageTime } from '../chat-view-model';
 import { callLineText, isMissedForReader, parseCallLine } from './call-line';
@@ -53,7 +54,8 @@ function CallBackButton({ text, video, name = CALL_LINE_COPY.someone, className,
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={CALL_LINE_COPY.confirmTitle(name, video)}
+        // A deleted account's placeholder stays whole: its "first name" would be "Deleted".
+        title={CALL_LINE_COPY.confirmTitle(name === 'Deleted user' ? name : getFirstName(name), video)}
         confirmLabel={CALL_LINE_COPY.confirmCall}
         cancelLabel={CALL_LINE_COPY.confirmCancel}
         variant="default"

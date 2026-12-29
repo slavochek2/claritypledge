@@ -22,8 +22,8 @@ export const CALL_LINE_COPY = {
   seconds: (n: number) => `${n} sec`,
   minutes: (n: number) => `${n} min`,
   callBackLabel: (text: string) => `${text}. Call back`,
-  /** P1953: the box a press on a direct line opens (founder approved). */
-  confirmTitle: (name: string, video: boolean) => `${video ? 'Video call' : 'Call'} ${name}?`,
+  /** P1953: the box a press on a direct line opens (founder's wording). `name` is the person's first name. */
+  confirmTitle: (name: string, video: boolean) => `Want to ${video ? 'video call' : 'call'} ${name} back?`,
   confirmCall: 'Call',
   confirmCancel: 'Cancel',
 } as const;

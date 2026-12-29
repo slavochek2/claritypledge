@@ -54,12 +54,13 @@ Pressing any call line in a direct chat opens a box (not on iPhone and iPad, whe
 ```
   audio line               video line
   +------------------+     +------------------------+
-  | Call Anna?       |     | Video call Anna?       |
+  | Want to call     |     | Want to video call     |
+  |   Anna back?     |     |   Anna back?           |
   |  Cancel  [ Call ]|     |  Cancel        [ Call ]|
   +------------------+     +------------------------+
 ```
 
-- **Words (founder approved, 2026-12-29):** "Call {name}?", "Video call {name}?", "Call", "Cancel". The name is the chat's title, as in the chat header (the `chatName` prop, `chatTitle(summary)`).
+- **Words (founder, 2026-12-29):** "Want to call {name} back?", "Want to video call {name} back?", "Call", "Cancel". The first wording, "Call {name}?", was replaced after the founder saw it: *"Call Olga Out?\" - werid wording - better : Want to call Olga back? or simialr?"* `{name}` is the first name (`getFirstName` of the chat's title); "Deleted user" stays whole.
 - **Every direct line behaves the same,** whatever it says: missed, cancelled, no answer, busy, declined, outgoing, incoming (the outcomes `answered`, `declined`, `cancelled`, `missed`, `busy`, as read by either side).
 - **Call** closes the box and rings with the line's audio or video. **Cancel**, Escape or a press outside closes it and does nothing.
 - Use the shared `ConfirmDialog` (`src/app/components/shared/confirm-dialog.tsx`), with Call in the primary blue (`variant="default"`, which is the blue; no colour classes, P1568), not the default destructive red.
@@ -101,7 +102,7 @@ New: pressing a call line never rings anyone without a second, explicit press.
 - [x] Pressing a direct call line opens the box and does not ring, for all five direct outcomes, read by the caller and by the person called.
 - [x] Call rings once, as audio from an audio line and as video from a video line.
 - [x] Cancel, Escape and a press outside close the box without ringing.
-- [x] The title shows the person's name, and "Video call" for a video line.
+- [x] The title asks "Want to call {first name} back?", with "video call" for a video line.
 - [x] Group lines, and lines on iPhone and iPad, still open nothing and ring no one.
 - [x] The header buttons and "Call again" still ring at once.
 - [x] The two P1711 tests that expect one press to ring now expect the box first; the other P1711 call-line tests pass unchanged.
