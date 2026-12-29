@@ -40,7 +40,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 **Reverses in part:** 2026-12-25 (P1909), its list of messages that bring the controls back. Still in force: a tap hides and shows them, and nothing hides what needs an answer.
 
-**Consequences:** A new message on the call screen goes inside the messages' box and needs a dark card of its own (`SAID_OVER` in `room-style.ts`); it never decides about the controls. The founder shipped it without the final version seen on a real phone. **UNTESTED there. Falsifier:** in a real call on Android a message or a reconnect ends full screen, or a message covers what somebody needs to see.
+**Consequences:** A new message on the call screen goes inside the messages' box and needs a dark card of its own (`SAID_OVER` in `room-style.ts`); it never decides about the controls. The final version held on a Samsung S22 Ultra on the call test page, not yet in a real call with a second person. **Falsifier:** in a real call on Android a message or a reconnect ends full screen, or a message covers what somebody needs to see.
 
 **References:** [P1957](../features/done/2026-06-10/p1957_weak_line_and_transcription_mark_on_a_phone_call.md) · `src/app/components/calls/room/hidden-controls-model.ts`
 
