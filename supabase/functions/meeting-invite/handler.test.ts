@@ -569,7 +569,7 @@ Deno.test('email: control characters in the host name never reach the subject or
   const { buildMeetingInvite } = await import('./email.ts');
   const m = buildMeetingInvite('Ada\r\nBcc: someone@example.com\u0007', 'https://example.com/i', false);
   if (Array.from(m.subject).some((ch) => ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127)) throw new Error(`subject carries a control character: ${JSON.stringify(m.subject)}`);
-  if (!m.subject.startsWith('Ada Bcc: someone@example.com invites you')) throw new Error(`subject: ${JSON.stringify(m.subject)}`);
+  if (!m.subject.startsWith('Ada Bcc: someone@example[.]com invites you')) throw new Error(`subject: ${JSON.stringify(m.subject)}`);
   if (/Ada[\r\n]/.test(m.text)) throw new Error('text carries the raw line break');
 });
 
@@ -636,6 +636,77 @@ Deno.test('email: the meeting name cannot carry a live link, hidden or direction
   assertEquals(subject('Slava', '\u200B'), 'Slava invites you to a meeting'); // nothing visible: as if unnamed
   assertEquals(subject('Slava', `a${'🚀'.repeat(59)}`), `Slava invites you to a meeting: a${'🚀'.repeat(59)}`);
   assertEquals(subject('Slava', "v2.0 & Q1 (Anna's)"), "Slava invites you to a meeting: v2.0 & Q1 (Anna's)"); // ordinary names are untouched
+});
+
+// ---------- P1959: the host's name gets the same clean-up as the meeting's name ----------
+
+const INVITE_URL = 'https://app.test/auth/meeting-invite?ticket=T';
+// Control characters, line separators, and invisible or direction-changing characters.
+const UNSEEN = /[\p{Cc}\p{Cf}\p{DI}\u2028\u2029]/u;
+
+/** The three places a person can read the host's name: the subject, the visible HTML and the plain text. */
+async function inviteFrom(host: string, live = false, meetingName: string | null = null) {
+  const { buildMeetingInvite } = await import('./email.ts');
+  const m = buildMeetingInvite(host, INVITE_URL, live, meetingName);
+  return {
+    ...m,
+    title: m.html.match(/<title>([^]*?)<\/title>/)![1],
+    preheader: m.html.match(/<div style="display:none[^>]*>([^]*?)&#8203;/)![1],
+    paragraph: m.html.match(/<p style="margin:0 0 16px;[^>]*>([^]*?)<\/p>/)![1].trim(),
+    line: m.text.split('\n\nJoin meeting:')[0],
+  };
+}
+
+Deno.test("email: a web address, a line break and hidden characters in the host's name are cleaned in the subject, HTML and text", async () => {
+  for (const live of [false, true]) {
+    const m = await inviteFrom('Ada\r\nhttps://example.com/x\u200B \u202EB\u0085C\u2028D', live);
+    const host = 'Ada example[.]com/x B C D';
+    const sentence = `${host} invites you to a meeting${live ? ' happening now' : ''}.`;
+    const subject = `${live ? 'Happening now: ' : ''}${host} invites you to a meeting`;
+    assertEquals(m.subject, subject);
+    assertEquals(m.title, subject);
+    assertEquals(m.preheader, sentence);
+    assertEquals(m.paragraph, sentence);
+    assertEquals(m.line, sentence);
+    for (const part of [m.subject, m.title, m.preheader, m.paragraph, m.line]) assertFalse(UNSEEN.test(part));
+    assertFalse((m.subject + m.html + m.text).includes('example.com'));
+  }
+});
+
+Deno.test("email: the host's name and the meeting's name come out the same for the same words, in the subject, HTML and text", async () => {
+  const cases: [string, string][] = [
+    ['www.example.org', 'www[.]example[.]org'],
+    ['example\u3002com', 'example[.]com'],
+    ['Ada\tB', 'Ada B'],
+    ['a\u00ADb', 'ab'],
+    ['Ada\uFE0F', 'Ada'],
+    ['\uFF21da', 'Ada'],
+    ['x'.repeat(200), `${'x'.repeat(140)}…`],
+  ];
+  for (const [words, shown] of cases) {
+    const m = await inviteFrom(words, false, words);
+    const sentence = `${shown} invites you to a meeting: ${shown}`;
+    for (const part of [m.subject, m.title, m.preheader, m.paragraph, m.line]) assertEquals(part, sentence);
+  }
+});
+
+Deno.test("email: an ordinary host's name comes out exactly as written", async () => {
+  const names = ['Dr. Anna', 'Zoë Müller', "Siobhán O'Brien", 'D’Arcy Jean-Luc', 'J. R. R. Tolkien', 'J.R.', 'Martin King Jr.', 'Анна Иванова', 'สมชาย ใจดี', '李小龙', 'Ana & Ben', 'Ann-Marie (Annie)'];
+  for (const name of names) {
+    const m = await inviteFrom(name);
+    const sentence = `${name} invites you to a meeting.`;
+    assertEquals(m.subject, sentence.slice(0, -1));
+    assertEquals(m.line, sentence);
+    assertEquals(m.paragraph.replace(/&amp;/g, '&'), sentence);
+  }
+});
+
+Deno.test("email: a host's name with nothing readable in it is Someone", async () => {
+  for (const host of ['', '   ', '\r\n', '\u200B', '\u202E\u2066', '\u0085']) {
+    const m = await inviteFrom(host);
+    assertEquals(m.subject, 'Someone invites you to a meeting');
+    for (const part of [m.preheader, m.paragraph, m.line]) assertEquals(part, 'Someone invites you to a meeting.');
+  }
 });
 
 Deno.test('send: the typed name the server answers reaches the email; none, blank or an older server sends null', async () => {

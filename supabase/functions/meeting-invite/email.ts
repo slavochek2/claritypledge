@@ -8,10 +8,8 @@ import { emailButton, escapeHtml, htmlEmail } from '../_shared/email-helpers.ts'
 import { safeText } from '../_shared/message-alert-email.ts';
 
 export function buildMeetingInvite(hostName: string, url: string, live: boolean, meetingName: string | null = null): { subject: string; html: string; text: string } {
-  // A profile name is free text: control characters (line breaks included) never reach the subject or the text.
-  const visible = Array.from(hostName, (ch) => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? ' ' : ch)).join('');
-  const host = visible.replace(/ {2,}/g, ' ').trim().slice(0, 100) || 'Someone';
-  // Any words at all, mailed to strangers: one line, no hidden characters, no live link.
+  // Any words at all, mailed to strangers: one line, no hidden characters, no live link (P1947, P1959).
+  const host = safeText(hostName) || 'Someone';
   const name = safeText(meetingName ?? '');
   const subject = `${live ? 'Happening now: ' : ''}${host} invites you to a meeting${name && `: ${name}`}`;
   const line = `${host} invites you to a meeting${live ? ' happening now' : ''}${name ? `: ${name}` : '.'}`;
