@@ -1,17 +1,17 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 469
 workstream: clarity-chat
 created_date: '2026-12-29'
 tags: [chat, groups, meetings]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: medium
 driver: heuristic
+completed_at: 2026-12-29
 ---
 
 # P1952: Tap a group's name to see who is in it
