@@ -121,6 +121,8 @@ describe('the guide check', () => {
     ['a link nobody defined', real.replace('## Links', 'See [not-there].\n\n## Links'), 'unknown link'],
     ['an amount of money', real.replace('## Links', 'It is $29.\n\n## Links'), 'amount of money'],
     ['a guide over the size limit', real.replace('## Links', `${'word '.repeat(5000)}\n\n## Links`), 'the limit is'],
+    // under the character limit, over the tokens the longest question leaves (INBOX-659): the gap the old check missed
+    ['a guide the longest question no longer fits with', real.replace('## Links', `${'Extra words for the budget. '.repeat(30)}\n\n## Links`), 'MAX_IN_TOKENS'],
   ])('fails on %s', (_, source, why) => {
     const r = check(source);
     expect(r.status).not.toBe(0);

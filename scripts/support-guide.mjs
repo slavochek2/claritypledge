@@ -7,7 +7,9 @@
  *                                           the app, the text names an unknown link, or it is too long
  *   --guide FILE                            check another file instead (used by the test)
  *
- * The guide is sent with every question, so its size is money: MAX_CHARS is the spec's Cost Budget.
+ * The guide is sent with every question, so its size is money: MAX_CHARS is the spec's Cost Budget. The limit that binds
+ * first is MAX_IN_TOKENS in support-agent.ts, so the check also builds the largest request (the longest question, no
+ * chat) from this guide with that module's own code, and reports the tokens left (INBOX-659).
  */
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -63,7 +65,21 @@ export const guideModule = (guide) => `${HEADER}export const SUPPORT_GUIDE: stri
 export const linksModule = (links) =>
   `${HEADER}export interface SupportLink {\n  label: string;\n  /** A page of the app, a YouTube video or a mailto address. */\n  to: string;\n}\nexport const SUPPORT_LINKS: Record<string, SupportLink> = ${JSON.stringify(links, null, 2)};\n`;
 
-function main() {
+/** The estimated tokens of the largest request for this guide, web and app, or null when it does not fit at all. */
+export async function worstCase(guide) {
+  const agent = await import('../supabase/functions/_shared/support-agent.ts');
+  const sizes = [false, true].map((inApp) => {
+    try {
+      return agent.requestTokens(agent.buildSupportRequest({ name: null, inApp, history: [], question: 'ก'.repeat(agent.MAX_QUESTION_CHARS) }, guide));
+    } catch (e) {
+      if (e instanceof agent.SupportRequestTooLarge) return null;
+      throw e;
+    }
+  });
+  return { tokens: sizes.includes(null) ? null : Math.max(...sizes), max: agent.MAX_IN_TOKENS };
+}
+
+async function main() {
   const at = process.argv.indexOf('--guide');
   const file = at === -1 ? join(ROOT, 'docs/support-guide.md') : process.argv[at + 1];
   const { guide, links, problems } = readGuide(readFileSync(file, 'utf8'), appRoutes());
@@ -75,6 +91,10 @@ function main() {
       if (have !== want) problems.push(`${out.slice(ROOT.length + 1)} is out of date: run node scripts/support-guide.mjs`);
     }
   }
+  const worst = await worstCase(guide);
+  if (worst.tokens === null || worst.tokens > worst.max) {
+    problems.push(`the longest question no longer fits with this guide: the limit is ${worst.max} tokens (MAX_IN_TOKENS); cut the guide`);
+  }
   if (problems.length) {
     console.error(`support guide: ${problems.length} problem(s)\n- ${problems.join('\n- ')}`);
     process.exit(1);
@@ -83,7 +103,7 @@ function main() {
     writeFileSync(OUT_GUIDE, guideModule(guide));
     writeFileSync(OUT_LINKS, linksModule(links));
   }
-  console.log(`support guide: ok, ${guide.length} of ${MAX_CHARS} characters, ${Object.keys(links).length} links`);
+  console.log(`support guide: ok, ${guide.length} of ${MAX_CHARS} characters, ${worst.max - worst.tokens} of ${worst.max} tokens free for the longest question, ${Object.keys(links).length} links`);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

@@ -6288,14 +6288,7 @@ The prod drift check reads the deploy record from origin/main, so in the minutes
 
 ---
 
-## Trim the support guide: it is at the support chat's size limit
-
-**ID:** INBOX-659
-**Date:** 2026-12-27
-**Status:** proposed
-**due:** week
-
-docs/support-guide.md leaves 2 of 15,000 estimated tokens free in the worst case (longest question, no history), measured 2026-12-27 while adding the floating call window. The limit is MAX_IN_TOKENS in supabase/functions/_shared/support-agent.ts; the 24,000 characters that scripts/support-guide.mjs checks is reached later, so that script says "ok" while src/tests/p1555-support-agent.test.ts fails and blocks the commit. Every new member-visible change needs a line in the guide, so the next one is blocked until something is cut. Done when the guide has room for several more changes without losing an answer members ask for, and support-guide.mjs checks the limit that really applies; drop it if the limit is raised instead (a cost decision for the founder).
+<!-- Resolved 2026-12-29: "Trim the support guide: it is at the support chat's size limit" (INBOX-659): repeated wording cut (no fact removed), so the longest question leaves 186 of 15,000 tokens free (it was 2, and over the limit once the headset and app-version lines were added); scripts/support-guide.mjs now builds that request with support-agent.ts and refuses a guide that does not fit, pinned by a control in src/tests/p1555-support-agent.test.ts. 186 tokens is roughly four more one-sentence changes; raising MAX_IN_TOKENS stays a cost decision for the founder -->
 
 ---
 

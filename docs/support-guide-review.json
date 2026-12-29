@@ -481,9 +481,9 @@
       "why": "In the Android app the pricing page, Usage and the limit notices now show the same fixed sentence. The guide describes the plans, not that sentence, and nothing it says about them became wrong."
     },
     "2026-12-26 [product]: The red button ends an answered one-on-one call for both people; other calls keep Leave (P1920)": {
-      "at": "515e39c44152",
+      "at": "03678d468c2b",
       "guide": "changed",
-      "why": "Calls now says the red button is End call in an answered one-on-one and Leave with Rejoin elsewhere."
+      "why": "The reversal in part is the headset hang-up, now stated in Calls next to the red button."
     },
     "2026-12-26 [product]: Leaving the Android app during a video call keeps the other person in Android's own floating window, and closing that window does not end the call (P1910). Founder decision": {
       "at": "d4ded188f1d5",
@@ -614,6 +614,26 @@
       "at": "2ad7dc37d842",
       "guide": "no change",
       "why": "The guide does not describe how the locked-phone ringing screen looks, and the new look reaches people only with the next Google Play version."
+    },
+    "2026-12-28 [product]: A hang-up from a headset or from Android ends a one-on-one call for both, like the red button (P1949)": {
+      "at": "335a55866be3",
+      "guide": "changed",
+      "why": "Calls now says a headset or Android hang-up ends a one-on-one for both, and only leaves other calls."
+    },
+    "P1949": {
+      "at": "56de81699d80",
+      "guide": "changed",
+      "why": "Same fix as its decision: the headset hang-up sentence was added to Calls."
+    },
+    "P1950": {
+      "at": "6bbf8bb0c7ac",
+      "guide": "no change",
+      "why": "A weak-connection bug where the slider jumped back; the guide describes no slider behaviour that changed."
+    },
+    "change ff6daaf8fa64": {
+      "at": "8e0d8c6114a8",
+      "guide": "changed",
+      "why": "Settings now says the Android app shows its version at the bottom, and the website does not."
     }
   }
 }
