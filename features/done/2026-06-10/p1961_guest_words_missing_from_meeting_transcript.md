@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: bug
 rank: 487
 severity: high
@@ -11,7 +11,6 @@ disclosure: public
 drafted_by: opus
 exec_model: opus
 exec_effort: high
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: e2e/integration/p1961-guest-words-posted.spec.ts
@@ -20,6 +19,7 @@ reproduce_artifact:
   surfaces_in_scope: [meeting-session-transcript]
   surfaces_deferred: []
   reproduced_at: 2026-12-29
+completed_at: 2026-12-29
 ---
 
 # P1961: A guest's words never reach the meeting's transcript
