@@ -654,6 +654,16 @@
       "at": "9bfb82b4a260",
       "guide": "changed",
       "why": "Groups now says pressing a group's name shows its members and that its maker is marked Admin."
+    },
+    "2026-12-29 [product]: Pressing a call line in a chat asks before it calls (P1953)": {
+      "at": "67396b0160fb",
+      "guide": "no change",
+      "why": "The guide describes no call lines in a chat; the box asks \"Want to call {first name} back?\" by itself, and the guide has no room left for it."
+    },
+    "P1953": {
+      "at": "eab7e4c29924",
+      "guide": "no change",
+      "why": "Same change as its decision: a question box before a call-back that explains itself; the guide never described call lines."
     }
   }
 }
