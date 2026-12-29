@@ -29,7 +29,8 @@ import {
 import { pointsService } from '@/app/data/points-service';
 import { StoryWalk } from '@/app/components/letters/story-walk';
 import type { ExplainBackSubmitPayload } from '@/app/components/letters/explain-back-capture';
-import { LetterParticipantRow } from '@/app/components/letters/letter-participant-row';
+import { LetterResultsIdentity } from '@/app/components/letters/letter-results-identity';
+import { recipientWithoutAccount, type NamedRecipient } from '@/app/data/letter-recipient';
 import { FocusHeader } from '@/app/components/layout/focus-header';
 import { BottomBackButton } from '@/app/components/layout/bottom-back-button';
 import type { StoryWalkItem, LetterStorySnapshot, PositionType, ExplainBackRow } from '@/app/types';
@@ -162,6 +163,8 @@ export function LetterResultsPage() {
   // Which delivery the results on screen are FOR. The URL's delivery can move on (A to B) while A's results are still
   // shown and B's are loading, so anything keyed to "these results" must compare against this, not the URL.
   const [loadedDeliveryId, setLoadedDeliveryId] = useState<string | undefined>(undefined);
+  // P894: who a private letter went to, when they read it without an account (the results then hold no profile)
+  const [recipient, setRecipient] = useState<NamedRecipient | null>(null);
   const [storyItems, setStoryItems] = useState<StoryWalkItem[]>([]);
   // P705: Viewer's live positions from point_positions (mutable on this page).
   // Only read via functional update (prev) in handleResultsPositionChange — hence _ prefix.
@@ -212,7 +215,10 @@ export function LetterResultsPage() {
         ? await getLetterPositionStories(deliveryId, user.id, result.senderProfile.id)
         : new Map<string, LetterPositionStory>();
 
+      const named = await recipientWithoutAccount(result, letterId, deliveryId);
+
       setResultsData(result);
+      setRecipient(named);
       setLoadedDeliveryId(deliveryId);
       setViewerPositions(livePositions);
       setExplainBacksByStory(ebByStory);
@@ -356,15 +362,6 @@ export function LetterResultsPage() {
     );
   }
 
-  // P725: identity row showing the OTHER participant in this letter exchange.
-  // Sender viewing results → show receiver ("Letter to [Name]").
-  // Receiver viewing results → show sender ("Letter from [Name]").
-  // Public link letter with no deliveries (sender view) → placeholder.
-  const otherParty = resultsData.perspective === 'sender'
-    ? resultsData.receiverProfile
-    : resultsData.senderProfile;
-  const otherLabel = resultsData.perspective === 'sender' ? t`Letter to` : t`Letter from`;
-
   return (
     <main aria-label={t`Letter Results`} className="min-h-screen bg-background pt-4">
       <div className="max-w-sm mx-auto px-4 pb-3">
@@ -372,20 +369,7 @@ export function LetterResultsPage() {
             "Back to Letters" link renders only on the last story. P1364: it pops history
             (useGoBack) and reads "Back"; only a cold arrival goes to /letters. */}
         <FocusHeader fallback={ARTIFACTS_LETTERS} />
-        {otherParty ? (
-          <LetterParticipantRow
-            name={otherParty.name}
-            slug={otherParty.slug}
-            avatarUrl={otherParty.avatarUrl}
-            avatarColor={otherParty.avatarColor}
-            hasPledged={otherParty.hasPledged}
-            roleLabel={otherLabel}
-          />
-        ) : (
-          <div className="text-sm text-muted-foreground" aria-label={t`Public link letter`}>
-            <Trans>Public link letter</Trans>
-          </div>
-        )}
+        <LetterResultsIdentity results={resultsData} recipient={recipient} />
       </div>
       <StoryWalk
         stories={storyItems}
@@ -393,7 +377,7 @@ export function LetterResultsPage() {
         senderProfile={resultsData.senderProfile}
         receiverProfile={resultsData.receiverProfile}
         senderName={resultsData.senderName}
-        receiverName={resultsData.receiverName}
+        receiverName={resultsData.receiverName ?? recipient?.name ?? null}
         onPositionSelect={handleResultsPositionChange}
         senderId={resultsData.senderProfile.id}
         receiverId={resultsData.receiverProfile?.id ?? null}

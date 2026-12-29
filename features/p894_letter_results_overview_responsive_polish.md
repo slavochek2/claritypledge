@@ -1,5 +1,5 @@
 ---
-status: backlog
+status: qa
 type: bug
 disclosure: public
 rank: 3
@@ -12,9 +12,8 @@ tags:
   - responsive
   - visual-polish
   - mobile
-delivery_stage: create-bug
-pipeline_ran:
-  - create-bug
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 ---
 
 # P894: Letter results/overview responsive + hierarchy polish (P888 visual QA findings)
@@ -70,10 +69,29 @@ Under investigation per item:
 2. Make "You → Them" non-breaking (`whitespace-nowrap` or `&nbsp;`-joined) and align header with its collapsed data rows; consider dropping the header at 320px
 3. First verify `getLetterResults` returns `receiverProfile` for sealed delivery-backed letters; fix the resolution if broken, otherwise promote the fallback's visual hierarchy (group with letter title context)
 
+## Outcome (2026-12-30)
+
+Checked in a browser on the current code at 320, 375 and 1280 pixels:
+
+1. **"Not yet rated" breaking over two lines:** no longer happens; the card fits at 320.
+2. **"You → Them" column:** gone. The overview was redesigned and lists people by name.
+3. **"Public link letter" on a private letter:** still there, and the wrong label, not only its look. The page said it whenever the results held no recipient profile. In the original sighting the address did not say whose results to show; links in the app always do. What a person can still meet: a recipient who **deleted their account** (the letter keeps "Deleted user" as the name, the profile is gone), and a letter finished by somebody known only by email.
+
+**Fix.** The author sees who they wrote to: "Letter to" and the name, or the email when that is all there is, the same as in the letter's list of recipients. "Public link letter" is said only about a public link letter. A private letter opened without a person in the address says nothing there.
+
+Found on the way: a long name pushed "Letter to" onto two lines. The label now stays on one line and the name is cut, on the reading page too.
+
+## Evidence
+
+- `e2e/p894-letter-to-a-person.spec.ts`: with the old rule 3 of 4 fail and the control (a public link letter) passes; with the fix 4 of 4.
+- `src/tests/p894-letter-results-identity.test.tsx`: every case of the row and of the lookup, a failed lookup included.
+- Unit tests that load the page, the row or the letters service: 804 of 804.
+- `e2e/p725-letter-identity.spec.ts` (12 tests) and one test of `p699-letter-results-sender` fail with and without this change: most were written for the old letters page. Not touched here.
+
 ## Acceptance Criteria
 
-- [ ] At 320px, confidence-card labels ("Not yet rated", "Recipient's confidence") do not wrap mid-phrase
-- [ ] "You → Them" renders as one unbroken token at 375px and 320px, aligned consistently with its data rows
-- [ ] A sealed letter with a delivery shows the recipient identity row on results, not "Public link letter"
-- [ ] True public-link letters still show a clearly-styled public-link indicator
-- [ ] No console errors during the affected flows
+- [x] At 320px, confidence-card labels ("Not yet rated", "Recipient's confidence") do not wrap mid-phrase
+- [x] "You → Them" renders as one unbroken token at 375px and 320px, aligned consistently with its data rows (the column no longer exists)
+- [x] A sealed letter with a delivery shows the recipient identity row on results, not "Public link letter"
+- [x] True public-link letters still show a public-link indicator (its look is unchanged; the fault was where it appeared)
+- [x] No console errors during the affected flows

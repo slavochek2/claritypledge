@@ -50,21 +50,21 @@ export function LetterParticipantRow({
   // Fallback chain: full_name → slug → "Someone" (never email prefix).
   const displayName = (name && name.trim()) || slug || t`Someone`;
 
-  const nameClass = 'font-medium text-foreground max-w-[24ch] sm:max-w-[40ch] truncate';
+  const nameClass = 'min-w-0 font-medium text-foreground max-w-[24ch] sm:max-w-[40ch] truncate';
 
   return (
     <div
       className={`flex items-center gap-2 ${className ?? ''}`}
       aria-label={`${roleLabel} ${displayName}`}
     >
-      <span className="text-sm text-muted-foreground">{roleLabel}</span>
+      <span className="shrink-0 whitespace-nowrap text-sm text-muted-foreground">{roleLabel}</span>
       <GravatarAvatar
         name={displayName}
         photoUrl={avatarUrl ?? undefined}
         avatarColor={avatarColor}
         isPledger={hasPledged ?? false}
         size="sm"
-        className="!w-6 !h-6 !text-[10px]"
+        className="!w-6 !h-6 shrink-0 !text-[10px]"
       />
       {slug ? (
         <Link
