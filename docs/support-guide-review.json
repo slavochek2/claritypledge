@@ -321,9 +321,9 @@
       "why": "Caps runaway output of live transcription and voice notes; no step, limit or wording a member sees changed."
     },
     "2026-12-24 [product]: Breakout rooms come to meetings, organisation calls and online events, each room a chat thread (P1908)": {
-      "at": "f0c20a0b12c7",
-      "guide": "no change",
-      "why": "Not live: P1908 is a spec only, no breakout code is on main, and the guide describes only what is live."
+      "at": "8bd18b06e8ea",
+      "guide": "changed",
+      "why": "Calls says the Premium host opens them in More and that each room has its own chat thread; the guide stays short because it is at its token limit."
     },
     "2026-11-17 [product]: The change-lead session is the product demo, and it waits for our own call with the Listening Game inside it. Founder decision, UNTESTED": {
       "at": "fe766b2ac6cd",
@@ -634,6 +634,26 @@
       "at": "8e0d8c6114a8",
       "guide": "changed",
       "why": "Settings now says the Android app shows its version at the bottom, and the website does not."
+    },
+    "2026-12-29 [product]: In a call with breakout rooms, only a press tells the server that the host left; \"main room\" is the one name (P1908). Founder decision": {
+      "at": "07d86cd06167",
+      "guide": "changed",
+      "why": "Calls now describes breakout rooms and uses \"main room\"; how the host's leave reaches the server is not something a member sees."
+    },
+    "2026-12-27 [product]: Breakout rooms keep only what our call lacks: no Ask for help, no second bar, open rooms, one transcription (P1908). Founder decision": {
+      "at": "2d7c63aca1ad",
+      "guide": "changed",
+      "why": "Calls says anyone can join any room unless the host turns choosing off; there is no Ask for help to describe."
+    },
+    "P1908": {
+      "at": "33551177f66f",
+      "guide": "changed",
+      "why": "Breakout rooms are new for members: Calls now covers who opens them, joining, Return to main room, the thread and closing."
+    },
+    "P1952": {
+      "at": "9bfb82b4a260",
+      "guide": "changed",
+      "why": "Groups now says pressing a group's name shows its members and that its maker is marked Admin."
     }
   }
 }
