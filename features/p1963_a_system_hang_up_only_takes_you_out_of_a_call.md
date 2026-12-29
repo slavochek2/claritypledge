@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -15,7 +15,7 @@ created_date: 2026-12-29
 disclosure: public
 delivery_stage: dev
 pipeline_ran: [change-request, dev]
-spec_review_hash: defed4d41d6f28736843d02690fcbabf4cf1bf00b9ebbcd79a4a844048734906
+spec_review_hash: 03f81d6189b8bbc97415dd196c93f4e921f030a9f8de527100dfd346672ac5d5
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -179,7 +179,7 @@ Added:
 - [x] Right after it, Call and Video call in the same chat both work: they put the person back into the running call, or ring if it has ended. If getting back in fails, the other person's call goes on Evidence: `p1949-headset-hang-up.test.tsx`, the same tests for Call and Video call (ring sent, join started, same call id), and "getting back in fails"; "the call has ended meanwhile" for the ring
 - [x] With nobody else in the call, the same event ends it, with exactly one hang-up, also with the screen locked; a second event sends nothing more Evidence: `p1949-headset-hang-up.test.tsx`, "nobody else in the call", screen shown and locked
 - [x] The red button and a switch to another call still end a one-to-one for both, also while Call is putting the person back; a group call is still only left, and a phone call still only holds (regression) Evidence: `p1949-headset-hang-up.test.tsx`, "the red button while Call is putting the person back" and the controls; `p1793-direct-leave.test.tsx` for the switch
-- [ ] All existing call tests pass; the only assertions changed are P1949's "ends for both"
+- [x] All existing call tests pass; the only assertions changed are P1949's "ends for both" Evidence: the commit's own run, 1315 test files, no failures; `git diff` of the two changed test files
 - [x] Two people in a real call on TEST: the phone's event reaches one of them, the other stays in the call past 15 seconds, and Call brings the first one back. Evidence: `e2e/p1963-system-hang-up.spec.ts` passes on TEST in 35 s (functions confirmed matching); with P1949's behaviour put back it fails at "B is still in the call" `[post-deploy]` On the S22 with a Bluetooth headset: hang up from the headset, the other side stays in the call, and Call puts the S22 back into it
 - [x] The support guide and the metered-services rules say the new rule Evidence: `node scripts/support-guide.mjs --check` passes; `metered-services.md` rule 3 updated
 
