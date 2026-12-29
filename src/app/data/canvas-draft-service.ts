@@ -169,8 +169,8 @@ export async function countDoneCanvasDraftRuns(draftId: string): Promise<number>
  * link that "could not be read" and for the Update offer. Extract and tension runs, and failed, capped or cancelled
  * ones, never move it.
  */
-export async function getLastDoneCanvasDraftRunAt(draftId: string): Promise<string | null> {
-  const { data, error } = await supabase
+export async function getLastDoneCanvasDraftRunAt(draftId: string, signal?: AbortSignal): Promise<string | null> {
+  const ask = supabase
     .from('canvas_draft_runs')
     .select('started_at, created_at')
     .eq('draft_id', draftId)
@@ -178,26 +178,32 @@ export async function getLastDoneCanvasDraftRunAt(draftId: string): Promise<stri
     .eq('state', 'done')
     .order('created_at', { ascending: false })
     .limit(1);
+  const { data, error } = await (signal ? ask.abortSignal(signal) : ask);
+  if (signal?.aborted) throw new Error('getLastDoneCanvasDraftRunAt was cancelled');
   if (error) throwDbError('getLastDoneCanvasDraftRunAt', error, 'Could not read this draft');
   const r = ((data ?? []) as Row[])[0];
   return r ? (r.started_at ?? r.created_at ?? null) : null;
 }
 
-/** The draft whose thread starts at this message, or null (an ordinary thread, or someone else's). Owner-only through RLS. */
-export async function getCanvasDraftByThread(rootId: string): Promise<CanvasDraft | null> {
-  const { data, error } = await supabase.from('canvas_drafts').select(DRAFT_COLUMNS).eq('thread_root_id', rootId).maybeSingle();
+/** The draft whose thread starts at this message, or null (an ordinary thread, or someone else's). Owner-only through RLS. `signal` cancels the request. */
+export async function getCanvasDraftByThread(rootId: string, signal?: AbortSignal): Promise<CanvasDraft | null> {
+  const ask = supabase.from('canvas_drafts').select(DRAFT_COLUMNS).eq('thread_root_id', rootId);
+  const { data, error } = await (signal ? ask.abortSignal(signal) : ask).maybeSingle();
+  if (signal?.aborted) throw new Error('getCanvasDraftByThread was cancelled'); // the caller's own doing, never logged as a database error
   if (error) throwDbError('getCanvasDraftByThread', error, 'Could not read this draft');
   return data ? mapDraft(data as Row) : null;
 }
 
 /** The newest run of a draft, or null when it has none yet. */
-export async function getLatestCanvasRun(draftId: string): Promise<CanvasDraftRun | null> {
-  const { data, error } = await supabase
+export async function getLatestCanvasRun(draftId: string, signal?: AbortSignal): Promise<CanvasDraftRun | null> {
+  const ask = supabase
     .from('canvas_draft_runs')
     .select('id, kind, state, error_code, created_at, started_at, input_kind, ready_at')
     .eq('draft_id', draftId)
     .order('created_at', { ascending: false })
     .limit(1);
+  const { data, error } = await (signal ? ask.abortSignal(signal) : ask);
+  if (signal?.aborted) throw new Error('getLatestCanvasRun was cancelled');
   if (error) throwDbError('getLatestCanvasRun', error, 'Could not read this draft');
   const r = ((data ?? []) as Row[])[0];
   if (!r) return null;

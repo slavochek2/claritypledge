@@ -1,5 +1,5 @@
 ---
-status: week
+status: qa
 type: bug
 rank: 366
 severity: medium
@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: high
 tags: [canvas, polling, metered-services, retry]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 ---
 
 # P1745: The canvas thread's run poll has no backoff or bound when reads fail
@@ -23,7 +23,7 @@ P1744's surface audit found the same bug in the canvas thread. While a canvas dr
 
 ## Root Cause
 
-UNVERIFIED by a failing test. The cause below comes from reading the code on main at `72253b12f`.
+Confirmed on 2026-12-30 by `src/tests/p1745-canvas-run-poll-backoff.test.tsx`: with every read failing, one tab made 200 reads in 10 minutes. The cause below was read on main at `72253b12f`.
 
 - `src/app/pages/chat/use-run-poll.ts:4-10`: a plain `setInterval(() => void load(), intervalMs)` with no failure count and no in-flight guard.
 - `src/app/pages/chat/use-canvas-thread.ts:197-205`: `load()` catches every error and keeps what is shown, so it always resolves. The poll cannot tell a failed read from a good one.
@@ -72,7 +72,21 @@ Reuse P1744's poll scheduler once it has shipped, if its shape fits. For that, `
 
 ## Acceptance Criteria
 
-- [ ] With reads failing, a visible tab makes a bounded number of poll reads and then stops. A request-volume test pins the count over a 10-minute fake-timer window.
-- [ ] With reads hanging, at most one poll read is in flight at a time.
-- [ ] A working read after failures brings back the 3 s poll while the run is active.
-- [ ] A hidden tab makes no poll read, and the existing P1529 and P1536 canvas thread tests still pass.
+- [x] With reads failing, a visible tab makes a bounded number of poll reads and then stops. A request-volume test pins the count over a 10-minute fake-timer window.
+- [x] With reads hanging, at most one poll read is in flight at a time.
+- [x] A working read after failures brings back the 3 s poll while the run is active.
+- [x] A hidden tab makes no poll read, and the existing P1529 and P1536 canvas thread tests still pass.
+
+## Fix (2026-12-30)
+
+`useCanvasThread` polls through `useBackoffPoll`, the hook P1744 made for the Clarify thread, with the same numbers: 3 s while reads work; 3, 6, 12, 24 s after failed ones; stopped after the fifth. `use-run-poll.ts` had no other caller and is deleted. A poll read has a 10 s deadline; its requests for the draft and its runs are cancelled then, and it asks nothing more. A cancelled request is not logged as a database error.
+
+- **What brings a stopped poll back:** any read outside the poll that works (a message in the thread, the draft published or discarded, a start) or showing the tab.
+- **Shown again:** one read per show, made by the thread itself, so a refused run is still read once and the poll makes no second one.
+- **Accepted:** after about 90 s of failed reads on a tab that stays visible, the thread waits for one of those events instead of asking for ever, as the Clarify thread does since P1744. The state read that settles an expired run takes no cancel signal, so it can still finish after the deadline; the wait ends at the deadline either way. A read caused by an event (a message, the tab shown) may overlap a poll read, as before; an answer older than one already shown is now dropped.
+
+## Evidence
+
+- `src/tests/p1745-canvas-run-poll-backoff.test.tsx`: 3 of 8 failed before the fix (200 reads where 5 are allowed, for failing and for hanging reads), all 13 pass now. The five added cover a cancelled second request, a slow old answer, two reads that cross a run's end, a tab shown during an outage and a draft published elsewhere.
+- `src/tests/p1745-cancelled-read-is-not-an-error.test.ts`: 6 of 6; a cancelled read logs nothing, a real error still does.
+- Every test that touches the canvas thread, its data calls or the shared poll, P1529, P1536 and P1744 included: 1430 of 1430.

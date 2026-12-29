@@ -15,12 +15,18 @@ import {
   isDraftingRunKind,
 } from '@/app/data/canvas-draft-service';
 import { useRefusedStart } from './use-refused-start';
-import { useRunPoll } from './use-run-poll';
+import { useBackoffPoll, type PollResult } from './use-backoff-poll';
+import { withDeadline } from '@/lib/with-deadline';
 import { startInFlight, startRefusalOf } from '@/app/data/canvas-start-refusals';
 import { emitCanvasDraftEvent, subscribeCanvasDraftEvents } from '@/app/data/canvas-draft-events';
 
 /** How often a going run is re-read (only while the tab is on screen). */
 export const RUN_POLL_MS = 3_000;
+/** P1745 (metered-services rule 4), the same as the Clarify thread's (P1744): after failed reads the poll waits 3, 6, 12, 24 s (plus jitter), then
+ *  stops until a read works (a message, the draft's own events) or the tab is shown again. */
+const RUN_POLL = { intervalMs: RUN_POLL_MS, capMs: 30_000, maxFailures: 5 };
+/** A poll read that has not answered in this long counts as failed, and its request is cancelled. */
+const RUN_POLL_DEADLINE_MS = 10_000;
 /** A running run this long after it began is past its lease (the server's own number): the server fails it at its next read. */
 const RUN_DEAD_MS = 5 * 60_000;
 /** A first read that has not answered in this long ends as a failed read (Retry shows; a Send that waited on it stops waiting). A late answer still replaces it. */
@@ -82,17 +88,23 @@ export function runIsGoing(run: CanvasDraftRun | null, now = Date.now()): boolea
 const tabIsVisible = (): boolean => typeof document === 'undefined' || document.visibilityState !== 'hidden';
 
 /** The draft, its newest run, and when the newest finished draft run began. A failed secondary read never hides the draft. */
-async function readDraft(rootId: string, finishedRuns: Set<string>): Promise<Loaded | null> {
-  let draft = await getCanvasDraftByThread(rootId);
+async function readDraft(rootId: string, finishedRuns: Set<string>, signal?: AbortSignal): Promise<Loaded | null> {
+  // A read the poll gave up on asks nothing more: its next request carries an aborted signal and is refused at once.
+  const draftNow = () => (signal ? getCanvasDraftByThread(rootId, signal) : getCanvasDraftByThread(rootId));
+  const runOf = (id: string) => (signal ? getLatestCanvasRun(id, signal) : getLatestCanvasRun(id));
+  // The runs known to have ended as this read starts (that stays true whichever read noticed it, a dropped one too). One marked while this read
+  // is under way may have ended after the draft was read here.
+  const seenBefore = new Set(finishedRuns);
+  let draft = await draftNow();
   if (!draft) return null;
-  let run = await getLatestCanvasRun(draft.id);
+  let run = await runOf(draft.id);
   // A run still active past its lease: the plain table read never settles it, the server's state read does (its first step is the expire step,
   // which also moves the draft's revision). A failed call changes nothing here: the next poll asks again.
   if (isActiveState(run) && ageOf(run, Date.now()) >= leaseOf(run)) {
     const settled = await getCanvasDraftState(draft.canvasId).then(() => true, () => false);
     if (settled) {
-      draft = (await getCanvasDraftByThread(rootId)) ?? draft;
-      run = await getLatestCanvasRun(draft.id);
+      draft = (await draftNow()) ?? draft;
+      run = await runOf(draft.id);
     }
   }
   // The baseline of "a newer draft run finished": the newest run when it is that run, else the last one that finished.
@@ -100,12 +112,12 @@ async function readDraft(rootId: string, finishedRuns: Set<string>): Promise<Loa
   const newestIsDoneDraft = isDraftingRunKind(run?.kind) && run?.state === 'done';
   // The draft was read first: a run that finished between the two reads would pair "done" with the revision from before it, which is what the page beside the thread compares with
   // (use-canvas-catches-up). Read it again, once per finished run: the first answer that shows the run done carries its revision or a later one (the server writes both in one transaction).
-  if (newestIsDoneDraft && run && !finishedRuns.has(run.id)) {
-    draft = (await getCanvasDraftByThread(rootId)) ?? draft;
+  if (newestIsDoneDraft && run && !seenBefore.has(run.id)) {
+    draft = (await draftNow()) ?? draft;
     finishedRuns.add(run.id);
   }
   const finishedBefore = !newestIsDoneDraft && draft.runCount > 0;
-  const lastDraftAt = newestIsDoneDraft ? startOf(run) : finishedBefore ? await getLastDoneCanvasDraftRunAt(draft.id).then((at) => (at ? Date.parse(at) : null), () => 0) : null;
+  const lastDraftAt = newestIsDoneDraft ? startOf(run) : finishedBefore ? await (signal ? getLastDoneCanvasDraftRunAt(draft.id, signal) : getLastDoneCanvasDraftRunAt(draft.id)).then((at) => (at ? Date.parse(at) : null), () => 0) : null;
   return { draft, run, lastDraftAt };
 }
 
@@ -194,16 +206,33 @@ export function useCanvasThread(rootId: string | null, refreshKey: number): Canv
     };
   }, []);
 
-  const load = useCallback(async () => {
-    if (!rootId) return;
+  // Reads are numbered: a slow answer older than one already shown is dropped, so it never puts back an earlier state.
+  const issued = useRef(0);
+  const applied = useRef(0);
+  // `signal` is the poll's: its read gets a deadline, and one the poll cancelled is never applied.
+  const readOnce = useCallback(async (signal?: AbortSignal): Promise<PollResult> => {
+    if (!rootId) return 'ignored';
+    const seq = ++issued.current;
+    const dropped = () => !live.current || current.current !== rootId || !!signal?.aborted || seq < applied.current;
     try {
-      const loaded = await readDraft(rootId, finishedRuns.current);
-      if (live.current && current.current === rootId) setRead({ root: rootId, loaded, error: false });
+      const asked = readDraft(rootId, finishedRuns.current, signal);
+      const loaded = await (signal ? withDeadline(asked, RUN_POLL_DEADLINE_MS, 'canvas draft') : asked);
+      if (dropped()) return 'ignored';
+      applied.current = seq;
+      setRead({ root: rootId, loaded, error: false });
+      return 'ok';
     } catch {
+      if (dropped()) return 'ignored';
       // keep what is shown: the next read (a message, the poll) tries again. With nothing shown, say so.
-      if (live.current && current.current === rootId) setRead((prev) => (prev?.root === rootId && prev.loaded ? prev : { root: rootId, loaded: null, error: true }));
+      setRead((prev) => (prev?.root === rootId && prev.loaded ? prev : { root: rootId, loaded: null, error: true }));
+      return 'failed';
     }
   }, [rootId]);
+  // A read made outside the poll that worked brings a backed-off or stopped poll back to every 3 s.
+  const recoveredRef = useRef<() => void>(() => undefined);
+  const load = useCallback(async () => {
+    if ((await readOnce()) === 'ok') recoveredRef.current();
+  }, [readOnce]);
 
   useEffect(() => {
     if (!rootId) {
@@ -253,18 +282,19 @@ export function useCanvasThread(rootId: string | null, refreshKey: number): Canv
 
   // A hidden tab does not poll; coming back reads once (the run may have ended meanwhile) and polling resumes.
   // The visibility-return read covers a refused run too (it is visible and bounded): Send and Publish must not stay blocked for good.
-  const wasRunning = useRef(false);
-  wasRunning.current = isActiveState(run);
   useEffect(() => {
-    const onChange = () => {
-      const now = tabIsVisible();
-      setVisible(now);
-      if (now && wasRunning.current) void load();
-    };
+    const onChange = () => setVisible(tabIsVisible());
     document.addEventListener('visibilitychange', onChange);
     return () => document.removeEventListener('visibilitychange', onChange);
+  }, []);
+  const wasRunning = useRef(false);
+  wasRunning.current = isActiveState(run);
+  const onShown = useCallback(() => {
+    if (wasRunning.current) void load();
+    return wasRunning.current;
   }, [load]);
-  useRunPoll(settling, visible, load, RUN_POLL_MS);
+  const { recovered } = useBackoffPoll(settling, readOnce, RUN_POLL, onShown);
+  recoveredRef.current = recovered; // stable (useCallback with no deps)
 
   const retry = useCallback(() => {
     setRead(null);
