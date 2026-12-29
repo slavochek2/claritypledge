@@ -1,0 +1,116 @@
+---
+status: week
+type: bug
+rank: 483
+severity: high
+date_reported: 2026-12-29
+created_date: 2026-12-29
+drafted_by: opus
+exec_model: opus
+exec_effort: high
+tags: [calls, hang-up, android, observability]
+disclosure: public
+delivery_stage: create-bug
+pipeline_ran: [create-bug]
+---
+
+# P1956: A one-to-one call ends for both people after about 7 minutes, with nobody pressing anything
+
+## Summary
+
+Two one-to-one video calls on production ended for both people about 7 minutes 15 seconds after joining. Both ended as `hung_up` while both people were still connected and talking, and neither pressed anything. Nothing records which device sent the hang-up or which code path sent it, so the cause cannot be read from the data. The founder's words: *"the call, most importantly, ended after seven minutes and then again ended after seven minutes. That's so weird."*
+
+Related: P1949 (shipped 2026-12-28) made a hang-up from Android or a headset end a one-to-one call for both. Its decision entry (decisions.md 2026-12-28 [product]) sets this falsifier: *"One-on-one calls keep ending when a headset connects, with nobody pressing its button."* This bug may be that falsifier firing. That is unproven, see Root Cause.
+
+## Root Cause
+
+**Under investigation.** Established from production data (read-only queries, 2026-12-29):
+
+| Call | Answered (UTC) | Caller's last join | Ended | After caller's join | Reason |
+|---|---|---|---|---|---|
+| `6685a017…` | 09:02:55 | 09:03:23 (rejoin, see below) | 09:10:40 | 7 m 17 s | `hung_up` |
+| `dfb4e337…` | 09:10:56 | 09:10:59 | 09:18:13 | 7 m 14 s | `hung_up` |
+
+- **A device sent it, not the server's check.** The sweep (`chat_call_sweep`, cron `* * * * *`) last saw both people at 09:10:03 and 09:18:02. Both ends fall between two sweep runs. The sweep's own `hung_up` endings need both people gone for 2 minutes, or one person alone for 5 minutes (`chat_call_sweep_call`). Neither applies: `chat_call_seen.gone_at` is null for both people in both calls.
+- **No limit was hit.** `ends_at` was 3 hours after the start. Client limits: `CALL_MAX_MS` is 30 min, `HIDDEN_MAX_MS` is 2 min while the page is hidden. Neither is 7 minutes, and each ends with its own reason, not `hung_up`.
+- **Both people were on Android.** 4 of the day's 5 Mixpanel `call_quality` events are `$os: Android, $browser: Chrome` (the fifth is a 16 s session on Mac OS X). The 4 match these calls by duration: caller 436 s and 434 s, partner 463 s and 427 s. Whether each person used the store app's WebView or the Chrome browser **cannot be told**, because no event or row records it.
+- **Connection.** Caller: 0 s weak, 65–75 ms round trip. Partner: 30 s and 15 s weak, 327 and 634 ms round trip.
+- **Rejoin.** In the first call the caller's connection dropped about 25 s after answering. A second `chat_call_seen` row joined at 09:03:23 under the same login session. The founder: *"on my side first was connected, then i disconnected."* The partner did not drop.
+- **Timing lean.** Both ends are about 7 m 15 s after the **caller's** join. The partner's join differs (7 m 43 s in the first call). That slightly favours the caller's device as the sender. It is a lean, not evidence.
+
+**Why it cannot be read from the data.** `chat_call_respond('hang_up')` ends the call with `_chat_call_end(c.id, 'hung_up')` and keeps no record of who sent it or why. The app has eleven `hang_up` send sites. Several of them wait until the page is shown before sending (`whenVisible`, `untilShown`):
+
+- `src/app/contexts/use-direct-leave.ts:173`: the red button, a switch, and Android/headset `callEndedBySystem` (P1949, via `use-after-leave.ts:202`)
+- `src/app/contexts/use-outgoing-timers.ts:60, 96`: a call left to a newer ring; the caller's ring deadline
+- `src/app/contexts/use-incoming-call.ts:231`: an Accept that lost or was dropped
+- `src/app/contexts/use-call-unload.ts:84`, `direct-call-shared.ts:254`: page close or sign-out with a call owed
+- `src/app/contexts/direct-call-shared.ts:280, 282, 331`, `use-direct-call-flow.ts:245, 258`: owed hang-ups and their retries
+
+**Hypotheses to test in `/reproduce`:**
+
+- **H1 (P1949):** one phone's Android Telecom connection (`CallConnection.onDisconnect`) fired `callEndedBySystem`, which now ends the call for both. This requires that phone to be in the store app. *Cheapest disproof:* the new hang-up path record (below) shows a different path, or both people were in Chrome.
+- **H2:** an owed or retried hang-up from an earlier state, such as the first call's drop and rejoin, was sent when the page became visible. *Cheapest disproof:* the path record, plus a 10-minute call with no drop.
+- **H3:** something on a roughly 7-minute clock (a token renewal, a ring or ring-deadline timer that was not cleared after answering) reaches a hang-up site. *Cheapest disproof:* a 10-minute two-phone call with no drop that does not end.
+
+## Invariants
+
+- A page close or a lost connection only leaves a one-to-one call; it never ends it for both (P1920 D2, decisions.md 2026-12-25).
+- Call telemetry carries numbers and named paths only: no names, chat ids, call ids or content (P1862, `use-report-call-quality.ts`).
+- A hidden tab makes no background requests (`docs/technical/metered-services.md` rule 3). Recording why a hang-up was sent rides on the hang-up request that already goes out. It adds no request of its own.
+
+## Reproduction Steps
+
+1. Two Android phones, each signed in to a production test account: one in the store app (1.6), one in Chrome. Repeat with both in Chrome and with both in the app.
+2. Phone A opens a one-to-one chat with B and presses **Video call**. B answers.
+3. Both keep the call screen in the foreground. Turn on transcription on A, as in the incident. Enter full screen at least once.
+4. Wait 10 minutes without touching the end buttons.
+5. Observe: the call ends for both at about 7 m 15 s (incident), or it keeps going.
+
+**Reproduction rate:** 2 of 2 calls on 2026-12-29. Not yet reproduced on demand.
+
+## Expected Behavior
+
+A one-to-one call goes on until a person ends it or a stated limit is reached. When it ends, the record says which device ended it and by which path. A later report like this one can then be answered from data instead of guesses.
+
+[FOUNDER DECISION: if the cause is Android or a headset sending a hang-up nobody pressed (H1), should that still end the call for both (P1949 as decided), or should a system hang-up that nobody pressed only leave?]
+
+## Actual Behavior
+
+Both calls ended for both people at about 7 m 15 s, recorded as `hung_up`, with nobody pressing anything. The founder *"just saw it ended"*. The partner was mid-sentence.
+
+## Additional scope (founder, 2026-12-29)
+
+The partner said the founder was *"not loud enough"*, even when the founder spoke into the phone's own microphone. Nothing measures sent loudness, so the report cannot be checked. Add the sent microphone level to `call_quality`. Do not change audio processing on this evidence; the same goes for P1942's raw microphone in the app with a headset.
+
+## Affected Files
+
+- `supabase/migrations/…_p1892_meeting_hours.sql`, `chat_call_respond`: `hang_up` keeps no sender or path (latest definition; a new migration replaces it)
+- the eleven `hang_up` send sites listed in Root Cause: each must name its path
+- `src/app/contexts/use-after-leave.ts:202`, `call-provider.tsx` (`useStoreAppCall`'s `leave`): the P1949 path
+- `android/app/android/app/src/main/java/com/claritypledge/app/CallConnection.java`: `onDisconnect` / `onAbort`
+- `src/app/contexts/use-report-call-quality.ts`, `src/lib/calls/call-quality-record.ts`: sent audio level
+- `src/lib/mixpanel.ts`: no app-versus-browser marker
+
+## Severity
+
+**High.** A one-to-one call, the core of the call feature, ends by itself after about 7 minutes. That happened in 2 of 2 calls between real people, and there is no workaround but calling again.
+
+## Fix Approach
+
+1. **Record, then reproduce.**
+   - Server: `chat_call_respond` takes an optional named path (`button`, `system`, `switch`, `page_close`, `sign_out`, `ring_left`, `ring_deadline`, `accept_lost`, `retry`) and stores the sender's user id and that path with the end. Use new nullable columns on `chat_calls`. Old clients send no path, and the end still works.
+   - Each send site passes its path.
+   - Client: a Mixpanel super-property for app versus browser (`isStoreApp()`), plus the sent microphone level in `call_quality`.
+2. Ship the recording, then run the 10-minute two-phone reproduction.
+3. Fix the path the record names. If it is H1, the founder decision above comes first.
+
+Before writing, grep `docs/decisions.md` for any metered-services decision that would cover a path field on an existing request. Rule 3's sixth exception covers the press itself.
+
+## Acceptance Criteria
+
+- [ ] After any one-to-one call ends by a hang-up, an operator can read from production data which person's device sent it and by which path (button, system or headset, page close, …)
+- [ ] Every `call_quality` event says whether it came from the store app or a browser, and includes the sent microphone level
+- [ ] A 10-minute one-to-one video call between two Android phones (app↔Chrome and Chrome↔Chrome), with transcription on and full screen entered, keeps going until a person ends it
+- [ ] The red button still ends a one-to-one for both; a page close still only leaves (P1920)
+- [ ] Regression test reproduces the confirmed path and passes after the fix
+- [ ] No console errors in the call flow
