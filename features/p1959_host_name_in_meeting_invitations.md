@@ -1,10 +1,13 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 485
 severity: medium
 workstream: clarity-chat
 date_reported: 2026-12-29
+date_resolved: 2026-12-29
+root_cause: "The host's name had its own older clean-up instead of the shared one"
+resolution: "The host's name goes through safeText(), like the meeting's name; the older routine is gone"
 created_date: 2026-12-29
 drafted_by: opus
 exec_model: opus
