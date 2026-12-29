@@ -10,8 +10,8 @@ exec_model: sonnet
 exec_effort: medium
 tags: [link-preview, og, profile]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 date_resolved: '2026-12-30'
 root_cause: "A stored picture path beginning with / was written into the picture tags as is, and the description always added its own full stop after the role"
 resolution: "One rule (src/lib/site-image-url.ts) puts the site address in front of a single-slash path where api/og.ts and buildSeoHead write the picture; the description adds a full stop only when the role does not end its own sentence"
