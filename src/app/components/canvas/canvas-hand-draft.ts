@@ -8,15 +8,17 @@
  * point's id is mapped to the draft's own id AT WRITE TIME by reading the draft's points (the same id when it is one of them, else the point with the same words in the same box). An Edit buffer
  * whose point is absent from the draft shows as gone with its text kept (P1614's way).
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { currentVersionsOnly } from '@/app/data/point-versions';
 import { SAVED_CARD_HOLD_MS } from './canvas-new-card-store';
 
 // [FOUNDER DECISION: pending] said when the first hand save finds the canvas already has an open draft (another tab, another base): nothing was made, the text stays.
-export const OPEN_ELSEWHERE_TEXT = 'This canvas already has a draft open somewhere else. Open it, then add your text there.';
+export let OPEN_ELSEWHERE_TEXT = follow(() => t`This canvas already has a draft open somewhere else. Open it, then add your text there.`, (words) => { OPEN_ELSEWHERE_TEXT = words; });
 
 // [FOUNDER DECISION: pending] said when Remove cannot tell which of several same-worded points of the new draft was meant: nothing is removed.
-export const REMOVE_AMBIGUOUS_TEXT = 'This point changed. Try Remove again.';
+export let REMOVE_AMBIGUOUS_TEXT = follow(() => t`This point changed. Try Remove again.`, (words) => { REMOVE_AMBIGUOUS_TEXT = words; });
 
 /**
  * A draft just made for a pending page whose page has not moved onto it yet: a full-box sentence it just said is not stale in that gap (the page still has no draft id of its own). Held for as

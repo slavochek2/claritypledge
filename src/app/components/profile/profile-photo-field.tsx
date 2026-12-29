@@ -2,6 +2,7 @@
  * P1418: the Photo row at the top of Settings. Upload / Change / Remove the user's own photo.
  * Works the same for Google and email users; an uploaded photo is kept across Google sign-ins.
  */
+import { useLanguage } from "@/i18n/use-language";
 import { useRef, useState } from "react";
 import { Loader2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -33,6 +34,7 @@ export function ProfilePhotoField({
   googleAvatarUrl,
   onChanged,
 }: ProfilePhotoFieldProps) {
+  useLanguage();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

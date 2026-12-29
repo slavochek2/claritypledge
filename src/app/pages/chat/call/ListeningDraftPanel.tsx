@@ -4,6 +4,7 @@
  * listen when there is a choice, then what about (optional, D63), then Send at the bottom, the panel's one filled button. Both numbers come after the yes. Round 7, D94: × closes it and forgets the
  * choice (it replaced D46's "× keeps it"); the chat or Your Mirror only hides it (D65). The header has × only, no Back.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -64,6 +65,7 @@ function PartnerChips({ partners, selectedId, onSelect }: {
 
 /** With one other person there is nobody to choose, unless the one picked before has left (D82): then the name is asked. */
 function ListenerSection({ partners, game }: { partners: { id: string; name: string }[]; game: ListeningGameState }) {
+  useLanguage();
   const picked = partners.find((p) => p.id === game.draftPartnerId);
   if (partners.length === 0 || (partners.length === 1 && (picked || !game.draftPartnerId))) return null;
   return (
@@ -85,6 +87,7 @@ function namedTopic(game: ListeningGameState): EligibleRoundTopic | null {
 }
 
 export function ListeningDraftPanel({ conversationId, userId, game, tiles, authorNames, onAsk, onClosePanel, shown = true }: Props) {
+  useLanguage();
   const { topics, loading, failed, retry } = useRoundTopics(conversationId, userId, shown);
   const partners = useMemo(() => {
     const map = new Map<string, string>();

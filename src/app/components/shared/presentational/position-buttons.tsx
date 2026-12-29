@@ -6,6 +6,9 @@
  * every CP call site is unchanged. The Day board (tools/kanban) renders this file directly.
  * Never import product state here: the kanban boundary test follows imports transitively.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useContext, useId, type ReactNode } from 'react';
 import { NarrowColumn, atSm } from './narrow-column';
 import { createPortal } from 'react-dom';
@@ -22,6 +25,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { tapAgainHint } from '@/app/components/shared/intensity-hint';
 
 // 7-point position counts interface
 export interface SevenPointCounts {
@@ -73,20 +77,20 @@ function positionToIntensity(position: PositionType): 'somewhat' | 'default' | '
 function getTooltipText(group: PositionButtonGroup, userPosition: Position): string {
   if (userPosition && getPositionGroup(userPosition) === group) {
     const youLabels: Record<PositionType, string> = {
-      strongly_disagree: 'You strongly disagree',
-      disagree: 'You disagree',
-      somewhat_disagree: 'You somewhat disagree',
-      unsure: "You're unsure",
-      somewhat_agree: 'You somewhat agree',
-      agree: 'You agree',
-      strongly_agree: 'You strongly agree',
+      strongly_disagree: t`You strongly disagree`,
+      disagree: t`You disagree`,
+      somewhat_disagree: t`You somewhat disagree`,
+      unsure: t`You're unsure`,
+      somewhat_agree: t`You somewhat agree`,
+      agree: t`You agree`,
+      strongly_agree: t`You strongly agree`,
     };
     return youLabels[userPosition];
   }
   const defaults: Record<PositionButtonGroup, string> = {
-    disagree: 'Disagree',
-    unsure: 'Unsure',
-    agree: 'Agree',
+    disagree: t`Disagree`,
+    unsure: t`Unsure`,
+    agree: t`Agree`,
   };
   return defaults[group];
 }
@@ -172,6 +176,7 @@ const LEARNED: IntensityAdapter = {
 const ICON_ONLY_THRESHOLD = 270;
 
 export function PositionButtons({ userPosition, counts, onPositionClick, compact = false, narrow = false, disabled = false, onClear, size = 'default', controlledOpenGroup, intensityHint = true, intensity = LEARNED, onEvent, renderTutorial, portalContainer, menuLimit }: PositionButtonsProps) {
+  useLanguage();
   const {
     readLearned: readIntensityLearned,
     writeLearned: writeIntensityLearned,
@@ -480,11 +485,11 @@ export function PositionButtons({ userPosition, counts, onPositionClick, compact
             type="button"
             onClick={() => setTutorialOpen('hint-help')}
             className="-ml-2 min-w-8 min-h-8 flex items-center justify-center rounded-full text-blue-600 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-            aria-label="Show the intensity tutorial"
+            aria-label={t`Show the intensity tutorial`}
           >
             <HelpCircle className="w-4 h-4" aria-hidden="true" />
           </button>}
-          <span role="status">Tap again if you {hintGroup} only Somewhat, or Strongly</span>
+          <span role="status">{tapAgainHint(hintGroup)}</span>
         </div>
       )}
       {tutorialOpen && renderTutorial?.({ trigger: tutorialOpen, onClose: closeTutorial })}
@@ -506,7 +511,7 @@ export function PositionButtons({ userPosition, counts, onPositionClick, compact
             position: 'absolute',
           }}
           role="listbox"
-          aria-label={`${BUTTON_GROUPS[openDropdown].label} options`}
+          aria-label={t`${BUTTON_GROUPS[openDropdown].label} options`}
         >
           {BUTTON_GROUPS[openDropdown].positions.length > 1 && BUTTON_GROUPS[openDropdown].positions.map((pos) => {
             const isSelected = userPosition === pos;
@@ -539,7 +544,7 @@ export function PositionButtons({ userPosition, counts, onPositionClick, compact
               style={{ minHeight: 40 }}
             >
               <Trash2 className="h-3.5 w-3.5 flex-shrink-0" />
-              <span>Clear position</span>
+              <span><Trans>Clear position</Trans></span>
             </button>
           )}
         </div>,

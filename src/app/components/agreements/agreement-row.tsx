@@ -4,6 +4,10 @@
  * Shows partner name, status badge, seal date, duration, and display ID.
  */
 
+import { uiLocale } from '@/i18n/format';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { plural, t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -27,13 +31,13 @@ export interface AgreementRowProps {
 
 function getPartnerName(agreement: ClarityAgreement, currentProfileId: string): string {
   if (agreement.creatorProfileId === currentProfileId) {
-    return agreement.partner?.name ?? agreement.partnerDisplayName ?? 'Invited party';
+    return agreement.partner?.name ?? agreement.partnerDisplayName ?? t`Invited party`;
   }
-  return agreement.creator?.name ?? 'Unknown';
+  return agreement.creator?.name ?? t`Unknown`;
 }
 
 function formatSealDate(isoDate: string): string {
-  return new Date(isoDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' });
+  return new Date(isoDate).toLocaleDateString(uiLocale('en-GB'), { day: '2-digit', month: 'short', year: '2-digit' });
 }
 
 function getDurationLabel(isoDate: string): string {
@@ -43,10 +47,10 @@ function getDurationLabel(isoDate: string): string {
   const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
   if (diffDays < 30) {
-    return `${diffDays} day${diffDays !== 1 ? 's' : ''} active`;
+    return plural(diffDays, { one: '# day active', other: '# days active' });
   }
   const months = Math.floor(diffDays / 30);
-  return `${months} month${months !== 1 ? 's' : ''} active`;
+  return plural(months, { one: '# month active', other: '# months active' });
 }
 
 // ─── Status badge ─────────────────────────────────────────────────────────────
@@ -55,21 +59,21 @@ function StatusBadge({ status }: { status: ClarityAgreement['status'] }) {
   if (status === 'active') {
     return (
       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-        Active
+        <Trans>Active</Trans>
       </span>
     );
   }
   if (status === 'pending') {
     return (
       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
-        Pending
+        <Trans>Pending</Trans>
       </span>
     );
   }
   // terminated / declined / expired
   return (
     <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-500">
-      Terminated
+      <Trans>Terminated</Trans>
     </span>
   );
 }
@@ -80,13 +84,13 @@ function subLabel(agreement: ClarityAgreement): string {
   const { status, partnerSignedAt, terminatedAt, createdAt } = agreement;
 
   if (status === 'active' && partnerSignedAt) {
-    return `Sealed ${formatSealDate(partnerSignedAt)} · ${getDurationLabel(partnerSignedAt)}`;
+    return t`Sealed ${formatSealDate(partnerSignedAt)} · ${getDurationLabel(partnerSignedAt)}`;
   }
   if (status === 'pending') {
-    return `Invited ${formatSealDate(createdAt)}`;
+    return t`Invited ${formatSealDate(createdAt)}`;
   }
   if (terminatedAt) {
-    return `Terminated ${formatSealDate(terminatedAt)}`;
+    return t`Terminated ${formatSealDate(terminatedAt)}`;
   }
   return '';
 }
@@ -94,6 +98,7 @@ function subLabel(agreement: ClarityAgreement): string {
 // ─── Inline resend button (pending rows, owner only) ──────────────────────────
 
 function ResendButton({ agreementId }: { agreementId: string }) {
+  useLanguage();
   const resendKey = `clarity-resend-${agreementId}`;
   const [cooldownStart] = useState<number | null>(() => {
     const stored = localStorage.getItem(resendKey);
@@ -112,7 +117,7 @@ function ResendButton({ agreementId }: { agreementId: string }) {
     e.stopPropagation();
     if (isResending) return;
     if (isOnCooldown) {
-      toast.info(`Already resent — can send again in ${remainingHours}h`);
+      toast.info(t`Already resent — can send again in ${remainingHours}h`);
       return;
     }
 
@@ -123,12 +128,12 @@ function ResendButton({ agreementId }: { agreementId: string }) {
         const now = Date.now();
         setSentAt(now);
         localStorage.setItem(resendKey, new Date(now).toISOString());
-        toast.success('Invitation resent.');
+        toast.success(t`Invitation resent.`);
       } else {
-        toast.error('Failed to resend. Try again.');
+        toast.error(t`Failed to resend. Try again.`);
       }
     } catch {
-      toast.error('Failed to resend. Try again.');
+      toast.error(t`Failed to resend. Try again.`);
     } finally {
       setIsResending(false);
     }
@@ -140,7 +145,7 @@ function ResendButton({ agreementId }: { agreementId: string }) {
       disabled={isResending}
       className="text-xs px-2.5 py-1 rounded-md border border-input text-muted-foreground hover:bg-muted disabled:opacity-50 flex-shrink-0 min-h-[32px]"
     >
-      {isResending ? '...' : 'Resend'}
+      {isResending ? '...' : t`Resend`}
     </button>
   );
 }
@@ -153,7 +158,7 @@ function RevokeTrigger({ onClick }: { onClick: (e: React.MouseEvent) => void }) 
       onClick={onClick}
       className="text-xs px-2.5 py-1 rounded-md border border-input text-muted-foreground hover:bg-muted flex-shrink-0 min-h-[32px]"
     >
-      Revoke
+      <Trans>Revoke</Trans>
     </button>
   );
 }
@@ -161,6 +166,7 @@ function RevokeTrigger({ onClick }: { onClick: (e: React.MouseEvent) => void }) 
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function AgreementRow({ agreement, currentProfileId, resendable, cancelable, onCancelled, onClick }: AgreementRowProps) {
+  useLanguage();
   const partnerName = getPartnerName(agreement, currentProfileId);
   const isTerminated =
     agreement.status === 'terminated' ||
@@ -184,14 +190,14 @@ export function AgreementRow({ agreement, currentProfileId, resendable, cancelab
     try {
       const ok = await agreementsService.cancelInvitation(agreement.id);
       if (ok) {
-        toast.success('Invitation cancelled.');
+        toast.success(t`Invitation cancelled.`);
         setRevokeOpen(false);
         onCancelled?.(agreement.id);
       } else {
-        toast.error('Failed to cancel. Try again.');
+        toast.error(t`Failed to cancel. Try again.`);
       }
     } catch {
-      toast.error('Failed to cancel. Try again.');
+      toast.error(t`Failed to cancel. Try again.`);
     } finally {
       setIsCancelling(false);
     }
@@ -226,7 +232,7 @@ export function AgreementRow({ agreement, currentProfileId, resendable, cancelab
   return (
     <li>
       {isPending ? (
-        <div className="rounded-lg" aria-label={`Pending invitation for ${partnerName}`}>
+        <div className="rounded-lg" aria-label={t`Pending invitation for ${partnerName}`}>
           {rowContent}
         </div>
       ) : (
@@ -234,7 +240,7 @@ export function AgreementRow({ agreement, currentProfileId, resendable, cancelab
           to={`/agreements/${agreement.id}`}
           onClick={onClick}
           className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-lg"
-          aria-label={`Agreement with ${partnerName}`}
+          aria-label={t`Agreement with ${partnerName}`}
         >
           {rowContent}
         </Link>
@@ -244,10 +250,10 @@ export function AgreementRow({ agreement, currentProfileId, resendable, cancelab
         <ConfirmDialog
           open={revokeOpen}
           onOpenChange={setRevokeOpen}
-          title="Revoke invitation?"
-          description={`${partnerName} will no longer be able to accept this invite.`}
-          confirmLabel="Revoke"
-          cancelLabel="Keep"
+          title={t`Revoke invitation?`}
+          description={t`${partnerName} will no longer be able to accept this invite.`}
+          confirmLabel={t`Revoke`}
+          cancelLabel={t`Keep`}
           variant="destructive"
           onConfirm={handleRevokeConfirm}
           isLoading={isCancelling}

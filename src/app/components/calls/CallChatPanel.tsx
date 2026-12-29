@@ -4,6 +4,9 @@
  * "Meeting chat" and "Your Mirror". The choice before a request, a round's thread and Points stand in its place. D57: Your
  * Mirror, once seen, stays mounted behind the other tab, so its open thread and typed text are there again.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Suspense, lazy, useEffect, useRef, useState, type KeyboardEvent, type ComponentProps, type RefObject } from 'react';
 import { useBackBesideTabs } from './room/use-back-beside-tabs';
 import { ThreadBackArrow } from './room/ThreadBackArrow';
@@ -72,6 +75,7 @@ function ChatPanelHead(props: HeadProps) {
 }
 
 function ChatPanelTopRow({ tab, onTab, withMirror, onOpenPoints, onBack, onBackUnder, onClose }: HeadProps) {
+  useLanguage();
   const { listRef, beside } = useBackBesideTabs(Boolean(onBack && withMirror), onBackUnder);
   return (
     <div className="flex h-12 shrink-0 items-center gap-1 border-b px-2">
@@ -85,14 +89,14 @@ function ChatPanelTopRow({ tab, onTab, withMirror, onOpenPoints, onBack, onBackU
       {onOpenPoints && tab === 'chat' && (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <button type="button" data-testid="call-panel-more" aria-label="Chat options" title="Chat options" className={HEAD_BTN}>
+            <button type="button" data-testid="call-panel-more" aria-label={t`Chat options`} title={t`Chat options`} className={HEAD_BTN}>
               <MoreVertical className="h-4 w-4" aria-hidden="true" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="z-[70]">
             <DropdownMenuItem data-testid="call-panel-points-item" className="min-h-10 gap-2" onSelect={onOpenPoints}>
               <Sparkles className="h-4 w-4" aria-hidden="true" />
-              <span>Points</span>
+              <span><Trans>Points</Trans></span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -213,6 +217,7 @@ function useMountedRound(shown: string | null, ownRoundRoot: string | null): str
 
 /** Your Mirror's own part of the panel: one that failed to load does not stop the chat, nor the next thread. */
 function MirrorPart({ call, mirror, shown, transcribe, trayHasClarify, backUnder }: { call: string; mirror: CallMirror; shown: boolean; transcribe: TranscribeAction | null; trayHasClarify: boolean; backUnder: boolean }) {
+  useLanguage();
   return (
     <div className={shown ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
       <CallPartBoundary key={`${call}:${mirror.rootId ?? 'mirror'}`} part="chat-panel" fallback={<CallPanelFailed text={CALL_SCREEN_COPY.chatNotLoaded} />}>
@@ -225,6 +230,7 @@ function MirrorPart({ call, mirror, shown, transcribe, trayHasClarify, backUnder
 /** D65: the choice before a request. The chat or Your Mirror hides it and it stays mounted, so a point found by searching,
  *  and what was typed, are there when you come back. */
 function DraftPart({ on, call, shown, listening, onAsk, ...draft }: Omit<ComponentProps<typeof ListeningDraftPanel>, 'game' | 'onAsk'> & { on: boolean; call: string; shown: boolean; listening?: ListeningGameState; onAsk?: (partnerId: string, topic: AskTopic) => void }) {
+  useLanguage();
   if (!on || !listening?.drafting) return null;
   return (
     <div className={shown ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
@@ -238,13 +244,14 @@ function DraftPart({ on, call, shown, listening, onAsk, ...draft }: Omit<Compone
 }
 
 function PointsHead({ onBack, onClose }: { onBack: () => void; onClose: () => void }) {
+  useLanguage();
   return (
     <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-2.5" data-testid="call-points-header">
       <button type="button" data-testid="call-points-back" onClick={onBack} className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         <span>{LISTENING_GAME_UI.backToChat}</span>
       </button>
-      <span className="truncate text-sm font-semibold">Points</span>
+      <span className="truncate text-sm font-semibold"><Trans>Points</Trans></span>
       <button type="button" aria-label={CALL_SCREEN_COPY.closeChat} title={CALL_SCREEN_COPY.closeChat} onClick={onClose} className={HEAD_BTN}>
         <X className="h-5 w-5" aria-hidden="true" />
       </button>
@@ -354,6 +361,7 @@ export function CallChatPanel({
   /** P1777: the people list is over it; the panel stays mounted (a round keeps its state) but is not on screen. */
   covered?: boolean;
 }) {
+  useLanguage();
   const aside = useRef<HTMLElement>(null);
   const [showPoints, setShowPoints] = useState(false);
   useEffect(() => { setShowPoints(false); }, [model.conversationId]);

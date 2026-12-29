@@ -3,6 +3,8 @@
  * @description P1529 UAT round 2: a canvas started from an event's preparation says so, in one short line, with a back arrow to the preparation.
  * Blue like the room's Transcribe bar (room-capture-bar.tsx); never a second primary. Wording is DRAFT: [FOUNDER DECISION: copy, proposed].
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { PrepStep } from '@/lib/canvas-hrefs';
@@ -10,7 +12,8 @@ import { usePreparationStep } from './use-preparation-return';
 
 /** `step`: the preparation's real step and length when the navigation state carried them; without them the line names no number. */
 export function PreparationBanner({ to, step }: { to: string; step?: PrepStep | null }) {
-  return <BackBanner to={to} ariaLabel="Back to preparation" testId="preparation-banner" line={step ? `Step ${step.step} of ${step.total} · Publish, then share` : 'Your Clarity Canvas · Publish, then share'} />;
+  useLanguage();
+  return <BackBanner to={to} ariaLabel={t`Back to preparation`} testId="preparation-banner" line={step ? t`Step ${step.step} of ${step.total} · Publish, then share` : t`Your Clarity Canvas · Publish, then share`} />;
 }
 
 /** One blue row: a back arrow on the left and one line. The preparation banner is this row. */

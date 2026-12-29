@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useMemo } from 'react';
 import { copyToClipboard } from '@/lib/utils';
 import { analytics } from '@/lib/mixpanel';
@@ -15,6 +18,23 @@ import { Button } from '@/components/ui/button';
 import { profilePath } from '@/lib/profile-path';
 
 type EmbedPreset = 'collapsed' | 'expanded';
+
+type ShareType = 'story' | 'point' | 'profile' | 'org' | 'event';
+
+const shareLabel = (type: ShareType): string => ({
+  story: t`Share story`, point: t`Share point`, profile: t`Share profile`, org: t`Share org`, event: t`Share event`,
+})[type];
+
+/** What the dialog is for, read out by a screen reader. */
+const shareHow = (type: ShareType, embed: boolean): string => (embed
+  ? {
+      story: t`Copy a link or embed code to share this story`, point: t`Copy a link or embed code to share this point`, profile: t`Copy a link or embed code to share this profile`,
+      org: t`Copy a link or embed code to share this org`, event: t`Copy a link or embed code to share this event`,
+    }
+  : {
+      story: t`Copy a link to share this story`, point: t`Copy a link to share this point`, profile: t`Copy a link to share this profile`,
+      org: t`Copy a link to share this org`, event: t`Copy a link to share this event`,
+    })[type];
 
 interface ShareDialogProps {
   open: boolean;
@@ -56,6 +76,7 @@ export function ShareDialog({
   fromUserId,
   onCloseAutoFocus,
 }: ShareDialogProps) {
+  useLanguage();
   const [linkCopied, setLinkCopied] = useState(false);
   const [embedCopied, setEmbedCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
@@ -96,7 +117,7 @@ export function ShareDialog({
   const handleNativeShare = async () => {
     try {
       await navigator.share({
-        title: title || `Share ${type}`,
+        title: title || shareLabel(type),
         text: description,
         url,
       });
@@ -106,14 +127,14 @@ export function ShareDialog({
   };
 
   const dialogTitle = type === 'profile'
-    ? 'Share profile'
+    ? t`Share profile`
     : type === 'story'
-      ? 'Share story'
+      ? t`Share story`
       : type === 'org'
-        ? 'Invite new members'
+        ? t`Invite new members`
         : type === 'event'
-          ? 'Invite friends'
-          : 'Share point';
+          ? t`Invite friends`
+          : t`Share point`;
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => {
@@ -128,7 +149,7 @@ export function ShareDialog({
         <DialogHeader>
           <DialogTitle>{dialogTitle}</DialogTitle>
           <DialogDescription className="sr-only">
-            {showEmbedOption ? `Copy a link or embed code to share this ${type}` : `Copy a link to share this ${type}`}
+            {shareHow(type, !!showEmbedOption)}
           </DialogDescription>
         </DialogHeader>
 
@@ -137,7 +158,7 @@ export function ShareDialog({
           <div>
             <div className="flex items-center gap-1.5 mb-1.5 text-sm font-medium text-gray-700">
               <Link2 size={14} />
-              Link
+              <Trans>Link</Trans>
             </div>
             <div className="flex items-stretch bg-gray-100 rounded-lg overflow-hidden">
               {/* max-h-40 (not max-h-24, matching the embed box below): an org invite
@@ -156,7 +177,7 @@ export function ShareDialog({
                     ? 'bg-green-100 text-green-700'
                     : 'bg-gray-50 text-gray-500 hover:bg-gray-200 hover:text-gray-700'
                 }`}
-                aria-label={linkCopied ? 'Copied' : 'Copy link'}
+                aria-label={linkCopied ? t`Copied` : t`Copy link`}
               >
                 {linkCopied ? <Check size={18} /> : <Copy size={18} />}
               </button>
@@ -172,7 +193,7 @@ export function ShareDialog({
               data-testid="share-dialog-qr-toggle"
             >
               <QrCode size={16} />
-              {showQr ? 'Hide QR code' : 'Show QR code'}
+              {showQr ? t`Hide QR code` : t`Show QR code`}
             </button>
             {showQr && (
               <div className="mt-2 flex justify-center rounded-lg border border-border bg-white p-4" data-testid="share-dialog-qr">
@@ -187,7 +208,7 @@ export function ShareDialog({
                 className="w-full mt-2"
               >
                 <Share2 className="w-4 h-4 mr-2" />
-                Share...
+                <Trans>Share...</Trans>
               </Button>
             )}
           </div>
@@ -197,7 +218,7 @@ export function ShareDialog({
             <div>
               <div className="flex items-center gap-1.5 mb-1.5 text-sm font-medium text-gray-700">
                 <Code size={14} />
-                {'</>'} Embed
+                {'</>'} <Trans>Embed</Trans>
               </div>
               <div className="flex items-stretch bg-gray-100 rounded-lg overflow-hidden">
                 <div className="flex-1 p-3 text-sm text-gray-600 font-mono overflow-x-auto max-h-24">
@@ -210,7 +231,7 @@ export function ShareDialog({
                       ? 'bg-green-100 text-green-700'
                       : 'bg-gray-50 text-gray-500 hover:bg-gray-200 hover:text-gray-700'
                   }`}
-                  aria-label={embedCopied ? 'Copied' : 'Copy embed code'}
+                  aria-label={embedCopied ? t`Copied` : t`Copy embed code`}
                 >
                   {embedCopied ? <Check size={18} /> : <Copy size={18} />}
                 </button>
@@ -218,7 +239,7 @@ export function ShareDialog({
 
               {/* Preset row: Collapsed / Expanded */}
               <div className="mt-2">
-                <span className="text-xs text-gray-500">Linked content:</span>
+                <span className="text-xs text-gray-500"><Trans>Linked content:</Trans></span>
                 <div className="flex gap-1 mt-1 p-1 bg-gray-100 rounded-lg">
                   <button
                     onClick={() => { setEmbedPreset('collapsed'); setEmbedCopied(false); }}
@@ -228,7 +249,7 @@ export function ShareDialog({
                         : 'text-gray-600 hover:text-gray-900'
                     }`}
                   >
-                    Collapsed
+                    <Trans>Collapsed</Trans>
                   </button>
                   <button
                     onClick={() => { setEmbedPreset('expanded'); setEmbedCopied(false); }}
@@ -238,7 +259,7 @@ export function ShareDialog({
                         : 'text-gray-600 hover:text-gray-900'
                     }`}
                   >
-                    Expanded
+                    <Trans>Expanded</Trans>
                   </button>
                 </div>
               </div>
@@ -289,6 +310,7 @@ interface ShareButtonProps {
  * Drop-in replacement for ShareDropdown
  */
 export function ShareButton({ type, id, url, className, title, description, fromUserId, surface }: ShareButtonProps) {
+  useLanguage();
   const [open, setOpen] = useState(false);
 
   const getShareUrl = () => {
@@ -304,7 +326,7 @@ export function ShareButton({ type, id, url, className, title, description, from
 
   return (
     <>
-      <MobileTooltip content={`Share ${type}`}>
+      <MobileTooltip content={type === 'point' ? t`Share point` : type === 'profile' ? t`Share profile` : t`Share story`}>
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -315,7 +337,7 @@ export function ShareButton({ type, id, url, className, title, description, from
             setOpen(true);
           }}
           className={className || "p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors"}
-          aria-label={`Share ${type}`}
+          aria-label={shareLabel(type)}
         >
           <Share2 className="w-4 h-4" />
         </button>

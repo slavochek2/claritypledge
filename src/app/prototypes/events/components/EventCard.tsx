@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Link } from 'react-router-dom';
 import { MapPin, Video, Calendar, CheckCircle2, Crown, Ban } from 'lucide-react';
 import type { EventWithHost } from '@/app/types';
@@ -19,6 +22,8 @@ interface EventCardProps {
 }
 
 export function EventCard({ event, isLoggedIn = false, userId, isUserGoing = false, linkPrefix = '/events', bannerLoading = 'lazy' }: EventCardProps) {
+  useLanguage();
+  const going = displayGoingCount(event);
   const eventDate = new Date(event.datetime);
   const userIsHost = isLoggedIn && !!userId && event.hostId === userId;
   const isCancelled = event.status === 'cancelled';
@@ -63,7 +68,7 @@ export function EventCard({ event, isLoggedIn = false, userId, isUserGoing = fal
                 : 'bg-green-50 text-green-700 border border-green-200'
             }`}>
               <Crown className="w-3 h-3" />
-              {isCancelled ? 'You Were Hosting' : isPast ? 'You Hosted' : "You're Hosting"}
+              {isCancelled ? t`You Were Hosting` : isPast ? t`You Hosted` : t`You're Hosting`}
             </span>
           )}
           {isUserGoing && !userIsHost && (
@@ -73,7 +78,7 @@ export function EventCard({ event, isLoggedIn = false, userId, isUserGoing = fal
                 : 'bg-green-50 text-green-700 border border-green-200'
             }`}>
               <CheckCircle2 className="w-3 h-3" />
-              {isCancelled ? 'You Were Going' : isPast ? 'You Went' : "You're Going"}
+              {isCancelled ? t`You Were Going` : isPast ? t`You Went` : t`You're Going`}
             </span>
           )}
           {/* P1603: only the host and the registered ever receive a hidden event in a list */}
@@ -82,7 +87,7 @@ export function EventCard({ event, isLoggedIn = false, userId, isUserGoing = fal
           {isCancelled && (
             <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-red-50 text-red-700 border border-red-200 flex items-center gap-1">
               <Ban className="w-3 h-3" />
-              Cancelled
+              <Trans>Cancelled</Trans>
             </span>
           )}
         </div>
@@ -93,7 +98,7 @@ export function EventCard({ event, isLoggedIn = false, userId, isUserGoing = fal
         {/* Time */}
         <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
           <Calendar className="w-4 h-4" />
-          <span>{formatDateShort(eventDate)} at {formatTime(eventDate)}</span>
+          <span><Trans>{formatDateShort(eventDate)} at {formatTime(eventDate)}</Trans></span>
         </div>
 
         {/* Title */}
@@ -103,7 +108,7 @@ export function EventCard({ event, isLoggedIn = false, userId, isUserGoing = fal
 
         {/* Host */}
         <p className="text-sm text-muted-foreground mb-2">
-          By {event.hostName}
+          <Trans>By {event.hostName}</Trans>
         </p>
 
         {/* Location */}
@@ -124,11 +129,11 @@ export function EventCard({ event, isLoggedIn = false, userId, isUserGoing = fal
             )}
             {/* The host counts as going (founder, 2026-09-29) — display only; see event-going.ts. */}
             <span className="text-sm text-muted-foreground">
-              {displayGoingCount(event)} {
+              {
                 /* Cancelled first: a cancelled event never ran, past or not — it reads "were
                    going", never "attended" (and adds no host; see event-going.ts). */
-                event.status === 'cancelled' ? 'were going' :
-                isPast ? 'attended' : 'going'
+                event.status === 'cancelled' ? t`${going} were going` :
+                isPast ? t`${going} attended` : t`${going} going`
               }
             </span>
           </div>

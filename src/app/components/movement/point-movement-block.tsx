@@ -8,6 +8,9 @@
  * `?view=changes` opens Changes; `?filter=` keeps applying to Positions only; the Changes filter is not in the
  * address.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PointPositionsBlock } from '@/app/components/social/point-positions-block';
@@ -41,8 +44,8 @@ export function MovementViewLine({ view, filter }: { view: View; filter?: ReactN
   return (
     <div className="flex min-h-[56px] items-center justify-between gap-2 px-4 pt-3" data-testid="view-line">
       <TabsList>
-        <TabsTrigger value="positions" className="min-h-10">Positions</TabsTrigger>
-        <TabsTrigger value="changes" className="min-h-10">Changes</TabsTrigger>
+        <TabsTrigger value="positions" className="min-h-10"><Trans>Positions</Trans></TabsTrigger>
+        <TabsTrigger value="changes" className="min-h-10"><Trans>Changes</Trans></TabsTrigger>
       </TabsList>
       {view === 'changes' && filter}
     </div>
@@ -53,14 +56,15 @@ export function MovementViewLine({ view, filter }: { view: View; filter?: ReactN
 function ChangesUnavailable({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="space-y-3 p-4 text-center" role="alert" data-testid="changes-error">
-      <p className="text-sm text-muted-foreground">Could not load the changes</p>
-      <Button variant="outline" className="min-h-11 rounded-full" onClick={onRetry}>Try again</Button>
+      <p className="text-sm text-muted-foreground"><Trans>Could not load the changes</Trans></p>
+      <Button variant="outline" className="min-h-11 rounded-full" onClick={onRetry}><Trans>Try again</Trans></Button>
     </div>
   );
 }
 
 /** The arrows of each story linked to this point, for the "1 story" pills of the Positions view. */
 function useStoryArrows(data: PointMovementRows | undefined, pointId: string) {
+  const language = useLanguage();
   return useMemo(() => {
     if (!data) return null;
     const movements = storyMovements({
@@ -71,12 +75,14 @@ function useStoryArrows(data: PointMovementRows | undefined, pointId: string) {
       current: data.current,
       agentIds: data.agentIds,
     });
-    const authorOf = new Map(data.stories.map(s => [s.id, data.people.get(s.authorId)?.name ?? 'Someone']));
+    const authorOf = new Map(data.stories.map(s => [s.id, data.people.get(s.authorId)?.name]));
     return (storyId: string) => {
       const arrows = arrowsOn(movements.get(storyId), pointId);
-      return arrows ? { arrows, authorName: authorOf.get(storyId) ?? 'Someone' } : null;
+      return arrows ? { arrows, authorName: authorOf.get(storyId) ?? t`Someone` } : null;
     };
-  }, [data, pointId]);
+    // `language`: the fallback name is read through this function, so a change must hand callers a new one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, pointId, language]);
 }
 
 function useViewParam(enabled: boolean): [View, (next: View) => void] {
@@ -96,6 +102,7 @@ function useViewParam(enabled: boolean): [View, (next: View) => void] {
 type BlockProps = ComponentProps<typeof PointPositionsBlock>;
 
 export function PointPositionsWithChanges({ point, signedIn, ...block }: BlockProps & { point: MovementPoint; signedIn: boolean }) {
+  useLanguage();
   const canChange = readsAllHistory(point, block.viewerId);
   // Only where every holder's history is readable: elsewhere the arrows would count part of the people.
   const movement = usePointMovement(point.id, block.viewerId, JSON.stringify(block.counts), canChange);
@@ -150,6 +157,7 @@ export function PointPositionsWithChanges({ point, signedIn, ...block }: BlockPr
  * differs from their current one and the viewer can read every holder's history. Otherwise today's row, as is.
  */
 export function PointCardSpread({ point, viewer, counts }: { point: MovementPoint; viewer?: { id: string } | null; counts: LevelCounts }) {
+  useLanguage();
   const viewerId = viewer?.id;
   const movement = usePointMovement(point.id, viewerId, JSON.stringify(counts), readsAllHistory(point, viewerId));
   const shift = useMemo(() => (movement.data ? spreadShift(movement.data.history, movement.data.current) : null), [movement.data]);

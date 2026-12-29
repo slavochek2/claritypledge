@@ -4,6 +4,9 @@
  * A right-hand panel from lg up; the whole screen on a phone. Every chat has threads (P1546: 1:1s
  * and the mirror too); in the mirror, the mirror agent answers inside the thread it was asked in.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useState, type ComponentProps, type ReactNode } from 'react';
 import type { ChatMessage, ChatSummary } from '@/app/data/chat-service';
 import { canvasThreadFlags } from './canvas-thread-flags';
@@ -36,16 +39,17 @@ import { ListeningRoundThreadView } from './call/ListeningRoundThreadView';
 
 /** Why this thread takes no replies, or null. */
 function threadBlockedReason(canSend: boolean, rootDeleted: boolean): string | null {
-  if (!canSend) return 'You cannot send messages in this chat.';
-  return rootDeleted ? "The first message of this thread was deleted, so it can't take new replies." : null;
+  if (!canSend) return t`You cannot send messages in this chat.`;
+  return rootDeleted ? t`The first message of this thread was deleted, so it can't take new replies.` : null;
 }
 
 /** W0: an old canvas-thread address, held back while it resolves to the canvas. */
 function RetiredThread() {
+  useLanguage();
   return (
-    <section aria-label="Thread" data-testid="thread-retired" aria-busy="true" className="flex min-h-0 min-w-0 flex-1 flex-col bg-background px-4 py-6 lg:w-[400px] lg:flex-none lg:border-l xl:w-[440px]">
+    <section aria-label={t`Thread`} data-testid="thread-retired" aria-busy="true" className="flex min-h-0 min-w-0 flex-1 flex-col bg-background px-4 py-6 lg:w-[400px] lg:flex-none lg:border-l xl:w-[440px]">
       <Skeleton className="h-5 w-2/3" />
-      <span className="sr-only">Opening your canvas</span>
+      <span className="sr-only"><Trans>Opening your canvas</Trans></span>
     </section>
   );
 }
@@ -61,6 +65,7 @@ function ThreadFooter({ summary, blockedReason, canvas, draftKey, focusToken, fo
   sendPlain: (body: string | null) => void;
   sendVoice: ComponentProps<typeof Composer>['onVoiceNote'];
 }) {
+  useLanguage();
   const { entries: mentions, load: loadPeople, loading: peopleLoading } = useMentionPeople(summary.conversationId, summary.kind); // P1521
   if (blockedReason) {
     return (
@@ -73,7 +78,7 @@ function ThreadFooter({ summary, blockedReason, canvas, draftKey, focusToken, fo
     <Composer
       waiting={canvas.waiting}
       draftKey={draftKey}
-      placeholder={canvas.replyHint ?? 'Reply in thread'}
+      placeholder={canvas.replyHint ?? t`Reply in thread`}
       focusToken={focusToken}
       autoFocus={focusable}
       onSend={(body) => (canvas.send && body ? canvas.send(body) : sendPlain(body))}
@@ -121,6 +126,7 @@ interface ThreadPanelProps {
 }
 
 export function ThreadPanel({ summary, rootId, highlightId, onClose, onBackToChat, clarifyPanel = false, onClarifyThread, fill = false, onRunActive, focusable = true, headerActions, canvasTitle, panelTitle, workspace, inCallPanel }: ThreadPanelProps) {
+  useLanguage();
   const chat = useChat();
   const conversationId = summary.conversationId;
   const conv = useConversationMessages({ conversationId, threadRootId: rootId });
@@ -250,7 +256,8 @@ function ThreadPanelShell({
   sendVoice: ComponentProps<typeof ThreadFooter>['sendVoice'];
   dialogs: ReactNode;
 }) {
-  const label = isListeningRound ? LISTENING_GAME_UI.roundThreadTitle : 'Thread';
+  useLanguage();
+  const label = isListeningRound ? LISTENING_GAME_UI.roundThreadTitle : t`Thread`;
   return (
     <section aria-label={label} data-testid="thread-panel" className={panelClass}>
       {!isListeningRound && !inCallPanel?.headless && (
@@ -280,12 +287,12 @@ function ThreadPanelShell({
             actions={actions}
             viewerId={viewerId}
             authors={authors}
-            label="Thread messages"
+            label={t`Thread messages`}
             targetId={highlightId}
-            empty={canvasRoot ? null : 'This thread is empty.'}
+            empty={canvasRoot ? null : t`This thread is empty.`}
             top={inCallPanel?.listTop}
             inThread
-            earlierLabel="Load earlier replies"
+            earlierLabel={t`Load earlier replies`}
             {...canvas.list}
             trailing={canvas.trailing}
             after={clarify.after ?? canvas.after}

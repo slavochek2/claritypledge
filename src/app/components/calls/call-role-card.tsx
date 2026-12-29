@@ -9,6 +9,7 @@
  * cards of a pair read alike, and where the longer job does not fit at 12 px both show the role alone.
  * /game keeps the printed card (prep/RoleCards.tsx); this is the call tiles' own variant.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useLayoutEffect, useState, type CSSProperties } from 'react';
 import type { RoleCardId, RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
 import { callRoleCardSide } from './call-stage-listening';
@@ -85,6 +86,7 @@ export function CallRoleCard({ side, place }: { side: RoleCardSide; place: Place
 }
 
 function BesideRoleCard({ side }: { side: RoleCardSide }) {
+  useLanguage();
   const [ref, room] = useRoom<HTMLDivElement>();
   const [look, setLook] = useState<Look>({ size: SMALLEST, line: LINE, roleOnly: false });
   useLayoutEffect(() => {

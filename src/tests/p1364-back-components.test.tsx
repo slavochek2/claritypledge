@@ -10,7 +10,8 @@ import ts from 'typescript';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { FocusHeader } from '@/app/components/layout/focus-header';
-import { BottomBackButton, DEFAULT_BOTTOM_BACK_LABEL } from '@/app/components/layout/bottom-back-button';
+import { BottomBackButton } from '@/app/components/layout/bottom-back-button';
+import { DEFAULT_BOTTOM_BACK_LABEL } from '@/app/components/layout/bottom-back-copy';
 
 function Here() {
   const loc = useLocation();

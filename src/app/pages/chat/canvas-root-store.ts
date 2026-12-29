@@ -242,6 +242,7 @@ async function flush(): Promise<void> {
 
 const withDeadline = <T,>(read: Promise<T>, ms: number): Promise<T> =>
   new Promise<T>((resolve, reject) => {
+    // i18n-ignore: an error the caller catches, never shown
     const t = setTimeout(() => reject(new Error('read deadline')), ms);
     read.then(
       (v) => { clearTimeout(t); resolve(v); },

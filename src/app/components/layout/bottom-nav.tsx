@@ -10,6 +10,9 @@
  * event day a slim "Today's event" strip sits on top of the tabs — the top bar that used to carry
  * both is not rendered in the signed-in shell.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { plural, t } from "@lingui/core/macro";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { CalendarCheckIcon } from "lucide-react";
@@ -54,6 +57,7 @@ function TabBody({ entry, active, children }: { entry: ShellEntry; active: boole
 }
 
 export function BottomNav() {
+  useLanguage();
   const location = useLocation();
   const { showUserMenu, user, hasPledged, isProfilePending } = useNavAuthState();
   const { isLive } = useLiveSession();
@@ -89,13 +93,13 @@ export function BottomNav() {
   const meEntry = byId("profile");
   // Partners lives behind Me, so its pending-invite count rides on this tab.
   const meBadge = byId("partners")?.badge ?? 0;
-  const meLabel = meBadge > 0 ? `You, ${meBadge} pending ${meBadge === 1 ? "invitation" : "invitations"}` : "You";
+  const meLabel = meBadge > 0 ? plural(meBadge, { one: "You, # pending invitation", other: "You, # pending invitations" }) : t`You`;
 
   return (
     <nav
       data-nav="bottom"
       className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-md border-t border-border shadow-sheet pb-[env(safe-area-inset-bottom)]"
-      aria-label="Mobile navigation"
+      aria-label={t`Mobile navigation`}
     >
       {todays && !stripHidden && (
         <Link
@@ -108,7 +112,7 @@ export function BottomNav() {
           }
         >
           <CalendarCheckIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Today's event
+          <Trans>Today's event</Trans>
         </Link>
       )}
       {/* P1593: the install nudge takes the Today's-event slot only when that strip is absent. */}
@@ -149,7 +153,7 @@ export function BottomNav() {
             <span className="relative flex">
               <span className="block h-5 w-5 rounded-full bg-muted" />
             </span>
-            <span className="text-xs leading-none font-normal">You</span>
+            <span className="text-xs leading-none font-normal"><Trans>You</Trans></span>
             <div className="w-1 h-1 rounded-full mt-0.5 bg-transparent" />
           </div>
         ) : (
@@ -165,7 +169,7 @@ export function BottomNav() {
               analytics.track("nav_menu_opened", { trigger: "avatar", device: "mobile" });
             }}
           >
-            <TabBody entry={{ ...meEntry, label: "You", badge: meBadge }} active={meActive}>
+            <TabBody entry={{ ...meEntry, label: t`You`, badge: meBadge }} active={meActive}>
               <GravatarAvatar
                 name={user.name}
                 avatarColor={user.avatarColor}

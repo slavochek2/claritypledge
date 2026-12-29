@@ -6,6 +6,8 @@
  * Split out of chat-mappers.ts, which re-exports all of it.
  */
 
+import { follow, isSameLine } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { displaySystemBody } from './session-thread-title';
 import type { ClarifyStartKind } from './clarify-story-types';
 
@@ -15,7 +17,9 @@ export const KNOWN_CHAT_KINDS = ['dm', 'group', 'event', 'mirror', 'circle'] as 
 export type ChatKind = (typeof KNOWN_CHAT_KINDS)[number];
 
 /** Shown for an author that no longer exists (account erased). */
-export const DELETED_USER_NAME = 'Deleted user';
+export let DELETED_USER_NAME = follow(() => t`Deleted user`, (words) => { DELETED_USER_NAME = words; });
+/** An erased person carries the server's English name, or our own word for a missing one. */
+export const isDeletedUserName = (name: string) => name === 'Deleted user' || isSameLine(name, DELETED_USER_NAME);
 
 /** P1592: the title-only root of a thread the server opens: a round table's thread, or the event's "Outside rounds" thread. */
 export type ChatSystemKind = 'round_thread' | 'outside_rounds' | 'call' | 'call_unread' | 'listening_round' | 'circle_event' | 'breakout_room';

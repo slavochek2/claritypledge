@@ -11,6 +11,10 @@
  *   'terminated' → TerminatedView (muted certificate + history notice)
  */
 
+import { uiLocale } from '@/i18n/format';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
@@ -38,7 +42,7 @@ import { profilePath } from '@/lib/profile-path';
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function formatDate(isoDate: string): string {
-  return new Date(isoDate).toLocaleDateString('en-US', {
+  return new Date(isoDate).toLocaleDateString(uiLocale(), {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
@@ -58,10 +62,11 @@ function resolvePartnerName(
   partnerDisplayName: string | null,
   isPending: boolean,
 ): string {
-  return partner?.name ?? partnerDisplayName ?? (isPending ? 'Invited party' : 'Partner');
+  return partner?.name ?? partnerDisplayName ?? (isPending ? t`Invited party` : t`Partner`);
 }
 
 function MutedCertificate({ agreement }: { agreement: ClarityAgreement }) {
+  useLanguage();
   const partnerName = resolvePartnerName(
     agreement.partner,
     agreement.partnerDisplayName,
@@ -73,11 +78,12 @@ function MutedCertificate({ agreement }: { agreement: ClarityAgreement }) {
         variant="pending"
         displayId={agreement.displayId}
         agreementVersion={agreement.agreementVersion}
-        creatorName={agreement.creator?.name ?? 'Creator'}
+        creatorName={agreement.creator?.name ?? t`Creator`}
         creatorSignedAt={agreement.createdAt}
         partnerName={partnerName}
         partnerSignedAt={agreement.partnerSignedAt}
         termsText={agreement.termsText}
+        translate={{ kind: 'agreement', id: agreement.id }}
         creatorAvatarUrl={agreement.creator?.avatarUrl}
         partnerAvatarUrl={agreement.partner?.avatarUrl}
         creatorProfileUrl={agreement.creator?.slug ? profilePath(agreement.creator.slug) : null}
@@ -102,28 +108,29 @@ function TerminateDialog({
   isTerminating: boolean;
   partnerName: string;
 }) {
+  useLanguage();
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onCancel(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>End this agreement?</DialogTitle>
+          <DialogTitle><Trans>End this agreement?</Trans></DialogTitle>
           <DialogDescription>
-            This will permanently end your Clarity Partner Agreement with {partnerName}. Both of
-            you will be notified by email. You can still view it as history.
+            <Trans>This will permanently end your Clarity Partner Agreement with {partnerName}. Both of
+            you will be notified by email. You can still view it as history.</Trans>
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="ghost" onClick={onCancel} disabled={isTerminating} autoFocus>
-            Cancel
+            <Trans>Cancel</Trans>
           </Button>
           <Button variant="destructive" onClick={onConfirm} disabled={isTerminating}>
             {isTerminating ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin mr-1" />
-                Terminating...
+                <Trans>Terminating...</Trans>
               </>
             ) : (
-              'Terminate Agreement'
+              t`Terminate Agreement`
             )}
           </Button>
         </DialogFooter>
@@ -147,6 +154,7 @@ function PendingView({
   onResend: () => void;
   isResending: boolean;
 }) {
+  useLanguage();
   const partnerName = resolvePartnerName(
     agreement.partner,
     agreement.partnerDisplayName,
@@ -187,11 +195,12 @@ function PendingView({
         variant="pending"
         displayId={agreement.displayId}
         agreementVersion={agreement.agreementVersion}
-        creatorName={agreement.creator?.name ?? 'Creator'}
+        creatorName={agreement.creator?.name ?? t`Creator`}
         creatorSignedAt={agreement.createdAt}
         partnerName={partnerName}
         partnerSignedAt={null}
         termsText={agreement.termsText}
+        translate={{ kind: 'agreement', id: agreement.id }}
         creatorAvatarUrl={agreement.creator?.avatarUrl}
         partnerAvatarUrl={agreement.partner?.avatarUrl}
         creatorProfileUrl={agreement.creator?.slug ? profilePath(agreement.creator.slug) : null}
@@ -201,7 +210,7 @@ function PendingView({
       {isPartner && (
         <div className="flex justify-center">
           <Button asChild className="min-h-11 px-8">
-            <Link to={`/agreements/${agreement.id}/accept?token=${encodeURIComponent(agreement.invitationToken)}`}>Review &amp; Sign</Link>
+            <Link to={`/agreements/${agreement.id}/accept?token=${encodeURIComponent(agreement.invitationToken)}`}><Trans>Review &amp; Sign</Trans></Link>
           </Button>
         </div>
       )}
@@ -220,11 +229,11 @@ function PendingView({
                 ? (
                   <>
                     <Loader2 size={14} className="animate-spin mr-1" />
-                    Resending...
+                    <Trans>Resending...</Trans>
                   </>
                 )
-                : 'Resend Invitation'
-              : `Resend available in ${remainingHours}h`
+                : t`Resend Invitation`
+              : t`Resend available in ${remainingHours}h`
             }
           </Button>
         </div>
@@ -244,7 +253,8 @@ function ActiveView({
   isCreator: boolean;
   onTerminate: () => void;
 }) {
-  const creatorName = agreement.creator?.name ?? 'Creator';
+  useLanguage();
+  const creatorName = agreement.creator?.name ?? t`Creator`;
   const partnerName = resolvePartnerName(
     agreement.partner,
     agreement.partnerDisplayName,
@@ -257,7 +267,7 @@ function ActiveView({
     <div className="space-y-6">
       {isParty && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
-          <p className="text-sm font-medium text-blue-900 dark:text-blue-100 text-center sm:text-left">Your Agreement</p>
+          <p className="text-sm font-medium text-blue-900 dark:text-blue-100 text-center sm:text-left"><Trans>Your Agreement</Trans></p>
           <AgreementShareDropdown
             agreementUrl={agreementUrl}
             agreementId={agreement.id}
@@ -281,6 +291,7 @@ function ActiveView({
         partnerName={partnerName}
         partnerSignedAt={agreement.partnerSignedAt}
         termsText={agreement.termsText}
+        translate={{ kind: 'agreement', id: agreement.id }}
         creatorAvatarUrl={agreement.creator?.avatarUrl}
         partnerAvatarUrl={agreement.partner?.avatarUrl}
         creatorProfileUrl={agreement.creator?.slug ? profilePath(agreement.creator.slug) : null}
@@ -289,7 +300,7 @@ function ActiveView({
 
       <div className="text-center">
         <Link to="/live" className="text-sm text-blue-600 hover:underline">
-          Ready to practice? Start a /live session →
+          <Trans>Ready to practice? Start a /live session →</Trans>
         </Link>
       </div>
 
@@ -301,7 +312,7 @@ function ActiveView({
             onClick={onTerminate}
             className="text-destructive border-destructive/30 hover:bg-destructive/5 min-h-[36px]"
           >
-            Terminate Agreement
+            <Trans>Terminate Agreement</Trans>
           </Button>
         </div>
       )}
@@ -316,21 +327,22 @@ function DeclinedView({
   agreement: ClarityAgreement;
   isCreator: boolean;
 }) {
+  useLanguage();
   return (
     <div className="space-y-6">
       <MutedCertificate agreement={agreement} />
 
       <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-2 text-center">
         <p className="text-sm text-muted-foreground font-medium">
-          {isCreator ? 'Your invitation was declined.' : 'This invitation was declined.'}
+          {isCreator ? t`Your invitation was declined.` : t`This invitation was declined.`}
         </p>
         {isCreator && (
           <p className="text-sm text-muted-foreground">
-            Consider{' '}
+            <Trans>Consider{' '}
             <Link to="/live" className="text-blue-600 hover:underline">
               scheduling a /live session first
             </Link>{' '}
-            to practice together before sending another agreement.
+            to practice together before sending another agreement.</Trans>
           </p>
         )}
       </div>
@@ -349,12 +361,13 @@ function ExpiredView({
   onResend: () => void;
   isResending: boolean;
 }) {
+  useLanguage();
   return (
     <div className="space-y-6">
       <MutedCertificate agreement={agreement} />
 
       <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3 text-center">
-        <p className="text-sm text-muted-foreground font-medium">Invitation expired.</p>
+        <p className="text-sm text-muted-foreground font-medium"><Trans>Invitation expired.</Trans></p>
         {isCreator && (
           <Button
             variant="outline"
@@ -366,10 +379,10 @@ function ExpiredView({
             {isResending ? (
               <>
                 <Loader2 size={14} className="animate-spin mr-1" />
-                Resending...
+                <Trans>Resending...</Trans>
               </>
             ) : (
-              'Resend Invitation'
+              t`Resend Invitation`
             )}
           </Button>
         )}
@@ -379,22 +392,22 @@ function ExpiredView({
 }
 
 function TerminatedView({ agreement }: { agreement: ClarityAgreement }) {
+  useLanguage();
+  const terminatedOn = agreement.terminatedAt ? formatDate(agreement.terminatedAt) : null;
   return (
     <div className="space-y-6">
       <MutedCertificate agreement={agreement} />
 
       <div className="rounded-lg border border-border bg-muted/30 p-4 text-center">
         <p className="text-sm text-muted-foreground">
-          This agreement was terminated
-          {agreement.terminatedAt ? (
-            <>
-              {' '}on{' '}
-              <span className="font-medium text-foreground">
-                {formatDate(agreement.terminatedAt)}
-              </span>
-            </>
-          ) : null}
-          .
+          {terminatedOn ? (
+            <Trans>This agreement was terminated on{' '}
+            <span className="font-medium text-foreground">
+              {terminatedOn}
+            </span>.</Trans>
+          ) : (
+            <Trans>This agreement was terminated.</Trans>
+          )}
         </p>
       </div>
     </div>
@@ -431,6 +444,7 @@ function LoadingSkeleton({ backFallback }: { backFallback: string }) {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export function AgreementPage() {
+  useLanguage();
   const { id } = useParams<{ id: string }>();
   const { user, isLoading: authLoading } = useAuth();
 
@@ -492,14 +506,14 @@ export function AgreementPage() {
     try {
       const ok = await agreementsService.resendInvitation(agreement.id);
       if (ok) {
-        toast.success('Invitation resent');
+        toast.success(t`Invitation resent`);
         const refreshed = await agreementsService.getAgreement(agreement.id);
         if (refreshed) setAgreement(refreshed);
       } else {
-        toast.error('Failed to resend invitation. Try again.');
+        toast.error(t`Failed to resend invitation. Try again.`);
       }
     } catch {
-      toast.error('Failed to resend invitation. Try again.');
+      toast.error(t`Failed to resend invitation. Try again.`);
     } finally {
       setIsResending(false);
     }
@@ -512,15 +526,15 @@ export function AgreementPage() {
       const ok = await agreementsService.terminateAgreement(agreement.id);
       if (ok) {
         setTerminateOpen(false);
-        toast.success('Agreement terminated');
+        toast.success(t`Agreement terminated`);
         // Reload page to reflect updated status
         const refreshed = await agreementsService.getAgreement(agreement.id);
         if (refreshed) setAgreement(refreshed);
       } else {
-        toast.error('Failed to terminate agreement. Try again.');
+        toast.error(t`Failed to terminate agreement. Try again.`);
       }
     } catch {
-      toast.error('Failed to terminate agreement. Try again.');
+      toast.error(t`Failed to terminate agreement. Try again.`);
     } finally {
       setIsTerminating(false);
     }
@@ -540,9 +554,9 @@ export function AgreementPage() {
         <FocusHeader fallback={BACK_FALLBACK} />
         <div className="text-center py-12 space-y-4">
           <LockIcon className="w-8 h-8 text-muted-foreground mx-auto" />
-          <p className="text-muted-foreground">This agreement is private.</p>
+          <p className="text-muted-foreground"><Trans>This agreement is private.</Trans></p>
           <Button asChild>
-            <Link to="/login">Sign in to view</Link>
+            <Link to="/login"><Trans>Sign in to view</Trans></Link>
           </Button>
         </div>
       </CertificatePageShell>
@@ -556,7 +570,7 @@ export function AgreementPage() {
       <CertificatePageShell className="py-8">
         <FocusHeader fallback={BACK_FALLBACK} />
         <div className="text-center py-12">
-          <p className="text-muted-foreground">Agreement not found.</p>
+          <p className="text-muted-foreground"><Trans>Agreement not found.</Trans></p>
         </div>
       </CertificatePageShell>
     );
@@ -601,7 +615,7 @@ export function AgreementPage() {
             onConfirm={handleTerminateConfirm}
             onCancel={() => setTerminateOpen(false)}
             isTerminating={isTerminating}
-            partnerName={activePartnerName ?? 'your partner'}
+            partnerName={activePartnerName ?? t`your partner`}
           />
           <ActiveView
             agreement={agreement}
@@ -638,7 +652,7 @@ export function AgreementPage() {
     default:
       content = (
         <div className="text-center py-12">
-          <p className="text-muted-foreground">Unknown agreement state.</p>
+          <p className="text-muted-foreground"><Trans>Unknown agreement state.</Trans></p>
         </div>
       );
   }

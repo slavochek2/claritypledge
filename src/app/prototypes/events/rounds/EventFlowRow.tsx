@@ -5,6 +5,9 @@
  * server's own message, shown in a visible line, never swallowed. Shown on every flow: it is how a host switches into the
  * mastermind. The page follows the new flow through `onChanged`, with no reload.
  */
+import { shownError } from '@/i18n/shown-error';
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { hostSetEventFlow } from '@/app/data/event-mastermind-service';
@@ -14,6 +17,7 @@ import { FLOW_NAMES, FLOW_ROW_LABEL, FLOW_UNDO, flowChangedLine, flowRefusedLine
 type Notice = { kind: 'changed'; to: EventFlow; undoTo: EventFlow | null } | { kind: 'refused'; text: string } | null;
 
 export function EventFlowRow({ eventId, flow, onChanged }: { eventId: string; flow: EventFlow; onChanged: (flow: EventFlow) => void }) {
+  useLanguage();
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
 
@@ -25,7 +29,7 @@ export function EventFlowRow({ eventId, flow, onChanged }: { eventId: string; fl
       onChanged(next);
       setNotice({ kind: 'changed', to: next, undoTo });
     } catch (e) {
-      setNotice({ kind: 'refused', text: flowRefusedLine(e instanceof Error ? e.message : 'try again') });
+      setNotice({ kind: 'refused', text: flowRefusedLine(shownError(e, t`try again`)) });
     } finally {
       setBusy(false);
     }

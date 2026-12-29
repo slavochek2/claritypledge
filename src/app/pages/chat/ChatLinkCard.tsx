@@ -6,6 +6,7 @@
  * answer for a link since edited away is ignored. Never drawn when the message already has an attachment, in a quote, or in the excluded places:
  * callers simply do not render it there.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { TodaysStoryPage } from '@/app/pages/chat/clarify-story-start';
 import { useEffect, useMemo, useState } from 'react';
 import { FeedPointCard } from '@/app/components/feed/feed-point-card';
@@ -47,6 +48,7 @@ function Drawn({ data, viewerId }: { data: LinkCardData; viewerId: string }) {
 }
 
 export function ChatLinkCard({ body, viewerId, spoken = false }: { body: string | null | undefined; viewerId: string; spoken?: boolean }) {
+  useLanguage();
   const target = useMemo(() => firstCardTarget(body, spoken), [body, spoken]);
   const kind = target?.kind;
   const id = target?.id;

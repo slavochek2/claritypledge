@@ -2,6 +2,7 @@
  * P1512: values the conversation pane derives from its summary and its messages (moved out of ConversationPane unchanged):
  * the composer's hint and empty-state line for each kind of conversation, and the message "read through".
  */
+import { t } from '@lingui/core/macro';
 import type { ChatMessage, ChatSummary } from '@/app/data/chat-service';
 import { compareMessages } from './chat-view-model';
 
@@ -17,13 +18,19 @@ export function readThroughId(server: ChatMessage[], listed: ChatSummary['lastMe
 export function conversationCopy(summary: ChatSummary): { placeholder: string; empty: string | null } {
   const other = summary.other;
   const first = (other?.name ?? '').split(' ')[0] ?? '';
+  const orgName = summary.org?.name;
+  const title = summary.title?.trim();
   const placeholder =
-    summary.kind === 'dm' ? `Message ${first || 'them'}` : summary.kind === 'group' ? `Message ${summary.org?.name ?? 'the group'}` : summary.kind === 'event' ? 'Message participants' : summary.kind === 'circle' ? `Message ${summary.title?.trim() || 'Meeting'}` : 'Write to your mirror agent';
+    summary.kind === 'dm' ? (first ? t`Message ${first}` : t`Message them`)
+      : summary.kind === 'group' ? (orgName != null ? t`Message ${orgName}` : t`Message the group`)
+        : summary.kind === 'event' ? t`Message participants`
+          : summary.kind === 'circle' ? (title ? t`Message ${title}` : t`Message Meeting`)
+            : t`Write to your mirror agent`;
   const empty =
     summary.kind === 'dm'
-      ? `No messages yet. Say hello${first ? ` to ${first}` : ''}.`
+      ? (first ? t`No messages yet. Say hello to ${first}.` : t`No messages yet. Say hello.`)
       : summary.kind === 'mirror'
         ? null
-        : 'No messages yet.';
+        : t`No messages yet.`;
   return { placeholder, empty };
 }

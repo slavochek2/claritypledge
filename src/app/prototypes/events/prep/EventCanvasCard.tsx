@@ -5,6 +5,8 @@
  * A shared canvas is only named here (no Change); a first canvas can still arrive later. Nothing is shared in the background.
  * Wording is DRAFT: [FOUNDER DECISION: copy].
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useEventCanvasStep, type PublishedCanvas, type StepAction } from './use-event-canvas-step';
@@ -20,7 +22,7 @@ export function CanvasStepBody({ body, published, selected, onSelect, showList, 
       <p className="text-sm text-muted-foreground" data-testid="event-canvas-body">{body}</p>
       {showList && (
         <fieldset className="space-y-1" data-testid="event-canvas-picker">
-          <legend className="sr-only">Clarity Canvas to share</legend>
+          <legend className="sr-only"><Trans>Clarity Canvas to share</Trans></legend>
           {published.map(c => (
             <label key={c.name} className="flex min-h-11 cursor-pointer items-center gap-3 text-left text-sm">
               <input type="radio" name="event-canvas" className="h-4 w-4" disabled={locked} checked={selected === c.name} onChange={() => onSelect(c.name)} data-testid="event-canvas-option" />
@@ -37,8 +39,8 @@ export function CanvasStepBody({ body, published, selected, onSelect, showList, 
 export function CanvasStepError({ onRetry }: { onRetry: () => void }) {
   return (
     <div role="alert" data-testid="event-canvas-error">
-      <p className="text-sm text-muted-foreground">Could not load your Clarity Canvas for this event.</p>
-      <Button variant="outline" size="sm" className="mt-2 min-h-11" onClick={onRetry} data-testid="event-canvas-retry">Retry</Button>
+      <p className="text-sm text-muted-foreground"><Trans>Could not load your Clarity Canvas for this event.</Trans></p>
+      <Button variant="outline" size="sm" className="mt-2 min-h-11" onClick={onRetry} data-testid="event-canvas-retry"><Trans>Retry</Trans></Button>
     </div>
   );
 }
@@ -51,6 +53,7 @@ const TEST_IDS: Record<string, string> = {
 const testIdOf = (a: StepAction) => TEST_IDS[a.id] ?? `event-canvas-${a.id}`;
 
 export function EventCanvasCard({ eventId }: { eventId: string }) {
+  useLanguage();
   const step = useEventCanvasStep(eventId, {});
   const { view, dialog } = step;
   if (!step.loaded) return <section className="w-full space-y-3 rounded-lg border border-border p-4" data-testid="event-canvas-loading" aria-busy="true"><Skeleton className="h-5 w-3/4" /><Skeleton className="h-4 w-full" /></section>;
@@ -62,7 +65,7 @@ export function EventCanvasCard({ eventId }: { eventId: string }) {
     <section className="w-full rounded-lg border border-border p-4 text-left" data-testid="event-canvas-card">
       {shared ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span data-testid="event-canvas-chosen">Your Clarity Canvas for this event: <strong>{step.sharedLabel}</strong></span>
+          <span data-testid="event-canvas-chosen"><Trans>Your Clarity Canvas for this event: <strong>{step.sharedLabel}</strong></Trans></span>
           {view.state === 'F' && <p className="w-full text-muted-foreground" data-testid="event-canvas-ready">{view.body}</p>}
         </div>
       ) : (

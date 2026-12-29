@@ -2,10 +2,11 @@
  * Terms & Privacy consent notice component
  * Used across signup and live meeting flows
  */
+import { Trans } from '@lingui/react/macro';
 export function ConsentNotice() {
   return (
     <p className="text-[10px] md:text-xs text-center text-muted-foreground">
-      By joining, you agree to our{" "}
+      <Trans>By joining, you agree to our{" "}
       <a
         href="/terms-of-service"
         target="_blank"
@@ -22,7 +23,7 @@ export function ConsentNotice() {
         className="underline hover:text-foreground"
       >
         Privacy
-      </a>
+      </a></Trans>
       .
     </p>
   );

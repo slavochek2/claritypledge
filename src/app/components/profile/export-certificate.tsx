@@ -1,3 +1,7 @@
+import { uiLocale } from "@/i18n/format";
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { forwardRef } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { PLEDGE_TEXT, YourRightText, MyPromiseText, ExceptionText } from "@/app/content/pledge-text";
@@ -20,6 +24,7 @@ interface ExportCertificateProps {
  */
 export const ExportCertificate = forwardRef<HTMLDivElement, ExportCertificateProps>(
   ({ name, role, signedAt, slug, acceptanceCount, avatarColor }, ref) => {
+    useLanguage();
     // Use production domain for QR code (export is for sharing externally)
     const profileUrl = `https://claritypledge.com${profilePath(slug)}`;
 
@@ -88,9 +93,9 @@ export const ExportCertificate = forwardRef<HTMLDivElement, ExportCertificatePro
             marginBottom: "20px",
           }}
         >
-          I, <span style={{ fontWeight: "bold" }}>{displayName}</span>, hereby commit to{" "}
+          <Trans>I, <span style={{ fontWeight: "bold" }}>{displayName}</span>, hereby commit to{" "}
           <span style={{ fontWeight: "600" }}>everyone</span>
-          —including strangers, people I disagree with, and even those I dislike:
+          —including strangers, people I disagree with, and even those I dislike:</Trans>
         </div>
 
         {/* Divider */}
@@ -244,11 +249,11 @@ export const ExportCertificate = forwardRef<HTMLDivElement, ExportCertificatePro
                     color: "rgba(26, 26, 26, 0.5)",
                   }}
                 >
-                  Signed {new Date(signedAt).toLocaleDateString("en-US", {
+                  {((date: string) => t`Signed ${date}`)(new Date(signedAt).toLocaleDateString(uiLocale(), {
                     month: "short",
                     day: "numeric",
                     year: "numeric",
-                  })}
+                  }))}
                 </span>
               </div>
             </div>
@@ -328,8 +333,8 @@ export const ExportCertificate = forwardRef<HTMLDivElement, ExportCertificatePro
                 }}
               >
                 {acceptanceCount === 1
-                  ? `1 person accepted ${name.split(" ")[0]}'s pledge`
-                  : `${acceptanceCount} people accepted ${name.split(" ")[0]}'s pledge`}
+                  ? t`1 person accepted ${name.split(" ")[0] as string}'s pledge`
+                  : t`${acceptanceCount} people accepted ${name.split(" ")[0] as string}'s pledge`}
               </p>
             )}
             <div
@@ -365,7 +370,7 @@ export const ExportCertificate = forwardRef<HTMLDivElement, ExportCertificatePro
                   margin: 0,
                 }}
               >
-                claritypledge.com
+                <Trans>claritypledge.com</Trans>
               </p>
             </div>
           </div>

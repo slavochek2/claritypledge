@@ -5,6 +5,9 @@
  * gives way to the call bar, so the call goes on and the bar returns to it. A plain click opens no second tab of the app
  * (a precaution: a call was reported to drop after one, never reproduced); a Ctrl or Cmd click still does, by choice.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { SHEET_FRAME } from './room/room-style';
 import { useSheetAboveKeyboard } from './room/use-sheet-above-keyboard';
 import { profilePath } from '@/lib/profile-path';
@@ -26,6 +29,7 @@ const plainClick = (e: MouseEvent<HTMLAnchorElement>) => e.button === 0 && !e.me
 
 /** P1865: the host's controls sit to the right of the name, outside the profile link, so the link area shrinks to leave room. */
 function PersonRow({ person, isGuest, linkable, onOpen, trailing }: { person: CallPerson; isGuest: boolean; linkable: boolean; onOpen: () => void; trailing?: ReactNode }) {
+  useLanguage();
   const content = (
     <>
       <GravatarAvatar
@@ -36,13 +40,13 @@ function PersonRow({ person, isGuest, linkable, onOpen, trailing }: { person: Ca
         size="sm"
       />
       <span className={`min-w-0 flex-1 truncate text-sm font-medium ${person.slug && linkable ? 'text-blue-700 underline-offset-2 group-hover:underline' : ''}`}>{person.name}</span>
-      {isGuest && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground" data-testid="guest-label">guest</span>}
+      {isGuest && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground" data-testid="guest-label"><Trans>guest</Trans></span>}
       {person.where && <span className="max-w-[40%] shrink-0 truncate text-xs text-muted-foreground" data-testid="person-where">{person.where}</span>}
-      {person.isLocal && <span className="shrink-0 text-xs text-muted-foreground">You</span>}
+      {person.isLocal && <span className="shrink-0 text-xs text-muted-foreground"><Trans>You</Trans></span>}
       {person.micMuted && (
         <span className="shrink-0 text-muted-foreground">
           <MicOff className="h-4 w-4" aria-hidden="true" />
-          <span className="sr-only">Microphone off</span>
+          <span className="sr-only"><Trans>Microphone off</Trans></span>
         </span>
       )}
     </>
@@ -52,7 +56,7 @@ function PersonRow({ person, isGuest, linkable, onOpen, trailing }: { person: Ca
       {person.slug && linkable ? (
         <Link
           to={profilePath(person.slug)}
-          aria-label={`Open ${person.name}'s profile`}
+          aria-label={t`Open ${person.name}'s profile`}
           onClick={(e) => { if (plainClick(e)) onOpen(); }}
           className={`${ROW} group hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${trailing ? 'min-w-0 flex-1' : ''}`}
         >
@@ -72,6 +76,7 @@ function PersonRow({ person, isGuest, linkable, onOpen, trailing }: { person: Ca
  * the heading reads "People" without a count and the in-call list gets its own "In the meeting (n)" subheading.
  */
 export function CallPeoplePanel({ people, onClose, mobileDrawer, action, waiting, waitingShown = false, guestIds, profileLinks = true, host = null }: { people: CallPerson[]; onClose: () => void; mobileDrawer?: boolean; action?: ReactNode; waiting?: ReactNode; waitingShown?: boolean; guestIds?: ReadonlySet<string>; profileLinks?: boolean; host?: HostPeople | null }) {
+  useLanguage();
   const [query, setQuery] = useState('');
   // P1809 D4: a guest's held account has nowhere to go outside its meeting, so its panel is given no profile links. Read
   // here too (review round 1): a guest's call screen never minimises, so a link would change the address unseen.
@@ -94,7 +99,7 @@ export function CallPeoplePanel({ people, onClose, mobileDrawer, action, waiting
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <aside
       ref={root}
-      aria-label="People"
+      aria-label={t`People`}
       tabIndex={-1}
       data-testid="call-people-panel"
       className={containerClass}
@@ -107,9 +112,9 @@ export function CallPeoplePanel({ people, onClose, mobileDrawer, action, waiting
       }}
     >
       <div className="flex h-12 shrink-0 items-center gap-1.5 border-b px-3">
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{waitingShown ? 'People' : `People (${people.length})`}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{waitingShown ? t`People` : t`People (${people.length})`}</h2>
         {host && <MuteAllButton people={people} host={host} />}
-        <button type="button" aria-label="Close people" title="Close people" data-testid="call-people-close" onClick={onClose} className={HEAD_BTN}>
+        <button type="button" aria-label={t`Close people`} title={t`Close people`} data-testid="call-people-close" onClick={onClose} className={HEAD_BTN}>
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
@@ -120,16 +125,16 @@ export function CallPeoplePanel({ people, onClose, mobileDrawer, action, waiting
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          aria-label="Find a person"
-          placeholder="Find a person"
+          aria-label={t`Find a person`}
+          placeholder={t`Find a person`}
           data-testid="call-people-search"
           className="min-h-10"
         />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        {waitingShown && <h3 className="px-3 py-1 text-sm font-semibold">In the meeting ({people.length})</h3>}
+        {waitingShown && <h3 className="px-3 py-1 text-sm font-semibold"><Trans>In the meeting ({people.length})</Trans></h3>}
         {shown.length === 0 ? (
-          <p className="px-3 py-2 text-sm text-muted-foreground">Nobody by that name</p>
+          <p className="px-3 py-2 text-sm text-muted-foreground"><Trans>Nobody by that name</Trans></p>
         ) : (
           <ul className="flex flex-col gap-0.5">
             {shown.map((p) => {

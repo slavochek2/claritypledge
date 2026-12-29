@@ -11,6 +11,7 @@
  * stamped state when IntersectionObserver is unavailable or the user prefers
  * reduced motion, so it's always present and legible.
  */
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 
 export function TemplateStamp({ animate = false }: { animate?: boolean }) {
@@ -69,12 +70,12 @@ export function TemplateStamp({ animate = false }: { animate?: boolean }) {
         aria-hidden="true"
       >
         <span className="text-5xl md:text-6xl font-bold uppercase tracking-[0.2em] text-[#002B5C]/10 whitespace-nowrap">
-          Template
+          <Trans>Template</Trans>
         </span>
       </div>
       {/* Decorative stamp above is aria-hidden — without this, assistive tech gets
           a signed-looking agreement with zero indication it's a mock. */}
-      <span className="sr-only">Template — sample agreement, not a real signed document</span>
+      <span className="sr-only"><Trans>Template — sample agreement, not a real signed document</Trans></span>
     </>
   );
 }

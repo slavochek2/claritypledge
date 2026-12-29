@@ -7,6 +7,7 @@ import { isOnEventPages } from '@/app/components/layout/app-shell/shell-nav';
 import { meetLine } from '@/app/prototypes/events/arrival/arrival-text';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
+import { plainSource } from './helpers/plain-source';
 import { join } from 'path';
 import {
   CLARITY_NIGHT_RECIPE,
@@ -276,8 +277,8 @@ describe('P1542 round 5: learning counts wherever it was done', () => {
 });
 
 describe('P1542 round 5: the thank-you invites to join instead of linking to learning', () => {
-  const close = readFileSync(join(__dirname, '../app/prototypes/events/close/EventClosePage.tsx'), 'utf8');
-  const confirm = readFileSync(join(__dirname, '../app/prototypes/events/prep/PrepConfirm.tsx'), 'utf8');
+  const close = plainSource(readFileSync(join(__dirname, '../app/prototypes/events/close/EventClosePage.tsx'), 'utf8'));
+  const confirm = plainSource(readFileSync(join(__dirname, '../app/prototypes/events/prep/PrepConfirm.tsx'), 'utf8'));
   it('has no learning link on the feedback thank-you, and gates the terms on learning', () => {
     expect(close).not.toMatch(/PrepRoomBanner/);
     // Round 6b (Codex): only a DEFINITE non-member is invited; a failed membership read is unknown, not "no".
@@ -295,21 +296,21 @@ describe('P1542 round 5: the thank-you invites to join instead of linking to lea
 });
 
 describe('P1542 visual review round 5', () => {
-  const close = readFileSync(join(__dirname, '../app/prototypes/events/close/EventClosePage.tsx'), 'utf8');
-  const prep = readFileSync(join(__dirname, '../app/prototypes/events/prep/EventPrepPage.tsx'), 'utf8');
+  const close = plainSource(readFileSync(join(__dirname, '../app/prototypes/events/close/EventClosePage.tsx'), 'utf8'));
+  const prep = plainSource(readFileSync(join(__dirname, '../app/prototypes/events/prep/EventPrepPage.tsx'), 'utf8'));
   it('one plan heading, naming the community', () => {
     expect(SOCIAL_HIKE_RECIPE.prepare.words!.planTitle('Clarity Practice Community')).toBe('Get to know Clarity Practice Community');
     expect(SOCIAL_HIKE_RECIPE.prepare.words!.planTitle(null)).toBe('Get to know the community');
   });
   it('the Join offer has no "Not now" (round 6, E) and says the computed introduction length', () => {
     // Round 6c: said one way in the shared JoinOffer (the thank-you and the room both use it).
-    const pieces = readFileSync(join(__dirname, '../app/prototypes/events/prep/PrepPieces.tsx'), 'utf8');
+    const pieces = plainSource(readFileSync(join(__dirname, '../app/prototypes/events/prep/PrepPieces.tsx'), 'utf8'));
     expect(close).not.toMatch(/setJoinDismissed|joinDismissed/);
     expect(close).toMatch(/<JoinOffer[\s\S]*minutes=\{learning\.minutes\}/);
     expect(pieces).toMatch(/Starts with a \$\{minutes\}-minute introduction to how we meet\./);
-    expect(pieces).toMatch(/About \$\{minutes\} \$\{minutes === 1 \? 'minute' : 'minutes'\} left of the introduction\./);
+    expect(pieces).toMatch(/plural\(minutes, \{ one: 'About # minute left of the introduction\.', other: 'About # minutes left of the introduction\.' \}\)/);
     // Round 6c (G) / round 7: "non‑binding" never splits — a non-breaking hyphen (U+2011) in plain text, so the line can balance.
-    expect(close).toMatch(/'Members accept these non\u2011binding terms as a shared intention\.'/);
+    expect(close).toMatch(/"Members accept these non\u2011binding terms as a shared intention\."/);
   });
   it('learning from Join shows the join context, not the room bar; per-step minutes only with the total', () => {
     expect(prep).toMatch(/Part 1 of 2 · Short introduction/);
@@ -319,7 +320,7 @@ describe('P1542 visual review round 5', () => {
 });
 
 describe('P1542 visual review round 5c', () => {
-  const close = readFileSync(join(__dirname, '../app/prototypes/events/close/EventClosePage.tsx'), 'utf8');
+  const close = plainSource(readFileSync(join(__dirname, '../app/prototypes/events/close/EventClosePage.tsx'), 'utf8'));
   it('the room asks "How was the hike?" above its lone Give feedback button', () => {
     expect(SOCIAL_HIKE_RECIPE.roomClose.heading).toBe('How was the hike?');
     expect(CLARITY_NIGHT_RECIPE.roomClose.heading).toBeUndefined();
@@ -327,18 +328,19 @@ describe('P1542 visual review round 5c', () => {
   it('names the community button, keeps terms actions in the flow, and counts steps only after this flow\'s learning', () => {
     // Round 6 (E): one label for learners and non-learners, naming the community (supersedes "Join the community").
     expect(close).toMatch(/community=\{shortCommunityName\(community\.org\.name\)\}/);
-    expect(readFileSync(join(__dirname, '../app/prototypes/events/prep/PrepPieces.tsx'), 'utf8')).toMatch(/label=\{`Join \$\{community\}`\}/);
-    expect(close).not.toMatch(/'Join the community'|'Review group terms'/);
+    expect(plainSource(readFileSync(join(__dirname, '../app/prototypes/events/prep/PrepPieces.tsx'), 'utf8'))).toMatch(/label=\{`Join \$\{community\}`\}/);
+    // Neither as one of two labels to choose from (a label of its own is written label={t`…`}).
+    expect(readFileSync(join(__dirname, '../app/prototypes/events/close/EventClosePage.tsx'), 'utf8')).not.toMatch(/(?<!=\{)t`(Join the community|Review group terms)`/);
     expect(close).toMatch(/data-testid="terms-actions"/);
     expect(close).toMatch(/joinViaLearning === true/);
     // Founder UAT round: the close's header moved to CloseHeader.tsx (EventClosePage.tsx may not grow).
-    expect(readFileSync(join(__dirname, '../app/prototypes/events/close/CloseHeader.tsx'), 'utf8')).toMatch(/label="Back to the event"/);
+    expect(plainSource(readFileSync(join(__dirname, '../app/prototypes/events/close/CloseHeader.tsx'), 'utf8'))).toMatch(/label="Back to the event"/);
   });
 });
 
 describe('P1542 visual review round 5d', () => {
-  const close = readFileSync(join(__dirname, '../app/prototypes/events/close/EventClosePage.tsx'), 'utf8');
-  const prep = readFileSync(join(__dirname, '../app/prototypes/events/prep/EventPrepPage.tsx'), 'utf8');
+  const close = plainSource(readFileSync(join(__dirname, '../app/prototypes/events/close/EventClosePage.tsx'), 'utf8'));
+  const prep = plainSource(readFileSync(join(__dirname, '../app/prototypes/events/prep/EventPrepPage.tsx'), 'utf8'));
   it('the hike terms footer is pinned like every step bar (round 6b: no shift between top and scrolled)', () => {
     // Round 6d/7: with the shared pinned-footer treatment (fade, off at the end, flat on desktop), like the room's Opt in bar.
     expect(close).toMatch(/<StepActions ref=\{barRef\} className=\{cn\(PINNED_FADE_CLASS, atEnd && PINNED_FADE_OFF_CLASS, PINNED_FLAT_DESKTOP_CLASS\)\}>\s*<div className="flex w-full justify-center" data-testid="terms-actions">/);
@@ -359,8 +361,8 @@ describe('P1542 visual review round 5d', () => {
 });
 
 describe('P1542 final review', () => {
-  const prep = readFileSync(join(__dirname, '../app/prototypes/events/prep/EventPrepPage.tsx'), 'utf8');
-  const close = readFileSync(join(__dirname, '../app/prototypes/events/close/EventClosePage.tsx'), 'utf8');
+  const prep = plainSource(readFileSync(join(__dirname, '../app/prototypes/events/prep/EventPrepPage.tsx'), 'utf8'));
+  const close = plainSource(readFileSync(join(__dirname, '../app/prototypes/events/close/EventClosePage.tsx'), 'utf8'));
   it('the room learning overview has no second way out (round 6, G: the header\'s Back to the event is it)', () => {
     // The old link said "Back to the event" but went to the room.
     expect(prep).not.toMatch(/label="Back to the event" variant="secondary" onClick=\{\(\) => navigate\(`\/events\/\$\{event\.slug\}\/room`\)\}/);

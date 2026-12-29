@@ -13,6 +13,9 @@
  * answered shows only its "No ratings yet" line.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { OverviewStory, OverviewDelivery, OverviewPrediction, OverviewRating, OverviewPointResponse } from '@/app/types';
@@ -46,6 +49,7 @@ interface CohortTableProps {
 // ============================================================================
 
 export function CohortTable({ story, deliveries, ratings, predictions, responses, letterMode }: CohortTableProps) {
+  useLanguage();
   const showsPredictions = letterUsesPredictions(letterMode);
 
   // Build per-delivery lookup maps
@@ -104,8 +108,8 @@ export function CohortTable({ story, deliveries, ratings, predictions, responses
   // A recipient who finished is never "Waiting" for a point they skipped; one who has not waits.
   const waitingOrNone = (d: OverviewDelivery) =>
     isDone(d)
-      ? <span className="text-muted-foreground">No response</span>
-      : <span className="text-muted-foreground">Waiting</span>;
+      ? <span className="text-muted-foreground"><Trans>No response</Trans></span>
+      : <span className="text-muted-foreground"><Trans>Waiting</Trans></span>;
 
   return (
     <div className="space-y-5" data-testid="cohort-breakdown">
@@ -117,7 +121,7 @@ export function CohortTable({ story, deliveries, ratings, predictions, responses
 
       {/* 1. The story rating, one line per recipient. */}
       <section>
-        <h3 className="text-sm font-medium text-foreground">{showsPredictions ? 'Story rating' : 'Ratings'}</h3>
+        <h3 className="text-sm font-medium text-foreground">{showsPredictions ? t`Story rating` : t`Ratings`}</h3>
         <ul className="mt-1">
           {deliveries.map((d) => {
             const rating = getRating(d.delivery_id);
@@ -130,12 +134,13 @@ export function CohortTable({ story, deliveries, ratings, predictions, responses
             if (rating !== undefined) {
               if (showsPredictions) {
                 const prediction = getPrediction(d.delivery_id);
-                value = `your guess ${prediction !== undefined ? prediction : '?'} · their rating ${rating}`;
+                const guess = prediction ?? '?';
+                value = t`your guess ${guess} · their rating ${rating}`;
               } else {
                 value = rating;
               }
             } else {
-              value = <span className="text-muted-foreground">{hasAnyInThisStory ? 'No rating' : 'Waiting'}</span>;
+              value = <span className="text-muted-foreground">{hasAnyInThisStory ? t`No rating` : t`Waiting`}</span>;
             }
             return (
               <li key={d.delivery_id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1.5 text-sm">

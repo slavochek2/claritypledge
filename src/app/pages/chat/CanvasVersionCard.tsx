@@ -8,6 +8,8 @@
  * Inside a quote it is plain text without a button, because a quote can itself be a button and links do not nest in buttons. Inside the canvas
  * workspace's own thread panel there is no button either (the canvas is the other pane).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Link, useLocation } from 'react-router-dom';
 import { LayoutGrid } from 'lucide-react';
 import type { CanvasVersionCardData } from '@/app/data/canvas-draft-service';
@@ -19,7 +21,8 @@ import { cn } from '@/lib/utils';
 import { useCanvasWorkspace } from '@/app/components/canvas/canvas-workspace-context';
 
 export function CanvasVersionCard({ data, compact = false }: { data: CanvasVersionCardData; compact?: boolean }) {
-  const title = data.title ?? 'Canvas';
+  useLanguage();
+  const title = data.title ?? t`Canvas`;
   const { lead, tag, state } = versionStateParts(data);
   const button = cardButtonLabel(data.state);
   const { pathname, search } = useLocation();
@@ -40,7 +43,7 @@ export function CanvasVersionCard({ data, compact = false }: { data: CanvasVersi
       </span>
       {!compact && !inWorkspace && button && data.openHref && (
         // W7: the button is the canvas page's one secondary look.
-        <Link to={data.openHref} state={{ from: `${pathname}${search}` }} aria-label={`${button} canvas ${title}`} className={CANVAS_SECONDARY_PILL}>{button}</Link>
+        <Link to={data.openHref} state={{ from: `${pathname}${search}` }} aria-label={t`${button} canvas ${title}`} className={CANVAS_SECONDARY_PILL}>{button}</Link>
       )}
     </div>
   );

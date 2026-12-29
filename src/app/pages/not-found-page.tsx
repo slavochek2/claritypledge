@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { analytics } from "@/lib/mixpanel";
@@ -32,17 +33,17 @@ export function NotFoundDrift() {
       </div>
 
       <h2 className="text-xl font-semibold text-foreground mb-2">
-        Page not found
+        <Trans>Page not found</Trans>
       </h2>
       <p className="text-muted-foreground text-center max-w-sm mb-8">
-        This page doesn't exist. It may have been moved or the URL is misspelled.
+        <Trans>This page doesn't exist. It may have been moved or the URL is misspelled.</Trans>
       </p>
 
       <Link
         to="/"
         className="text-sm font-medium text-blue-500 hover:text-blue-600 transition-colors"
       >
-        Back to home
+        <Trans>Back to home</Trans>
       </Link>
 
       <style>{`
@@ -72,10 +73,10 @@ export function NotFoundGlitch() {
       </div>
 
       <h2 className="text-xl font-semibold text-foreground mb-2 animate-glitch-reveal">
-        Page not found
+        <Trans>Page not found</Trans>
       </h2>
       <p className="text-muted-foreground text-center max-w-sm mb-8 animate-glitch-reveal" style={{ animationDelay: "0.2s" }}>
-        This page doesn't exist. It may have been moved or the URL is misspelled.
+        <Trans>This page doesn't exist. It may have been moved or the URL is misspelled.</Trans>
       </p>
 
       <Link
@@ -83,7 +84,7 @@ export function NotFoundGlitch() {
         className="text-sm font-medium text-blue-500 hover:text-blue-600 transition-colors animate-glitch-reveal"
         style={{ animationDelay: "0.4s" }}
       >
-        Back to home
+        <Trans>Back to home</Trans>
       </Link>
 
       <style>{`
@@ -151,17 +152,17 @@ export function NotFoundCompass() {
       </div>
 
       <h2 className="text-xl font-semibold text-foreground mb-2">
-        Lost your way?
+        <Trans>Lost your way?</Trans>
       </h2>
       <p className="text-muted-foreground text-center max-w-sm mb-8">
-        This page doesn't exist. It may have been moved or the URL is misspelled.
+        <Trans>This page doesn't exist. It may have been moved or the URL is misspelled.</Trans>
       </p>
 
       <Link
         to="/"
         className="text-sm font-medium text-blue-500 hover:text-blue-600 transition-colors"
       >
-        Find your way home
+        <Trans>Find your way home</Trans>
       </Link>
 
       <style>{`

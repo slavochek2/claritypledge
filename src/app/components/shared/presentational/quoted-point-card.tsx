@@ -5,6 +5,7 @@
  * reflection statement with "Agent on Slava". Never import product state here: the kanban boundary
  * test follows imports transitively.
  */
+import { Trans } from '@lingui/react/macro';
 import type { ReactNode } from 'react';
 import { Pin } from 'lucide-react';
 import type { PositionType } from '@/app/types';
@@ -57,7 +58,7 @@ export function PointOwnerRow({
           {badges}
           {position
             ? <PositionBadge position={position} />
-            : <span className="shrink-0 text-foreground/60" data-testid="point-owner-no-position">No position</span>}
+            : <span className="shrink-0 text-foreground/60" data-testid="point-owner-no-position"><Trans>No position</Trans></span>}
         </span>
       </div>
       {menu}

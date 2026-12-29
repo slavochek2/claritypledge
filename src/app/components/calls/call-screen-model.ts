@@ -13,6 +13,8 @@
  * P1793: in a one-on-one the other person had joined, the one who stays sees the timer and a line saying the other left
  * or dropped, never "Connecting…" again.
  */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { callBusy } from '@/app/contexts/call-context';
 import type { ChatSummary } from '@/app/data/chat-service';
@@ -21,16 +23,16 @@ import { ROOM_CALL_COPY, endMessage } from '@/app/pages/chat/call/call-room-copy
 import { chatName, refusalMessage } from './call-ui-kit';
 
 /** P1777 D3 copy (founder, 2026-12-04: "yes, say 'You left the call'"; the meeting form for events, as recommended). */
-export const AFTER_LEAVE_COPY = {
-  leftMeeting: 'You left the meeting',
-  leftCall: 'You left the call',
-  meetingEnded: 'This meeting has ended.',
-  callEnded: 'This call has ended.',
-  rejoin: 'Rejoin',
-  backToEvent: 'Back to event',
-  backToChat: 'Back to chat',
-  hostYourOwn: 'Host your own meetings', // P1809 (founder, 2026-12-15): shown to a guest's held account only
-} as const; // [copy]
+export const AFTER_LEAVE_COPY = copyOf(() => ({
+  leftMeeting: t`You left the meeting`,
+  leftCall: t`You left the call`,
+  meetingEnded: t`This meeting has ended.`,
+  callEnded: t`This call has ended.`,
+  rejoin: t`Rejoin`,
+  backToEvent: t`Back to event`,
+  backToChat: t`Back to chat`,
+  hostYourOwn: t`Host your own meetings`, // P1809 (founder, 2026-12-15): shown to a guest's held account only
+} as const)); // [copy]
 
 export type ScreenMode = 'ringing' | 'outcome' | 'refused' | 'connecting' | 'direct' | 'group' | 'ended' | 'left';
 
@@ -71,11 +73,11 @@ function timerStart(ctx: CallContextValue, conversationId: string, othersHere: b
   return running ? Date.parse(running.startedAt) : null;
 }
 
-const OUTCOME_TEXT = {
+const OUTCOME_TEXT = copyOf(() => ({
   declined: CALL_SCREEN_COPY.declined,
   busy: CALL_SCREEN_COPY.busy,
   no_answer: CALL_SCREEN_COPY.noAnswer,
-} as const;
+} as const));
 
 /** The caller's side of a direct call before it connects: ringing, an outcome, or a refusal. */
 function outgoingModel(out: NonNullable<CallContextValue['direct']['outgoing']>, chats: readonly ChatSummary[], now: number): ScreenModel {

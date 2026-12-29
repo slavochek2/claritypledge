@@ -4,6 +4,9 @@
  * only has to place three pieces: the mic, the recorder bar that takes the field's place while
  * recording, and the status line under it. The wiring to the draft is `use-composer-dictation.ts`.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import { AudioLines, Check, Loader2, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -15,17 +18,18 @@ import { FOCUS_RING, HOVER, ROUND } from './chat-kit';
 import { ErrorNotice, NoticeButton } from './ErrorNotice';
 
 export function DictationMic({ onClick, disabled }: { onClick: () => void; disabled: boolean }) {
+  useLanguage();
   return (
     <button
       type="button"
-      aria-label="Dictate a message"
-      title="Dictate a message"
+      aria-label={t`Dictate a message`}
+      title={t`Dictate a message`}
       disabled={disabled}
       onClick={onClick}
       className={cn(ROUND, 'absolute bottom-0 right-0 gap-0.5 text-muted-foreground disabled:opacity-50', HOVER, FOCUS_RING)}
     >
       <AudioLines className="h-[18px] w-[18px]" aria-hidden="true" />
-      <span aria-hidden="true" className="text-[10px] font-semibold leading-none">Aa</span>
+      <span aria-hidden="true" className="text-[10px] font-semibold leading-none"><Trans>Aa</Trans></span>
     </button>
   );
 }
@@ -80,6 +84,7 @@ function LevelBars({ stream }: { stream: MediaStream | null }) {
 
 /** Takes the field's place while recording or transcribing: Listening… + level, ✕ cancel, ✓ done. */
 export function DictationBar({ dictation }: { dictation: Dictation }) {
+  useLanguage();
   const doneButton = useRef<HTMLButtonElement>(null);
   const recording = dictation.phase === 'recording';
   useEffect(() => {
@@ -104,20 +109,20 @@ export function DictationBar({ dictation }: { dictation: Dictation }) {
       data-testid="dictation-bar"
     >
       <div className="flex min-w-0 flex-1 items-center gap-3 px-3" role="status">
-        <span className="shrink-0 text-base text-gray-600 md:text-[15px]">{recording ? 'Listening…' : 'Transcribing…'}</span>
+        <span className="shrink-0 text-base text-gray-600 md:text-[15px]">{recording ? t`Listening…` : t`Transcribing…`}</span>
         {recording && <LevelBars stream={dictation.stream} />}
       </div>
       {recording && (
-        <button type="button" aria-label="Cancel dictation" title="Cancel" onClick={() => void dictation.cancel()} className={cn(ROUND, 'text-muted-foreground', HOVER, FOCUS_RING)}>
+        <button type="button" aria-label={t`Cancel dictation`} title={t`Cancel`} onClick={() => void dictation.cancel()} className={cn(ROUND, 'text-muted-foreground', HOVER, FOCUS_RING)}>
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
       )}
       {recording ? (
-        <button ref={doneButton} type="button" aria-label="Finish dictation" title="Done" onClick={() => void dictation.done()} className={cn(ROUND, 'border border-gray-400 bg-background text-foreground hover:bg-accent', FOCUS_RING)}>
+        <button ref={doneButton} type="button" aria-label={t`Finish dictation`} title={t`Done`} onClick={() => void dictation.done()} className={cn(ROUND, 'border border-gray-400 bg-background text-foreground hover:bg-accent', FOCUS_RING)}>
           <Check className="h-[18px] w-[18px]" aria-hidden="true" />
         </button>
       ) : (
-        <button type="button" aria-label="Transcribing" disabled className={cn(ROUND, 'border border-gray-400 bg-background text-muted-foreground')}>
+        <button type="button" aria-label={t`Transcribing`} disabled className={cn(ROUND, 'border border-gray-400 bg-background text-muted-foreground')}>
           <Loader2 className="h-[18px] w-[18px] animate-spin" aria-hidden="true" />
         </button>
       )}
@@ -140,24 +145,26 @@ export function FieldMic({ slots, dict, blocked }: { slots: { mic: boolean }; di
 
 /** Dictated words that did not fit this chat's draft: said plainly, kept, and offered again. */
 export function DictationOverflow({ fits, onRetry, onDiscard }: { fits: boolean; onRetry: () => void; onDiscard: () => void }) {
+  useLanguage();
   // Once the draft has room (it was sent, or cleared) "too long" is no longer true: the words are just waiting.
   return (
-    <ErrorNotice testId="dictation-overflow" message={fits ? 'Dictated text is waiting.' : 'Too long to fit. Shorten your message, then retry.'}>
+    <ErrorNotice testId="dictation-overflow" message={fits ? t`Dictated text is waiting.` : t`Too long to fit. Shorten your message, then retry.`}>
       {fits
-        ? <NoticeButton label="Insert dictated text" primary onClick={onRetry}>Insert</NoticeButton>
-        : <NoticeButton label="Retry" primary onClick={onRetry}>Retry</NoticeButton>}
-      <NoticeButton label="Discard dictated text" destructive onClick={onDiscard}>Discard</NoticeButton>
+        ? <NoticeButton label={t`Insert dictated text`} primary onClick={onRetry}><Trans>Insert</Trans></NoticeButton>
+        : <NoticeButton label={t`Retry`} primary onClick={onRetry}><Trans>Retry</Trans></NoticeButton>}
+      <NoticeButton label={t`Discard dictated text`} destructive onClick={onDiscard}><Trans>Discard</Trans></NoticeButton>
     </ErrorNotice>
   );
 }
 
 /** Under the field: a failed transcription (Retry / Discard) or a one-line notice (mic denied, nothing heard). */
 export function DictationStatus({ dictation }: { dictation: Dictation }) {
+  useLanguage();
   if (dictation.phase === 'error') {
     return (
-      <ErrorNotice testId="dictation-status" message={dictation.errorText ?? "Couldn't transcribe."}>
-        {dictation.canRetry && <NoticeButton label="Retry" primary onClick={() => void dictation.retry()}>Retry</NoticeButton>}
-        <NoticeButton label="Discard recording" destructive onClick={dictation.discard}>Discard</NoticeButton>
+      <ErrorNotice testId="dictation-status" message={dictation.errorText ?? t`Couldn't transcribe.`}>
+        {dictation.canRetry && <NoticeButton label={t`Retry`} primary onClick={() => void dictation.retry()}><Trans>Retry</Trans></NoticeButton>}
+        <NoticeButton label={t`Discard recording`} destructive onClick={dictation.discard}><Trans>Discard</Trans></NoticeButton>
       </ErrorNotice>
     );
   }

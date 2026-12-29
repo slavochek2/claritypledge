@@ -8,19 +8,20 @@
  * Where a clarified copy came from, as the clarifier saw it, to follow "from ": "your chat with Ada" for a 1:1,
  * the channel or event title for a channel.
  */
+import { t } from '@lingui/core/macro';
 export function sourceLabel(kind: string | null, title: string | null): string {
-  if (kind === 'dm') return title ? `your chat with ${title}` : 'your chat';
+  if (kind === 'dm') return title ? t`your chat with ${title}` : t`your chat`;
   if (title) return title;
   switch (kind) {
     case 'group':
-      return 'a group chat';
+      return t`a group chat`;
     case 'event':
-      return 'an event chat';
+      return t`an event chat`;
     case 'mirror':
-      return 'your mirror agent';
+      return t`your mirror agent`;
     case 'circle':
-      return 'a meeting';
+      return t`a meeting`;
     default:
-      return 'a chat';
+      return t`a chat`;
   }
 }

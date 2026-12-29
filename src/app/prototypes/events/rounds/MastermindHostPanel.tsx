@@ -9,6 +9,9 @@
  * Every sentence is a draft: [FOUNDER DECISION: copy]. The page owns the round and the seating; this only shows and asks.
  * No sliders, scores or phases (D3).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { AudioLines, Mic } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -23,17 +26,17 @@ import type { RecordingState } from '@/app/data/event-mastermind-service';
 import { NOT_REGISTERED_LINE, OPTED_OUT_MARK, PREVIEW_LOCK_LINE, RECORDING_WORDS, canvasLine, isObserver, isUnregistered, observerRefusal, READY_LABEL, READY_HINT } from './mastermind-host-helpers';
 
 /** [FOUNDER DECISION: copy] */
-const COPY = {
-  participant: 'Participant',
-  observer: 'Observer',
+const COPY = copyOf(() => ({
+  participant: t`Participant`,
+  observer: t`Observer`,
   ready: READY_LABEL,
   readyHint: READY_HINT,
-  doors: 'Doors',
-  doorsHint: 'Comes at the doors time to make their Clarity Canvas (or to prepare as an observer).',
-  markOut: 'Mark out',
-  silentTables: (nos: number[]) => `No words yet at table ${nos.join(', ')}`,
-  retry: 'Retry',
-};
+  doors: t`Doors`,
+  doorsHint: t`Comes at the doors time to make their Clarity Canvas (or to prepare as an observer).`,
+  markOut: t`Mark out`,
+  silentTables: (nos: number[]) => t`No words yet at table ${nos.join(', ')}`,
+  retry: t`Retry`,
+}));
 
 const RECORDING_TONE = { off: 'text-muted-foreground', silent: 'text-blue-700', words: 'text-green-700' } as const;
 /**
@@ -41,6 +44,7 @@ const RECORDING_TONE = { off: 'text-muted-foreground', silent: 'text-blue-700', 
  * a hollow ring (off), a solid blue dot (on, no words yet), waves in green (words arriving: success).
  */
 export function RecordingMark({ state, lifted }: { state: RecordingState; lifted: boolean }) {
+  useLanguage();
   const props = { title: RECORDING_WORDS[state], 'aria-label': RECORDING_WORDS[state], 'data-testid': 'mark-recording', 'data-state': state };
   if (state === 'words') return <AudioLines className={cn('h-3.5 w-3.5', lifted ? 'text-white' : 'text-green-600')} {...props} />;
   const ring = lifted ? 'ring-1 ring-white' : '';
@@ -53,6 +57,7 @@ const PHONE_LETTER = { usbc: 'C', lightning: 'L', other: '?' } as const;
 
 /** The one line when a read of the room failed (what is shown may be old), with Retry. Never two alerts for one failure. */
 export function MastermindWarning({ host }: { host: MastermindHost }) {
+  useLanguage();
   if (!host.warning) return null;
   return (
     <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-card px-3 py-2 text-sm" data-testid="mm-warning">
@@ -64,6 +69,7 @@ export function MastermindWarning({ host }: { host: MastermindHost }) {
 
 /** One compact line above the tables; the table's own number is red as well. */
 export function SilentTablesBanner({ nos }: { nos: number[] }) {
+  useLanguage();
   if (nos.length === 0) return null;
   return (
     <p role="status" className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700" data-testid="mm-silent-tables">
@@ -88,6 +94,7 @@ export function MastermindPeople({ title, members, host, onMarkOut, locked = fal
   /** H1: who opted out of the principle (a host-only mark, never a rule). */
   optedOut?: (memberId: string) => boolean;
 }) {
+  useLanguage();
   const [refusal, setRefusal] = useState<{ id: string; text: string } | null>(null);
 
   const flip = async (m: EventRoomMember, toObserver: boolean) => {
@@ -96,7 +103,7 @@ export function MastermindPeople({ title, members, host, onMarkOut, locked = fal
     if (!res.ok) {
       setRefusal({
         id: m.id,
-        text: res.code === 'no_shared_canvas' ? observerRefusal(host.personOf(m.id), shortName(m.displayName)) : `Could not change ${shortName(m.displayName)}. Try again.`,
+        text: res.code === 'no_shared_canvas' ? observerRefusal(host.personOf(m.id), shortName(m.displayName)) : t`Could not change ${shortName(m.displayName)}. Try again.`,
       });
     }
   };
@@ -124,7 +131,7 @@ export function MastermindPeople({ title, members, host, onMarkOut, locked = fal
                     <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700" title={COPY.doorsHint} data-testid="mm-doors">{COPY.doors}</span>
                   )}
                   {optedOut?.(m.id) && (
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground" title="Opted out of the Clarity Meeting Principle" data-testid="mm-opted-out">{OPTED_OUT_MARK}</span>
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground" title={t`Opted out of the Clarity Meeting Principle`} data-testid="mm-opted-out">{OPTED_OUT_MARK}</span>
                   )}
                   {host.isReady(m.id) && (
                     <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700" title={COPY.readyHint} data-testid="mm-ready">{COPY.ready}</span>
@@ -149,7 +156,7 @@ export function MastermindPeople({ title, members, host, onMarkOut, locked = fal
                   <p className="text-xs text-muted-foreground" data-testid="mm-locked">{PREVIEW_LOCK_LINE}</p>
                 ) : (
                   <>
-                    <div className="inline-flex rounded-lg bg-muted p-1" role="group" aria-label={`${name}: participant or observer`}>
+                    <div className="inline-flex rounded-lg bg-muted p-1" role="group" aria-label={t`${name}: participant or observer`}>
                       {([[false, COPY.participant, 'mm-set-participant'], [true, COPY.observer, 'mm-set-observer']] as const).map(([toObserver, text, id]) => (
                         <Button
                           key={id}

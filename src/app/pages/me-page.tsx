@@ -10,6 +10,10 @@
  * - User has no slug (e.g., /live user) → show verification prompt
  * - Not logged in → redirect to /login
  */
+import { shownError } from '@/i18n/shown-error';
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth";
@@ -21,6 +25,7 @@ import { supabase } from "@/lib/supabase";
 import { profilePath } from "@/lib/profile-path";
 
 export function MePage() {
+  useLanguage();
   const navigate = useNavigate();
   const { user, isLoading, sessionChecked } = useAuth();
   const [isSending, setIsSending] = useState(false);
@@ -44,13 +49,13 @@ export function MePage() {
 
       if (otpError) {
         console.error('[MePage] Error sending verification email:', otpError);
-        setError(otpError.message);
+        setError(shownError(otpError, t`An unexpected error occurred. Please try again.`));
       } else {
         setEmailSent(true);
       }
     } catch (err) {
       console.error('[MePage] Unexpected error:', err);
-      setError('An unexpected error occurred. Please try again.');
+      setError(t`An unexpected error occurred. Please try again.`);
     } finally {
       setIsSending(false);
     }
@@ -93,8 +98,8 @@ export function MePage() {
   return (
     <>
       <SEO
-        title="Verify Your Email"
-        description="Verify your email to access your ClarityPledge profile"
+        title={t`Verify Your Email`}
+        description={t`Verify your email to access your ClarityPledge profile`}
         url="/me"
       />
       <div className="min-h-screen bg-background flex items-center justify-center py-12 px-4">
@@ -120,19 +125,19 @@ export function MePage() {
               {emailSent ? (
                 <>
                   <h1 className="text-2xl font-bold text-foreground mb-2">
-                    Check Your Email
+                    <Trans>Check Your Email</Trans>
                   </h1>
                   <p className="text-muted-foreground">
-                    We've sent a verification link to your email. Click the link to complete your registration.
+                    <Trans>We've sent a verification link to your email. Click the link to complete your registration.</Trans>
                   </p>
                 </>
               ) : (
                 <>
                   <h1 className="text-2xl font-bold text-foreground mb-2">
-                    Complete Your Registration
+                    <Trans>Complete Your Registration</Trans>
                   </h1>
                   <p className="text-muted-foreground">
-                    To create your profile, please verify your email address.
+                    <Trans>To create your profile, please verify your email address.</Trans>
                   </p>
                 </>
               )}
@@ -142,7 +147,7 @@ export function MePage() {
             {user.email && (
               <div className="bg-muted/50 rounded-lg p-4">
                 <p className="text-sm text-muted-foreground mb-1">
-                  {emailSent ? "Verification sent to:" : "Your email:"}
+                  {emailSent ? t`Verification sent to:` : t`Your email:`}
                 </p>
                 <p className="text-base font-medium text-foreground">
                   {user.email}
@@ -169,10 +174,10 @@ export function MePage() {
                   {isSending ? (
                     <>
                       <Loader2Icon className="w-4 h-4 mr-2 animate-spin" />
-                      Sending...
+                      <Trans>Sending...</Trans>
                     </>
                   ) : (
-                    "Resend Verification Email"
+                    t`Resend Verification Email`
                   )}
                 </Button>
               ) : (
@@ -184,10 +189,10 @@ export function MePage() {
                   {isSending ? (
                     <>
                       <Loader2Icon className="w-4 h-4 mr-2 animate-spin" />
-                      Sending...
+                      <Trans>Sending...</Trans>
                     </>
                   ) : (
-                    "Verify My Email"
+                    t`Verify My Email`
                   )}
                 </Button>
               )}
@@ -197,8 +202,8 @@ export function MePage() {
             <div className="pt-4 border-t">
               <p className="text-sm text-muted-foreground">
                 {emailSent
-                  ? "Didn't receive the email? Check your spam folder or click resend above."
-                  : "Verifying your email will create your public profile page."
+                  ? t`Didn't receive the email? Check your spam folder or click resend above.`
+                  : t`Verifying your email will create your public profile page.`
                 }
               </p>
             </div>

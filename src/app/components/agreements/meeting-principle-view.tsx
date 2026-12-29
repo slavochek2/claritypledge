@@ -8,6 +8,10 @@
  * /meet keeps its storage, level ladder and meeting step; onboarding passes level 3 and
  * moves on after the number. The JSX and every class below are unchanged from /meet.
  */
+import { TranslatedNote } from "@/i18n/translated-note";
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,17 +24,16 @@ import { ComprehensionRatingCard } from "@/app/components/shared/comprehension-r
 import { FixedBottomBar } from "@/app/components/shared/fixed-bottom-bar";
 import { sectionsForLevel, type MeetingTermsLevel } from "@/app/content/meeting-terms";
 
-export const PRINCIPLE_TITLE = "Clarity Meeting Principle";
+import { PRINCIPLE_TITLE, UNDERSTANDING_QUESTION } from "./meeting-principle-copy";
+
 
 /** What the participant answered. `null` = they have not answered yet. */
 export type PrincipleAnswer = "in" | "out" | null;
 
-// Exported: the room's /meet asks the identical question from the identical component
+// UNDERSTANDING_QUESTION is exported (above): the room's /meet asks the identical question from the identical component
 // (founder, 2026-08-21: "lets reuse same component, content and behaviour please for event
 // room!"). Exported rather than copied so the two surfaces cannot drift — a second literal
 // is the failure this repo's Reference-Over-Duplication rule names.
-export const UNDERSTANDING_QUESTION =
-  "How much do you think you understand your conversation partner's intended meaning behind this principle?";
 
 /**
  * Filled certificate navy — the page's primary action, worn by "Opt in" and, one step
@@ -167,9 +170,10 @@ export function MeetingPrincipleView({
   ratingBarClassName,
   aboveChoice,
   aboveRating,
-  certificateKicker = "A commitment for this conversation",
+  certificateKicker = t`A commitment for this conversation`,
   balancedCertificate = false,
 }: MeetingPrincipleViewProps) {
+  useLanguage();
   /**
    * The rating bar is FIXED, so the certificate scrolls behind it — without reserving
    * its height the last lines of the longest rung are unreachable. Measured rather than
@@ -229,7 +233,7 @@ export function MeetingPrincipleView({
           title={PRINCIPLE_TITLE}
           kicker={certificateKicker}
           balanced={balancedCertificate}
-          epigraph="We all crave being understood. Let's commit to listen."
+          epigraph={t`We all crave being understood. Let's commit to listen.`}
         >
           <CertificateOathBody sections={sectionsForLevel(level)} prettyWrap={balancedCertificate} />
         </CertificateFrame>
@@ -336,17 +340,18 @@ export function MeetingPrincipleView({
                   size="lg"
                   className={cn(PRIMARY_BUTTON_CLASS, "flex-1")}
                 >
-                  Opt in
+                  <Trans>Opt in</Trans>
                 </Button>
                 <Button
                   onClick={() => onAnswer("out")}
                   size="lg"
                   className={cn(ANSWER_BUTTON_CLASS, "flex-1")}
                 >
-                  Opt out
+                  <Trans>Opt out</Trans>
                 </Button>
               </div>
             )}
+            {step === "choosing" && <TranslatedNote />}
 
             {step === "meeting" && meetingFooter !== undefined ? meetingFooter : step === "meeting" && (
               <>
@@ -361,14 +366,14 @@ export function MeetingPrincipleView({
                   role="status"
                   className="pb-1.5 text-center text-xs font-medium text-foreground"
                 >
-                  Accepted — meeting in progress.
+                  <Trans>Accepted — meeting in progress.</Trans>
                 </p>
                 <Button
                   onClick={onEndMeeting}
                   size="lg"
                   className={cn(ANSWER_BUTTON_CLASS, "w-full")}
                 >
-                  End meeting
+                  <Trans>End meeting</Trans>
                 </Button>
               </>
             )}

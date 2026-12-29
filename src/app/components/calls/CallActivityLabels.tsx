@@ -14,6 +14,7 @@
  *
  * P1909: while a phone's controls are hidden (`onShowControls`) all of this stays, and pressing the mark brings them back.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { CallRecording } from '@/app/contexts/use-call-recording';
@@ -62,6 +63,7 @@ const HELD: ReadonlySet<CaptureStatusKind> = new Set<CaptureStatusKind>(['paused
 
 /** P1853: one gray wave for whatever runs, transcription or recording; the button's name says which, in the labels' own words. */
 function ShrunkToggle({ transcription, recording, open, onToggle, warn = false, onShowControls }: { transcription: CaptureStatusKind | null; recording: boolean; open: boolean; onToggle: () => void; warn?: boolean; onShowControls?: () => void }) {
+  useLanguage();
   const running = [...(transcription ? [SHORT[transcription]] : []), ...(recording ? [RECORDING_COPY.recording] : [])];
   const name = onShowControls ? `${running.join(', ')}. ${CALL_SCREEN_COPY.showControls}` : RECORDING_COPY.showActivity(running);
   const moving = recording || (transcription !== null && !HELD.has(transcription));
@@ -103,6 +105,7 @@ const listUnderNote = (below: LabelsBelow) =>
   `${LIST_REST} ${below === 'join-line' ? 'top-[calc(130px+var(--round-line,0px)+var(--shared-line,0px))]' : 'top-[calc(78px+var(--round-line,0px)+var(--shared-line,0px))]'}`;
 
 function Labels({ shrunk, open, below, underNote = false, children }: { shrunk: boolean; open: boolean; below: LabelsBelow; underNote?: boolean; children: ReactNode }) {
+  useLanguage();
   return (
     <div
       data-testid={shrunk ? 'call-activity-list' : 'call-activity-labels'}
@@ -177,6 +180,7 @@ export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRo
   /** The controls are hidden (P1909): pressing the mark brings them back. */
   onShowControls?: () => void;
 }) {
+  useLanguage();
   const status = useCaptureStatus();
   const root = useRef<HTMLDivElement>(null);
   const { recShown, shrunk, recApart, warn } = useActivityShape(recording, barVisible, markOnly, status);

@@ -3,6 +3,7 @@
  * @description Hook for browser-based speech-to-text using Web Speech API.
  * Falls back to text input on unsupported browsers (Firefox).
  */
+import { t } from '@lingui/core/macro';
 import { useState, useCallback, useRef, useEffect } from 'react';
 
 // Web Speech API types (not fully typed in TypeScript)
@@ -228,9 +229,9 @@ export function useSpeechToText(lang: string = 'en-US', options?: UseSpeechToTex
 
       // Handle permission denied
       if (event.error === 'not-allowed') {
-        setError('Microphone access denied. Please allow microphone access and try again.');
+        setError(t`Microphone access denied. Please allow microphone access and try again.`);
       } else {
-        setError(`Speech recognition error: ${event.error}`);
+        setError(t`Speech recognition error: ${event.error}`);
       }
 
       setIsListening(false);
@@ -327,7 +328,7 @@ export function useSpeechToText(lang: string = 'en-US', options?: UseSpeechToTex
 
   const startListening = useCallback(() => {
     if (!recognitionRef.current) {
-      setError('Speech recognition not supported in this browser');
+      setError(t`Speech recognition not supported in this browser`);
       return;
     }
 

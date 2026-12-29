@@ -3,6 +3,7 @@
  * @description P1825 §4: the call's People panel with a meeting's extras: Add people (P1820) and, for the host while someone
  * waits, the "Waiting to be admitted" section. Any other call gets the plain panel (both extras render nothing there).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { type ComponentProps } from 'react';
 import { CallPeoplePanel } from '@/app/components/calls/CallPeoplePanel';
 import { MeetingPeopleAction } from './MeetingCallExtras';
@@ -19,6 +20,7 @@ type Props = Omit<ComponentProps<typeof CallPeoplePanel>, 'action' | 'waiting' |
 };
 
 export function MeetingPeoplePanel({ conversationId, chat, ...panel }: Props) {
+  useLanguage();
   const meeting = chat?.kind === 'circle' ? conversationId : null;
   const waitingShown = useWaitingSectionShown(meeting);
   const call = useRoomCall();

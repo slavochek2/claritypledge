@@ -1,3 +1,5 @@
+import { useLanguage } from "@/i18n/use-language";
+import { t } from "@lingui/core/macro";
 import {
   BookOpen,
   Facebook,
@@ -113,6 +115,7 @@ export function ProfileSubjectLinks({
   subjectName: string;
   className?: string;
 }) {
+  useLanguage();
   const safe = normalizeProfileLinks(links);
   if (safe.length === 0) return null;
 
@@ -131,7 +134,7 @@ export function ProfileSubjectLinks({
               rel="noopener noreferrer"
               data-testid="profile-subject-link"
               data-link-kind={profileLinkKind(link)}
-              aria-label={`${label} — ${subjectName}'s own page, opens in a new tab`}
+              aria-label={t`${label} — ${subjectName}'s own page, opens in a new tab`}
               className="inline-flex min-h-[40px] items-center gap-1.5 text-sm text-foreground/80 transition-colors hover:text-foreground hover:underline"
             >
               <LinkIcon link={link} />

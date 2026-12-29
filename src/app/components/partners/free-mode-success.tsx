@@ -3,6 +3,9 @@
  * @description P600: Success screen for free mode when both participants reach 10/10.
  * Matches guided mode celebration pattern: sparkle + headline + journey + Continue button.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { plural, t } from '@lingui/core/macro';
 import { Button } from '@/components/ui/button';
 import { BadgeEarnedHeadline } from './badge-earned-headline';
 import type { FreeRoundRecord } from '@/app/types';
@@ -48,7 +51,7 @@ export function FreeModeSuccess({
   rounds,
   storyTitle,
   onContinue,
-  continueLabel = 'Continue',
+  continueLabel = t`Continue`,
   isWaiting = false,
   freeRerating,
   badgePointEarned,
@@ -58,14 +61,15 @@ export function FreeModeSuccess({
   finalListenerConfidence,
   finalSpeakerBelief,
 }: FreeModeSuccessProps) {
+  useLanguage();
   // Role-aware headline — matches guided mode celebration
   const headline = isChecker
-    ? `${partnerName} understood you perfectly!`
-    : `You understood ${partnerName} perfectly!`;
+    ? t`${partnerName} understood you perfectly!`
+    : t`You understood ${partnerName} perfectly!`;
 
   // Rounds message — count includes guided round(s) + free mode rounds
   const totalRounds = rounds.length + 1; // +1 for the final 10/10 round
-  const roundsMessage = `Achieved in ${totalRounds} ${totalRounds === 1 ? 'round' : 'rounds'}`;
+  const roundsMessage = plural(totalRounds, { one: 'Achieved in # round', other: 'Achieved in # rounds' });
 
   return (
     <div className="flex flex-col items-center px-4 pt-6 pb-8 max-w-2xl mx-auto w-full">
@@ -90,8 +94,8 @@ export function FreeModeSuccess({
       <div className="bg-green-50 border border-green-200 rounded-lg p-4 w-full mb-6">
         <p className="text-sm text-muted-foreground text-center mb-3">
           {isChecker
-            ? <>{partnerName}&apos;s journey to <span className="font-semibold text-foreground">understand you</span></>
-            : <>Your journey to <span className="font-semibold text-foreground">understand {partnerName}</span></>
+            ? <><Trans>{partnerName}&apos;s journey to <span className="font-semibold text-foreground">understand you</span></Trans></>
+            : <><Trans>Your journey to <span className="font-semibold text-foreground">understand {partnerName}</span></Trans></>
           }
         </p>
 
@@ -100,7 +104,7 @@ export function FreeModeSuccess({
             <div className="flex items-center justify-between text-sm">
               <span className="text-muted-foreground w-4 text-right mr-2">{round.label}</span>
               <span className="text-muted-foreground flex-1">
-                {isChecker ? `${partnerName}'s belief` : 'Your belief'}
+                {isChecker ? t`${partnerName}'s belief` : t`Your belief`}
               </span>
               <DotBar value={round.listenerConfidence} />
               <span className="font-medium tabular-nums w-6 text-right ml-1">{round.listenerConfidence}</span>
@@ -108,7 +112,7 @@ export function FreeModeSuccess({
             <div className="flex items-center justify-between text-sm">
               <span className="w-4 mr-2" />
               <span className="font-semibold text-foreground flex-1">
-                {isChecker ? 'Your belief' : `${partnerName}'s belief`}
+                {isChecker ? t`Your belief` : t`${partnerName}'s belief`}
               </span>
               <DotBar value={round.speakerBelief} />
               <span className="font-medium tabular-nums w-6 text-right ml-1">{round.speakerBelief}</span>
@@ -121,7 +125,7 @@ export function FreeModeSuccess({
           <div className="flex items-center justify-between text-sm mb-2 pb-2 border-b border-green-200/50">
             <span className="text-muted-foreground w-4 text-right mr-2">1</span>
             <span className="font-semibold text-foreground flex-1">
-              {isChecker ? 'Your belief' : `${partnerName}'s belief`}
+              {isChecker ? t`Your belief` : t`${partnerName}'s belief`}
             </span>
             <DotBar value={freeRerating} />
             <span className="font-medium tabular-nums w-6 text-right ml-1">{freeRerating}</span>
@@ -132,14 +136,14 @@ export function FreeModeSuccess({
         <div className="space-y-1 pt-1">
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground flex-1" data-testid="final-listener-label">
-              {isChecker ? `${partnerName}'s belief` : 'Your belief'}
+              {isChecker ? t`${partnerName}'s belief` : t`Your belief`}
             </span>
             <DotBar value={finalListenerConfidence} />
             <span className="font-medium tabular-nums w-6 text-right ml-1" data-testid="final-listener-value">{finalListenerConfidence}</span>
           </div>
           <div className="flex items-center justify-between text-sm">
             <span className="font-semibold text-foreground flex-1" data-testid="final-speaker-label">
-              {isChecker ? 'Your belief' : `${partnerName}'s belief`}
+              {isChecker ? t`Your belief` : t`${partnerName}'s belief`}
             </span>
             <DotBar value={finalSpeakerBelief} />
             <span className="font-medium tabular-nums w-6 text-right ml-1" data-testid="final-speaker-value">{finalSpeakerBelief}</span>
@@ -161,7 +165,7 @@ export function FreeModeSuccess({
           <div className="flex items-center justify-center gap-2 py-2">
             <span className="w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
             <p className="text-sm text-muted-foreground">
-              Waiting for {partnerName} to continue…
+              <Trans>Waiting for {partnerName} to continue…</Trans>
             </p>
           </div>
         )}

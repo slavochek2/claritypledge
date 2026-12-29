@@ -30,6 +30,8 @@
  * in the bar — for a page that pins its own row with the Back in it (the event room's step bar on desktop), so the
  * bar's row, which would hold only the Back, is not drawn at all.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useGoBackControl } from '@/app/hooks/use-go-back';
@@ -83,6 +85,7 @@ export function FocusHeader({
   /** The label shrinks to the arrow below 360px (screen readers keep it, and the aria-label). */
   arrowOnlyBelow360?: boolean;
 }) {
+  useLanguage();
   const { fallback, onBack, label, parentName, 'aria-label': ariaLabel } = props;
   // Hooks run unconditionally; with `onBack` the fallback is never used.
   const { goBack, willPop, fallbackPath } = useGoBackControl(fallback ?? '/');
@@ -94,14 +97,14 @@ export function FocusHeader({
   // The event-night fallback swaps the target for the room, so the parent is named only when the effective
   // fallback is still the page's own.
   const namesParent = !!parentName && !willPop && fallbackPath === (fallback ?? '/');
-  const text = namesParent ? parentName : (label ?? 'Back');
+  const text = namesParent ? parentName : (label ?? t`Back`);
   const button = (
     <Button
       type="button"
       variant="ghost"
       onClick={onBack ?? goBack}
       className={backClass(compact, barLook)}
-      aria-label={ariaLabel ?? (namesParent ? `Back to ${parentName}` : 'Go back')}
+      aria-label={ariaLabel ?? (namesParent ? t`Back to ${parentName}` : t`Go back`)}
       data-testid={compact ? 'room-back' : undefined}
     >
       <ArrowLeft className={compact ? 'h-5 w-5' : 'w-4 h-4'} />

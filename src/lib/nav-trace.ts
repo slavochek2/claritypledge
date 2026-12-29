@@ -128,7 +128,7 @@ function gestureSummary(): string {
  */
 function callerStack(): string {
   const raw = new Error().stack;
-  if (!raw) return '  (no stack available)';
+  if (!raw) return '  (no stack available)'; // i18n-ignore: a developer's trace
   return raw
     .split('\n')
     .slice(1)

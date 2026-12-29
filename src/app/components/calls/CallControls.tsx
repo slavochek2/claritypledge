@@ -9,6 +9,7 @@
  *   size at every moment.
  * - outcomes: Call again and Close; refusal: Close.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useState, type ReactNode } from 'react';
 import { MessageSquare, Mic, MicOff, MonitorUp, MonitorX, MoreHorizontal, PhoneOff, Video, VideoOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -89,6 +90,7 @@ interface Props {
 }
 
 function OutcomeControls({ model, ctx }: Pick<Props, 'model' | 'ctx'>) {
+  useLanguage();
   const { direct } = ctx;
   return (
     <div className={ROW}>
@@ -124,6 +126,7 @@ function ringingActions(direct: CallContextValue['direct']): DeviceActions {
  * goes with this row when ringing ends, so nothing is left open in the call.
  */
 function RingingControls({ direct, isDesktop }: { direct: CallContextValue['direct']; isDesktop: boolean }) {
+  useLanguage();
   const actions = ringingActions(direct);
   const arrows = isDesktop ? actions : null;
   return (
@@ -143,6 +146,7 @@ function RingingControls({ direct, isDesktop }: { direct: CallContextValue['dire
 /** Opens and closes the chat; closed, it says how many messages are unread. One word under it either way, so the tray
  *  keeps its width (P1857 D55). It arrives when the call is answered, so it fades in (P1918 D6). */
 function ChatControl({ model, chatOpen, chatDot, onChat, isDesktop }: Pick<Props, 'model' | 'chatOpen' | 'chatDot' | 'onChat' | 'isDesktop'>) {
+  useLanguage();
   const unread = model.chat?.unreadCount ?? 0;
   return (
     <RoundButton
@@ -163,6 +167,7 @@ function ChatControl({ model, chatOpen, chatDot, onChat, isDesktop }: Pick<Props
 
 /** P1780: only on a browser that can share, in a call the pass lets share. While sharing it is Stop. */
 function ShareControl({ call, arrives }: { call: CallContextValue['call']; arrives: boolean }) {
+  useLanguage();
   if (!call.canShare && !call.sharing) return null;
   const label = call.sharing ? ROOM_CALL_COPY.stopSharing : call.sharePending ? ROOM_CALL_COPY.shareStarting : ROOM_CALL_COPY.shareScreen;
   // P1918 D6: it arrives when the call is answered, so it fades in.
@@ -183,6 +188,7 @@ function ShareControl({ call, arrives }: { call: CallContextValue['call']; arriv
 }
 
 function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, isDesktop, moreOpen, onMore, arrives }: Props & { arrives: boolean }) {
+  useLanguage();
   const { call } = ctx;
   const leaving = call.status === 'leaving';
   const actions = callDeviceActions(call);

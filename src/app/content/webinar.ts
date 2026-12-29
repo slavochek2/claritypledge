@@ -12,13 +12,15 @@
  * (P957), which looks up the next upcoming DB event. Swap for the real link when ready.
  */
 
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 export const WEBINAR_REGISTER_URL = '/events/experiment';
 
 /** True when the registration URL is still the in-app placeholder (drives `Link` vs `<a>`). */
 export const WEBINAR_URL_IS_PLACEHOLDER = WEBINAR_REGISTER_URL.startsWith('/');
 
 /** Settled CTA label across all surfaces (renamed from "Join a free webinar" 2026-06-22 — see decisions.md). */
-export const WEBINAR_CTA_LABEL = 'Join the next Clarity Experiment';
+export let WEBINAR_CTA_LABEL = follow(() => t`Join the next Clarity Experiment`, (words) => { WEBINAR_CTA_LABEL = words; });
 
 /**
  * First Clarity Champions batch start — Oct 1 2026, 00:00 ICT (UTC+7). Every subsequent

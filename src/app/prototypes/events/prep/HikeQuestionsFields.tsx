@@ -4,6 +4,7 @@
  * one-tap optional, or the form with the when question only, when and how they're coming, or every question. Shown on Edit
  * event for hikes only; same radio pattern as CanvasTimingField. Words: hike-copy.ts.
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { HikeRegistration } from '@/app/data/hike-answer-model';
 import { HIKE_REGISTRATION_HEADING, HIKE_REGISTRATION_OPTIONS } from '../components/hike-copy';
 
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function HikeQuestionsFields({ value, onChange }: Props) {
+  useLanguage();
   return (
     <fieldset className="m-0 min-w-0 space-y-1 border-0 p-0" data-testid="hike-questions-settings">
       <legend className="p-0 pb-2 text-sm font-medium">{HIKE_REGISTRATION_HEADING}</legend>

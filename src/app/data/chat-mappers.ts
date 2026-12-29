@@ -5,6 +5,8 @@
  * The service (chat-service.ts) is the only caller that touches the network.
  */
 
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { displaySystemBody, sessionRootOf, type SessionRoot } from './session-thread-title';
 import { mediaListText } from './chat-media-limits';
 import { mapMentions, type ChatMention, type UnseenMention } from './chat-mentions';
@@ -20,7 +22,7 @@ export type ChatMessageKind = 'message' | 'forward' | 'clarify' | 'agent';
 export type ChatAttachmentKind = 'point' | 'story' | 'canvas' | 'letter' | 'canvas_version';
 
 /** Shown instead of a removed message body. */
-export const DELETED_MESSAGE_TEXT = 'Message deleted';
+export let DELETED_MESSAGE_TEXT = follow(() => t`Message deleted`, (words) => { DELETED_MESSAGE_TEXT = words; });
 
 export interface ChatMessage {
   id: string;
@@ -428,7 +430,7 @@ export function isChatUnread(chat: Pick<ChatSummary, 'unreadCount' | 'manualUnre
 /** The text the chat list shows for a message: its body, "Message deleted", or "Voice message" for a voice note. */
 export function listBody(m: Pick<ChatMessage, 'isDeleted' | 'body' | 'audio' | 'media'>): string | null {
   if (m.isDeleted) return DELETED_MESSAGE_TEXT;
-  if (m.audio) return 'Voice message';
+  if (m.audio) return t`Voice message`;
   // P1813: a photo message with no caption reads "Photo" / "N photos"; a caption wins.
   if (m.media?.length && !m.body) return mediaListText(m.media.length);
   return m.body;
@@ -440,9 +442,9 @@ export function previewText(chat: Pick<ChatSummary, 'lastMessage'>): string {
   if (!last) return '';
   if (last.isDeleted) return DELETED_MESSAGE_TEXT;
   if (last.body) return last.body;
-  if (last.kind === 'forward') return 'Forwarded message';
-  if (last.kind === 'clarify') return 'Clarify';
-  return 'Attachment';
+  if (last.kind === 'forward') return t`Forwarded message`;
+  if (last.kind === 'clarify') return t`Clarify`;
+  return t`Attachment`;
 }
 
 /** Escapes a user query for a Postgres ILIKE pattern the RPCs build themselves (client-side filter). */

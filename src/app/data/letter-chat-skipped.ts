@@ -6,6 +6,7 @@
  */
 
 /** A recipient whose letter card was not posted to chat. `name` is the label the sender typed, else the profile name. */
+import { t } from '@lingui/core/macro';
 export interface LetterSkipped {
   delivery_id: string;
   /** shown as-is: a typed name, a typed email or a profile name */
@@ -37,7 +38,7 @@ export function readAddedRecipient(data: unknown): AddedRecipient {
  */
 export function notSentToChatText(skipped: readonly { name: string }[] | undefined): string {
   if (!skipped || skipped.length === 0) return '';
-  return `Not sent to chat: ${skipped.map(s => s.name).join(', ')}.`;
+  return t`Not sent to chat: ${skipped.map(s => s.name).join(', ')}.`;
 }
 
 /** A confirmation message with the not-sent line after it, when there is one. */

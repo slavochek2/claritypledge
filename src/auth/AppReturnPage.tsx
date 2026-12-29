@@ -7,6 +7,9 @@
  * link that names the app package. The app opens on this same address and passes the sign-in on to /auth/callback. The one-time code works only there: the secret that goes with it
  * was kept by the app when the sign-in started (PKCE).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, XCircle } from 'lucide-react';
@@ -15,6 +18,7 @@ import { getStoreAppInfo } from '@/lib/store-app';
 import { backToAppHref } from '@/auth/app-return-link';
 
 export function AppReturnPage() {
+  useLanguage();
   const navigate = useNavigate();
   const inApp = getStoreAppInfo()?.shell === 'capacitor';
 
@@ -33,11 +37,11 @@ export function AppReturnPage() {
         <CheckCircle2 aria-hidden="true" className="h-16 w-16 text-green-600" />
       )}
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-bold">{failed ? 'Sign-in did not finish' : 'Signed in with Google'}</h1>
-        <p className="text-muted-foreground">{failed ? 'Go back to the app and try again.' : 'Tap below to finish in the app.'}</p>
+        <h1 className="text-2xl font-bold">{failed ? t`Sign-in did not finish` : t`Signed in with Google`}</h1>
+        <p className="text-muted-foreground">{failed ? t`Go back to the app and try again.` : t`Tap below to finish in the app.`}</p>
       </div>
       <Button asChild className="h-12 w-full text-base">
-        <a href={backToAppHref(window.location.href)}>Open ClarityPledge</a>
+        <a href={backToAppHref(window.location.href)}><Trans>Open ClarityPledge</Trans></a>
       </Button>
     </div>
   );

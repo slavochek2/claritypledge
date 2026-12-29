@@ -11,6 +11,7 @@
  * covers sending other people's messages to the model): then nothing is requested and no AI control
  * is shown. The portrait is read either way, so a face painted elsewhere still shows.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   askMirror,
@@ -55,6 +56,7 @@ export function MirrorProvider({ enabled, children }: { enabled: boolean; childr
 }
 
 function MirrorEngine({ chat, onValue }: { chat: ChatContextValue; onValue: (v: MirrorContextValue | null) => void }) {
+  useLanguage();
   const { subscribe, userId, resync } = chat;
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [profile, setProfile] = useState<MirrorProfile | null>(null);

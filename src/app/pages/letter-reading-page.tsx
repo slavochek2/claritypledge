@@ -10,6 +10,11 @@
  * - PointCardWithLinks (same as profile) for point engagement
  */
 
+import { shownError } from '@/i18n/shown-error';
+import { isStandIn } from '@/i18n/no-name';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState, useCallback, useRef, type ReactNode } from 'react';
 import { useParams, useSearchParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -59,6 +64,7 @@ import { useConnectivityAndAuthSettled, useOfflinePageReport } from '@/app/conte
 import { useReconnectKey } from '@/app/hooks/use-reconnect-key';
 import { useLetterOfflineDeadline } from '@/app/hooks/use-letter-offline-deadline';
 import { NeedsConnection } from '@/app/components/offline/needs-connection';
+import { LetterExpiredScreen, LetterLinkUsedScreen } from './letter-reading-expired';
 
 // ============================================================================
 // TYPES
@@ -68,11 +74,15 @@ type PageState = 'loading' | 'invalid' | 'unauthenticated' | 'wrong_user' | 'exp
 
 type ViewState = 'cover' | 'reading' | 'complete';
 
+/** The value held for "the sender has no name"; what is shown is its translation. */
+const NO_NAME = 'Someone'; // i18n-ignore: a value, shown as t`Someone`
+
 // ============================================================================
 // COMPONENT
 // ============================================================================
 
 export function LetterReadingPage() {
+  useLanguage();
   const { id: deliveryId } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const token = searchParams.get('token') ?? '';
@@ -117,7 +127,8 @@ export function LetterReadingPage() {
   const [letter, setLetter] = useState<ClarityLetter | null>(null);
   const [snapshots, setSnapshots] = useState<LetterStorySnapshot[]>([]);
   const [delivery, setDelivery] = useState<LetterDelivery | null>(null);
-  const [senderName, setSenderName] = useState('Someone');
+  const [senderNameValue, setSenderName] = useState(NO_NAME);
+  const senderName = senderNameValue === NO_NAME ? t`Someone` : senderNameValue;
   const [receiverDisplayName, setReceiverDisplayName] = useState('you');
 
   // 1-to-1 auth flow state
@@ -157,7 +168,7 @@ export function LetterReadingPage() {
     setLetter(letterObj as unknown as ClarityLetter);
     setSnapshots(hit.data.snapshots);
     setDelivery(null);
-    setSenderName((letterObj.sender_display_name as string) ?? 'Someone');
+    setSenderName((letterObj.sender_display_name as string) ?? NO_NAME);
     setPublicPredictions(new Map((hit.data.predictions ?? []).map(p => [p.story_id, p.prediction])));
     setOfflineMiss(false);
     setOfflineCachedAt(hit.storedAt);
@@ -254,7 +265,7 @@ export function LetterReadingPage() {
           if (pageStateRef.current !== 'ready_public') return;
           setLetter(late.letter as unknown as ClarityLetter);
           setSnapshots(late.snapshots);
-          setSenderName((late.letter.sender_display_name as string) ?? 'Someone');
+          setSenderName((late.letter.sender_display_name as string) ?? NO_NAME);
           setPublicPredictionsSafe(late.letter.mode as LetterMode, late.predictions);
           setOfflineCachedAt(null);
           setOfflineSlow(false);
@@ -283,7 +294,7 @@ export function LetterReadingPage() {
               setLetterSafe(readData.letter);
               setSnapshotsSafe(readData.snapshots);
               setDeliverySafe(readData.delivery);
-              setSenderNameSafe(readData.letter.sender_display_name || 'Someone');
+              setSenderNameSafe(readData.letter.sender_display_name || NO_NAME);
               if (!cancelled) setPreviewState('ready');
               setSafe('own_letter');
               return;
@@ -312,7 +323,7 @@ export function LetterReadingPage() {
               setLetterSafe(readData.letter);
               setSnapshotsSafe(readData.snapshots);
               setDeliverySafe(readData.delivery);
-              setSenderNameSafe(readData.letter.sender_display_name || 'Someone');
+              setSenderNameSafe(readData.letter.sender_display_name || NO_NAME);
 
               const deliveryReceiverName = (readData.delivery as Record<string, unknown>)?.['receiver_name'] as string | undefined;
               const fallbackName = deliveryReceiverName ?? currentUser.name;
@@ -361,7 +372,7 @@ export function LetterReadingPage() {
                 setLetterSafe(letterObj as unknown as ClarityLetter);
                 setSnapshotsSafe(publicData.snapshots);
                 setDeliverySafe(null);
-                setSenderNameSafe((letterObj.sender_display_name as string) ?? 'Someone');
+                setSenderNameSafe((letterObj.sender_display_name as string) ?? NO_NAME);
                 setPublicPredictionsSafe(letterObj.mode as LetterMode, publicData.predictions);
                 setSafe('ready_public');
                 if (!cancelled) setOfflineCachedAt(read.storedAt);
@@ -376,7 +387,7 @@ export function LetterReadingPage() {
                   setLetterSafe(letterObj as unknown as ClarityLetter);
                   setSnapshotsSafe(publicData.snapshots);
                   setDeliverySafe(null);
-                  setSenderNameSafe((letterObj.sender_display_name as string) ?? 'Someone');
+                  setSenderNameSafe((letterObj.sender_display_name as string) ?? NO_NAME);
                   setPublicPredictionsSafe(letterObj.mode as LetterMode, publicData.predictions);
                   if (!cancelled) setPreviewState('ready_public');
                   setSafe('own_letter');
@@ -397,7 +408,7 @@ export function LetterReadingPage() {
                 setLetterSafe(letterObj as unknown as ClarityLetter);
                 setSnapshotsSafe(publicData.snapshots);
                 setDeliverySafe(deliveryRow);
-                setSenderNameSafe((letterObj.sender_display_name as string) ?? 'Someone');
+                setSenderNameSafe((letterObj.sender_display_name as string) ?? NO_NAME);
                 setPublicPredictionsSafe(letterObj.mode as LetterMode, publicData.predictions);
                 if (currentUser.name) setReceiverDisplayNameSafe(currentUser.name.split(' ')[0]);
                 if (deliveryRow.completed_at) {
@@ -496,7 +507,7 @@ export function LetterReadingPage() {
           setDeliverySafe(readData.delivery);
 
           // Use sender_display_name from RPC (joined to profiles), not UUID
-          setSenderNameSafe(readData.letter.sender_display_name || 'Someone');
+          setSenderNameSafe(readData.letter.sender_display_name || NO_NAME);
 
           // Use receiver_name first name from delivery, fallback to user name or 'you'
           const deliveryReceiverName = readData.delivery?.receiver_name;
@@ -548,7 +559,7 @@ export function LetterReadingPage() {
             setSnapshotsSafe(publicData.snapshots);
             // No delivery for public one-to-many reading
             setDeliverySafe(null);
-            setSenderNameSafe((letterObj.sender_display_name as string) ?? 'Someone');
+            setSenderNameSafe((letterObj.sender_display_name as string) ?? NO_NAME);
             setPublicPredictionsSafe(letterObj.mode as LetterMode, publicData.predictions);
             setSafe('ready_public');
             if (read.source === 'cache' && !cancelled) setOfflineCachedAt(read.storedAt);
@@ -563,7 +574,7 @@ export function LetterReadingPage() {
           return;
         }
         console.error('[letter-reading] Load error:', err);
-        toast.error('Failed to load letter. Please check your connection and try again.');
+        toast.error(t`Failed to load letter. Please check your connection and try again.`);
         setSafe('invalid');
       }
     };
@@ -625,7 +636,7 @@ export function LetterReadingPage() {
             serverMessage = body?.message ?? body?.error;
           } catch { /* body not JSON — keep fallback */ }
         }
-        const friendlyFallback = "Something went wrong opening this letter. Please try again, or contact us if it keeps happening.";
+        const friendlyFallback = t`Something went wrong opening this letter. Please try again, or contact us if it keeps happening.`;
         throw new Error(serverMessage || friendlyFallback);
       }
 
@@ -658,10 +669,8 @@ export function LetterReadingPage() {
       setAuthDelayed(false);
 
       const message = err instanceof Error && err.message.includes('timed out')
-        ? 'The connection timed out. Please check your internet and try again.'
-        : err instanceof Error && err.message
-          ? err.message
-          : 'Something went wrong. Please try again.';
+        ? t`The connection timed out. Please check your internet and try again.`
+        : shownError(err instanceof Error ? err : null, t`Something went wrong. Please try again.`);
       setConsentError(message);
     }
   }, [token, delivery, navigate]);
@@ -717,74 +726,44 @@ export function LetterReadingPage() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
         <h1 className="text-xl font-semibold text-[#1A1A1A]">
-          Letter not found
+          <Trans>Letter not found</Trans>
         </h1>
         <p className="text-sm text-[#1A1A1A]/60 max-w-sm">
-          This link may be invalid or the letter may no longer be available.
+          <Trans>This link may be invalid or the letter may no longer be available.</Trans>
         </p>
         <Link
           to="/"
           className="text-sm text-blue-600 hover:underline mt-2"
         >
-          Return home
+          <Trans>Return home</Trans>
         </Link>
       </div>
     );
   }
 
   if (pageState === 'expired') {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
-        <h1 className="text-xl font-semibold text-[#1A1A1A]">
-          This letter has expired
-        </h1>
-        <p className="text-sm text-[#1A1A1A]/60 max-w-sm">
-          This letter has expired. Contact {senderName !== 'Someone' ? senderName : 'the sender'} for a new one.
-        </p>
-        <Link
-          to="/"
-          className="text-sm text-blue-600 hover:underline mt-2"
-        >
-          Return home
-        </Link>
-      </div>
-    );
+    return <LetterExpiredScreen senderName={senderName} named={!isStandIn(senderNameValue, NO_NAME)} />;
   }
 
   if (pageState === 'expired-token') {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
-        <h1 className="text-xl font-semibold text-[#1A1A1A]">
-          This letter link has expired or has already been used
-        </h1>
-        <p className="text-sm text-[#1A1A1A]/60 max-w-sm">
-          Letter links can only be opened once. Ask {senderName !== 'Someone' ? senderName : 'the sender'} to send a new link.
-        </p>
-        <Link
-          to="/"
-          className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-white bg-blue-500 hover:bg-blue-700 rounded-md mt-2 min-h-10"
-        >
-          Back to home
-        </Link>
-      </div>
-    );
+    return <LetterLinkUsedScreen senderName={senderName} named={!isStandIn(senderNameValue, NO_NAME)} />;
   }
 
   if (pageState === 'wrong_user') {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
         <h1 className="text-xl font-semibold text-[#1A1A1A]">
-          This link is for a different account
+          <Trans>This link is for a different account</Trans>
         </h1>
         <p className="text-sm text-[#1A1A1A]/60 max-w-sm">
-          Sign out and reopen the link to receive it as the intended recipient.
+          <Trans>Sign out and reopen the link to receive it as the intended recipient.</Trans>
         </p>
         <div className="flex gap-3 mt-2">
           <Link
             to="/"
             className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium border border-border hover:bg-gray-50 transition-colors rounded-md min-h-10"
           >
-            Go home
+            <Trans>Go home</Trans>
           </Link>
           <button
             type="button"
@@ -796,7 +775,7 @@ export function LetterReadingPage() {
             }}
             className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 transition-colors rounded-md min-h-10"
           >
-            Sign out
+            <Trans>Sign out</Trans>
           </button>
         </div>
       </div>
@@ -807,16 +786,16 @@ export function LetterReadingPage() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
         <h1 className="text-xl font-semibold text-[#1A1A1A]">
-          Sign in to read this letter
+          <Trans>Sign in to read this letter</Trans>
         </h1>
         <p className="text-sm text-[#1A1A1A]/60 max-w-sm">
-          You need to be signed in to access this letter.
+          <Trans>You need to be signed in to access this letter.</Trans>
         </p>
         <Link
           to={`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`}
           className="text-sm text-blue-600 hover:underline mt-2"
         >
-          Sign in
+          <Trans>Sign in</Trans>
         </Link>
       </div>
     );
@@ -828,17 +807,17 @@ export function LetterReadingPage() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
         <h1 className="text-xl font-semibold text-[#1A1A1A]">
-          This is your letter
+          <Trans>This is your letter</Trans>
         </h1>
         <p className="text-sm text-[#1A1A1A]/60 max-w-sm">
-          You sent this letter. To see how it looks to recipients, you can preview it.
+          <Trans>You sent this letter. To see how it looks to recipients, you can preview it.</Trans>
         </p>
         <div className="flex gap-3 mt-2">
           <Link
             to="/artifacts?tab=letters"
             className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium border border-border hover:bg-gray-50 transition-colors rounded-md min-h-10"
           >
-            Go to my letters
+            <Trans>Go to my letters</Trans>
           </Link>
           {previewState && (
             <button
@@ -846,7 +825,7 @@ export function LetterReadingPage() {
               onClick={() => setPageState(previewState)}
               className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-white bg-blue-500 hover:bg-blue-700 rounded-md min-h-10"
             >
-              Preview
+              <Trans>Preview</Trans>
             </button>
           )}
         </div>
@@ -882,7 +861,7 @@ export function LetterReadingPage() {
                 setViewState('complete');
               }).catch((err: unknown) => {
                 console.error('[letter-reading] submitLetterResponseAuthenticated error:', err);
-                toast.error('Something went wrong saving your response. Please try again.');
+                toast.error(t`Something went wrong saving your response. Please try again.`);
               });
               return;
             } else {
@@ -920,7 +899,7 @@ export function LetterReadingPage() {
             estimatedMinutes={estimateReadingMinutes(snapshots.length, countTotalPoints(snapshots))}
             mode={letter.mode}
             isAuthenticated={false}
-            microcopy="A perspective they believe you deserve to hear."
+            microcopy={t`A perspective they believe you deserve to hear.`}
             onOpen={() => {
               setViewState('reading');
               analytics.track('letter_opened', {
@@ -1042,7 +1021,7 @@ export function LetterReadingPage() {
             isAuthenticating={isAuthenticating}
             authDelayed={authDelayed}
             errorMessage={consentError}
-            microcopy="A perspective they believe you deserve to hear."
+            microcopy={t`A perspective they believe you deserve to hear.`}
             onOpen={() => {
               // P715: fire account-creation for any email delivery (token present),
               // regardless of letter mode (private or public).
@@ -1130,6 +1109,7 @@ function LetterReadingFlow({
   priorPositions?: Record<string, string>;
   onComplete: () => void;
 }) {
+  useLanguage();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const returnFromLive = searchParams.get('returnFromLive') === '1';
@@ -1147,14 +1127,14 @@ function LetterReadingFlow({
     if (hasJoinedRef.current && !invite) {
       hasJoinedRef.current = false;
       setLiveSessionCode(null);
-      toast.success('Welcome back — continuing your letter');
+      toast.success(t`Welcome back — continuing your letter`);
     }
   }, [invite]);
 
   // P745: also fire resume toast when navigating back via ?returnFromLive=1
   useEffect(() => {
     if (returnFromLive) {
-      toast.success('Welcome back — continuing your letter');
+      toast.success(t`Welcome back — continuing your letter`);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // mount-only — param is stable
@@ -1298,7 +1278,7 @@ function LetterReadingFlow({
   const readerProfileOwner: PointProfileOwner | undefined = user
     ? {
         id: user.id,
-        name: user.name ?? 'You',
+        name: user.name ?? t`You`,
         avatarUrl: user.avatarUrl ?? undefined, // PointProfileOwner.avatarUrl is string|undefined, not |null
         avatarColor: user.avatarColor,
         hasPledged: user.hasPledged ?? false,
@@ -1310,14 +1290,14 @@ function LetterReadingFlow({
     <div className="space-y-4 text-center py-4">
       <p className="text-sm text-[#1A1A1A]/70">
         {letterUsesPredictions(letter.mode)
-          ? <>Sign in to rate how well you understood this story and see {senderName}&apos;s prediction.</>
-          : 'Sign in to rate how well you understood this story.'}
+          ? <><Trans>Sign in to rate how well you understood this story and see {senderName}&apos;s prediction.</Trans></>
+          : t`Sign in to rate how well you understood this story.`}
       </p>
       <Link
         to={`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`}
         className="inline-flex items-center justify-center px-6 py-3 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md min-h-11"
       >
-        Sign in to continue
+        <Trans>Sign in to continue</Trans>
       </Link>
     </div>
   ) : undefined;
@@ -1384,6 +1364,7 @@ function LetterReadingFlow({
               }}
               explainedBackMap={explainedBackMap}
               onExplainBackSaved={handleExplainBackSaved}
+              translateToken={token}
             />
           </div>
         </div>
@@ -1414,6 +1395,7 @@ function LetterReadingFlowPublic({
     positions: Array<{ pointId: string; position: string }>;
   }) => void;
 }) {
+  useLanguage();
   const readingState = useLetterReadingState({
     mode: 'local',
     letterId: letter.id,
@@ -1470,7 +1452,7 @@ function LetterReadingFlowPublic({
   const readerProfileOwner: PointProfileOwner | undefined = currentUser
     ? {
         id: currentUser.id,
-        name: currentUser.name ?? 'You',
+        name: currentUser.name ?? t`You`,
         avatarUrl: currentUser.avatarUrl ?? undefined, // P859: was ?? null — null not assignable to PointProfileOwner.avatarUrl
         avatarColor: currentUser.avatarColor,
         hasPledged: currentUser.hasPledged ?? false,

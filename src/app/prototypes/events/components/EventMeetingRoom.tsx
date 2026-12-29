@@ -5,6 +5,9 @@
  * local camera/mic (denied mic joins muted with instructions; denied camera joins off),
  * offers inline "Prepare first", and writes `useEventRoomSelf` only after Join succeeds.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -72,13 +75,13 @@ function renderMeetingGate(args: {
 }) {
   const { event, win, failure, serverEnded, isIos, prepOpen, chatHref, onSetPrep } = args;
   if (win.state === 'cancelled' || failure === 'meeting_cancelled') {
-    return <MeetingStatusCard testId="meeting-cancelled" event={event} message="This event was cancelled." chatHref={chatHref} />;
+    return <MeetingStatusCard testId="meeting-cancelled" event={event} message={t`This event was cancelled.`} chatHref={chatHref} />;
   }
   if (win.state === 'ended' || serverEnded || failure === 'call_over' || failure === 'ended' || failure === 'time_limit') {
-    return <MeetingStatusCard testId="meeting-ended" event={event} message="This meeting has ended." detail="Messages, rounds and results stay in the event chat." chatHref={chatHref} />;
+    return <MeetingStatusCard testId="meeting-ended" event={event} message={t`This meeting has ended.`} detail={t`Messages, rounds and results stay in the event chat.`} chatHref={chatHref} />;
   }
   if (isIos) {
-    return <MeetingStatusCard testId="meeting-ios-unsupported" event={event} message="Calls work on a computer or an Android phone." detail="You can still open the event chat and follow along here." chatHref={chatHref} />;
+    return <MeetingStatusCard testId="meeting-ios-unsupported" event={event} message={t`Calls work on a computer or an Android phone.`} detail={t`You can still open the event chat and follow along here.`} chatHref={chatHref} />;
   }
   if (prepOpen) return <InlineMeetingPrep event={event} onBack={() => onSetPrep(false)} />;
   if (win.state === 'too_early' || failure === 'meeting_not_open') {
@@ -86,10 +89,10 @@ function renderMeetingGate(args: {
       <MeetingStatusCard
         testId="meeting-too-early"
         event={event}
-        message="Opens 45 minutes before start"
-        detail={`Opens at ${formatTime(new Date(win.openAtMs))}`}
+        message={t`Opens 45 minutes before start`}
+        detail={t`Opens at ${formatTime(new Date(win.openAtMs))}`}
         chatHref={chatHref}
-        action={<Button type="button" variant="secondary" className="min-h-11" onClick={() => onSetPrep(true)} data-testid="meeting-prepare-first">Prepare first</Button>}
+        action={<Button type="button" variant="secondary" className="min-h-11" onClick={() => onSetPrep(true)} data-testid="meeting-prepare-first"><Trans>Prepare first</Trans></Button>}
       />
     );
   }
@@ -193,6 +196,7 @@ export function EventMeetingRoom({
   callDeps,
   callOverride,
 }: EventMeetingRoomProps) {
+  useLanguage();
   const { session } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [prepOpen, setPrepOpen] = useState(() => searchParams.get('prep') === '1');
@@ -265,9 +269,9 @@ export function EventMeetingRoom({
       return (
         <div data-testid="meeting-active" className="mx-auto flex min-h-[calc(100dvh-5rem)] max-w-md flex-col items-center justify-center gap-4 px-4 py-10 text-center">
           <h1 className="text-xl font-semibold text-foreground sm:text-2xl">{event.title}</h1>
-          <p className="text-sm text-muted-foreground">You are in the meeting.</p>
+          <p className="text-sm text-muted-foreground"><Trans>You are in the meeting.</Trans></p>
           <Button type="button" className="min-h-11" onClick={() => roomCallCtx.setScreenOpen(true)}>
-            Return to meeting
+            <Trans>Return to meeting</Trans>
           </Button>
         </div>
       );
@@ -299,7 +303,7 @@ export function EventMeetingRoom({
     : failure
     ? meetingRefusalMessage(failure, canWrite, roomCallCtx?.removedByHost === true)
     : conversationError
-      ? 'Could not load the meeting room. Please refresh and try again.'
+      ? t`Could not load the meeting room. Please refresh and try again.`
       : null;
   return (
     <MeetingLobbyView

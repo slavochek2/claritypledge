@@ -1,3 +1,4 @@
+import { Trans } from '@lingui/react/macro';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { ClarityPageLoader } from '@/components/ui/clarity-loader';
@@ -54,15 +55,15 @@ export function ShortMeetingRedirect() {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-6">
         <div className="max-w-sm w-full text-center space-y-4">
-          <h1 className="text-xl font-semibold text-foreground">Meeting not found</h1>
+          <h1 className="text-xl font-semibold text-foreground"><Trans>Meeting not found</Trans></h1>
           <p className="text-sm text-muted-foreground">
-            This meeting link is invalid or the event is no longer available.
+            <Trans>This meeting link is invalid or the event is no longer available.</Trans>
           </p>
           <Link
             to="/events"
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
           >
-            Browse events
+            <Trans>Browse events</Trans>
           </Link>
         </div>
       </div>

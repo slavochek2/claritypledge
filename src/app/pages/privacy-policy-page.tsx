@@ -4,6 +4,9 @@
  * Layout + chrome only — the legal text is the committed markdown file
  * src/app/content/privacy.md (P1219, same pattern as tos.md since P474).
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ShieldCheckIcon } from "lucide-react";
@@ -13,9 +16,10 @@ import { renderMarkdownLegal } from "@/lib/markdown";
 import privacyContent from "@/app/content/privacy.md?raw";
 
 // Content is from a committed .md file in the repo — trusted, no XSS risk
-const privacyHtml = renderMarkdownLegal(privacyContent);
+const privacyHtml = renderMarkdownLegal(privacyContent); // i18n-ignore: the legal document stays English by decision
 
 export function PrivacyPolicyPage() {
+  useLanguage();
   const { hash } = useLocation();
 
   // P1738 D17: Google Play links straight to #delete-your-account. The text renders after the
@@ -27,8 +31,8 @@ export function PrivacyPolicyPage() {
   return (
     <>
       <SEO
-        title="Privacy Policy"
-        description="Learn how ClarityPledge protects your data. We explain what information we collect, how we use it, and your GDPR rights."
+        title={t`Privacy Policy`}
+        description={t`Learn how ClarityPledge protects your data. We explain what information we collect, how we use it, and your GDPR rights.`}
         url="/privacy-policy"
       />
       <div className="min-h-screen py-20 px-4">
@@ -38,9 +42,9 @@ export function PrivacyPolicyPage() {
             <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-blue-500/10 dark:bg-blue-500/20 mb-4">
               <ShieldCheckIcon className="w-8 h-8 text-blue-600 dark:text-blue-400" />
             </div>
-            <h1 className="text-4xl font-bold">Privacy Policy</h1>
+            <h1 className="text-4xl font-bold"><Trans>Privacy Policy</Trans></h1>
             <p className="text-muted-foreground">
-              Last updated: {COPY.LEGAL_LAST_UPDATED}
+              <Trans>Last updated: {COPY.LEGAL_LAST_UPDATED}</Trans>
             </p>
           </div>
 
@@ -66,7 +70,7 @@ export function PrivacyPolicyPage() {
                 to="/"
                 className="text-blue-600 dark:text-blue-400 hover:underline"
               >
-                ← Back to Home
+                <Trans>← Back to Home</Trans>
               </Link>
             </div>
           </div>

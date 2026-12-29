@@ -4,6 +4,8 @@
  * A typed refusal is never an error text: draft_empty and no_changes put the matching status in the spot (until the draft moves on),
  * and stale_view / busy re-read the canvas (the page listens to the draft's events). Only an unexpected failure says so, once, as a toast.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { publishCanvasDraft } from '@/app/data/canvas-draft-service';
@@ -12,7 +14,7 @@ import type { CanvasReady } from './canvas-page-data';
 import { publishSpotState, stateAfterRefusal, type PublishSpotState } from './canvas-publish-spot-state';
 
 // [FOUNDER DECISION: wording of an unexpected Publish failure; this is the sentence the old Publish button already used.]
-const FAILED_TEXT = 'Could not publish this draft. Try again.';
+let FAILED_TEXT = follow(() => t`Could not publish this draft. Try again.`, (words) => { FAILED_TEXT = words; });
 
 /**
  * `onPublished`: told once the server confirmed, with the number the version got, the name that keys its `?v=` (the draft's own version row is the one that was

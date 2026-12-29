@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { plural, t } from '@lingui/core/macro';
 import { useId, type ReactNode } from 'react';
 import { formatTimecode, getTimestampUrl, type VideoQuote } from '@/lib/video';
 
@@ -35,6 +37,7 @@ export function StoryVideoQuotes({
   onSeek,
   playerBlocked = false,
 }: StoryVideoQuotesProps) {
+  useLanguage();
   if (!quotes || quotes.length === 0) return null;
 
   const canSeek = !!onSeek && !playerBlocked;
@@ -54,7 +57,7 @@ export function StoryVideoQuotes({
                         onClick={() => onSeek?.(quote.seconds)}
                         data-testid="story-video-quote-timecode"
                         data-seconds={quote.seconds}
-                        aria-label={`Play from ${timecode}`}
+                        aria-label={t`Play from ${timecode}`}
                         className="-ml-2 flex h-10 w-fit shrink-0 items-center gap-1 rounded-full border border-blue-200 bg-blue-50/60 px-2.5 text-sm font-medium text-blue-600 hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-400 dark:hover:bg-blue-900"
                       >
                         <svg viewBox="0 0 24 24" className="h-3 w-3 fill-current" aria-hidden="true">
@@ -69,7 +72,7 @@ export function StoryVideoQuotes({
                         rel="noopener noreferrer"
                         data-testid="story-video-quote-timecode"
                         data-seconds={quote.seconds}
-                        aria-label={`Open the source at ${timecode} in a new tab`}
+                        aria-label={t`Open the source at ${timecode} in a new tab`}
                         className="-ml-2 flex h-10 w-fit shrink-0 items-center gap-1 rounded-full border border-blue-200 bg-blue-50/60 px-2.5 text-sm font-medium text-blue-600 hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-400 dark:hover:bg-blue-900"
                       >
                         <svg viewBox="0 0 24 24" className="h-3 w-3 fill-current" aria-hidden="true">
@@ -101,6 +104,7 @@ export interface SupportingQuote {
 }
 
 export function SupportingQuotes({ quotes }: { quotes: SupportingQuote[] }) {
+  useLanguage();
   const listId = useId();
 
   if (!quotes || quotes.length === 0) return null;
@@ -114,7 +118,7 @@ export function SupportingQuotes({ quotes }: { quotes: SupportingQuote[] }) {
           from StoryMedia, not from here. */}
       {/* P1348 — never folded. The heading is a plain label stating the count. */}
       <h3 id={`${listId}-heading`} className="text-sm font-medium text-muted-foreground" data-testid="story-video-quotes-heading">
-        {count} supporting {count === 1 ? 'quote' : 'quotes'}
+        {plural(count, { one: '# supporting quote', other: '# supporting quotes' })}
       </h3>
 
       {/*

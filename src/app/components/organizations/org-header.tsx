@@ -7,6 +7,9 @@
  * P1193 adds the caller's own role beside the name, and takes Leave away from the
  * sole organizer of a group.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { plural, t } from "@lingui/core/macro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronDownIcon, MessagesSquareIcon, PlusIcon, Share2Icon, UsersIcon } from "lucide-react";
@@ -66,6 +69,7 @@ export function OrgHeader({
   participation,
   currentUserId,
 }: OrgHeaderProps) {
+  useLanguage();
   // Leaving deletes the membership row, and that row IS the COA acceptance record —
   // accepted_at and terms_version go with it — so it warrants a confirm. Uses the
   // shared ConfirmDialog (EventDetail's Cancel RSVP / Cancel Event use the same one)
@@ -121,7 +125,7 @@ export function OrgHeader({
   const memberLabel =
     memberCount === null
       ? null
-      : `${memberCount} ${memberCount === 1 ? "member" : "members"}`;
+      : plural(memberCount, { one: "# member", other: "# members" });
 
   // P1193 — why the sole organizer may not leave, or null when they may.
   //
@@ -142,9 +146,9 @@ export function OrgHeader({
     myRole !== "organizer"
       ? null
       : organizerCount === null
-        ? "Can't check group organizers right now — reload and try again."
+        ? t`Can't check group organizers right now — reload and try again.`
         : organizerCount <= 1
-          ? "You're the only organizer of this group."
+          ? t`You're the only organizer of this group.`
           : null;
 
   // Single column, CTA under the identity block — NOT floated top-right. Top-right
@@ -169,7 +173,7 @@ export function OrgHeader({
               data-testid="org-role-badge"
               className="flex-shrink-0 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
             >
-              Organizer
+              <Trans>Organizer</Trans>
             </span>
           )}
         </div>
@@ -224,7 +228,7 @@ export function OrgHeader({
             <Button asChild className="col-span-full min-h-11 w-full gap-2 sm:w-auto">
               <Link to={`/events/new?org=${encodeURIComponent(org.slug)}`} data-testid="org-host-event">
                 <PlusIcon className="h-4 w-4" aria-hidden="true" />
-                Host event
+                <Trans>Host event</Trans>
               </Link>
             </Button>
           )}
@@ -234,19 +238,19 @@ export function OrgHeader({
             className="min-h-11 w-full gap-2 sm:w-auto"
           >
             <Share2Icon className="h-4 w-4" aria-hidden="true" />
-            Invite
+            <Trans>Invite</Trans>
           </Button>
           {/* P1512: secondary (outline) beside Invite and Manage membership — the one primary stays Host event / Invite. */}
           {onOpenChat && (
             <Button variant="outline" onClick={onOpenChat} className="min-h-11 w-full gap-2 sm:w-auto" data-testid="org-open-chat">
               <MessagesSquareIcon className="h-4 w-4" aria-hidden="true" />
-              Open chat
+              <Trans>Open chat</Trans>
             </Button>
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" className="min-h-11 w-full gap-2 sm:w-auto">
-                Manage membership
+                <Trans>Manage membership</Trans>
                 {/* A real icon, not a "▾" text character — the glyph rendered at text
                     weight (near-invisible) and leaked into the button's accessible name. */}
                 <ChevronDownIcon className="h-4 w-4" aria-hidden="true" />
@@ -280,7 +284,7 @@ export function OrgHeader({
                   onSelect={() => setLeaveDialogOpen(true)}
                   className="text-destructive focus:text-destructive"
                 >
-                  Leave
+                  <Trans>Leave</Trans>
                 </DropdownMenuItem>
               )}
             </DropdownMenuContent>
@@ -292,7 +296,7 @@ export function OrgHeader({
           onClick={onJoin}
           className="min-h-11 w-full sm:w-auto"
         >
-          Join as member
+          <Trans>Join as member</Trans>
         </Button>
       )}
 
@@ -304,10 +308,10 @@ export function OrgHeader({
       <ConfirmDialog
         open={leaveDialogOpen}
         onOpenChange={setLeaveDialogOpen}
-        title="Leave this group?"
-        description={`You'll be removed from the ${org.name} members list, and your acceptance of the terms will no longer be on record. You can join again at any time.`}
-        confirmLabel="Leave"
-        cancelLabel="Stay"
+        title={t`Leave this group?`}
+        description={t`You'll be removed from the ${org.name} members list, and your acceptance of the terms will no longer be on record. You can join again at any time.`}
+        confirmLabel={t`Leave`}
+        cancelLabel={t`Stay`}
         variant="destructive"
         onConfirm={confirmLeave}
         isLoading={isLeaving}
@@ -318,8 +322,8 @@ export function OrgHeader({
         onOpenChange={setInviteDialogOpen}
         type="org"
         url={inviteUrl}
-        title="Invite new members"
-        description={`I would like to invite you to ${org.name}.`}
+        title={t`Invite new members`}
+        description={t`I would like to invite you to ${org.name}.`}
       />
     </header>
   );

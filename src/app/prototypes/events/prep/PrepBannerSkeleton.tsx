@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
@@ -7,11 +9,12 @@ import { Skeleton } from '@/components/ui/skeleton';
  * the viewer is not the host), so the common outcome is a banner of this footprint.
  */
 export function PrepBannerSkeleton({ source }: { source: 'room' | 'event' }) {
+  useLanguage();
   if (source === 'room') {
     return (
       <div
         role="status"
-        aria-label="Loading preparation status"
+        aria-label={t`Loading preparation status`}
         data-testid="prep-banner-skeleton"
         className="flex min-h-11 flex-wrap items-center justify-end gap-x-2"
       >
@@ -23,7 +26,7 @@ export function PrepBannerSkeleton({ source }: { source: 'room' | 'event' }) {
   return (
     <div
       role="status"
-      aria-label="Loading preparation status"
+      aria-label={t`Loading preparation status`}
       data-testid="prep-banner-skeleton"
       className="flex min-h-12 items-center justify-between gap-x-3 rounded-lg border border-border px-3 py-1"
     >

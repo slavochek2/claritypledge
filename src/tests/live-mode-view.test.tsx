@@ -503,6 +503,57 @@ describe('LiveModeView', () => {
   });
 
   describe('Skip functionality', () => {
+    it.each([
+      ['a gap', { checkerRating: 5, responderRating: 8 }],
+      ['agreement', { checkerRating: 8, responderRating: 8 }],
+    ])('keeps the speaker\'s "Speak freely" button, and the focus on it, when the listener starts explaining back after %s', (_name, ratings) => {
+      const revealed: LiveSessionState = {
+        ...DEFAULT_LIVE_STATE,
+        ...ratings,
+        ratingPhase: 'revealed',
+        checkerName: 'alice',
+        checkerSubmitted: true,
+        responderSubmitted: true,
+      };
+      const view = (liveState: LiveSessionState) => (
+        <MemoryRouter><LiveModeView {...defaultProps} liveState={liveState} /></MemoryRouter>
+      );
+      const { rerender } = render(view(revealed));
+      const button = screen.getByRole('button', { name: 'Speak freely' });
+      expect(screen.getByText(/is deciding whether to listen actively/)).toBeInTheDocument();
+      button.focus();
+
+      rerender(view({ ...revealed, ratingPhase: 'explain-back', explainBackDone: false }));
+
+      expect(screen.queryByText(/is deciding whether to listen actively/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Speak freely' })).toBe(button);
+      expect(document.activeElement).toBe(button);
+    });
+
+    it('keeps the focus of a listener who pressed "Explain back what I heard" on the main button of the next step', () => {
+      const revealed: LiveSessionState = {
+        ...DEFAULT_LIVE_STATE,
+        ratingPhase: 'revealed',
+        checkerName: 'alice',
+        checkerRating: 5,
+        responderRating: 8,
+        checkerSubmitted: true,
+        responderSubmitted: true,
+      };
+      const view = (liveState: LiveSessionState) => (
+        <MemoryRouter><LiveModeView {...defaultProps} currentUserName="bob" partnerName="alice" liveState={liveState} /></MemoryRouter>
+      );
+      const { rerender } = render(view(revealed));
+      const button = screen.getByRole('button', { name: 'Explain back what I heard' });
+      button.focus();
+      fireEvent.click(button);
+      expect(mockHandlers.onExplainBackStart).toHaveBeenCalledTimes(1);
+
+      rerender(view({ ...revealed, ratingPhase: 'explain-back', explainBackDone: false }));
+
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: "I'm done with active listening" }));
+    });
+
     it('calls onSharePerspective when "Speak freely" is clicked in gap-revealed state', () => {
       // In gap-revealed phase, the listener (responder) sees "Speak freely" button
       const gapState: LiveSessionState = {

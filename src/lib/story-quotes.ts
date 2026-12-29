@@ -30,6 +30,7 @@ import { stripHashtags } from './utils';
 import type { VideoQuote } from './video';
 
 /** The label's fixed prefix. The full string is `${QUOTE_LABEL_PREFIX} {Full Name}`. */
+// i18n-ignore: looked for in stored story text, which is English in every language; the label itself is never shown
 export const QUOTE_LABEL_PREFIX = 'Supporting quotes from';
 
 /** Matches the whole label line, wherever it sits in the body. */

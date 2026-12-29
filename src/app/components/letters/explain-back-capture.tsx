@@ -13,6 +13,10 @@
  *
  * Copy rule: user-facing verb is "explain back" / "explanation", never "paraphrase".
  */
+import { shownError } from '@/i18n/shown-error';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -55,15 +59,16 @@ function formatElapsed(ms: number): string {
 
 /** The first step: record (unless a call holds the microphone, P1711 D2) or write instead. */
 function IdleStep({ callHoldsMic, onRecord, onText }: { callHoldsMic: boolean; onRecord: () => void; onText: () => void }) {
+  useLanguage();
   return (
     <>
-      <p className="text-base font-medium text-foreground">Explain back what you understood</p>
+      <p className="text-base font-medium text-foreground"><Trans>Explain back what you understood</Trans></p>
       {callHoldsMic ? (
         <p data-testid="explain-back-mic-in-use" className="text-sm text-muted-foreground">{ROOM_CALL_COPY.micInUse}</p>
       ) : (
         <Button variant="default" className="w-full max-w-sm min-h-11 gap-2" onClick={onRecord}>
           <Mic className="w-4 h-4" aria-hidden="true" />
-          Record voice message
+          <Trans>Record voice message</Trans>
         </Button>
       )}
       <button
@@ -71,13 +76,14 @@ function IdleStep({ callHoldsMic, onRecord, onText }: { callHoldsMic: boolean; o
         className="block text-sm text-muted-foreground hover:text-foreground min-h-11 underline underline-offset-4"
         onClick={onText}
       >
-        Explain in text instead
+        <Trans>Explain in text instead</Trans>
       </button>
     </>
   );
 }
 
 export function ExplainBackCapture({ storyTitle, authorName, onSubmit, onCancel }: ExplainBackCaptureProps) {
+  useLanguage();
   const [state, setState] = useState<CaptureState>('idle');
   // A call holds the microphone: nothing here may start a recording (P1711 D2).
   const callHoldsMic = useCallHoldsMic();
@@ -127,7 +133,7 @@ export function ExplainBackCapture({ storyTitle, authorName, onSubmit, onCancel 
     const result = await stopRecording();
     if (elapsedTimerRef.current) clearInterval(elapsedTimerRef.current);
     if (!result || result.size === 0) {
-      setLocalError('Recording was empty. Please try again.');
+      setLocalError(t`Recording was empty. Please try again.`);
       setState('idle');
       return;
     }
@@ -186,7 +192,7 @@ export function ExplainBackCapture({ storyTitle, authorName, onSubmit, onCancel 
     try {
       await onSubmit({ medium: 'audio', blob });
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Could not send. Please try again.');
+      setLocalError(shownError(err, t`Could not send. Please try again.`));
       setSubmitting(false);
     }
   }, [blob, onSubmit]);
@@ -198,7 +204,7 @@ export function ExplainBackCapture({ storyTitle, authorName, onSubmit, onCancel 
     try {
       await onSubmit({ medium: 'text', text });
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Could not send. Please try again.');
+      setLocalError(shownError(err, t`Could not send. Please try again.`));
       setSubmitting(false);
     }
   }, [text, onSubmit]);
@@ -227,7 +233,7 @@ export function ExplainBackCapture({ storyTitle, authorName, onSubmit, onCancel 
           <>
             <div className="flex items-center gap-2" role="status" aria-live="polite">
               <span className="w-2 h-2 rounded-full bg-destructive animate-pulse" aria-hidden="true" />
-              <span className="text-sm text-foreground font-medium">Recording…</span>
+              <span className="text-sm text-foreground font-medium"><Trans>Recording…</Trans></span>
               <span className="text-sm tabular-nums text-muted-foreground">{formatElapsed(elapsedMs)}</span>
             </div>
             <div className="h-1.5 w-full max-w-sm bg-muted rounded-full overflow-hidden">
@@ -241,14 +247,14 @@ export function ExplainBackCapture({ storyTitle, authorName, onSubmit, onCancel 
               className="w-full max-w-sm min-h-11"
               onClick={handleStop}
             >
-              Stop recording
+              <Trans>Stop recording</Trans>
             </Button>
             <Button
               variant="ghost"
               className="w-full max-w-sm min-h-11 text-muted-foreground"
               onClick={handleCancelRecording}
             >
-              Cancel
+              <Trans>Cancel</Trans>
             </Button>
           </>
         )}
@@ -263,9 +269,9 @@ export function ExplainBackCapture({ storyTitle, authorName, onSubmit, onCancel 
               disabled={submitting}
               onClick={handleSendAudio}
             >
-              {submitting ? 'Sending…' : 'Send'}
+              {submitting ? t`Sending…` : t`Send`}
             </Button>
-            <p className="-mt-1 text-xs text-muted-foreground">By sending, your voice is shared with {authorName}.</p>
+            <p className="-mt-1 text-xs text-muted-foreground"><Trans>By sending, your voice is shared with {authorName}.</Trans></p>
             {callHoldsMic ? (
               <p data-testid="explain-back-mic-in-use" className="text-sm text-muted-foreground">{ROOM_CALL_COPY.micInUse}</p>
             ) : (
@@ -275,7 +281,7 @@ export function ExplainBackCapture({ storyTitle, authorName, onSubmit, onCancel 
                 disabled={submitting}
                 onClick={handleReRecord}
               >
-                Re-record
+                <Trans>Re-record</Trans>
               </Button>
             )}
           </>
@@ -286,7 +292,7 @@ export function ExplainBackCapture({ storyTitle, authorName, onSubmit, onCancel 
             <Textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Explain back what you understood…"
+              placeholder={t`Explain back what you understood…`}
               className="w-full max-w-sm"
               rows={4}
             />
@@ -296,15 +302,15 @@ export function ExplainBackCapture({ storyTitle, authorName, onSubmit, onCancel 
               disabled={submitting || !text.trim()}
               onClick={handleSendText}
             >
-              {submitting ? 'Sending…' : 'Send'}
+              {submitting ? t`Sending…` : t`Send`}
             </Button>
-            <p className="text-xs text-muted-foreground">By sending, your explanation is shared with {authorName}.</p>
+            <p className="text-xs text-muted-foreground"><Trans>By sending, your explanation is shared with {authorName}.</Trans></p>
             <button
               type="button"
               className="block text-sm text-muted-foreground hover:text-foreground min-h-11 underline underline-offset-4"
               onClick={() => setState('idle')}
             >
-              Record instead
+              <Trans>Record instead</Trans>
             </button>
           </>
         )}

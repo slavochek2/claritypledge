@@ -1,5 +1,8 @@
 "use client";
 
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { ImageLightbox } from "./image-lightbox";
@@ -24,10 +27,11 @@ export function StoryImage({
   className,
   fit = 'cover',
 }: StoryImageProps) {
+  useLanguage();
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
   const isAuthorMode = !!(onChangeImage || onRemoveImage);
-  const alt = `Supporting image for ${authorName}'s story`;
+  const alt = t`Supporting image for ${authorName}'s story`;
 
   function handleClick(e: React.MouseEvent) {
     // Always stop propagation so parent card click doesn't fire
@@ -48,7 +52,7 @@ export function StoryImage({
         <button
           type="button"
           onClick={handleClick}
-          aria-label="View full-size image"
+          aria-label={t`View full-size image`}
           className={cn(
             "w-full cursor-pointer bg-transparent p-0 border-0",
             "focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:outline-none rounded-lg"
@@ -75,7 +79,7 @@ export function StoryImage({
                   onClick={onChangeImage}
                   className="text-sm font-medium text-white hover:text-white/80"
                 >
-                  Change image
+                  <Trans>Change image</Trans>
                 </button>
               )}
               {onRemoveImage && (
@@ -84,7 +88,7 @@ export function StoryImage({
                   onClick={onRemoveImage}
                   className="text-sm font-medium text-white hover:text-white/80"
                 >
-                  Remove image
+                  <Trans>Remove image</Trans>
                 </button>
               )}
             </div>
@@ -101,7 +105,7 @@ export function StoryImage({
               onClick={onChangeImage}
               className="text-sm text-muted-foreground hover:text-foreground"
             >
-              Change image
+              <Trans>Change image</Trans>
             </button>
           )}
           {onRemoveImage && (
@@ -110,7 +114,7 @@ export function StoryImage({
               onClick={onRemoveImage}
               className="text-sm text-muted-foreground hover:text-foreground"
             >
-              Remove image
+              <Trans>Remove image</Trans>
             </button>
           )}
         </div>

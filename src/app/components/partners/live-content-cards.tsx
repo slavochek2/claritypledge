@@ -5,6 +5,10 @@
  * Uses production types (StoryWithPoints, PointWithCreator).
  * Design reference: shared components at src/app/components/shared/
  */
+import { shownError } from '@/i18n/shown-error';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { plural, t } from '@lingui/core/macro';
 import { useState, useMemo } from 'react';
 import { Search, CheckCircle2, BookOpen, MessageSquare, Loader2, ChevronRight } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -17,6 +21,7 @@ import { TagPills } from '@/app/components/shared/tag-pills';
 import { UnderstoodBadge } from '@/components/ui/understood-badge';
 import { StoryImage } from '@/app/components/shared/story-image';
 import { stripHashtags } from '@/lib/utils';
+import { Translatable } from '@/app/components/shared/Translatable';
 import { getFirstName, RatingButtons } from './shared';
 
 // ============================================================================
@@ -52,6 +57,7 @@ export function LiveStoryCard({
   onRetry,
   disabled
 }: LiveStoryCardProps) {
+  useLanguage();
   const linkedPointsCount = story.points.length;
   const partnerFirstName = getFirstName(partnerName);
   const strippedContent = stripHashtags(story.content, story.tags);
@@ -83,7 +89,7 @@ export function LiveStoryCard({
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium text-foreground line-clamp-2 break-words">{linkifyText(preview)}</p>
             {strippedContent.length > 100 && (
-              <p className="text-xs text-muted-foreground mt-0.5">Read more ↓</p>
+              <p className="text-xs text-muted-foreground mt-0.5"><Trans>Read more ↓</Trans></p>
             )}
           </div>
         </div>
@@ -100,7 +106,7 @@ export function LiveStoryCard({
 
         {/* Metadata Row */}
         <p className="text-xs text-muted-foreground mb-3">
-          {linkedPointsCount} {linkedPointsCount === 1 ? 'point' : 'points'} linked · <UnderstoodBadge count={story.understoodCount} size="xs" />
+          {plural(linkedPointsCount, { one: '# point linked', other: '# points linked' })} · <UnderstoodBadge count={story.understoodCount} size="xs" />
         </p>
 
         {/* P491: Tag pills (display-only in live context) */}
@@ -112,7 +118,7 @@ export function LiveStoryCard({
 
         {/* CTA Button (visual emphasis, entire card is clickable) */}
         <div className="w-full px-4 py-2 bg-blue-500 hover:bg-blue-700 text-white text-sm font-medium rounded-md text-center transition-colors">
-          Does {partnerFirstName} understand your story?
+          <Trans>Does {partnerFirstName} understand your story?</Trans>
         </div>
       </button>
     );
@@ -134,7 +140,9 @@ export function LiveStoryCard({
           isPledger={!!story.authorEarsCount}
         />
         <div className="flex-1 min-w-0 max-h-[200px] overflow-y-auto">
-          <p className="text-sm font-medium text-foreground break-words">{linkifyText(strippedContent)}</p>
+          <Translatable of={{ kind: 'story', id: story.id }} text={story.content}>{(words) => (
+            <p className="text-sm font-medium text-foreground break-words">{linkifyText(stripHashtags(words, story.tags))}</p>
+          )}</Translatable>
         </div>
       </div>
 
@@ -150,7 +158,7 @@ export function LiveStoryCard({
 
       {/* Metadata (show points only when expanded) */}
       <p className="text-xs text-muted-foreground mb-4">
-        {linkedPointsCount} {linkedPointsCount === 1 ? 'point' : 'points'} linked
+        {plural(linkedPointsCount, { one: '# point linked', other: '# points linked' })}
       </p>
 
       {/* Divider */}
@@ -161,7 +169,7 @@ export function LiveStoryCard({
       <div className="sticky bottom-0 bg-card pt-2 pb-[env(safe-area-inset-bottom)]">
         {/* Rating Question */}
         <p className="text-sm font-medium text-foreground mb-3">
-          How much do you believe {partnerFirstName} understands your story?
+          <Trans>How much do you believe {partnerFirstName} understands your story?</Trans>
         </p>
 
         {/* Rating Buttons */}
@@ -190,7 +198,7 @@ export function LiveStoryCard({
           {isSubmitting && !error && (
             <Loader2 className="w-4 h-4 mr-2 animate-spin" />
           )}
-          {error ? 'Retry' : 'Submit Rating'}
+          {error ? t`Retry` : t`Submit Rating`}
         </Button>
 
         {/* Cancel Button */}
@@ -201,7 +209,7 @@ export function LiveStoryCard({
           className="w-full"
           data-testid="cancel-story-rating"
         >
-          Cancel
+          <Trans>Cancel</Trans>
         </Button>
       </div>
     </div>
@@ -219,6 +227,7 @@ interface LivePointCardProps {
 }
 
 export function LivePointCard({ point, onSelect, disabled }: LivePointCardProps) {
+  useLanguage();
   const displayStatement = stripHashtags(point.statement, point.tags);
   return (
     <button
@@ -258,6 +267,7 @@ export function ContentPicker({
   onSelectPoint,
   disabled,
 }: ContentPickerProps) {
+  useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const totalItems = stories.length + points.length;
   const showSearch = totalItems >= 5;
@@ -306,7 +316,7 @@ export function ContentPicker({
       setSubmissionState({
         status: 'error',
         storyId,
-        error: error instanceof Error ? error.message : 'Failed to submit. Check network.',
+        error: shownError(error, t`Failed to submit. Check network.`),
       });
     }
   };
@@ -352,7 +362,7 @@ export function ContentPicker({
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             type="text"
-            placeholder="Search stories and points..."
+            placeholder={t`Search stories and points...`}
             value={searchQuery}
             onChange={handleSearchChange}
             className="pl-9 text-base md:text-sm"
@@ -364,7 +374,7 @@ export function ContentPicker({
       {/* No results */}
       {searchQuery.trim() && !hasResults && (
         <p className="text-sm text-muted-foreground text-center py-4">
-          No matches for &ldquo;{searchQuery}&rdquo;
+          <Trans>No matches for &ldquo;{searchQuery}&rdquo;</Trans>
         </p>
       )}
 
@@ -372,7 +382,7 @@ export function ContentPicker({
       {filteredStories.length > 0 && (
         <div className="space-y-2">
           {(searchQuery.trim() || points.length > 0) && (
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Stories</p>
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide"><Trans>Stories</Trans></p>
           )}
           {filteredStories.map(story => (
             <LiveStoryCard
@@ -398,7 +408,7 @@ export function ContentPicker({
       {filteredPoints.length > 0 && (
         <div className="space-y-2">
           {(searchQuery.trim() || stories.length > 0) && (
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Points</p>
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide"><Trans>Points</Trans></p>
           )}
           {filteredPoints.map(point => (
             <LivePointCard
@@ -425,6 +435,7 @@ interface SessionHistoryListProps {
 }
 
 export function SessionHistoryList({ history, className = '', onItemClick }: SessionHistoryListProps) {
+  useLanguage();
   if (history.length === 0) return null;
 
   const iconForType = (type: SessionHistoryItem['type']) => {
@@ -438,7 +449,7 @@ export function SessionHistoryList({ history, className = '', onItemClick }: Ses
   return (
     <div className={`w-full max-w-sm ${className}`} data-testid="session-history">
       <p className="text-sm font-semibold text-foreground uppercase tracking-wide mb-2">
-        This session
+        <Trans>This session</Trans>
       </p>
       <div className="space-y-1">
         {history.map((item, i) => {
@@ -451,7 +462,7 @@ export function SessionHistoryList({ history, className = '', onItemClick }: Ses
                 key={i}
                 type="button"
                 onClick={() => onItemClick(i)}
-                aria-label={`View round summary: ${item.title}`}
+                aria-label={t`View round summary: ${item.title}`}
                 className="group w-full flex items-center gap-2 text-sm min-h-11 px-1 rounded-md hover:bg-muted/50 active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
               >
                 <CheckCircle2 className="w-4 h-4 text-muted-foreground flex-shrink-0" />
@@ -468,7 +479,7 @@ export function SessionHistoryList({ history, className = '', onItemClick }: Ses
               {iconForType(item.type)}
               <span className="text-muted-foreground line-clamp-1 flex-1">{item.title}</span>
               {isSkipped && (
-                <span className="text-xs text-muted-foreground flex-shrink-0">Skipped</span>
+                <span className="text-xs text-muted-foreground flex-shrink-0"><Trans>Skipped</Trans></span>
               )}
             </div>
           );
@@ -492,6 +503,7 @@ interface StoryCardPreviewProps {
  * Replaces SelectedContentDisplay with avatar + metadata.
  */
 export function StoryCardPreview({ story, showLinkedPoints = true }: StoryCardPreviewProps) {
+  useLanguage();
   const linkedPointsCount = story.points.length;
 
   // Truncate to 2 lines — strip hashtags first for clean preview
@@ -532,7 +544,7 @@ export function StoryCardPreview({ story, showLinkedPoints = true }: StoryCardPr
       {/* Metadata (optional linked points count) */}
       {showLinkedPoints && (
         <p className="text-xs text-muted-foreground mt-3">
-          {linkedPointsCount} {linkedPointsCount === 1 ? 'point' : 'points'} linked
+          {plural(linkedPointsCount, { one: '# point linked', other: '# points linked' })}
         </p>
       )}
     </div>
@@ -551,12 +563,15 @@ interface PointCardPreviewProps {
  * P133: Point card preview shown throughout the verification flow.
  */
 export function PointCardPreview({ point }: PointCardPreviewProps) {
+  useLanguage();
   return (
     <div
       className="w-full max-w-sm bg-card rounded-lg border-l-4 border-l-slate-300 border border-border shadow-sm p-4"
       data-testid="point-card-preview"
     >
-      <p className="text-sm font-semibold text-foreground">{linkifyText(stripHashtags(point.statement, point.tags))}</p>
+      <Translatable of={{ kind: 'point', id: point.id }} text={point.statement}>{(words) => (
+        <p className="text-sm font-semibold text-foreground">{linkifyText(stripHashtags(words, point.tags))}</p>
+      )}</Translatable>
     </div>
   );
 }
@@ -576,6 +591,7 @@ interface SelectedContentDisplayProps {
  * so both users see what's being verified.
  */
 export function SelectedContentDisplay({ story, point }: SelectedContentDisplayProps) {
+  useLanguage();
   if (!story && !point) return null;
 
   return (
@@ -587,7 +603,9 @@ export function SelectedContentDisplay({ story, point }: SelectedContentDisplayP
       )}
       {point && (
         <div className="bg-muted border border-border rounded-lg p-4">
-          <p className="text-sm font-semibold text-foreground">{linkifyText(stripHashtags(point.statement, point.tags))}</p>
+          <Translatable of={{ kind: 'point', id: point.id }} text={point.statement}>{(words) => (
+            <p className="text-sm font-semibold text-foreground">{linkifyText(stripHashtags(words, point.tags))}</p>
+          )}</Translatable>
         </div>
       )}
     </div>

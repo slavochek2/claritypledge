@@ -11,6 +11,10 @@
  *  - the panel's header is the mirror agent's face and name with "Your mirror agent" (3c X8, read from the owner's mirror), for a draft and a pending Clone alike; Discard and Cancel are in the page header (X4/X6);
  *  - drafting unavailable, or the draft in another chat: an explicit "could not load" with Retry.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { useMediaQuery } from '@/app/pages/chat/chat-hooks';
 import { CANVAS_WORKSPACE_WIDE_QUERY } from '@/app/components/canvas/canvas-workspace-context';
@@ -38,31 +42,32 @@ import { MirrorAgentLine, MirrorPanelTitle } from './mirror-panel-title';
 import { openNextDraft, type NextDraftResult } from './workspace-next-draft';
 
 // [FOUNDER DECISION: the two strings of the draft line shown when the page is on another version than the open draft.]
-export const DRAFT_LINE_TEXT = 'This chat edits your draft.';
+let DRAFT_LINE_TEXT = follow(() => t`This chat edits your draft.`, (words) => { DRAFT_LINE_TEXT = words; });
 // [FOUNDER DECISION: shown when a first Send names a version this list cannot find; the sentence the New version button already used.]
-const NO_VERSION_TEXT = 'Could not find this version to start from.';
+let NO_VERSION_TEXT = follow(() => t`Could not find this version to start from.`, (words) => { NO_VERSION_TEXT = words; });
 
 // [FOUNDER DECISION: shown when the list of your canvas versions cannot be read at the first Send.]
-const VERSIONS_FAILED_TEXT = 'Could not load your canvas versions. Try again.';
+let VERSIONS_FAILED_TEXT = follow(() => t`Could not load your canvas versions. Try again.`, (words) => { VERSIONS_FAILED_TEXT = words; });
 /** How long an accepted first Send waits for the page to move to its draft before it stops saying "Updating…". */
 const ACCEPTED_HOLD_MS = 20_000;
 // [FOUNDER DECISION: nothing published and no draft: the thread has nothing to say, so it says what the Publish spot says (3c X7). The header no longer has its own sentence.]
-const NOTHING_PUBLISHED_TEXT = 'Nothing to publish yet';
+let NOTHING_PUBLISHED_TEXT = follow(() => t`Nothing to publish yet`, (words) => { NOTHING_PUBLISHED_TEXT = words; });
 
 function Waiting() {
   return (
     <div role="status" aria-busy="true" className="flex-1 px-4 py-6" data-testid="workspace-chat-loading">
       <Skeleton className="h-5 w-2/3" />
-      <span className="sr-only">Loading your draft</span>
+      <span className="sr-only"><Trans>Loading your draft</Trans></span>
     </div>
   );
 }
 
 function Unavailable({ text, onRetry }: { text?: string; onRetry: () => void }) {
+  useLanguage();
   return (
     <div className="flex flex-1 flex-col justify-center" data-testid="workspace-chat-unavailable">
       {text && <p className="px-6 text-center text-sm text-muted-foreground">{text}</p>}
-      <InlineError what="this chat" onRetry={onRetry} compact />
+      <InlineError message={t`Could not load this chat. Try again.`} onRetry={onRetry} compact />
     </div>
   );
 }
@@ -85,6 +90,7 @@ function EmptyChatBody({ mirror, conversationId, ready, projectTag, focusable, o
   mirror: ChatSummary; conversationId: string; ready: CanvasReady; projectTag: string; focusable: boolean; onOpened: (versionName: string) => void; onRunActive: (active: boolean) => void; onRetry: () => void;
   cloning: ClonePending; onStale: () => void; onClose: () => void;
 }) {
+  useLanguage();
   const { user } = useAuth();
   const wide = useMediaQuery(CANVAS_WORKSPACE_WIDE_QUERY);
   const on = useCanvasDraftAvailability(true);
@@ -141,13 +147,13 @@ function EmptyChatBody({ mirror, conversationId, ready, projectTag, focusable, o
           // The Send was accepted: the draft's own thread takes over in a moment (P1586: a section waits as a Skeleton).
           <div role="status" aria-busy="true" className="px-4 py-3" data-testid="workspace-chat-opening">
             <Skeleton className="h-5 w-2/3" />
-            <span className="sr-only">Opening your draft</span>
+            <span className="sr-only"><Trans>Opening your draft</Trans></span>
           </div>
         )}
       </div>
       <Composer
         draftKey={`${user.id}:workspace:${projectTag}`}
-        placeholder={working ? 'Reply in thread' : CANVAS_REPLY_HINT}
+        placeholder={working ? t`Reply in thread` : CANVAS_REPLY_HINT}
         // 3c X13: below 1280px the composer does NOT take focus on landing: the phone keyboard would push the mirror agent's line (the pending thread's first sight) out of view.
         autoFocus={focusable && wide}
         waiting={working ? SEND_SLOT_UPDATING : undefined}
@@ -166,6 +172,7 @@ function EmptyChat(props: { mirror: ChatSummary; conversationId: string; ready: 
 }
 
 function DraftLine({ onGo }: { onGo: () => void }) {
+  useLanguage();
   return (
     <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2" data-testid="workspace-draft-line">
       <p className="min-w-0 text-sm text-muted-foreground">{DRAFT_LINE_TEXT}</p>
@@ -196,6 +203,7 @@ export function WorkspaceChat({ mirror, ready, projectTag, canvasTitle, focusabl
   /** W3/J4: the first Send found the draft it should replace changed: ask again. */
   onStale?: () => void;
 }) {
+  useLanguage();
   const { user } = useAuth();
   const [attempt, setAttempt] = useState(0);
   // The draft a first Send just made: its thread's first read is part of that Send, so the Publish spot keeps "Updating…" through it.

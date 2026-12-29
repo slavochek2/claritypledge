@@ -3,6 +3,9 @@
  * @description Terms of Service page for The Clarity Pledge.
  * Outlines the rules and expectations for using the platform.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { Link } from "react-router-dom";
 import { ScrollTextIcon } from "lucide-react";
 import { COPY } from "@/app/content/copy";
@@ -11,14 +14,15 @@ import { renderMarkdownLegal } from "@/lib/markdown";
 import tosContent from "@/app/content/tos.md?raw";
 
 // Content is from a committed .md file in the repo — trusted, no XSS risk
-const tosHtml = renderMarkdownLegal(tosContent);
+const tosHtml = renderMarkdownLegal(tosContent); // i18n-ignore: the legal document stays English by decision
 
 export function TermsOfServicePage() {
+  useLanguage();
   return (
     <>
       <SEO
-        title="Terms of Service"
-        description="Terms and conditions for using ClarityPledge. Understand your rights and responsibilities when signing the pledge."
+        title={t`Terms of Service`}
+        description={t`Terms and conditions for using ClarityPledge. Understand your rights and responsibilities when signing the pledge.`}
         url="/terms-of-service"
       />
       <div className="min-h-screen py-20 px-4">
@@ -28,9 +32,9 @@ export function TermsOfServicePage() {
             <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-blue-500/10 dark:bg-blue-500/20 mb-4">
               <ScrollTextIcon className="w-8 h-8 text-blue-600 dark:text-blue-400" />
             </div>
-            <h1 className="text-4xl font-bold">Terms of Service</h1>
+            <h1 className="text-4xl font-bold"><Trans>Terms of Service</Trans></h1>
             <p className="text-muted-foreground">
-              Last updated: {COPY.LEGAL_LAST_UPDATED}
+              <Trans>Last updated: {COPY.LEGAL_LAST_UPDATED}</Trans>
             </p>
           </div>
 
@@ -52,7 +56,7 @@ export function TermsOfServicePage() {
                 to="/"
                 className="text-blue-600 dark:text-blue-400 hover:underline"
               >
-                ← Back to Home
+                <Trans>← Back to Home</Trans>
               </Link>
             </div>
           </div>

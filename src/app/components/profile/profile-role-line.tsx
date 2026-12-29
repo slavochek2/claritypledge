@@ -5,6 +5,9 @@
  * new user-controlled href must (.claude/rules/src.md). A stored URL with no scheme ("linkedin.com/in/x") gets https://
  * first, so it keeps working as it did before the move.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { safeLinkHref } from '@/app/prototypes/events/location-utils';
 
@@ -15,6 +18,7 @@ const LinkedInBrandIcon = ({ size = 14 }: { size?: number }) => (
 );
 
 export function ProfileRoleLine({ name, role, linkedinUrl }: { name: string; role?: string | null; linkedinUrl?: string | null }) {
+  useLanguage();
   if (!role && !linkedinUrl) return null;
   return (
     <div className="flex min-w-0 items-center gap-1.5">
@@ -28,13 +32,13 @@ export function ProfileRoleLine({ name, role, linkedinUrl }: { name: string; rol
                 href={safeLinkHref(/^[a-z][a-z0-9+.-]*:/i.test(linkedinUrl) ? linkedinUrl : `https://${linkedinUrl}`)}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label={`${name}'s LinkedIn profile`}
+                aria-label={t`${name}'s LinkedIn profile`}
                 className="flex-shrink-0 text-[#0A66C2] opacity-60 hover:opacity-100 transition-opacity"
               >
                 <LinkedInBrandIcon size={14} />
               </a>
             </TooltipTrigger>
-            <TooltipContent>Open LinkedIn profile</TooltipContent>
+            <TooltipContent><Trans>Open LinkedIn profile</Trans></TooltipContent>
           </Tooltip>
         </TooltipProvider>
       )}

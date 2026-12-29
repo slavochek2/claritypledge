@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
@@ -5,10 +7,11 @@ import { Skeleton } from '@/components/ui/skeleton';
  * cards. `data-testid="loader"` is kept for the page's existing loading test.
  */
 export function PledgersSkeleton() {
+  useLanguage();
   return (
     <div
       role="status"
-      aria-label="Loading pledgers"
+      aria-label={t`Loading pledgers`}
       data-page-skeleton
       data-testid="loader"
       className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"

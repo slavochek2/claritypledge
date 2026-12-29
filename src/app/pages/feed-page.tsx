@@ -8,10 +8,14 @@
  * Accessible to both authenticated and anonymous users (public content only).
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { StartStoryLink } from '@/app/pages/chat/StartStoryControls';
 import { sharePress } from '@/app/pages/chat/story-press';
 import { FeedTagRow } from './feed-tag-row';
 import { removePointPosition } from './feed-point-removal';
+import { FeedEmptyState } from './feed-empty-state';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { Search, X, Globe, ChevronDown } from 'lucide-react';
@@ -71,6 +75,7 @@ function hydratedLinkKeys(snapshot: FeedSnapshot | undefined): Set<string> {
 }
 
 export function FeedPage() {
+  useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const { session } = useAuth();
   const location = useLocation();
@@ -218,7 +223,7 @@ export function FeedPage() {
     } catch {
       // A failed in-place refresh keeps the rows the reader is using (the strip already says
       // what they are); only a first load has nothing better to show than the error.
-      if (!isStale() && !refreshInPlace) setError('Could not load feed. Please try again.');
+      if (!isStale() && !refreshInPlace) setError(t`Could not load feed. Please try again.`);
     } finally {
       if (!isStale()) setLoading(false);
     }
@@ -494,13 +499,16 @@ export function FeedPage() {
   // Active content based on tab
   const activeContent = activeTab === 'stories' ? filteredStories : filteredPoints;
 
+  const tagLine = activeTags.map(tag => `#${tag}`).join(' ');
   const seoTitle = activeTags.length > 0
-    ? `${activeTags.map(t => `#${t}`).join(' ')} — ClarityPledge`
-    : 'Home — ClarityPledge';
+    ? t`${tagLine} — ClarityPledge`
+    : t`Home — ClarityPledge`;
+  const storyCount = filteredStories.length;
+  const pointCount = filteredPoints.length;
 
   return (
     <>
-      <SEO title={seoTitle} description="Browse public stories and points shared by the ClarityPledge community." />
+      <SEO title={seoTitle} description={t`Browse public stories and points shared by the ClarityPledge community.`} />
 
       {/* P1392: desktop adds a right rail (next events, groups); the feed column is unchanged.
           P1512 founder: the feed stays a centred column with no visible title, as on main; the
@@ -511,14 +519,14 @@ export function FeedPage() {
         <HomeTopBlock />
         {/* P1392 (founder): no visible "Home" title — the stories start higher. The h1 stays for
             screen readers and document outline. P1801: the page is Feed now, its nav entry too. */}
-        <h1 className="sr-only">Feed</h1>
+        <h1 className="sr-only"><Trans>Feed</Trans></h1>
         {/* P1406 (founder): search and Share a Story on one row; the field takes the rest. */}
         <div className="mb-4 flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <input
               type="text"
-              placeholder="Search stories and points..."
+              placeholder={t`Search stories and points...`}
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
               className="w-full pl-9 pr-9 py-2 border border-border rounded-md bg-background text-base md:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -527,7 +535,7 @@ export function FeedPage() {
               <button
                 onClick={() => handleSearchChange('')}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                aria-label="Clear search"
+                aria-label={t`Clear search`}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -536,12 +544,12 @@ export function FeedPage() {
           {session && (
             <StartStoryLink
               press={sharePress('feed')}
-              aria-label="Share a Story"
+              aria-label={t`Share a Story`}
               className="inline-flex h-10 shrink-0 items-center gap-2 px-3 sm:px-4 text-sm font-medium text-white bg-blue-500 hover:bg-blue-700 rounded-md transition-colors"
             >
               <Globe className="w-4 h-4" aria-hidden />
-              <span className="hidden sm:inline">Share a Story</span>
-              <span className="sm:hidden">Share</span>
+              <span className="hidden sm:inline"><Trans>Share a Story</Trans></span>
+              <span className="sm:hidden"><Trans>Share</Trans></span>
             </StartStoryLink>
           )}
         </div>
@@ -560,14 +568,14 @@ export function FeedPage() {
         {activeTags.length > 0 && (
           <div className="mb-4">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm text-muted-foreground">Showing:</span>
+              <span className="text-sm text-muted-foreground"><Trans>Showing:</Trans></span>
               {activeTags.map(tag => (
                 <span key={tag} className="inline-flex items-center gap-1 rounded-full bg-blue-100 text-blue-800 px-3 py-1 text-sm font-medium">
                   #{tag}
                   <button
                     onClick={() => handleDismissTag(tag)}
                     className="ml-1 rounded-full hover:bg-blue-200 p-0.5 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                    aria-label={`Remove filter for #${tag}`}
+                    aria-label={t`Remove filter for #${tag}`}
                   >
                     <X size={14} />
                   </button>
@@ -592,7 +600,7 @@ export function FeedPage() {
             {/* P1296 item 6 / P500 — counts on the tabs, as the profile has them. The count is
                 what the tab would show (after tag and search), and it waits for the load so a
                 tab never claims "(0)" about content still in flight. */}
-            Stories{!loading && ` (${filteredStories.length})`}
+            {loading ? <Trans>Stories</Trans> : <Trans>Stories ({storyCount})</Trans>}
             {activeTab === 'stories' && (
               <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600" />
             )}
@@ -607,7 +615,7 @@ export function FeedPage() {
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            Points{!loading && ` (${filteredPoints.length})`}
+            {loading ? <Trans>Points</Trans> : <Trans>Points ({pointCount})</Trans>}
             {activeTab === 'points' && (
               <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600" />
             )}
@@ -618,25 +626,25 @@ export function FeedPage() {
               <button
                 role="switch"
                 aria-checked={versionLatest}
-                aria-label="Show latest versions only"
+                aria-label={t`Show latest versions only`}
                 onClick={handleVersionToggle}
                 className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
               >
-                Latest
+                <Trans>Latest</Trans>
                 <span className={`inline-block w-3 h-3 rounded-full border ${versionLatest ? 'bg-blue-500 border-blue-500' : 'border-muted-foreground'}`} />
               </button>
             )}
             <label className="relative inline-flex h-10 shrink-0 items-center rounded-full border border-border pl-2.5 sm:pl-3 pr-7 sm:pr-8 text-sm text-foreground hover:bg-muted/60">
               {/* P1392 visual QA: the "Sort:" prefix drops below sm so tabs + pill fit at 320px */}
-              <span className="hidden sm:inline text-muted-foreground">Sort:</span>
+              <span className="hidden sm:inline text-muted-foreground"><Trans>Sort:</Trans></span>
               <select
-                aria-label="Sort by"
+                aria-label={t`Sort by`}
                 value={ascending ? 'oldest' : 'newest'}
                 onChange={(e) => handleSortChange(e.target.value as 'newest' | 'oldest')}
                 className="h-full cursor-pointer appearance-none bg-transparent pl-1 text-base font-medium focus:outline-none md:text-sm"
               >
-                <option value="newest">Newest</option>
-                <option value="oldest">Oldest</option>
+                <option value="newest">{t`Newest`}</option>
+                <option value="oldest">{t`Oldest`}</option>
               </select>
               <ChevronDown aria-hidden className="pointer-events-none absolute right-3 h-4 w-4 text-muted-foreground" />
             </label>
@@ -656,43 +664,20 @@ export function FeedPage() {
                 onClick={fetchData}
                 className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
               >
-                Retry
+                <Trans>Retry</Trans>
               </button>
             </div>
           ) : activeContent.length === 0 ? (
-            // Empty state
-            <div className="text-center py-12">
-              {activeTags.length > 0 ? (
-                <>
-                  <h2 className="text-lg font-medium text-foreground mb-2">
-                    No content matching {activeTags.map(t => `#${t}`).join(' or ')} yet
-                  </h2>
-                  <button
-                    onClick={() => {
-                      const params = new URLSearchParams(searchParams);
-                      params.delete('tag');
-                      setSearchParams(params, { replace: false });
-                    }}
-                    className="text-blue-600 hover:text-blue-700 font-medium transition-colors"
-                  >
-                    Browse all content
-                  </button>
-                </>
-              ) : searchQuery.trim() ? (
-                <p className="text-muted-foreground">
-                  No {activeTab === 'stories' ? 'stories' : 'points'} matching &ldquo;{searchQuery}&rdquo;
-                </p>
-              ) : (
-                <>
-                  <h2 className="text-lg font-medium text-foreground mb-2">
-                    No public content yet
-                  </h2>
-                  <p className="text-muted-foreground">
-                    Stories and points shared publicly will appear here.
-                  </p>
-                </>
-              )}
-            </div>
+            <FeedEmptyState
+              activeTags={activeTags}
+              searchQuery={searchQuery}
+              activeTab={activeTab}
+              onBrowseAll={() => {
+                const params = new URLSearchParams(searchParams);
+                params.delete('tag');
+                setSearchParams(params, { replace: false });
+              }}
+            />
           ) : (
             <div className="space-y-4">
               {showPinned && <PinnedStory onResolved={setPinnedId} />}

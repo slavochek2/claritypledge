@@ -10,6 +10,8 @@
  * - The sharer: the call as it looks today plus a notice, never their own screen (it would mirror itself).
  * - A phone held sideways keeps the phone layout (touch-only and short), although it is wider than 640px.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2, MonitorUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -32,6 +34,7 @@ const STRIP_PAGE_PHONE = 3;
 
 /** The shared picture, whole (never cropped). Without a track (not yet received, or paused off screen): a line. */
 export function SharePicture({ share, className }: { share: CallShare; className?: string }) {
+  useLanguage();
   return (
     <div data-testid="call-share" aria-label={ROOM_CALL_COPY.isSharing(share.name)} className={cn('relative flex h-full w-full items-center justify-center bg-black', className)}>
       {share.video
@@ -43,6 +46,7 @@ export function SharePicture({ share, className }: { share: CallShare; className
 
 /** The sharer's own notice, with Stop. Shown instead of their own screen. */
 export function SharerNotice({ call }: { call: UseCall }) {
+  useLanguage();
   return (
     <div data-testid="call-sharer-notice" role="status" className="pointer-events-auto flex max-w-[calc(100%-1rem)] items-center gap-2 rounded-full bg-neutral-800/95 py-1 pl-3 pr-1 text-xs font-medium text-white shadow-lg backdrop-blur sm:text-sm">
       <MonitorUp className="h-4 w-4 shrink-0 text-blue-300" aria-hidden="true" />
@@ -56,6 +60,7 @@ export function SharerNotice({ call }: { call: UseCall }) {
 
 /** Phone, during a round: one line saying who shares; pressing it opens the share. */
 export function ShareLine({ share, onOpen }: { share: CallShare; onOpen: () => void }) {
+  useLanguage();
   return (
     <button
       type="button"
@@ -72,6 +77,7 @@ export function ShareLine({ share, onOpen }: { share: CallShare; onOpen: () => v
 
 /** The share full screen, fitted to the width; pinch to zoom; Back returns. */
 export function ShareFullscreen({ share, onBack }: { share: CallShare; onBack: () => void }) {
+  useLanguage();
   // Focus: Back on open, kept there (it is the only control), and returned to the opener on close. The opener is read
   // during the first render, before anything in the dialog takes focus (review round 4).
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
@@ -109,8 +115,8 @@ export function ShareFullscreen({ share, onBack }: { share: CallShare; onBack: (
 }
 
 function selfFirst(tiles: CallTile[]): CallTile[] {
-  const self = tiles.find((t) => t.isLocal);
-  return self ? [self, ...tiles.filter((t) => t !== self)] : tiles;
+  const self = tiles.find((tile) => tile.isLocal);
+  return self ? [self, ...tiles.filter((tile) => tile !== self)] : tiles;
 }
 
 /** The people beside (wide) or above (phone) the share, paged with their own smaller page size. */
@@ -122,6 +128,7 @@ function PeopleStrip({ tiles, phone, listening, userId, extras, authors }: {
   authors?: Record<string, ChatAuthor>;
   extras: StageListeningExtras;
 }) {
+  useLanguage();
   const [page, setPage] = useState(0);
   const pageSize = phone ? STRIP_PAGE_PHONE : STRIP_PAGE_WIDE;
   const totalPages = Math.max(1, Math.ceil(tiles.length / pageSize));
@@ -130,11 +137,11 @@ function PeopleStrip({ tiles, phone, listening, userId, extras, authors }: {
   const { onTouchStart, onTouchEnd } = useSwipePager(totalPages, setPage);
   const pager = totalPages > 1 && (
     <div className="flex shrink-0 items-center justify-center gap-1" data-testid="call-share-strip-pager">
-      <Button type="button" variant="outline" size="icon" aria-label="Previous people" className="h-10 w-10" disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+      <Button type="button" variant="outline" size="icon" aria-label={t`Previous people`} className="h-10 w-10" disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
       </Button>
       <span className="text-xs tabular-nums text-white/80">{safePage + 1}/{totalPages}</span>
-      <Button type="button" variant="outline" size="icon" aria-label="Next people" className="h-10 w-10" disabled={safePage >= totalPages - 1} onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}>
+      <Button type="button" variant="outline" size="icon" aria-label={t`Next people`} className="h-10 w-10" disabled={safePage >= totalPages - 1} onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}>
         <ChevronRight className="h-4 w-4" aria-hidden="true" />
       </Button>
     </div>
@@ -168,8 +175,9 @@ function RoundSide({ players, listening, userId, extras, authors }: {
   authors?: Record<string, ChatAuthor>;
   extras: StageListeningExtras;
 }) {
+  useLanguage();
   return (
-    <section data-testid="call-share-round-side" aria-label="Pinned participants" className="flex h-full w-[min(42%,380px)] shrink-0 flex-col items-stretch justify-center gap-2">
+    <section data-testid="call-share-round-side" aria-label={t`Pinned participants`} className="flex h-full w-[min(42%,380px)] shrink-0 flex-col items-stretch justify-center gap-2">
       <RoleCardPair>{players.map((t) => (
         <div key={t.identity} data-testid="meeting-pinned-tile" className="aspect-video min-h-0 w-full min-w-0 shrink">
           <CallTileView tile={t} speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} listening={buildTileListeningProps(t.identity, listening, userId, extras)} author={authors?.[t.identity]} />
@@ -190,6 +198,7 @@ export function ShareViewerStage({ call, share, phone, pinnedIds, listening, use
   authors?: Record<string, ChatAuthor>;
   extras: StageListeningExtras;
 }) {
+  useLanguage();
   const [full, setFull] = useState(false);
   const ordered = useMemo(() => selfFirst(call.tiles), [call.tiles]);
   const pinned = useMemo(() => new Set(pinnedIds ?? []), [pinnedIds]);

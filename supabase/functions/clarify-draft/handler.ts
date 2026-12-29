@@ -31,6 +31,7 @@
 
 import { authUserOrResponse, availabilityOrDisabledResponse, gateRequest, readJsonBody } from '../_shared/user-call-gates.ts';
 import { TERMS_NOT_ACCEPTED_BODY, TERMS_NOT_ACCEPTED_STATUS } from '../_shared/terms-gate.ts';
+import { inLanguageOf } from '../_shared/answer-language.ts';
 import type { GeminiRequest } from '../_shared/mirror-agent.ts';
 import { CLARIFY_CALL_TIMEOUT_MS, POINT_PICKED_FIRMER, buildClarifyRequest, parseClarifyResponse, parseTopicsMoreResponse, topicsOnKeptRows, type ClarifyRun } from './clarify-model.ts';
 import { handleClarifyFile, isMultipart } from './file-upload.ts';
@@ -171,7 +172,9 @@ async function callAndStore(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, req
   }
 }
 
-async function run(d: ClarifyDeps, t: Target, ownerId: string): Promise<Response> {
+async function run(deps: ClarifyDeps, t: Target, ownerId: string): Promise<Response> {
+  const inLanguage = inLanguageOf(deps.languageNote, ownerId);
+  const d: ClarifyDeps = { ...deps, callModel: async (request, signal) => deps.callModel(await inLanguage(request), signal) };
   const { data: begun, error: beginError } = t.kind === 'draft'
     ? await beginWithRetry(d, '_clarify_begin_run', { p_draft: t.id })
     : await beginWithRetry(d, '_clarify_more_begin', { p_set: t.id, p_owner: ownerId });

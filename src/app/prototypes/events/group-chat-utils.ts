@@ -4,20 +4,26 @@
 // from the provider so an attendee knows which app is about to open before they
 // tap -- "Join group chat" tells them nothing about whether they need WhatsApp.
 
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 export type GroupChatProvider = 'whatsapp' | 'telegram' | 'signal' | 'discord' | 'other';
 
 export interface GroupChatClassification {
   provider: GroupChatProvider;
   /** Button label, e.g. "Join WhatsApp group". */
   label: string;
+  /** The label once the person has opened it: "Open WhatsApp group". */
+  openLabel: string;
+  /** What it is: "WhatsApp group". */
+  name: string;
 }
 
-const PROVIDER_HOSTS: Array<{ provider: GroupChatProvider; hosts: string[]; label: string }> = [
-  { provider: 'whatsapp', hosts: ['chat.whatsapp.com', 'whatsapp.com', 'wa.me'], label: 'Join WhatsApp group' },
-  { provider: 'telegram', hosts: ['t.me', 'telegram.me', 'telegram.dog'], label: 'Join Telegram group' },
-  { provider: 'signal', hosts: ['signal.group', 'signal.me'], label: 'Join Signal group' },
-  { provider: 'discord', hosts: ['discord.gg', 'discord.com', 'discordapp.com'], label: 'Join Discord server' },
-];
+const PROVIDER_HOSTS: Array<GroupChatClassification & { hosts: string[] }> = copyOf(() => ([
+  { provider: 'whatsapp', hosts: ['chat.whatsapp.com', 'whatsapp.com', 'wa.me'], label: t`Join WhatsApp group`, openLabel: t`Open WhatsApp group`, name: t`WhatsApp group` },
+  { provider: 'telegram', hosts: ['t.me', 'telegram.me', 'telegram.dog'], label: t`Join Telegram group`, openLabel: t`Open Telegram group`, name: t`Telegram group` },
+  { provider: 'signal', hosts: ['signal.group', 'signal.me'], label: t`Join Signal group`, openLabel: t`Open Signal group`, name: t`Signal group` },
+  { provider: 'discord', hosts: ['discord.gg', 'discord.com', 'discordapp.com'], label: t`Join Discord server`, openLabel: t`Open Discord server`, name: t`Discord server` },
+]));
 
 /**
  * P1542 round 7: the hosts whose invite code lives in the URL PATH (WhatsApp, Telegram, Discord) — for those the query
@@ -26,7 +32,7 @@ const PROVIDER_HOSTS: Array<{ provider: GroupChatProvider; hosts: string[]; labe
  * lists cannot drift. The SERVER keeps its own copy of this list in public.group_chat_key
  * (supabase/migrations/20261027170100_p1542_group_chat_key_trim.sql) — change both together.
  */
-export const PATH_CODE_HOSTS: readonly string[] = PROVIDER_HOSTS
+export const PATH_CODE_HOSTS: readonly string[] = PROVIDER_HOSTS // i18n-ignore: takes hosts and provider ids only, no words
   .filter((p) => p.provider !== 'signal')
   .flatMap((p) => p.hosts);
 
@@ -61,12 +67,12 @@ export function classifyGroupChat(raw: string): GroupChatClassification {
   if (host) {
     for (const entry of PROVIDER_HOSTS) {
       if (entry.hosts.some(h => host === h || host.endsWith('.' + h))) {
-        return { provider: entry.provider, label: entry.label };
+        return { provider: entry.provider, label: entry.label, openLabel: entry.openLabel, name: entry.name };
       }
     }
   }
 
-  return { provider: 'other', label: 'Join group chat' };
+  return { provider: 'other', label: t`Join group chat`, openLabel: t`Open group chat`, name: t`group chat` };
 }
 
 /**
@@ -78,12 +84,12 @@ export function validateGroupChatUrl(raw: string): string | null {
   if (!value) return null;
 
   if (!/^https?:\/\//i.test(value)) {
-    return 'Add the full link, starting with https://';
+    return t`Add the full link, starting with https://`;
   }
   try {
     new URL(value);
   } catch {
-    return 'That does not look like a valid link';
+    return t`That does not look like a valid link`;
   }
   return null;
 }

@@ -9,12 +9,19 @@
  *   - Edited name passed to accept_agreement RPC
  */
 
+import { isStandIn } from '@/i18n/no-name';
+import { TranslatedNote } from '@/i18n/translated-note';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/auth';
 import { agreementsService } from '@/app/data/agreements-service';
 import type { ClarityAgreement, AgreementParty } from '@/app/data/agreements-service';
 import { AgreementCertificate } from '@/app/components/agreements/agreement-certificate';
+import { InvitationHeading } from '@/app/components/agreements/invitation-heading';
+import { agreementRef } from '@/app/components/shared/translate-ref';
 import { supabase } from '@/lib/supabase';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
 import { invokeAgreementEmails } from '@/lib/agreement-emails';
@@ -27,16 +34,9 @@ import { CertificatePageShell } from '@/app/components/layout/certificate-page-s
 import { Button } from '@/components/ui/button';
 import { FocusHeader } from '@/app/components/layout/focus-header';
 import { Input } from '@/components/ui/input';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
+import { DeclineAgreementDialog } from './accept-agreement-decline-dialog';
 import { Loader2Icon, PenToolIcon } from 'lucide-react';
 import { ClarityPageLoader } from '@/components/ui/clarity-loader';
-import { Helmet } from 'react-helmet-async';
 import { profilePath } from '@/lib/profile-path';
 
 type PageState = 'loading' | 'invalid' | 'unauthenticated' | 'partner' | 'wrong-user';
@@ -44,7 +44,7 @@ type PageState = 'loading' | 'invalid' | 'unauthenticated' | 'partner' | 'wrong-
 /** P1487: names the sign-in callback gives a profile when it has none to give. */
 function isPlaceholderName(name: string | null | undefined): boolean {
   const n = (name ?? '').trim();
-  return !n || n === 'Anonymous' || n === 'Unknown';
+  return !n || isStandIn(n, 'Anonymous', 'Unknown');
 }
 
 /** P1487: a slug the sign-in callback derived from a placeholder name (`anonymous`, `anonymous-2`, …). */
@@ -61,10 +61,11 @@ function isFreshProfile(createdAt: string | null | undefined): boolean {
 /** P483: Does this lookup result represent an existing user with a valid name? */
 function isExistingUserWithName(party: { name: string }): boolean {
   const name = party.name?.trim();
-  return !!name && name !== 'Unknown';
+  return !!name && !isStandIn(name, 'Unknown');
 }
 
 export function AcceptAgreementPage() {
+  useLanguage();
   const { id: agreementId } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -199,7 +200,7 @@ export function AcceptAgreementPage() {
     if (!agreement || !currentUser || !agreementId) return;
     const nameToUse = nameOverride !== undefined ? nameOverride : partnerDisplayName;
     if (nameToUse.trim().length > 100) {
-      setNameError('Name must be 100 characters or fewer');
+      setNameError(t`Name must be 100 characters or fewer`);
       return;
     }
     setNameError(null);
@@ -215,7 +216,7 @@ export function AcceptAgreementPage() {
 
       if (!accepted) {
         analytics.track('agreement_accept_failed', { agreement_id: agreementId, reason: 'rpc_returned_false' });
-        toast.error('Something went wrong. Please try again or use the link from your invitation email.');
+        toast.error(t`Something went wrong. Please try again or use the link from your invitation email.`);
         return;
       }
 
@@ -247,7 +248,7 @@ export function AcceptAgreementPage() {
       invokeAgreementEmails('accepted', agreementId);
 
       triggerConfetti();
-      toast.success(`Agreement Sealed — your Clarity Partner Agreement with ${nameToUse || 'your partner'} is now active.`);
+      toast.success(nameToUse ? t`Agreement Sealed — your Clarity Partner Agreement with ${nameToUse} is now active.` : t`Agreement Sealed — your Clarity Partner Agreement with your partner is now active.`);
       // P1364: REPLACE — the accept form is spent. A push left it one Back step behind the
       // agreement, re-showing a form that had already been submitted.
       navigate(`/agreements/${agreementId}`, { replace: true });
@@ -279,7 +280,7 @@ export function AcceptAgreementPage() {
       const ok = await declineAgreement();
       if (!ok) {
         analytics.track('agreement_decline_failed', { agreement_id: agreementId });
-        toast.error('Failed to decline. Please try again.');
+        toast.error(t`Failed to decline. Please try again.`);
         return;
       }
       analytics.track('agreement_decline_success', { agreement_id: agreementId });
@@ -301,7 +302,7 @@ export function AcceptAgreementPage() {
     try {
       const ok = await declineAgreement();
       if (!ok) {
-        toast.error('Failed to decline. Please try again.');
+        toast.error(t`Failed to decline. Please try again.`);
         return;
       }
       invokeAgreementEmails('declined', agreementId);
@@ -365,7 +366,7 @@ export function AcceptAgreementPage() {
   // Inline signup: the server emails the sign-in link to the address the agreement was sent to.
   const handleInlineSignup = async () => {
     if (partnerDisplayName.trim().length > 100) {
-      setNameError('Name must be 100 characters or fewer');
+      setNameError(t`Name must be 100 characters or fewer`);
       return;
     }
     setNameError(null);
@@ -379,11 +380,11 @@ export function AcceptAgreementPage() {
   const handleDirectSign = async () => {
     if (!agreement || !agreementId) return;
     if (!partnerDisplayName.trim()) {
-      setNameError('Please enter your name');
+      setNameError(t`Please enter your name`);
       return;
     }
     if (partnerDisplayName.trim().length > 100) {
-      setNameError('Name must be 100 characters or fewer');
+      setNameError(t`Name must be 100 characters or fewer`);
       return;
     }
     setNameError(null);
@@ -408,16 +409,16 @@ export function AcceptAgreementPage() {
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
         <FocusHeader fallback="/feed" />
         <h1 className="text-xl font-semibold text-[#1A1A1A]">
-          This invitation has expired or is invalid
+          <Trans>This invitation has expired or is invalid</Trans>
         </h1>
         <p className="text-sm text-[#1A1A1A]/60 max-w-sm">
-          The link may have been used already, expired, or is not valid.
+          <Trans>The link may have been used already, expired, or is not valid.</Trans>
         </p>
         <a
           href="https://claritypledge.com"
           className="text-sm text-blue-600 hover:underline mt-2"
         >
-          Return to ClarityPledge
+          <Trans>Return to ClarityPledge</Trans>
         </a>
       </div>
     );
@@ -428,16 +429,16 @@ export function AcceptAgreementPage() {
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
         <FocusHeader fallback="/feed" />
         <h1 className="text-xl font-semibold text-[#1A1A1A]">
-          This agreement has already been signed or is not addressed to you
+          <Trans>This agreement has already been signed or is not addressed to you</Trans>
         </h1>
         <p className="text-sm text-[#1A1A1A]/60 max-w-sm">
-          You can still view the agreement if you have access to it.
+          <Trans>You can still view the agreement if you have access to it.</Trans>
         </p>
         <Link
           to={`/agreements/${agreementId}`}
           className="text-sm text-blue-600 hover:underline mt-2"
         >
-          View agreement
+          <Trans>View agreement</Trans>
         </Link>
       </div>
     );
@@ -448,24 +449,12 @@ export function AcceptAgreementPage() {
 
   // P466: name to show in certificate — live state only (pre-filled from ag.partnerDisplayName on load)
   const certificatePartnerName = partnerDisplayName || undefined;
+  const inviterName = agreement?.creator?.name;
 
   return (
     <CertificatePageShell parchment className="py-10 space-y-6">
       <FocusHeader fallback="/feed" />
-      {/* P488: Prevent invitation token leakage in Referer headers */}
-      <Helmet>
-        <meta name="referrer" content="same-origin" />
-      </Helmet>
-
-        {/* Page title */}
-        <div className="text-center">
-          <h1
-            className="text-2xl md:text-3xl font-serif text-[#1A1A1A]"
-            style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
-          >
-            {agreement?.creator?.name ?? 'Someone'} invited you
-          </h1>
-        </div>
+      <InvitationHeading inviterName={inviterName} />
 
         {/* Certificate — CTA lives inside as footer */}
         {agreement && (
@@ -474,11 +463,12 @@ export function AcceptAgreementPage() {
             variant="pending"
             displayId={agreement.displayId}
             agreementVersion={agreement.agreementVersion}
-            creatorName={agreement.creator?.name ?? 'Creator'}
+            creatorName={agreement.creator?.name ?? t`Creator`}
             creatorSignedAt={agreement.createdAt}
             partnerName={certificatePartnerName}
             partnerSignedAt={agreement.partnerSignedAt}
             termsText={agreement.termsText}
+            translate={agreementRef(agreement, token)}
             creatorAvatarUrl={agreement.creator?.avatarUrl}
             partnerAvatarUrl={agreement.partner?.avatarUrl}
             creatorProfileUrl={agreement.creator?.slug ? profilePath(agreement.creator.slug) : null}
@@ -496,14 +486,14 @@ export function AcceptAgreementPage() {
                         htmlFor="unauth-partner-name"
                         className="block text-sm font-medium text-[#1A1A1A]/70 mb-1"
                       >
-                        Your name on this agreement
+                        <Trans>Your name on this agreement</Trans>
                       </label>
                       <Input
                         id="unauth-partner-name"
                         type="text"
                         value={partnerDisplayName}
                         onChange={e => { setPartnerDisplayName(e.target.value); setNameError(null); }}
-                        placeholder="Your full name"
+                        placeholder={t`Your full name`}
                         maxLength={100}
                       />
                       {nameError && <p className="mt-1 text-xs text-red-600">{nameError}</p>}
@@ -520,12 +510,12 @@ export function AcceptAgreementPage() {
                         {isSigningUp ? (
                           <span className="flex items-center justify-center gap-2">
                             <Loader2Icon className="w-5 h-5 animate-spin" />
-                            Signing in...
+                            <Trans>Signing in...</Trans>
                           </span>
                         ) : (
                           <span className="flex items-center justify-center gap-2">
                             <PenToolIcon className="w-5 h-5 group-hover:scale-110 transition-transform" />
-                            Sign In to Co-Sign
+                            <Trans>Sign In to Co-Sign</Trans>
                           </span>
                         )}
                       </Button>
@@ -539,16 +529,17 @@ export function AcceptAgreementPage() {
                         {isSigningUp ? (
                           <span className="flex items-center justify-center gap-2">
                             <Loader2Icon className="w-5 h-5 animate-spin" />
-                            Sending sign-in link...
+                            <Trans>Sending sign-in link...</Trans>
                           </span>
                         ) : (
                           <span className="flex items-center justify-center gap-2">
                             <PenToolIcon className="w-5 h-5 group-hover:scale-110 transition-transform" />
-                            Seal &amp; Sign
+                            <Trans>Seal &amp; Sign</Trans>
                           </span>
                         )}
                       </Button>
                     )}
+                    <TranslatedNote className="text-[#1A1A1A]/60" />
                   </div>
                   <div className="text-center">
                     <Button
@@ -559,14 +550,14 @@ export function AcceptAgreementPage() {
                       disabled={isDeclining}
                     >
                       {isDeclining ? <Loader2Icon className="w-4 h-4 animate-spin mr-2" /> : null}
-                      Decline
+                      <Trans>Decline</Trans>
                     </Button>
                   </div>
                   <p className="text-[10px] md:text-xs text-center text-[#1A1A1A]/60">
-                    By signing, you agree to our{" "}
+                    <Trans>By signing, you agree to our{" "}
                     <Link to="/terms-of-service" className="underline hover:text-[#1A1A1A]">Terms</Link>{" "}
                     &amp;{" "}
-                    <Link to="/privacy-policy" className="underline hover:text-[#1A1A1A]">Privacy</Link>.
+                    <Link to="/privacy-policy" className="underline hover:text-[#1A1A1A]">Privacy</Link>.</Trans>
                   </p>
                 </div>
               ) : pageState === 'partner' && currentUser ? (
@@ -577,9 +568,10 @@ export function AcceptAgreementPage() {
                       disabled={isAccepting}
                     >
                       {isAccepting ? <Loader2Icon className="w-4 h-4 animate-spin mr-2" /> : null}
-                      I Accept &amp; Co-Sign ✦
+                      <Trans>I Accept &amp; Co-Sign ✦</Trans>
                     </Button>
                   </div>
+                  <TranslatedNote className="text-[#1A1A1A]/60" />
                   <div className="text-center">
                     <Button
                       variant="ghost"
@@ -589,7 +581,7 @@ export function AcceptAgreementPage() {
                       disabled={isDeclining}
                     >
                       {isDeclining ? <Loader2Icon className="w-4 h-4 animate-spin mr-2" /> : null}
-                      Decline
+                      <Trans>Decline</Trans>
                     </Button>
                   </div>
                 </div>
@@ -604,7 +596,7 @@ export function AcceptAgreementPage() {
                 to={`/login?redirect=${encodeURIComponent(redirectAfterLogin)}`}
                 className="text-sm text-muted-foreground hover:text-foreground underline"
               >
-                Already have an account? Log in
+                <Trans>Already have an account? Log in</Trans>
               </Link>
             </div>
           )}
@@ -612,35 +604,12 @@ export function AcceptAgreementPage() {
         )}
 
       {/* Decline confirmation dialog — used for both auth states */}
-      <Dialog open={showDeclineConfirm} onOpenChange={setShowDeclineConfirm}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Decline this agreement?</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to decline? This cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex justify-end gap-3 pt-2">
-            <Button variant="ghost" onClick={() => setShowDeclineConfirm(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={
-                pageState === 'unauthenticated'
-                  ? handleUnauthDeclineConfirmed
-                  : handleDeclineConfirmed
-              }
-              disabled={isDeclining}
-            >
-              {isDeclining ? (
-                <Loader2Icon className="w-4 h-4 animate-spin mr-2" />
-              ) : null}
-              Decline
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <DeclineAgreementDialog
+        open={showDeclineConfirm}
+        onOpenChange={setShowDeclineConfirm}
+        onConfirm={pageState === 'unauthenticated' ? handleUnauthDeclineConfirmed : handleDeclineConfirmed}
+        isDeclining={isDeclining}
+      />
 
     </CertificatePageShell>
   );

@@ -1,3 +1,5 @@
+import { useLanguage } from "@/i18n/use-language";
+import { t } from "@lingui/core/macro";
 import { useEffect } from "react";
 import { SEO } from "@/app/components/seo";
 import { useIframeLoadOverlay } from "@/components/ui/iframe-load-overlay";
@@ -11,9 +13,10 @@ const CALENDAR_URL =
 // copy of the reasoning rather than two. Behaviour here is unchanged.
 
 export function IntroPage() {
+  useLanguage();
   const { iframeProps, overlay } = useIframeLoadOverlay({
     testId: "intro-calendar-loading",
-    label: "Loading the booking calendar",
+    label: t`Loading the booking calendar`,
   });
 
   useEffect(() => {
@@ -24,7 +27,7 @@ export function IntroPage() {
 
   return (
     <>
-      <SEO title="Book a 15-min call" url="/intro" noIndex />
+      <SEO title={t`Book a 15-min call`} url="/intro" noIndex />
       {/* No custom heading here. P987 added one because the page "used to be a bare
           calendar embed with no copy at all" — but the embed now carries its own title
           ("Start your free alignment audit with a 15-min intro") plus a description, so a
@@ -51,7 +54,7 @@ export function IntroPage() {
           width="100%"
           className="block min-h-[1000px] sm:min-h-[580px]"
           style={{ border: 0, height: "calc(100dvh - 15rem)" }}
-          title="Book a 15-min call"
+          title={t`Book a 15-min call`}
           {...iframeProps}
         />
         {overlay}

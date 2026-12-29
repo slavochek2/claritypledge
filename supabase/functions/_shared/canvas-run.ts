@@ -26,6 +26,7 @@ import { RequestTooLarge, fitRequest } from './canvas-fit.ts';
 import { DeadlineExceeded } from './canvas-deadline.ts';
 import { costUsd, type GeminiRequest, type GeminiUsage, type TokenCounter } from './mirror-agent.ts';
 import { buildDraftRequest, choiceAllowed } from './canvas-prompt.ts';
+import { inLanguageOf, type LanguageNote } from './answer-language.ts';
 import { parseDraft } from './canvas-parse.ts';
 import { buildDraftReply, withCutNote } from './canvas-reply.ts';
 import { choiceRun, closedRun, draftOffer, type RunTools } from './canvas-choice-run.ts';
@@ -102,6 +103,8 @@ export interface RunDeps {
   readLink: (url: string, signal?: AbortSignal) => Promise<LinkResult>;
   /** The model's token counter (free). Absent or failing: the UTF-8 byte bound decides. */
   count?: TokenCounter;
+  /** P1945: what the model is told about the owner's language; absent or null: nothing. */
+  languageNote?: LanguageNote;
   /** The invocation's deadline (canvas-deadline.ts), shared by every step. */
   signal?: AbortSignal;
 }
@@ -155,7 +158,8 @@ export async function askModel(s: Step, fit: Fitted, cut: (reply: string) => str
   const { run, p, deps } = s;
   if (deps.signal?.aborted) return await failRun(deps, run, p, 'timeout', TIMEOUT_REPLY, s.ledger.usd);
   s.ledger.usd = run.reserved_usd ?? null; // the call is about to be out: if the run ends before its cost is known, the reservation is what it may have cost
-  const { response, status } = await deps.model({ kind: 'draft', request: fit.request, stub: { ...s.stub, material: fit.material }, signal: deps.signal });
+  const request = await inLanguageOf(deps.languageNote, p.ownerId)(fit.request);
+  const { response, status } = await deps.model({ kind: 'draft', request, stub: { ...s.stub, material: fit.material }, signal: deps.signal });
   if (response) {
     const cost = costUsd((response as { usageMetadata?: GeminiUsage }).usageMetadata);
     s.ledger.usd = cost === null ? run.reserved_usd ?? null : cost + s.extra;

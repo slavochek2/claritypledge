@@ -6,6 +6,9 @@
  * Shows the Clarity Badge certificate with progress, verified points, and certifier info.
  * Owner sees a share banner; visitors see a headline and workshop CTA.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect, useState, useRef } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { getProfile, getProfileBySlug, type Profile } from "@/app/data/api";
@@ -13,7 +16,8 @@ import { BadgeCertificate } from "@/app/components/profile/badge-certificate";
 import { ExportBadgeCertificate } from "@/app/components/profile/export-badge-certificate";
 import { SEO } from "@/app/components/seo";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, LinkIcon, ChevronDownIcon, CopyIcon, CheckIcon, LinkedinIcon, DownloadIcon, LoaderIcon } from "lucide-react";
+import { ArrowLeft, DownloadIcon, LoaderIcon } from "lucide-react";
+import { CopyLinkMenuItem, LinkedInMenuItem, ShareMenuTrigger } from "@/app/components/shared/share-menu-items";
 import { ClarityPageLoader } from "@/components/ui/clarity-loader";
 import { useAuth } from "@/auth";
 import { badgeService, type BadgePointDetail } from "@/app/data/badge-service";
@@ -24,11 +28,10 @@ import { profilePath } from "@/lib/profile-path";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
 export function BadgePage() {
+  useLanguage();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
@@ -110,12 +113,12 @@ export function BadgePage() {
         link.download = `clarity-badge-${profile.slug}.png`;
         link.href = dataUrl;
         link.click();
-        toast.success("Badge downloaded!");
+        toast.success(t`Badge downloaded!`);
       })
       .catch((error) => {
         if (cancelled) return;
         console.error("Failed to export badge certificate:", error);
-        toast.error("Failed to download. Try a screenshot instead.");
+        toast.error(t`Failed to download. Try a screenshot instead.`);
       })
       .finally(() => {
         if (cancelled) return;
@@ -135,13 +138,13 @@ export function BadgePage() {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center space-y-4">
-          <h1 className="text-3xl font-bold text-foreground">Badge Not Found</h1>
+          <h1 className="text-3xl font-bold text-foreground"><Trans>Badge Not Found</Trans></h1>
           <p className="text-muted-foreground">
-            This profile doesn't exist or has been removed.
+            <Trans>This profile doesn't exist or has been removed.</Trans>
           </p>
           <Link to="/">
             <Button>
-              Go to Home
+              <Trans>Go to Home</Trans>
             </Button>
           </Link>
         </div>
@@ -154,12 +157,12 @@ export function BadgePage() {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center space-y-4">
-          <h1 className="text-3xl font-bold text-foreground">Badge Not Found</h1>
+          <h1 className="text-3xl font-bold text-foreground"><Trans>Badge Not Found</Trans></h1>
           <p className="text-muted-foreground">
-            {profile.name} hasn't earned any badge points yet.
+            <Trans>{profile.name} hasn't earned any badge points yet.</Trans>
           </p>
           <Link to={profilePath(profile.slug)}>
-            <Button variant="outline">View Profile</Button>
+            <Button variant="outline"><Trans>View Profile</Trans></Button>
           </Link>
         </div>
       </div>
@@ -178,10 +181,10 @@ export function BadgePage() {
     const success = await copyToClipboard(badgeUrl);
     if (success) {
       setCopied(true);
-      toast.success("Link copied!");
+      toast.success(t`Link copied!`);
       setTimeout(() => setCopied(false), 2000);
     } else {
-      toast.error("Failed to copy link");
+      toast.error(t`Failed to copy link`);
     }
   };
 
@@ -202,8 +205,8 @@ export function BadgePage() {
   return (
     <>
       <SEO
-        title={`${profile.name}'s Clarity Badge`}
-        description={`${profile.name} is calibrated on ${verifiedCount} of 9 clarity points.`}
+        title={t`${profile.name}'s Clarity Badge`}
+        description={t`${profile.name} is calibrated on ${verifiedCount} of 9 clarity points.`}
         url={`${profilePath(profile.slug)}/badge`}
         type="profile"
       />
@@ -216,14 +219,14 @@ export function BadgePage() {
             className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground transition-colors mb-4"
           >
             <ArrowLeft className="w-4 h-4 mr-1" />
-            Back
+            <Trans>Back</Trans>
           </button>
 
           {/* Owner banner */}
           {isOwner && (
             <div className="mb-6 flex items-center justify-between p-4 rounded-lg bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800">
               <p className="text-sm font-medium text-blue-800 dark:text-blue-200">
-                Your Badge
+                <Trans>Your Badge</Trans>
               </p>
               <div className="flex items-center gap-2">
                 {/* Download Image button */}
@@ -231,48 +234,22 @@ export function BadgePage() {
                   onClick={handleDownloadCertificate}
                   disabled={isExporting}
                   className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-blue-200 dark:border-blue-700 bg-white dark:bg-blue-900 hover:bg-blue-50 dark:hover:bg-blue-800 transition-colors text-sm font-medium disabled:opacity-50 text-blue-800 dark:text-blue-200"
-                  title="Download badge image"
+                  title={t`Download badge image`}
                 >
                   {isExporting ? (
                     <LoaderIcon className="w-4 h-4 animate-spin" />
                   ) : (
                     <DownloadIcon className="w-4 h-4" />
                   )}
-                  {isExporting ? "Exporting..." : "Download Image"}
+                  {isExporting ? t`Exporting...` : t`Download Image`}
                 </button>
 
                 {/* Share dropdown */}
                 <DropdownMenu modal={false}>
-                  <DropdownMenuTrigger asChild>
-                    <button className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors text-sm font-medium">
-                      <LinkIcon className="w-4 h-4" />
-                      Share
-                      <ChevronDownIcon className="w-4 h-4" />
-                    </button>
-                  </DropdownMenuTrigger>
+                  <ShareMenuTrigger className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors text-sm font-medium" />
                   <DropdownMenuContent align="end" className="w-56">
-                    <DropdownMenuItem onClick={handleCopyLink} className="cursor-pointer py-3">
-                      <div className="flex items-start gap-3">
-                        {copied ? (
-                          <CheckIcon className="w-4 h-4 text-green-600 mt-0.5" />
-                        ) : (
-                          <CopyIcon className="w-4 h-4 text-muted-foreground mt-0.5" />
-                        )}
-                        <div>
-                          <p className="font-medium">{copied ? "Copied!" : "Copy Link"}</p>
-                          <p className="text-xs text-muted-foreground">Share anywhere</p>
-                        </div>
-                      </div>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={shareOnLinkedIn} className="cursor-pointer py-3">
-                      <div className="flex items-start gap-3">
-                        <LinkedinIcon className="w-4 h-4 text-[#0A66C2] mt-0.5" />
-                        <div>
-                          <p className="font-medium">Share on LinkedIn</p>
-                          <p className="text-xs text-muted-foreground">Open LinkedIn share</p>
-                        </div>
-                      </div>
-                    </DropdownMenuItem>
+                    <CopyLinkMenuItem copied={copied} onClick={handleCopyLink} />
+                    <LinkedInMenuItem onClick={shareOnLinkedIn} description={<Trans>Open LinkedIn share</Trans>} />
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>

@@ -3,6 +3,9 @@
  * since P1671). Pure presentation, no data access; CTA analytics come from fable-tracking.ts. The hero example lives in fable-agreed.tsx and the
  * page sections in fable-sections.tsx.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import { CalendarIcon } from "lucide-react";
@@ -33,10 +36,11 @@ export function Reveal({ children, className, delay = 0 }: { children: ReactNode
  * widens the tap target without moving the lines around it.
  */
 export function RefSup({ n, label, tone = "light" }: { n: number; label?: string; tone?: Tone }) {
+  useLanguage();
   const color = tone === "dark" ? "text-blue-300 hover:text-blue-200" : "text-blue-600 hover:text-blue-700";
   return (
     <sup className="ml-0.5 text-[0.6em] font-normal">
-      <a href="#references" aria-label={label ? `Reference ${n}: ${label}` : `Reference ${n}`} className={`px-2 py-5 -mx-2 ${color}`}>
+      <a href="#references" aria-label={label ? t`Reference ${n}: ${label}` : t`Reference ${n}`} className={`px-2 py-5 -mx-2 ${color}`}>
         {n}
       </a>
     </sup>
@@ -67,7 +71,7 @@ export function AuditCTA({ location, tone = "primary" }: { location: CtaLocation
   return (
     <FableButton to="/intro" onClick={() => cta?.(location)} tone={tone}>
       <CalendarIcon className="w-5 h-5 shrink-0" />
-      Book a 15-min call
+      <Trans>Book a 15-min call</Trans>
     </FableButton>
   );
 }
@@ -77,18 +81,20 @@ export function OrLink({ to, onClick, tone = "primary", children }: { to: string
   const inverse = tone === "inverse";
   return (
     <p className={inverse ? "text-blue-100" : "text-foreground/70"}>
-      or{" "}
-      <Link
-        to={to}
-        onClick={onClick}
-        className={
-          inverse
-            ? "inline-flex min-h-10 items-center text-white underline underline-offset-4 hover:text-blue-50"
-            : "inline-flex min-h-10 items-center text-blue-600 underline underline-offset-4 hover:text-blue-700"
-        }
-      >
-        {children}
-      </Link>
+      <Trans>
+        or{" "}
+        <Link
+          to={to}
+          onClick={onClick}
+          className={
+            inverse
+              ? "inline-flex min-h-10 items-center text-white underline underline-offset-4 hover:text-blue-50"
+              : "inline-flex min-h-10 items-center text-blue-600 underline underline-offset-4 hover:text-blue-700"
+          }
+        >
+          {children}
+        </Link>
+      </Trans>
     </p>
   );
 }

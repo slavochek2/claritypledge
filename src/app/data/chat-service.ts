@@ -11,7 +11,7 @@
  * tab focus (see subscribeToChat's onSubscribed).
  */
 
-import { sessionThreadTitle } from './session-thread-title';
+import { displaySystemBody } from './session-thread-title';
 import { emitChatCall, emitChatResync, type ChatCallRow } from './chat-calls';
 import { emitListeningCheck, emitListeningRound, type ListeningCheckRow, type ListeningRoundRow } from './call-listening-game';
 import { supabase } from '@/lib/supabase';
@@ -280,7 +280,7 @@ export async function searchMessages(query: string): Promise<ChatSearchHit[]> {
     authorId: r.author_id,
     authorName: r.author_name,
     // a system post (no author) that is a transcription session's root is shown as its title, like everywhere else
-    body: r.author_id === null ? (sessionThreadTitle(r.body) ?? r.body) : r.body,
+    body: r.author_id === null ? displaySystemBody(r.body, 'round_thread') ?? r.body : r.body,
     createdAt: r.created_at,
   }));
 }

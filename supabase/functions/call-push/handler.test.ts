@@ -3,7 +3,7 @@
 // P1738 Part B. Every refusal sits next to the same request succeeding (the control), so a handler that refuses
 // everything cannot pass, and one that sends everything cannot either.
 import { assert, assertEquals, assertFalse, assertMatch } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { base64url, displayName, handlePush, photoUrl, STOP_TTL_SECONDS, type PushDeps, type SendOutcome } from './handler.ts';
+import { base64url, handlePush, nameGiven, photoUrl, STOP_TTL_SECONDS, type PushDeps, type SendOutcome } from './handler.ts';
 
 const SECRET = 'x'.repeat(40);
 const CALL = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -137,9 +137,9 @@ Deno.test('a database failure is 500 and logs only the error type', async () => 
   assert(f.logs.join('').includes('rpc_x'));
 });
 
-Deno.test('display helpers: names are capped and never empty; photos only https', () => {
-  assertEquals(displayName(null), 'Someone');
-  assertEquals(displayName('a'.repeat(80)).length, 60);
+Deno.test('display helpers: names are capped, and empty when there is none; photos only https', () => {
+  assertEquals(nameGiven(null), '');
+  assertEquals(nameGiven('a'.repeat(80)).length, 60);
   assertEquals(photoUrl('http://x/a.png'), '');
   assertEquals(photoUrl('javascript:alert(1)'), '');
   assertEquals(photoUrl('https://u:p@x/a.png'), '');

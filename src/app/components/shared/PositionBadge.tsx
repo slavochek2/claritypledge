@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import type { PositionType } from '@/app/types';
 import {
   Tooltip,
@@ -15,26 +18,26 @@ interface PositionBadgeProps {
 }
 
 // Short labels matching button notation
-const POSITION_SHORT_LABELS: Record<PositionType, string> = {
+const POSITION_SHORT_LABELS: Record<PositionType, string> = copyOf(() => ({
   strongly_agree: 'Agrees+',
-  agree: 'Agrees',
+  agree: t`Agrees`,
   somewhat_agree: 'Agrees−',
-  unsure: 'Unsure',
+  unsure: t`Unsure`,
   somewhat_disagree: 'Disagrees−',
-  disagree: 'Disagrees',
+  disagree: t`Disagrees`,
   strongly_disagree: 'Disagrees+',
-};
+}));
 
 // Full labels for tooltips
-const POSITION_FULL_LABELS: Record<PositionType, string> = {
-  strongly_agree: 'Strongly Agrees',
-  agree: 'Agrees',
-  somewhat_agree: 'Somewhat Agrees',
-  unsure: 'Unsure',
-  somewhat_disagree: 'Somewhat Disagrees',
-  disagree: 'Disagrees',
-  strongly_disagree: 'Strongly Disagrees',
-};
+const POSITION_FULL_LABELS: Record<PositionType, string> = copyOf(() => ({
+  strongly_agree: t`Strongly Agrees`,
+  agree: t`Agrees`,
+  somewhat_agree: t`Somewhat Agrees`,
+  unsure: t`Unsure`,
+  somewhat_disagree: t`Somewhat Disagrees`,
+  disagree: t`Disagrees`,
+  strongly_disagree: t`Strongly Disagrees`,
+}));
 
 /**
  * Returns the lowercase verb form for a position.
@@ -67,6 +70,7 @@ export function PositionBadge({
   position,
   name,
 }: PositionBadgeProps) {
+  useLanguage();
   const blueBadge = 'bg-blue-100 text-blue-700';
   const displayName = name;
   const shortLabel = POSITION_SHORT_LABELS[position];

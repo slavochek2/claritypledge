@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 type PositionFilter = 'all' | 'agree' | 'disagree' | 'unsure';
 
 interface FilterTabsProps {
@@ -18,6 +21,7 @@ interface FilterTabsProps {
  * No icons - cleaner appearance
  */
 export function FilterTabs({ activeFilter, onFilterChange, counts }: FilterTabsProps) {
+  useLanguage();
   const handleTabClick = (filter: PositionFilter) => {
     // Toggle: clicking active tab deselects it (shows all)
     if (activeFilter === filter) {
@@ -29,22 +33,22 @@ export function FilterTabs({ activeFilter, onFilterChange, counts }: FilterTabsP
 
   return (
     <div>
-      <p className="px-4 pt-3 pb-1 text-xs text-gray-500">Filter by position:</p>
+      <p className="px-4 pt-3 pb-1 text-xs text-gray-500"><Trans>Filter by position:</Trans></p>
       <div className="flex border-b border-border">
         <FilterTab
-          label="Disagree"
+          label={t`Disagree`}
           count={counts.disagree}
           active={activeFilter === 'disagree'}
           onClick={() => handleTabClick('disagree')}
         />
         <FilterTab
-          label="Unsure"
+          label={t`Unsure`}
           count={counts.unsure}
           active={activeFilter === 'unsure'}
           onClick={() => handleTabClick('unsure')}
         />
         <FilterTab
-          label="Agree"
+          label={t`Agree`}
           count={counts.agree}
           active={activeFilter === 'agree'}
           onClick={() => handleTabClick('agree')}

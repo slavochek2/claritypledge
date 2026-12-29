@@ -5,6 +5,9 @@
  * Route: /d/:docId
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { StartStoryLink } from '@/app/pages/chat/StartStoryControls';
 import { docPress } from '@/app/pages/chat/story-press';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -82,6 +85,7 @@ function SortableStoryCard({
   onRemove,
   onNavigate,
 }: SortableStoryCardProps) {
+  useLanguage();
   const {
     attributes,
     listeners,
@@ -124,7 +128,7 @@ function SortableStoryCard({
       : [...currentHidden, pointId];
     const newConfig = { ...pointConfig, hidden: newHidden };
     setPointConfig(newConfig); // optimistic
-    await persistPointConfig(newConfig, 'Failed to update point visibility');
+    await persistPointConfig(newConfig, t`Failed to update point visibility`);
   }, [pointConfig, persistPointConfig]);
 
   // All linked points (including hidden) — needed for renderPointRow to show eye controls on all
@@ -150,7 +154,7 @@ function SortableStoryCard({
     [newOrder[idx], newOrder[swapIdx]] = [newOrder[swapIdx], newOrder[idx]];
     const newConfig = { ...pointConfig, order: newOrder };
     setPointConfig(newConfig);
-    await persistPointConfig(newConfig, 'Failed to reorder points');
+    await persistPointConfig(newConfig, t`Failed to reorder points`);
   }, [pointConfig, persistPointConfig, orderedPointIds]);
 
   // P898: Lead toggle — pre/post-story split. Marking moves the point to the end
@@ -172,7 +176,7 @@ function SortableStoryCard({
     });
     const newConfig = { ...pointConfig, order, lead_count };
     setPointConfig(newConfig); // optimistic
-    await persistPointConfig(newConfig, 'Failed to update lead point');
+    await persistPointConfig(newConfig, t`Failed to update lead point`);
   }, [pointConfig, persistPointConfig, orderedPointIds, hiddenIdSet]);
 
   return (
@@ -252,6 +256,7 @@ function SortableStoryCard({
 // ---------------------------------------------------------------------------
 
 export function DocDetailPage() {
+  useLanguage();
   const { docId: rawDocId } = useParams<{ docId: string }>();
   const docId = rawDocId ? resolveDocShortCode(rawDocId) : undefined;
   const navigate = useNavigate();
@@ -346,7 +351,7 @@ export function DocDetailPage() {
   // Position click — optimistic update with rollback on error
   // -----------------------------------------------------------------------
   const handlePositionClick = useCallback(async (pointId: string, position: PositionType) => {
-    if (!checkVerified('set a position on this point')) return;
+    if (!checkVerified(t`Sign in to set a position on this point.`)) return;
     if (!user?.id) return;
 
     const isTogglingOff = userPositions.get(pointId)?.position === position;
@@ -396,7 +401,7 @@ export function DocDetailPage() {
           });
         }
       }
-      toast.error('Failed to save position. Please try again.');
+      toast.error(t`Failed to save position. Please try again.`);
     }
   }, [user?.id, checkVerified, userPositions, guardedRemovePosition, doc?.id]);
 
@@ -430,7 +435,7 @@ export function DocDetailPage() {
       } catch {
         // Revert on failure
         setStories(previousStories);
-        toast.error('Failed to reorder stories');
+        toast.error(t`Failed to reorder stories`);
       }
     },
     [stories, doc]
@@ -449,7 +454,7 @@ export function DocDetailPage() {
         await docsService.removeStoryFromDoc(doc.id, storyId);
       } catch {
         setStories(previousStories);
-        toast.error('Failed to remove story');
+        toast.error(t`Failed to remove story`);
       }
     },
     [stories, doc]
@@ -482,7 +487,7 @@ export function DocDetailPage() {
 
   return (
     <main
-      aria-label={`Clarity Doc: ${doc.title}`}
+      aria-label={t`Clarity Doc: ${doc.title}`}
       className="min-h-screen bg-background"
     >
       {/* Privacy banner — full width, outside container */}
@@ -501,18 +506,18 @@ export function DocDetailPage() {
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="sm">
-                      Compose
+                      <Trans>Compose</Trans>
                       <ChevronDown className="w-4 h-4 ml-1" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onClick={() => setPickerOpen(true)}>
-                      Select a story
+                      <Trans>Select a story</Trans>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
                       <StartStoryLink press={docPress(doc.id)}>
                         {doc.visibility === 'private' ? <Lock className="w-4 h-4" /> : <Globe className="w-4 h-4" />}
-                        Share a story
+                        <Trans>Share a story</Trans>
                       </StartStoryLink>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
@@ -521,7 +526,7 @@ export function DocDetailPage() {
                   size="sm"
                   onClick={() => {
                     if (stories.length === 0) {
-                      toast.error('Add stories before composing a letter');
+                      toast.error(t`Add stories before composing a letter`);
                       return;
                     }
                     // Public docs need no recipient — compose auto-skips to the seal-confirm card (P1379: no prediction walk).
@@ -534,7 +539,7 @@ export function DocDetailPage() {
                   }}
                 >
                   <Send className="w-4 h-4 mr-1" />
-                  Prepare letter
+                  <Trans>Prepare letter</Trans>
                 </Button>
               </>
             )}
@@ -545,7 +550,7 @@ export function DocDetailPage() {
         {stories.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-center space-y-3">
             <FileText size={48} className="text-muted-foreground/40" />
-            <p className="text-lg font-medium text-foreground">No stories yet</p>
+            <p className="text-lg font-medium text-foreground"><Trans>No stories yet</Trans></p>
           </div>
         ) : (
           <DndContext

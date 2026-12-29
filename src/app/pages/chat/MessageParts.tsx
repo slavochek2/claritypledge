@@ -4,6 +4,9 @@
  * state — the author name, a reply's quote, a forward's / clarify's copied card, and the toolbar
  * buttons. Split out of MessageRow.tsx so that file stays under its size limit.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -11,7 +14,7 @@ import { useAuth } from '@/auth';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { getMessage, type ChatMessage } from '@/app/data/chat-service';
-import { DELETED_USER_NAME } from '@/app/data/chat-mappers';
+import { isDeletedUserName } from '@/app/data/chat-snapshot';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { AuthorNameSkeleton, QuoteSkeleton } from './MessageRowPlaceholders';
 import { MessageAttachment } from './MessageAttachment';
@@ -35,7 +38,7 @@ import { profilePath } from '@/lib/profile-path';
 export function TranscriptionTag({ className }: { className?: string }) {
   return (
     <span data-testid="transcription-label" className={cn('inline-flex w-fit shrink-0 items-center rounded-full border px-1.5 text-[11px] leading-4 text-muted-foreground', className)}>
-      Transcribed
+      <Trans>Transcribed</Trans>
     </span>
   );
 }
@@ -58,16 +61,17 @@ export function MessageNote({ body, editedAt, system, boxRefs, agent = false, sp
       className={cn(MESSAGE_WORDS, system && 'font-semibold')}
     >
       <CanvasMessageBody body={body} boxRefs={boxRefs} agent={agent} spoken={spoken} mentions={mentions} />
-      {editedAt && <span className="ml-1.5 text-xs text-muted-foreground" data-testid="edited-mark">(edited)</span>}
+      {editedAt && <span className="ml-1.5 text-xs text-muted-foreground" data-testid="edited-mark"><Trans>(edited)</Trans></span>}
     </p>
   );
 }
 
 export function AuthorName({ author, authorId, pending, className }: { author: ChatAuthor | undefined; authorId: string | null; pending: boolean; className?: string }) {
-  if (!authorId) return <span className={cn('font-semibold text-muted-foreground', className)}>Deleted user</span>;
+  useLanguage();
+  if (!authorId) return <span className={cn('font-semibold text-muted-foreground', className)}><Trans>Deleted user</Trans></span>;
   // The profile is still on its way: a quiet bar, never a flash of "Unknown".
   if (pending) return <AuthorNameSkeleton />;
-  const name = author?.name ?? 'Unknown member';
+  const name = author?.name ?? t`Unknown member`;
   if (!author?.slug) return <span className={cn('font-semibold', className)}>{name}</span>;
   return (
     <Link to={profilePath(author.slug)} className={cn('font-semibold hover:underline hover:underline-offset-2', FOCUS_RING, className)}>
@@ -82,6 +86,7 @@ export function AuthorName({ author, authorId, pending, className }: { author: C
  * once; a source that is not loaded is read once and again whenever the conversation re-syncs.
  */
 export function QuoteBlock({ replyToId, actions, authors }: { replyToId: string; actions: MessageActions; authors: Record<string, ChatAuthor> }) {
+  useLanguage();
   const [fetched, setFetched] = useState<ChatMessage | null | undefined>(undefined);
   const { lookup, getLoaded, version } = actions;
   const { missingAuthors } = useChat();
@@ -101,16 +106,16 @@ export function QuoteBlock({ replyToId, actions, authors }: { replyToId: string;
   if (quoted === undefined) return <QuoteSkeleton />;
   // P1592: a system post has no author; it is quoted by its title alone, never as "Deleted user".
   const system = !!quoted?.systemKind;
-  const name = quoted?.authorId ? authors[quoted.authorId]?.name ?? (missingAuthors.has(quoted.authorId) ? 'Unknown member' : '') : 'Deleted user';
-  const text = quoted === null ? 'Original message not available' : quoted.isDeleted ? 'Original message deleted' : messageSummary(quoted);
+  const name = quoted?.authorId ? authors[quoted.authorId]?.name ?? (missingAuthors.has(quoted.authorId) ? t`Unknown member` : '') : t`Deleted user`;
+  const text = quoted === null ? t`Original message not available` : quoted.isDeleted ? t`Original message deleted` : messageSummary(quoted);
   const jumpable = !!quoted && !quoted.isDeleted;
   const unavailable = quoted === null || quoted.isDeleted;
   const bare = unavailable || system;
   return (
     <Quote
       testId="reply-quote"
-      label={bare ? 'Reply' : `Reply to ${name}`}
-      summary={bare ? text : `Reply to ${name}: ${text}`}
+      label={bare ? t`Reply` : t`Reply to ${name}`}
+      summary={bare ? text : t`Reply to ${name}: ${text}`}
       body={<span className={cn('mt-0.5 block line-clamp-2 break-words text-sm text-muted-foreground', unavailable && 'italic')}>{text}</span>}
       onJump={jumpable ? () => actions.onJumpTo(quoted.id) : undefined}
       className="my-1"
@@ -131,10 +136,10 @@ function useJumpToOriginal(sourceId: string | null) {
         // On top of where they are, so Back returns here.
         go(chatPath(target.conversationId, { rootId: target.threadRootId ?? undefined, messageId: target.id }), 'follow');
       } else {
-        toast("The original isn't available to you any more.");
+        toast(t`The original isn't available to you any more.`);
       }
     } catch {
-      toast.error('Could not open the original. Try again.');
+      toast.error(t`Could not open the original. Try again.`);
     } finally {
       setBusy(false);
     }
@@ -145,24 +150,25 @@ type Snapshot = NonNullable<ChatMessage['forwardSnapshot']>;
 
 /** "Forwarded from <name>", "Forwarded" (a system post has no author), or the Clarify line naming the source chat. */
 function ForwardedLabel({ snap, clarify, mirror }: { snap: Snapshot; clarify: boolean; mirror: string }) {
+  useLanguage();
   if (clarify) {
     return (
       <>
-        <MirrorMark size="xs" className="mr-1 align-text-bottom" />Sent to {mirror} to clarify · from {sourceLabel(snap.conversationKind, snap.conversationTitle)}
+        <MirrorMark size="xs" className="mr-1 align-text-bottom" /><Trans>Sent to {mirror} to clarify · from {sourceLabel(snap.conversationKind, snap.conversationTitle)}</Trans>
       </>
     );
   }
-  if (snap.systemKind) return <>Forwarded</>;
+  if (snap.systemKind) return <><Trans>Forwarded</Trans></>;
   return (
     <>
-      Forwarded from <span className="font-semibold text-foreground">{snap.authorName}</span>
+      <Trans>Forwarded from <span className="font-semibold text-foreground">{snap.authorName}</span></Trans>
     </>
   );
 }
 
 function forwardSummary(snap: Snapshot, clarify: boolean, clarifiedAuthor: string): string {
-  const who = snap.systemKind ? '' : clarify ? `, ${clarifiedAuthor}` : ` from ${snap.authorName}`;
-  return `${clarify ? 'Clarify' : 'Forwarded'}${who}: ${snap.body ?? 'message removed'}`;
+  const who = snap.systemKind ? '' : clarify ? `, ${clarifiedAuthor}` : t` from ${snap.authorName}`;
+  return `${clarify ? t`Clarify` : t`Forwarded`}${who}: ${snap.body ?? t`message removed`}`;
 }
 
 /** The copied words: a transcription keeps its pill, a system post its bold title alone. */
@@ -186,12 +192,13 @@ function SnapshotWords({ snap, clarify, clarifiedAuthor }: { snap: Snapshot; cla
  * unless erasure later rewrote the row to "Deleted user" with no words: only that is a removed message. The copy does not say what kind the
  * attachment was, so it reads as a quote does for an attachment of unknown kind.
  */
-const removedCopyRow = (t: Snapshot['thread'][number]): boolean => t.body === null && t.authorName === DELETED_USER_NAME && !t.systemKind;
+const removedCopyRow = (t: Snapshot['thread'][number]): boolean => t.body === null && isDeletedUserName(t.authorName) && !t.systemKind;
 
 /** One row of a Clarify's copy of a thread: its words, the attachment label, or "Message removed". */
 function CopiedThreadRow({ t }: { t: Snapshot['thread'][number] }) {
+  useLanguage();
   if (removedCopyRow(t)) {
-    return <><span className="font-semibold text-foreground">{t.authorName}</span><span className="text-muted-foreground"> · Message removed</span></>;
+    return <><span className="font-semibold text-foreground">{t.authorName}</span><span className="text-muted-foreground"> <Trans>· Message removed</Trans></span></>;
   }
   return (
     <>
@@ -232,6 +239,7 @@ function FileScopeCard({ name }: { name: string }) {
 
 /** P1631: the Mirror root of a Clarify on a whole chat: the chat itself, no author, no quoted words, no thread. */
 function ChatScopeCard({ snap }: { snap: Snapshot }) {
+  useLanguage();
   if (snap.fileExpired) return <FileScopeCard name={FILE_EXPIRED_TEXT} />;
   if (snap.fileName) return <FileScopeCard name={snap.fileName} />;
   return (
@@ -246,6 +254,7 @@ function ChatScopeCard({ snap }: { snap: Snapshot }) {
 
 /** P1631: the Mirror root of a Clarify on the live recording: "Recording · up to HH:MM", in the viewer's local time, no words of anyone's. */
 function RecordingScopeCard({ snap }: { snap: Snapshot }) {
+  useLanguage();
   return (
     <div data-testid="clarify-recording-card" className="mt-1 w-full max-w-md rounded-xl border bg-muted/40 p-3 text-left">
       <p className="text-xs font-medium text-muted-foreground" data-testid="clarify-recording-kicker">
@@ -257,12 +266,13 @@ function RecordingScopeCard({ snap }: { snap: Snapshot }) {
 }
 
 export function ForwardedBody({ msg, viewerId }: { msg: ChatMessage; viewerId: string }) {
+  useLanguage();
   const { chats } = useChat();
   const { user } = useAuth();
   const snap = msg.forwardSnapshot;
   // Hooks run before the early return: the jump target is null whenever there is no original to reach.
   const removed = !!snap && snap.body === null && !msg.attachmentKind;
-  const hasOriginal = !!snap && !!msg.forwardedFromMessageId && !removed && (snap.authorName !== 'Deleted user' || !!snap.systemKind);
+  const hasOriginal = !!snap && !!msg.forwardedFromMessageId && !removed && (!isDeletedUserName(snap.authorName) || !!snap.systemKind);
   const jump = useJumpToOriginal(hasOriginal ? msg.forwardedFromMessageId : null);
   if (!snap) return null;
   if (snap.scope === 'chat') return <ChatScopeCard snap={snap} />;
@@ -271,7 +281,7 @@ export function ForwardedBody({ msg, viewerId }: { msg: ChatMessage; viewerId: s
   // The clarifier owns the mirror: their own words read "You". Decided by the original author's id, never by a name
   // (two people can share one). No id (erased account, or a row without it) means the snapshot's name, which erasure
   // sets to "Deleted user".
-  const clarifiedAuthor = user?.id && msg.forwardAuthorId === user.id ? 'You' : snap.authorName;
+  const clarifiedAuthor = user?.id && msg.forwardAuthorId === user.id ? t`You` : snap.authorName;
   // An erased author's text is gone from the copy too (removed, above): say so instead of showing an empty card;
   // and there is nowhere to go from a copy whose author was erased or whose text was removed (hasOriginal).
   return (
@@ -281,7 +291,7 @@ export function ForwardedBody({ msg, viewerId }: { msg: ChatMessage; viewerId: s
       label={
         <>
           <ForwardedLabel snap={snap} clarify={clarify} mirror={mirrorName(chats.find((c) => c.kind === 'mirror'))} />
-          {removed && <span data-testid="snapshot-removed"> · Message removed</span>}
+          {removed && <span data-testid="snapshot-removed"> <Trans>· Message removed</Trans></span>}
         </>
       }
       onJump={hasOriginal ? () => void jump() : undefined}
@@ -324,7 +334,8 @@ export function ClarifyMenuIcon() {
  * Button sizes every svg at 16px; the mirror glyph keeps its own 62% of the disc.
  */
 export function ClarifyButton({ mirror, onClick }: { mirror: string; onClick: () => void }) {
-  const label = `Clarify with ${mirror}`;
+  useLanguage();
+  const label = t`Clarify with ${mirror}`;
   return (
     <Button
       type="button"
@@ -336,7 +347,7 @@ export function ClarifyButton({ mirror, onClick }: { mirror: string; onClick: ()
       className={cn('h-10 min-w-10 shrink-0 gap-1.5 rounded-full px-2 py-0 min-[360px]:px-3 lg:h-9 [&_svg]:size-[62%]', FOCUS_RING)}
     >
       <MirrorMark size="xs" />
-      <span className="hidden text-sm font-medium min-[360px]:inline">Clarify</span>
+      <span className="hidden text-sm font-medium min-[360px]:inline"><Trans>Clarify</Trans></span>
     </Button>
   );
 }

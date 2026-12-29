@@ -9,6 +9,9 @@
  * empty, so /pledgers keeps its "No Verified Pledgers Yet" block and the org
  * Members tab shows its "Be the first to join" prompt.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect, useRef, useState } from "react";
 import { PledgerCard } from "@/app/components/social/pledger-card";
 
@@ -47,6 +50,7 @@ export function PledgerGrid({
   /** P1229: total across all pages when `items` is only the loaded page(s). Defaults to items.length. */
   totalCount?: number;
 }) {
+  useLanguage();
   const total = totalCount ?? items.length;
   const [currentIndex, setCurrentIndex] = useState(0);
   const carouselRef = useRef<HTMLDivElement>(null);
@@ -79,7 +83,7 @@ export function PledgerGrid({
       <div
         ref={carouselRef}
         role="region"
-        aria-label="Pledger profiles carousel"
+        aria-label={t`Pledger profiles carousel`}
         aria-live="polite"
         className="md:hidden flex flex-row flex-nowrap gap-4 overflow-x-auto pb-4 -mx-4 px-4"
         style={{
@@ -119,7 +123,7 @@ export function PledgerGrid({
       {/* Mobile: Dot indicators */}
       <nav
         className="md:hidden flex justify-center gap-2 mt-4"
-        aria-label="Carousel navigation"
+        aria-label={t`Carousel navigation`}
       >
         {mobileItems.map((_, index) => (
           <button
@@ -139,7 +143,7 @@ export function PledgerGrid({
                 });
               }
             }}
-            aria-label={`Go to profile ${index + 1}`}
+            aria-label={t`Go to profile ${index + 1}`}
             aria-current={index === currentIndex ? "true" : "false"}
           />
         ))}
@@ -149,9 +153,9 @@ export function PledgerGrid({
       {total > MAX_MOBILE_CAROUSEL && (
         <div className="md:hidden text-center mt-4">
           <p className="text-sm text-muted-foreground">
-            Showing {Math.min(MAX_MOBILE_CAROUSEL, items.length)} of {total} pledgers
+            <Trans>Showing {Math.min(MAX_MOBILE_CAROUSEL, items.length)} of {total} pledgers
             <br />
-            <span className="text-xs">View on desktop to see all profiles</span>
+            <span className="text-xs">View on desktop to see all profiles</span></Trans>
           </p>
         </div>
       )}

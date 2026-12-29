@@ -37,6 +37,10 @@
  * drew "another person". Adding a caption back is a one-line change if live use
  * ever shows that guess is what visitors actually make.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { copyOf, follow } from "@/i18n/copy";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { SEO } from "@/app/components/seo";
@@ -47,15 +51,16 @@ import { getReadyDistribution, submitReadyValue } from "@/app/data/ready-service
 import { cn } from "@/lib/utils";
 import { useConnectivity } from "@/app/contexts/offline-status-context";
 
-const PAGE_TITLE = "Before you meet";
-const QUESTION = "How up for thinking are you right now?";
-const MIDPOINT_LABEL = "Neutral";
+let PAGE_TITLE = follow(() => t`Before you meet`, (words) => { PAGE_TITLE = words; });
+let QUESTION = follow(() => t`How up for thinking are you right now?`, (words) => { QUESTION = words; });
+let MIDPOINT_LABEL = follow(() => t`Neutral`, (words) => { MIDPOINT_LABEL = words; });
 const MIDPOINT_VALUE = 5;
-const POLE_LABELS = { low: "Stay on the surface", high: "Go deep" };
-const DISTRIBUTION_LABEL = "How up for thinking others are right now";
+const POLE_LABELS = copyOf(() => ({ low: t`Stay on the surface`, high: t`Go deep` }));
+let DISTRIBUTION_LABEL = follow(() => t`How up for thinking others are right now`, (words) => { DISTRIBUTION_LABEL = words; });
 /** P1369 UI Contract. [FOUNDER DECISION: copy — PROPOSED] */
 
 export function ReadyPage() {
+  useLanguage();
   const navigate = useNavigate();
   const [value, setValue] = useState(MIDPOINT_VALUE);
   // Untouched vs "deliberately left at Neutral" is otherwise indistinguishable to
@@ -118,7 +123,7 @@ export function ReadyPage() {
     >
       <SEO
         title={PAGE_TITLE}
-        description="A moment of awareness before a clarity meeting — nothing recorded, nothing gated."
+        description={t`A moment of awareness before a clarity meeting — nothing recorded, nothing gated.`}
         url="/ready"
       />
       <h1 className="sr-only">{PAGE_TITLE}</h1>
@@ -156,7 +161,7 @@ export function ReadyPage() {
           size="lg"
           className={cn(PRIMARY_BUTTON_CLASS, "w-full")}
         >
-          Continue
+          <Trans>Continue</Trans>
         </Button>
       </div>
     </div>

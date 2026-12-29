@@ -4,6 +4,8 @@
  * moment the request is accepted (never while it only waits), the opt-in mark after the name, a ringing bell and a short notice. Asking, accepting and ending are
  * buttons outside the tiles (calls/room/), so a tile starts nothing but the principle.
  */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { getParticipantCardSide, type CardSide, type ListeningRound } from '@/app/data/call-listening-game';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import { getRoleCardSide, type RoleCardId, type RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
@@ -81,10 +83,10 @@ export function pinnedPairIds(round: ListeningRound | null): string[] | undefine
  * The call's own words on the cards (D51, founder-approved): each role's own job, the same for everyone who sees it.
  * The printed card and the game page keep their lines (prep/listening-game.ts).
  */
-const CALL_JOBS: Record<RoleCardId, string[]> = {
-  listener: ['Explain back what they mean.', 'Ask open questions.'],
-  speaker: ["Share what's missing.", 'Ask questions to test understanding.'],
-};
+const CALL_JOBS: Record<RoleCardId, string[]> = copyOf(() => ({
+  listener: [t`Explain back what they mean.`, t`Ask open questions.`],
+  speaker: [t`Share what's missing.`, t`Ask questions to test understanding.`],
+}));
 
 export function callRoleCardSide(id: RoleCardId): RoleCardSide {
   return { ...getRoleCardSide(id), job: CALL_JOBS[id] } as unknown as RoleCardSide;

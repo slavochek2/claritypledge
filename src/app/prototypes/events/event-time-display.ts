@@ -4,6 +4,8 @@
  * Online events show the visitor's browser-zone time, labelled "your time", plus the host's
  * time when the two UTC offsets differ at the event instant. In-person events keep the host zone.
  */
+import { uiLocale, MACHINE_LOCALE } from '@/i18n/format';
+import { t } from '@lingui/core/macro';
 import { formatLocalDate, formatLocalTime } from '@/app/utils/format-time';
 import { getTimezoneLabel } from './utils';
 
@@ -27,7 +29,7 @@ export interface EventTimeDisplay {
 function offsetAt(tz: string, at: Date): string | null {
   try {
     return (
-      new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'shortOffset' })
+      new Intl.DateTimeFormat(MACHINE_LOCALE, { timeZone: tz, timeZoneName: 'shortOffset' })
         .formatToParts(at)
         .find((p) => p.type === 'timeZoneName')?.value ?? null
     );
@@ -39,7 +41,7 @@ function offsetAt(tz: string, at: Date): string | null {
 function validTz(tz: string | null | undefined): string | null {
   if (!tz) return null;
   try {
-    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    new Intl.DateTimeFormat(MACHINE_LOCALE, { timeZone: tz });
     return tz;
   } catch {
     return null;
@@ -68,7 +70,7 @@ export function getEventTimeDisplay(
   const base = {
     displayTz,
     dateLong: formatLocalDate(start, { showYear: true, timeZone: displayTz }),
-    dateShort: start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: displayTz }),
+    dateShort: start.toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric', timeZone: displayTz }),
     timeStart: formatLocalTime(start, { timeZone: displayTz }),
     timeEnd: end ? formatLocalTime(end, { timeZone: displayTz }) : null,
   };
@@ -77,7 +79,7 @@ export function getEventTimeDisplay(
     return { ...base, label: getTimezoneLabel(displayTz, start), hostPart: null };
   }
 
-  const cityLabel = `${cityOf(displayTz)} time`;
+  const cityLabel = t`${cityOf(displayTz)} time`;
   if (!hostTz) return { ...base, label: cityLabel, hostPart: null };
 
   const visitorOffset = offsetAt(displayTz, start);
@@ -89,11 +91,11 @@ export function getEventTimeDisplay(
   const hostTime = formatLocalTime(start, { timeZone: hostTz });
   const weekday =
     dayKey(hostTz, start) !== dayKey(displayTz, start)
-      ? ` ${start.toLocaleDateString('en-US', { weekday: 'short', timeZone: hostTz })}`
+      ? ` ${start.toLocaleDateString(uiLocale(), { weekday: 'short', timeZone: hostTz })}`
       : '';
   return {
     ...base,
-    label: 'your time',
-    hostPart: `(${hostTime}${weekday} ${cityOf(hostTz)}, host time)`,
+    label: t`your time`,
+    hostPart: t`(${hostTime}${weekday} ${cityOf(hostTz)}, host time)`,
   };
 }

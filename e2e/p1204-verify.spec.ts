@@ -131,14 +131,15 @@ test.describe('P1204: directory card polish + card-as-link', () => {
     const shellNav = fs.readFileSync('src/app/components/layout/app-shell/shell-nav.ts', 'utf-8');
     expect(navLinks).toMatch(/Groups.*LandmarkIcon|LandmarkIcon.*Groups/s);
     // shell-nav: Groups = LandmarkIcon, Partners = UsersIcon, My Profile = UserIcon — no collision
-    const iconOf = (id: string) => shellNav.match(new RegExp(`make\\(\\s*'${id}',\\s*'[^']*',[^;]*?,\\s*(\\w+Icon)`, 's'))?.[1];
+    // P1945: a label is a translated text (t`Groups`), so its form is not part of the check.
+    const iconOf = (id: string) => shellNav.match(new RegExp(`make\\(\\s*'${id}',[^;]*?,\\s*(\\w+Icon)`, 's'))?.[1];
     expect(iconOf('groups')).toBe('LandmarkIcon');
     expect(iconOf('partners')).toBe('UsersIcon');
     expect(iconOf('profile')).toBe('UserIcon');
     expect(shellNav).not.toMatch(/make\(\s*'groups',[^)]*Calendar\w*Icon/);
     // Every entry carries its own icon (no two tabs share one).
     // (Partners is built twice — pending and settled — with the same icon, so collapse by entry id.)
-    const iconById = new Map([...shellNav.matchAll(/make\(\s*'(\w+)',\s*'[^']*',[^;]*?,\s*(\w+Icon)/gs)].map((m) => [m[1], m[2]] as const));
+    const iconById = new Map([...shellNav.matchAll(/make\(\s*'(\w+)',[^;]*?,\s*(\w+Icon)/gs)].map((m) => [m[1], m[2]] as const));
     const icons = [...iconById.values()];
     expect(icons.length).toBeGreaterThanOrEqual(7);
     expect(new Set(icons).size, `icons per entry: ${icons.join(', ')}`).toBe(icons.length);

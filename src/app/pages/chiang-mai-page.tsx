@@ -8,6 +8,9 @@
  * on mobile via a single iframe whose mode is picked via matchMedia (P906
  * mechanism, unchanged) — the heavy Google embed loads exactly once.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { SEO } from "@/app/components/seo";
@@ -29,6 +32,7 @@ const SUBSCRIBE_LINK = withUtm(SUBSCRIBE_URL, {
 });
 
 export function ChiangMaiPage() {
+  useLanguage();
   // P1019: same defect P1017 fixed on /intro — LazyRoute's Suspense fallback
   // covers the lazy chunk fetch only and unmounts before the iframe's own
   // request starts, so nobody owned the window in between and the calendar box
@@ -50,15 +54,15 @@ export function ChiangMaiPage() {
   // window. Without the reset the overlay would already be gone by then.
   const { iframeProps, overlay } = useIframeLoadOverlay({
     testId: "chiang-mai-calendar-loading",
-    label: "Loading the events calendar",
+    label: t`Loading the events calendar`,
     resetKey: isDesktop,
   });
 
   return (
     <div className="bg-background text-foreground">
       <SEO
-        title="Chiang Mai Events"
-        description={`Events in Chiang Mai, collected from ${CALENDAR_SOURCE_COUNT} sources in one calendar.`}
+        title={t`Chiang Mai Events`}
+        description={t`Events in Chiang Mai, collected from ${CALENDAR_SOURCE_COUNT} sources in one calendar.`}
         url="/cm"
       />
       {/* P909: the page renders chrome-free — this row is the only chrome.
@@ -66,7 +70,7 @@ export function ChiangMaiPage() {
       <header className="flex h-10 items-center justify-between gap-3 px-3">
         <Link
           to="/"
-          aria-label="ClarityPledge — home"
+          aria-label={t`ClarityPledge — home`}
           className="flex h-full shrink-0 items-center"
         >
           <ClarityLogo size="xs" iconOnly className="sm:hidden" />
@@ -81,7 +85,7 @@ export function ChiangMaiPage() {
             rel="noopener noreferrer"
             className="flex shrink-0 items-center whitespace-nowrap rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-700"
           >
-            Add this calendar to yours
+            <Trans>Add this calendar to yours</Trans>
           </a>
         </div>
       </header>
@@ -93,7 +97,7 @@ export function ChiangMaiPage() {
         {/* h-10 row above = 2.5rem — keep the calc in sync so row + iframe = exactly 100dvh */}
         <iframe
           src={buildEmbedUrl(isDesktop ? "WEEK" : "AGENDA")}
-          title="ClarityPledge Chiang Mai events calendar"
+          title={t`ClarityPledge Chiang Mai events calendar`}
           className="block w-full border-0 h-[calc(100dvh-2.5rem)] min-h-[480px]"
           {...iframeProps}
         />

@@ -8,6 +8,9 @@
  * - Less cognitive load, faster selection
  * - Gap calculation works on 0-10 scale
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -18,6 +21,21 @@ import { RatingButtons } from './shared';
 // Helper to get label for a rating value
 function getRatingLabel(value: number): string {
   return `${value}/10`;
+}
+
+/** This person has rated and the other has not. */
+function RatingWaiting({ otherName, myRating }: { otherName: string; myRating: number | undefined }) {
+  useLanguage();
+  return (
+    <div className="space-y-4 p-4 bg-muted/50 rounded-lg text-center">
+      <div className="animate-pulse">
+        <p className="text-muted-foreground">
+          <Trans>Waiting for {otherName} to rate...</Trans>
+        </p>
+        <p className="text-2xl font-bold mt-2"><Trans>Your rating: {getRatingLabel(myRating ?? 0)}</Trans></p>
+      </div>
+    </div>
+  );
 }
 
 interface RatingCardProps {
@@ -68,6 +86,7 @@ export function RatingCard({
   roundNumber,
   disabled = false,
 }: RatingCardProps) {
+  useLanguage();
   const [rating, setRating] = useState<number | null>(null);
   const [correction, setCorrection] = useState('');
   const [hasSubmitted, setHasSubmitted] = useState(myRating !== undefined);
@@ -97,12 +116,12 @@ export function RatingCard({
   const getGapLabel = (gap: number): { text: string; color: string } => {
     const absGap = Math.abs(gap);
     if (absGap <= 1) {
-      return { text: 'Well calibrated!', color: 'text-green-600' };
+      return { text: t`Well calibrated!`, color: 'text-green-600' };
     }
     if (gap > 0) {
-      return { text: `${listenerName} underestimated (+${gap})`, color: 'text-blue-600' };
+      return { text: t`${listenerName} underestimated (+${gap})`, color: 'text-blue-600' };
     }
-    return { text: `${listenerName} overestimated (${gap})`, color: 'text-blue-600' };
+    return { text: t`${listenerName} overestimated (${gap})`, color: 'text-blue-600' };
   };
 
   // Show results view when both have rated
@@ -112,25 +131,25 @@ export function RatingCard({
     return (
       <div className="space-y-4 p-4 bg-muted/50 rounded-lg">
         <div className="text-center">
-          <p className="text-sm text-muted-foreground mb-1">Round {roundNumber}</p>
-          <h3 className="font-medium">Calibration Check</h3>
+          <p className="text-sm text-muted-foreground mb-1"><Trans>Round {roundNumber}</Trans></p>
+          <h3 className="font-medium"><Trans>Calibration Check</Trans></h3>
         </div>
 
         {/* Both ratings displayed */}
         <div className="grid grid-cols-2 gap-4 text-center">
           <div className="p-3 bg-background rounded-lg">
-            <p className="text-xs text-muted-foreground mb-1">{speakerName}'s Rating</p>
+            <p className="text-xs text-muted-foreground mb-1"><Trans>{speakerName}'s Rating</Trans></p>
             <p className="text-2xl font-bold">{getRatingLabel(myRating)}</p>
           </div>
           <div className="p-3 bg-background rounded-lg">
-            <p className="text-xs text-muted-foreground mb-1">{listenerName}'s Self-Assessment</p>
+            <p className="text-xs text-muted-foreground mb-1"><Trans>{listenerName}'s Self-Assessment</Trans></p>
             <p className="text-2xl font-bold">{getRatingLabel(otherRating)}</p>
           </div>
         </div>
 
         {/* Calibration gap */}
         <div className="text-center p-3 bg-background rounded-lg">
-          <p className="text-xs text-muted-foreground mb-1">Calibration Gap</p>
+          <p className="text-xs text-muted-foreground mb-1"><Trans>Calibration Gap</Trans></p>
           <p className={`font-medium ${gapInfo.color}`}>{gapInfo.text}</p>
         </div>
 
@@ -139,7 +158,7 @@ export function RatingCard({
           <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
             <p className="text-sm font-medium text-blue-800 mb-1">
               <AlertCircle className="inline h-4 w-4 mr-1" />
-              What I meant:
+              <Trans>What I meant:</Trans>
             </p>
             <p className="text-blue-900">{correctionText}</p>
           </div>
@@ -158,7 +177,7 @@ export function RatingCard({
               }}
               disabled={disabled}
             >
-              Try Again
+              <Trans>Try Again</Trans>
             </Button>
             <Button
               className="flex-1"
@@ -166,7 +185,7 @@ export function RatingCard({
               disabled={disabled}
             >
               <CheckCircle2 className="h-4 w-4 mr-2" />
-              Accept as Understood
+              <Trans>Accept as Understood</Trans>
             </Button>
           </div>
         )}
@@ -174,13 +193,13 @@ export function RatingCard({
         {isSpeaker && myRating === 10 && (
           <div className="flex items-center justify-center text-green-600">
             <CheckCircle2 className="h-5 w-5 mr-2" />
-            <span className="font-medium">Perfect understanding achieved!</span>
+            <span className="font-medium"><Trans>Perfect understanding achieved!</Trans></span>
           </div>
         )}
 
         {!isSpeaker && (
           <p className="text-center text-sm text-muted-foreground">
-            Waiting for {speakerName} to decide...
+            <Trans>Waiting for {speakerName} to decide...</Trans>
           </p>
         )}
       </div>
@@ -189,46 +208,37 @@ export function RatingCard({
 
   // Waiting state
   if (hasSubmitted && !bothRated) {
-    return (
-      <div className="space-y-4 p-4 bg-muted/50 rounded-lg text-center">
-        <div className="animate-pulse">
-          <p className="text-muted-foreground">
-            Waiting for {isSpeaker ? listenerName : speakerName} to rate...
-          </p>
-          <p className="text-2xl font-bold mt-2">Your rating: {getRatingLabel(myRating ?? 0)}</p>
-        </div>
-      </div>
-    );
+    return <RatingWaiting otherName={isSpeaker ? listenerName : speakerName} myRating={myRating} />;
   }
 
   // Rating input view
   return (
     <div className="space-y-4 p-4 bg-muted/50 rounded-lg">
       <div className="text-center">
-        <p className="text-sm text-muted-foreground mb-1">Round {roundNumber}</p>
+        <p className="text-sm text-muted-foreground mb-1"><Trans>Round {roundNumber}</Trans></p>
         <h3 className="font-medium">
-          {isSpeaker ? 'How well did they understand?' : 'How well do you think you understood?'}
+          {isSpeaker ? t`How well did they understand?` : t`How well do you think you understood?`}
         </h3>
       </div>
 
       {/* Show what's being rated */}
       <div className="space-y-3">
         <div className="p-3 bg-background rounded-lg">
-          <p className="text-xs text-muted-foreground mb-1">Original idea:</p>
+          <p className="text-xs text-muted-foreground mb-1"><Trans>Original idea:</Trans></p>
           <p className="text-sm">{ideaText}</p>
         </div>
         <div className="flex justify-center">
           <ArrowRight className="h-4 w-4 text-muted-foreground" />
         </div>
         <div className="p-3 bg-background rounded-lg">
-          <p className="text-xs text-muted-foreground mb-1">Paraphrase:</p>
+          <p className="text-xs text-muted-foreground mb-1"><Trans>Paraphrase:</Trans></p>
           <p className="text-sm">{paraphraseText}</p>
         </div>
       </div>
 
       {/* Rating buttons */}
       <div className="space-y-3">
-        <span className="text-sm text-muted-foreground">Understanding:</span>
+        <span className="text-sm text-muted-foreground"><Trans>Understanding:</Trans></span>
 
         <RatingButtons
           selectedValue={rating}
@@ -240,12 +250,12 @@ export function RatingCard({
       {/* Correction field (speaker only, if rating < 10) */}
       {isSpeaker && rating !== null && rating < 10 && (
         <div className="space-y-2">
-          <Label htmlFor="correction">What did they miss? (optional)</Label>
+          <Label htmlFor="correction"><Trans>What did they miss? (optional)</Trans></Label>
           <Textarea
             id="correction"
             value={correction}
             onChange={(e) => setCorrection(e.target.value)}
-            placeholder="Clarify what you meant..."
+            placeholder={t`Clarify what you meant...`}
             disabled={disabled}
             className="min-h-[80px]"
           />
@@ -259,7 +269,7 @@ export function RatingCard({
         className="w-full"
         size="lg"
       >
-        Submit Rating
+        <Trans>Submit Rating</Trans>
       </Button>
     </div>
   );

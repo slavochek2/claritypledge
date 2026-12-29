@@ -2,6 +2,8 @@
  * P1888: a public story, point or video that Support recommends, as the app's own card. Read with the viewer's own
  * access, and only once it is on screen. A card that cannot load says so (`onFail`) and the answer shows its link button instead.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { useEffect, useState } from 'react';
 import { Play } from 'lucide-react';
 import { FeedPointCard } from '@/app/components/feed/feed-point-card';
@@ -48,6 +50,7 @@ function VideoCard({ card, onFail }: { card: SupportCardLink; onFail: () => void
 }
 
 function ItemCard({ card, kind, viewerId, onFail }: { card: SupportCardLink; kind: 'story' | 'point'; viewerId: string; onFail: () => void }) {
+  useLanguage();
   const [item, setItem] = useState<Shareable | null>(null);
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const onScreen = useOnScreen(box);
@@ -80,7 +83,7 @@ function ItemCard({ card, kind, viewerId, onFail }: { card: SupportCardLink; kin
       {item.point && (
         <>
           <FeedPointCard point={item.point} shareOnly />
-          <p className="mt-1 text-xs text-muted-foreground">Your position on a point is public.</p>
+          <p className="mt-1 text-xs text-muted-foreground"><Trans>Your position on a point is public.</Trans></p>
         </>
       )}
     </div>

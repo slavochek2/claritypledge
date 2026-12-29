@@ -14,6 +14,8 @@
  * the final state. If the component throws, the error boundary renders the transcript visibly.
  * Copy is from the brochure (texts9.py `en`); the result and choice lines are condensed.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import * as Sentry from "@sentry/react";
 import { motion, useInView, useReducedMotion } from "framer-motion";
@@ -23,6 +25,7 @@ import { SectionHeader } from "@/app/components/landing/section-header";
 import { EXCHANGE_COPY } from "@/app/content/hospitals-exchange";
 import { HOSPITAL_CAST, type ExchangeCast } from "@/app/content/exchange-casts";
 
+// i18n-ignore: a person's name; nothing on screen reads this constant (the story's words live in content), only a test
 export const DOCTOR = "Dr. Mai";
 
 /** 0 idle · 1 voice note · 2 question · 3 doctor's 8 · 4 nurse's 4 · 5 verified · 6 3 seconds · 7 how to close. */
@@ -35,7 +38,7 @@ function Heading() {
     <SectionHeader
       title={
         <span className="inline-block text-balance">
-          Reveal a gap in understanding, then <span className="text-blue-500">bridge it</span>
+          <Trans>Reveal a gap in understanding, then <span className="text-blue-500">bridge it</span></Trans>
         </span>
       }
     />
@@ -43,6 +46,7 @@ function Heading() {
 }
 
 function Transcript({ className, cast }: { className?: string; cast: ExchangeCast }) {
+  useLanguage();
   return (
     <ol className={className}>
       <li>{cast.intro}</li>
@@ -58,6 +62,7 @@ function Transcript({ className, cast }: { className?: string; cast: ExchangeCas
 
 /** The fallback when the animated chat throws: same sequence, visible. */
 export function GapExchangeStatic({ cast = HOSPITAL_CAST }: { cast?: ExchangeCast }) {
+  useLanguage();
   return (
     <div data-testid="gap-exchange-static" className="container mx-auto max-w-md">
       <Heading />
@@ -106,6 +111,7 @@ function SystemNote({ children }: { children: ReactNode }) {
 }
 
 export function GapExchange({ cast = HOSPITAL_CAST }: { cast?: ExchangeCast }) {
+  useLanguage();
   const reduce = useReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.35 });
@@ -191,6 +197,7 @@ export class ExchangeBoundary extends Component<{ children: ReactNode; cast?: Ex
 
 /** The exchange with its static fallback. */
 export function GapExchangeSection({ cast = HOSPITAL_CAST }: { cast?: ExchangeCast }) {
+  useLanguage();
   return (
     <ExchangeBoundary cast={cast}>
       <GapExchange cast={cast} />

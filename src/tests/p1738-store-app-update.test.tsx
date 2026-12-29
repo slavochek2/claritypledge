@@ -15,11 +15,8 @@ import {
   __resetStoreAppForTests,
 } from '@/lib/store-app';
 import { StoreAppUpdateGate } from '@/app/components/pwa/store-app-update-gate';
-import {
-  AppUpdatePrompt,
-  APP_UPDATE_MESSAGE,
-  APP_UPDATE_OFFER_DELAY_MS,
-} from '@/app/components/pwa/app-update-prompt';
+import { AppUpdatePrompt, APP_UPDATE_OFFER_DELAY_MS } from '@/app/components/pwa/app-update-prompt';
+import { APP_UPDATE_MESSAGE } from '@/app/components/pwa/app-update-copy';
 import { setCallPresent } from '@/app/contexts/call-presence';
 
 function setReferrer(value: string) {

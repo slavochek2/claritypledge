@@ -1,3 +1,4 @@
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { eventsService } from '@/app/data/events-service';
@@ -6,6 +7,7 @@ import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 
 /** Redirects to the next upcoming Lost Co-Founders webinar, or falls back to the series list. */
 export function NextWebinarRedirect() {
+  useLanguage();
   const navigate = useNavigate();
 
   useEffect(() => {

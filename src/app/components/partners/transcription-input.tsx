@@ -3,6 +3,9 @@
  * @description Mic button with speech-to-text + text input fallback.
  * Shows real-time transcription while speaking.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -24,11 +27,12 @@ interface TranscriptionInputProps {
 
 export function TranscriptionInput({
   onConfirm,
-  placeholder = 'Tap the mic to speak, or type below...',
+  placeholder = t`Tap the mic to speak, or type below...`,
   label,
   disabled = false,
   initialValue = '',
 }: TranscriptionInputProps) {
+  useLanguage();
   const {
     transcript,
     interimTranscript,
@@ -130,7 +134,7 @@ export function TranscriptionInput({
             {isListening && (
               <div className="absolute top-2 right-2 flex items-center gap-1.5">
                 <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
-                <span className="text-xs text-red-500 font-medium">Recording</span>
+                <span className="text-xs text-red-500 font-medium"><Trans>Recording</Trans></span>
               </div>
             )}
           </div>
@@ -169,12 +173,12 @@ export function TranscriptionInput({
             {isListening ? (
               <>
                 <Square className="h-4 w-4 mr-2" />
-                Stop
+                <Trans>Stop</Trans>
               </>
             ) : (
               <>
                 <Mic className="h-4 w-4 mr-2" />
-                Record
+                <Trans>Record</Trans>
               </>
             )}
           </Button>
@@ -184,7 +188,7 @@ export function TranscriptionInput({
         {!isSupported && (
           <p className="text-sm text-muted-foreground flex items-center gap-2">
             <MicOff className="h-4 w-4" />
-            Voice not supported — type your message
+            <Trans>Voice not supported — type your message</Trans>
           </p>
         )}
 
@@ -195,7 +199,7 @@ export function TranscriptionInput({
             onClick={() => setIsEditing(false)}
             disabled={disabled}
           >
-            Done Editing
+            <Trans>Done Editing</Trans>
           </Button>
         )}
 
@@ -206,7 +210,7 @@ export function TranscriptionInput({
           className="flex-1"
           size="lg"
         >
-          Confirm
+          <Trans>Confirm</Trans>
         </Button>
       </div>
     </div>

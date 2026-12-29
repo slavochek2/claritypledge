@@ -4,6 +4,7 @@
  * canvases, then the actions directly below (no pinned bar): the ONE primary and, when there is a real alternative, a secondary drawn like
  * "Skip and proceed". States A..G live in `useEventCanvasStep`. Wording is DRAFT: [FOUNDER DECISION: copy].
  */
+import { useLanguage } from '@/i18n/use-language';
 import { LetterPrimaryCta } from '@/app/components/letters/letter-primary-cta';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CanvasStepBody, CanvasStepError } from './EventCanvasCard';
@@ -11,6 +12,7 @@ import { ActionRow, Title } from './prep-ui';
 import { useEventCanvasStep } from './use-event-canvas-step';
 
 export function EventCanvasStep({ eventId, onContinue, position }: { eventId: string; onContinue: () => void; /** This step's place in the plan, for the workspace banner. */ position?: { step: number; total: number } }) {
+  useLanguage();
   const step = useEventCanvasStep(eventId, { returnToPreparation: true, onContinue, prepStep: position });
   const { view } = step;
   return (

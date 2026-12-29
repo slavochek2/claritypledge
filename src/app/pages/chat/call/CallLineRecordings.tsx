@@ -8,6 +8,7 @@
  * A discarded recording (nobody recorded anything) is never listed; an expired one is gone from the list. Every Download
  * press signs a new six-hour link (§8).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useState } from 'react';
 import { ChevronDown, Video } from 'lucide-react';
 import { deleteRecording, signRecordingDownload, type RecordingOutput } from '@/app/data/call-recordings';
@@ -59,6 +60,7 @@ function DownloadMenu({ whole, separate, busy, onDownload }: {
   busy: boolean;
   onDownload: (o: RecordingOutput, who?: string) => void;
 }) {
+  useLanguage();
   const item = (o: RecordingOutput, label: string, who?: string) => (
     <DropdownMenuItem key={o.index} className="min-h-11" onSelect={() => onDownload(o, who)}>
       <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -91,6 +93,7 @@ function DownloadMenu({ whole, separate, busy, onDownload }: {
 
 /** A quiet word beside the link, for the person who started the recording only; it asks first (§7). */
 function DeleteLink({ onPress }: { onPress: () => void }) {
+  useLanguage();
   return (
     <button
       type="button"
@@ -110,6 +113,7 @@ const REDRAW_MS = 5000;
 /** P1853 (founder): the server reports no progress, so the bar runs on the time a recording of this length takes. No bar while
  *  the join's start is not known. */
 function ProcessingBar({ r }: { r: ShownRecording }) {
+  useLanguage();
   const [now, setNow] = useState(() => Date.now());
   const startedAt = r.joinStartedAt;
   useEffect(() => {
@@ -133,6 +137,7 @@ function ProcessingBar({ r }: { r: ShownRecording }) {
 }
 
 function RecordingRow({ r, conversationId, nameOf, chatName }: RowProps) {
+  useLanguage();
   const [deleting, setDeleting] = useState(false);
   const { busy, failed, download } = useDownload(r, chatName);
   const { whole, separate } = videosOf(r, nameOf);
@@ -174,6 +179,7 @@ function RecordingRow({ r, conversationId, nameOf, chatName }: RowProps) {
 }
 
 export function CallLineRecordings({ conversationId, callId, nameOf, chatName }: Omit<RowProps, 'r'> & { callId: string | null }) {
+  useLanguage();
   const list = useCallRecordings(conversationId, callId).filter((r) => r.combineState !== 'discarded');
   if (list.length === 0) return null;
   return (

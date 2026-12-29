@@ -8,6 +8,10 @@
  * keyboard) and never prefilled with the default name (which must not be stored).
  * Rendered once by ChatList, which the header button and the empty screen both open.
  */
+import { copyOf } from '@/i18n/copy';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useRef, useState, type RefObject } from 'react';
 import { CalendarDays, Link2, Loader2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -25,11 +29,11 @@ import { MEETING_COPY } from './meeting-copy';
 
 type Choice = 'later' | 'now' | 'schedule';
 
-const CHOICES = [
+const CHOICES = copyOf(() => [
   { id: 'later', label: MEETING_COPY.linkForLater, Icon: Link2 },
   { id: 'now', label: MEETING_COPY.startNow, Icon: Plus },
   { id: 'schedule', label: MEETING_COPY.schedule, Icon: CalendarDays },
-] as const;
+] as const);
 
 const ROW = 'flex min-h-14 w-full items-center gap-4 rounded-lg px-4 text-left text-[15px] font-medium text-foreground disabled:opacity-60';
 
@@ -39,6 +43,7 @@ export function NewMeetingDialog({ open, onOpenChange, returnFocus }: {
   /** The header button: where focus goes on close when the control that opened the dialog is gone (the empty screen's). */
   returnFocus: RefObject<HTMLElement | null>;
 }) {
+  useLanguage();
   const chat = useChat();
   const go = useChatNavigate();
   const call = useRoomCall();
@@ -92,7 +97,7 @@ export function NewMeetingDialog({ open, onOpenChange, returnFocus }: {
     try {
       await started;
     } catch {
-      toast.error("Couldn't start the call. Press Call to try again.");
+      toast.error(t`Couldn't start the call. Press Call to try again.`);
     }
   };
 
@@ -107,7 +112,7 @@ export function NewMeetingDialog({ open, onOpenChange, returnFocus }: {
         >
           <DialogHeader className="px-2 pt-1 text-left">
             <DialogTitle className="text-base">{MEETING_COPY.newMeeting}</DialogTitle>
-            <DialogDescription className="sr-only">Give your meeting a name if you like, then create a meeting link for later, start a meeting now, or schedule one in your calendar.</DialogDescription>
+            <DialogDescription className="sr-only"><Trans>Give your meeting a name if you like, then create a meeting link for later, start a meeting now, or schedule one in your calendar.</Trans></DialogDescription>
           </DialogHeader>
           <input
             type="text"

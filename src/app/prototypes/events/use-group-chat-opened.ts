@@ -175,8 +175,3 @@ export function useGroupChatOpened(
     : (known ? (openedHere() ? true : undefined) : false);
   return { opened: current, markOpened };
 }
-
-/** "Join WhatsApp group" → "Open WhatsApp group" (the label once the person has opened it). */
-export function openedChatLabel(joinLabel: string): string {
-  return joinLabel.replace(/^Join /, 'Open ');
-}

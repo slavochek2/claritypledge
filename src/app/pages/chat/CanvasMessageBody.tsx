@@ -7,6 +7,8 @@
  *    the owner's workspace.
  * Everything else is the body as it was.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import type { ReactNode } from 'react';
 import { ChatWords } from './ChatLinks';
 import { MentionWords } from './MentionWords';
@@ -14,10 +16,9 @@ import type { ChatMention } from '@/app/data/chat-mappers';
 import { CANVAS_CHIP } from '@/app/components/canvas/canvas-pill-styles';
 import { useCanvasWorkspace } from '@/app/components/canvas/canvas-workspace-context';
 import { Button } from '@/components/ui/button';
-import { CANVAS_BOXES } from '@/lib/canvas-boxes';
 import { cn } from '@/lib/utils';
+import { TAG_BY_TITLE, boxLabel } from './composer-tags';
 
-const TAG_BY_TITLE = new Map<string, string>(CANVAS_BOXES.map(b => [b.title, b.tag]));
 const UPDATED = /^Updated: ([^\n]+?)\.(\n[\s\S]*)?$/;
 
 /**
@@ -27,7 +28,7 @@ const UPDATED = /^Updated: ([^\n]+?)\.(\n[\s\S]*)?$/;
 function withChips(body: string, refs: readonly string[], spoken: boolean): ReactNode {
   return body.split(/(\[[^\]]+\](?:\([^)]*\))?)/).map((part, i) => {
     const tag = part.endsWith(']') ? TAG_BY_TITLE.get(part.slice(1, -1)) : undefined;
-    if (tag && refs.includes(tag)) return <span key={i} className={`${CANVAS_CHIP} mx-0.5 inline-block`} data-testid="message-box-chip">{part.slice(1, -1)}</span>;
+    if (tag && refs.includes(tag)) return <span key={i} className={`${CANVAS_CHIP} mx-0.5 inline-block`} data-testid="message-box-chip">{boxLabel(tag)}</span>;
     return <ChatWords key={i} text={part} spoken={spoken} />;
   });
 }
@@ -39,10 +40,10 @@ function replyChips(body: string, showBox: (tag: string) => void): ReactNode {
   if (!m || titles.length === 0 || titles.some(t => !TAG_BY_TITLE.has(t))) return null;
   return (
     <>
-      Updated:{' '}
+      <Trans>Updated:</Trans>{' '}
       {titles.map(title => (
         <Button key={title} type="button" variant="ghost" onClick={() => showBox(TAG_BY_TITLE.get(title) ?? title)} className={cn(CANVAS_CHIP, 'mx-0.5 h-auto min-h-10 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500')} data-testid="reply-box-chip" data-box={TAG_BY_TITLE.get(title)}>
-          {title}
+          {boxLabel(TAG_BY_TITLE.get(title) ?? title)}
         </Button>
       ))}
       {m[2] && <ChatWords text={m[2]} />}
@@ -51,6 +52,7 @@ function replyChips(body: string, showBox: (tag: string) => void): ReactNode {
 }
 
 export function CanvasMessageBody({ body, boxRefs, agent, spoken = false, mentions }: { body: string; /** P1521: the people tagged in it. */ mentions?: ChatMention[] | null; boxRefs?: string[] | null; /** The message is the mirror agent's (kind `agent`). */ agent: boolean; /** A transcription: spoken words. */ spoken?: boolean }) {
+  useLanguage();
   const { showBox } = useCanvasWorkspace();
   const boxes = boxRefs?.length ? (text: string) => withChips(text, boxRefs, spoken) : undefined;
   if (mentions?.length) return <MentionWords text={body} mentions={mentions} words={boxes} />;

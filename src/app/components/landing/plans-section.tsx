@@ -2,6 +2,9 @@
  * Three plans in a row (P1794, P1866): Free, Premium, Guided start (highlighted). Custom, for companies, is a strip below them.
  * Guided start holds the page's only filled button; every other plan button is blue-bordered.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { CheckIcon, MinusIcon } from "lucide-react";
 import { useAuth } from "@/auth";
@@ -77,7 +80,7 @@ function PlanCard({
           <h2 className="text-xl font-bold text-foreground">{name}</h2>
           {current && (
             <span className="whitespace-nowrap rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
-              Your plan
+              <Trans>Your plan</Trans>
             </span>
           )}
         </div>
@@ -91,7 +94,7 @@ function PlanCard({
             <span>
               {badge}
               <sup aria-hidden="true">**</sup>
-              <span className="sr-only"> (conditions below the plans)</span>
+              <span className="sr-only"> <Trans>(conditions below the plans)</Trans></span>
             </span>
           </p>
         )}
@@ -131,8 +134,8 @@ function PlanLine({
           <span>
             {label}
             {footnote && <sup aria-hidden="true">*</sup>}
-            {footnote && <span className="sr-only"> (see note below the plans)</span>}
-            {!included && <span className="sr-only"> (not included)</span>}
+            {footnote && <span className="sr-only"> <Trans>(see note below the plans)</Trans></span>}
+            {!included && <span className="sr-only"> <Trans>(not included)</Trans></span>}
             {note && !wideNote && <span className="block text-xs text-muted-foreground">{note}</span>}
           </span>
         </span>
@@ -145,6 +148,7 @@ function PlanLine({
 
 /** The same rows, in the same order, on Free and Premium, so the two read side by side. */
 function PlanRows({ plan }: { plan: "free" | "subscription" }) {
+  useLanguage();
   return (
     <ul className="space-y-3">
       {PLAN_ROWS.map((row) => (
@@ -156,6 +160,7 @@ function PlanRows({ plan }: { plan: "free" | "subscription" }) {
 
 /** The other period is a link under Premium's price, not a switch over the whole page: the choice belongs to Premium only (founder). */
 function PeriodLink({ period, onChange }: { period: BillingPeriod; onChange: (p: BillingPeriod) => void }) {
+  useLanguage();
   const other: BillingPeriod = period === "monthly" ? "yearly" : "monthly";
   return (
     <button
@@ -170,13 +175,14 @@ function PeriodLink({ period, onChange }: { period: BillingPeriod; onChange: (p:
 }
 
 function SubscriptionCta({ period }: { period: BillingPeriod }) {
+  useLanguage();
   return (
     <CheckoutCta
       key={period}
       purchase={{ period: STRIPE_PERIOD[period], amount: SUBSCRIPTION_PLAN.prices[period].cents, currency: CURRENCY }}
       mark="1"
       period={period}
-      label="Subscribe"
+      label={t`Subscribe`}
       variant="outline"
       testId="plan-subscription-cta"
       onOpen={(destination) => trackPlanClick("subscription", destination, period)}
@@ -189,16 +195,17 @@ const manage = <ManageSubscription onOpen={() => trackPlanClick("subscription", 
 /** In place of a buy button, while the payment just made is being confirmed. */
 type SettingUpState = PlanOnPage["settingUp"];
 function SettingUp({ state }: { state: SettingUpState }) {
+  useLanguage();
   return (
     <p role="status" data-testid="plan-setting-up" className="flex min-h-12 items-center text-sm text-muted-foreground">
-      {state === "late" ? "Your payment is still being confirmed. Reload the page in a few minutes." : "Setting up your plan…"}
+      {state === "late" ? t`Your payment is still being confirmed. Reload the page in a few minutes.` : t`Setting up your plan…`}
     </p>
   );
 }
 
 /** What Premium's card offers: nothing to buy while Guided start includes it or a payment is being confirmed. */
 function subscriptionAction(period: BillingPeriod, { isMember, inGuidedStart, settingUp }: { isMember: boolean; inGuidedStart: boolean; settingUp: SettingUpState }) {
-  if (inGuidedStart) return <p data-testid="premium-in-guided-start" className="flex h-12 items-center text-sm text-muted-foreground">Included in your Guided start</p>;
+  if (inGuidedStart) return <p data-testid="premium-in-guided-start" className="flex h-12 items-center text-sm text-muted-foreground"><Trans>Included in your Guided start</Trans></p>;
   if (isMember) return manage;
   return settingUp ? <SettingUp state={settingUp} /> : <SubscriptionCta period={period} />;
 }
@@ -216,6 +223,7 @@ function SubscriptionCard({
   settingUp: SettingUpState;
   onPeriodChange: (p: BillingPeriod) => void;
 }) {
+  useLanguage();
   const inGuidedStart = !!billing?.guided;
   // A subscriber sees the price they pay and when it renews, not the choice they already made.
   const own = billing && !billing.guided ? billing : null;
@@ -251,6 +259,7 @@ function SubscriptionCard({
 
 /** Signed in, everyone already has Free, so the card shows no button (the founder's rule; Slack and Notion do the same). */
 function FreeCard({ plan }: { plan: CurrentPlan }) {
+  useLanguage();
   const { user } = useAuth();
   return (
     <PlanCard
@@ -262,7 +271,7 @@ function FreeCard({ plan }: { plan: CurrentPlan }) {
         user ? null : (
           <Button asChild variant="outline" className={PLAN_BUTTON}>
             <Link to="/signup" data-testid="plan-free-cta" onClick={() => trackPlanClick("free", "signup")}>
-              Start free
+              <Trans>Start free</Trans>
             </Link>
           </Button>
         )
@@ -275,6 +284,7 @@ function FreeCard({ plan }: { plan: CurrentPlan }) {
 
 /** Sold through our own checkout, like Premium: a payment link would show some buyers another currency first (P1894 D11). */
 function GuidedStartCta({ period }: { period: BillingPeriod }) {
+  useLanguage();
   return (
     <CheckoutCta
       purchase={{ plan: "guided_start", period: STRIPE_PERIOD[period], amount: GUIDED_START.cents, currency: CURRENCY, then: SUBSCRIPTION_PLAN.prices.monthly.cents }}
@@ -290,6 +300,7 @@ function GuidedStartCta({ period }: { period: BillingPeriod }) {
 
 /** Under the price: what follows the three months. A buyer reads it with their day. */
 function GuidedStartTerm({ guided }: { guided: Billing | null }) {
+  useLanguage();
   const line = "text-balance text-sm font-medium text-foreground";
   if (!guided) {
     return (
@@ -301,10 +312,15 @@ function GuidedStartTerm({ guided }: { guided: Billing | null }) {
   }
   // They may have switched to yearly at Stripe before the three months are over.
   const next = SUBSCRIPTION_PLAN.prices[guided.period];
+  const day = billingDay(guided);
+  const { amount } = next;
   return (
     <p data-testid="guided-start-until" className={`mt-1 ${line}`}>
-      Premium is included until {billingDay(guided)}
-      {guided.continues ? `, then ${next.amount}\u00a0/\u00a0month${guided.period === "yearly" ? `, ${next.billed}` : ""}` : ". It then ends."}
+      {!guided.continues
+        ? t`Premium is included until ${day}. It then ends.`
+        : guided.period === "yearly"
+          ? t`Premium is included until ${day}, then ${amount}\u00a0/\u00a0month, billed annually`
+          : t`Premium is included until ${day}, then ${amount}\u00a0/\u00a0month`}
     </p>
   );
 }
@@ -314,7 +330,7 @@ function AskAboutGuidedStart() {
   return (
     <Button asChild variant="outline" className={PLAN_BUTTON}>
       <a href={ASK_GUIDED_START_HREF} data-testid="guided-start-ask" onClick={() => trackPlanClick("guided_start", "email")}>
-        Ask us to add it
+        <Trans>Ask us to add it</Trans>
       </a>
     </Button>
   );
@@ -327,6 +343,7 @@ function guidedStartAction(period: BillingPeriod, plan: CurrentPlan, guided: Bil
 }
 
 function GuidedStartCard({ period, plan, guided, settingUp }: { period: BillingPeriod; plan: CurrentPlan; guided: Billing | null; settingUp: SettingUpState }) {
+  useLanguage();
   return (
     <PlanCard
       featured
@@ -357,6 +374,7 @@ function GuidedStartCard({ period, plan, guided, settingUp }: { period: BillingP
 
 /** For companies, not a fourth choice for one person, so it sits under the plans and not among them. */
 function CustomStrip() {
+  useLanguage();
   return (
     <div
       data-testid="plan-custom"
@@ -382,7 +400,7 @@ function CustomStrip() {
           onClick={() => trackPlanClick("custom", "intro")}
           className="inline-flex min-h-10 items-center gap-1 rounded-sm text-base font-semibold text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
         >
-          Book a 15-min call <span aria-hidden="true">→</span>
+          <Trans>Book a 15-min call</Trans> <span aria-hidden="true">→</span>
         </Link>
       </div>
     </div>
@@ -400,18 +418,18 @@ function QuestionsLine() {
   const pending = isLoading || (!!user && !loaded);
   return (
     <p data-testid="pricing-questions" className="mt-8 flex items-center justify-center gap-2 text-base text-muted-foreground">
-      Questions?
+      <Trans>Questions?</Trans>
       {pending ? (
         <span className="inline-flex min-h-10 items-center gap-1 font-semibold text-muted-foreground">
-          Ask us <span aria-hidden="true">→</span>
+          <Trans>Ask us</Trans> <span aria-hidden="true">→</span>
         </span>
       ) : visible ? (
         <Link to={SUPPORT_PATH} className={QUESTION_LINK}>
-          Ask us <span aria-hidden="true">→</span>
+          <Trans>Ask us</Trans> <span aria-hidden="true">→</span>
         </Link>
       ) : (
         <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Pricing question")}`} className={QUESTION_LINK}>
-          Ask us <span aria-hidden="true">→</span>
+          <Trans>Ask us</Trans> <span aria-hidden="true">→</span>
         </a>
       )}
     </p>
@@ -419,6 +437,7 @@ function QuestionsLine() {
 }
 
 export function PlansSection() {
+  useLanguage();
   const { search } = useLocation();
   const { user } = useAuth();
   const params = new URLSearchParams(search);
@@ -447,11 +466,11 @@ export function PlansSection() {
             className="mb-6 rounded-md border border-green-600 bg-green-50 px-4 py-3 text-sm text-green-800"
           >
             {boughtGuidedStart ? (
-              "Thank you for starting Guided start. The founder will email you to book your first session."
+              t`Thank you for starting Guided start. The founder will email you to book your first session.`
             ) : (
               <>
-                Thank you for subscribing.{" "}
-                <ManageSubscription label="Manage or cancel your subscription" />
+                <Trans>Thank you for subscribing.</Trans>{" "}
+                <ManageSubscription label={t`Manage or cancel your subscription`} />
                 .
               </>
             )}

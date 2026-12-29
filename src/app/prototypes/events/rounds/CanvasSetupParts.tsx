@@ -2,6 +2,8 @@
  * @file CanvasSetupParts.tsx
  * @description P1529 E5: what the room's Canvas tab shows: the phone's Canvas card. Wording is a draft: [FOUNDER DECISION: copy, proposed].
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -13,6 +15,7 @@ import { CANVAS_SETUP_COPY as COPY } from './canvas-setup';
 
 /** An owner's card: one primary. The canvas step opens the mirror agent and Publish returns to this room (it starts from this page). */
 function CanvasSetupOwner({ eventId, onShared }: { eventId: string; onShared?: (shared: boolean) => void }) {
+  useLanguage();
   const step = useEventCanvasStep(eventId, { returnToPreparation: true });
   const { view, dialog } = step;
   const isShared = view?.state === 'E' || view?.state === 'F';
@@ -22,8 +25,8 @@ function CanvasSetupOwner({ eventId, onShared }: { eventId: string; onShared?: (
   if (step.readFailed || !view) {
     return (
       <div role="alert" className="mt-3" data-testid="canvas-setup-error">
-        <p className="text-sm text-muted-foreground">Could not load your Clarity Canvas for this event.</p>
-        <Button variant="outline" size="sm" className="mt-2 min-h-11" onClick={() => void step.retry()} data-testid="canvas-setup-retry">Retry</Button>
+        <p className="text-sm text-muted-foreground"><Trans>Could not load your Clarity Canvas for this event.</Trans></p>
+        <Button variant="outline" size="sm" className="mt-2 min-h-11" onClick={() => void step.retry()} data-testid="canvas-setup-retry"><Trans>Retry</Trans></Button>
       </div>
     );
   }
@@ -46,6 +49,7 @@ function CanvasSetupOwner({ eventId, onShared }: { eventId: string; onShared?: (
 
 /** The phone's Canvas card, open from arrival. Observers ("help") have no canvas to make: they are asked to help the people next to them. */
 export function CanvasSetupPhoneCard({ eventId, event, self, onShared }: { eventId: string; event: { id: string; flow?: string | null; seriesSlug?: string | null }; self: EventRoomSelf; onShared?: (shared: boolean) => void }) {
+  useLanguage();
   const { arrival, failed, retry } = useMyRegistrationArrivalRead(event, self.profileId);
   const observer = arrival?.owner === false;
   // The role is known only from an answer: while it is read, a quiet line; when it could not be read, the neutral card (the title and

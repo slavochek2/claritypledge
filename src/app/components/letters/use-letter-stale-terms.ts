@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
@@ -66,7 +67,7 @@ export function useLetterStaleTerms(reader: { id: string } | null, letter: unkno
       resolve();
     } catch (err) {
       console.error('[letter-reading] Stale terms accept failed:', err);
-      toast.error('Could not save your acceptance. Please try again.');
+      toast.error(t`Could not save your acceptance. Please try again.`);
     }
   }, [userId, resolve]);
 

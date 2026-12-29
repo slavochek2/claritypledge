@@ -3,6 +3,9 @@
  * @description P126: Create Story page — auth-gated form with visibility control.
  * Route: /create
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
@@ -35,6 +38,7 @@ const CHAR_SOFT_MARKER = 280;
 const CHAR_MAX = 10000;
 
 export function CreateStoryPage() {
+  useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -162,7 +166,7 @@ export function CreateStoryPage() {
   const validate = (): boolean => {
     const newErrors: { content?: string } = {};
     if (!content.trim()) {
-      newErrors.content = 'Story content is required';
+      newErrors.content = t`Story content is required`;
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -171,7 +175,7 @@ export function CreateStoryPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate() || !user?.id) return;
-    if (!checkVerified('create a story')) return;
+    if (!checkVerified(t`Sign in to create a story.`)) return;
 
     setIsSaving(true);
 
@@ -185,7 +189,7 @@ export function CreateStoryPage() {
       );
 
       if (!story) {
-        toast.error('Save failed. Please try again.');
+        toast.error(t`Save failed. Please try again.`);
         setIsSaving(false);
         return;
       }
@@ -249,15 +253,15 @@ export function CreateStoryPage() {
 
       // Build toast message based on what succeeded/failed
       const issues: string[] = [];
-      if (linkFailed) issues.push('point link could not be saved');
-      if (docLinkFailed) issues.push('could not add to doc');
-      if (imageUploadFailed) issues.push('image upload failed — you can add it later');
+      if (linkFailed) issues.push(t`point link could not be saved`);
+      if (docLinkFailed) issues.push(t`could not add to doc`);
+      if (imageUploadFailed) issues.push(t`image upload failed — you can add it later`);
       const toastMsg = issues.length > 0
-        ? `Story saved! (${issues.join('; ')})`
-        : 'Story saved!';
+        ? t`Story saved! (${issues.join('; ')})`
+        : t`Story saved!`;
       toast.success(toastMsg);
       if (imageUploadFailed) {
-        toast.error('Image could not be uploaded. You can add it by editing the story.');
+        toast.error(t`Image could not be uploaded. You can add it by editing the story.`);
       }
 
       navigate(`/story/${story.id}`, {
@@ -269,7 +273,7 @@ export function CreateStoryPage() {
       });
     } catch (err) {
       console.error('Error creating story:', err);
-      toast.error('Save failed. Please check your connection and try again.');
+      toast.error(t`Save failed. Please check your connection and try again.`);
       setIsSaving(false);
     }
   };
@@ -292,7 +296,7 @@ export function CreateStoryPage() {
       {pointId && (pointLoading || (pointText && pointLoadedId)) && (
         <div
           role="region"
-          aria-label="Point context"
+          aria-label={t`Point context`}
           aria-live="polite"
           aria-busy={pointLoading}
           className="mb-4"
@@ -313,15 +317,15 @@ export function CreateStoryPage() {
       {/* Doc privacy banner (P551) */}
       {isDocContext && docVisibility && (
         <div className="mb-4">
-          <DocPrivacyBanner visibility={docVisibility} subtitle="Stories added here inherit this visibility" />
+          <DocPrivacyBanner visibility={docVisibility} subtitle={t`Stories added here inherit this visibility`} />
         </div>
       )}
 
       {/* Header */}
       <div className="mb-8">
-        <h1 className="text-3xl font-bold">Share a Story</h1>
+        <h1 className="text-3xl font-bold"><Trans>Share a Story</Trans></h1>
         <p className="text-muted-foreground mt-2">
-          Write a perspective. Others verify what they understood.
+          <Trans>Write a perspective. Others verify what they understood.</Trans>
         </p>
       </div>
 
@@ -330,7 +334,7 @@ export function CreateStoryPage() {
         <div className="mb-4">
           <VisibilityLine
             visibility={visibility}
-            source={pointVisibility ? 'Matches point visibility' : 'Visible on your profile'}
+            source={pointVisibility ? t`Matches point visibility` : t`Visible on your profile`}
           />
         </div>
       )}
@@ -340,7 +344,7 @@ export function CreateStoryPage() {
         {/* Story Content */}
         <div>
           <label htmlFor="story-content" className="block text-sm font-medium mb-2">
-            Your story
+            <Trans>Your story</Trans>
           </label>
           <Textarea
             ref={textareaRef}
@@ -360,19 +364,19 @@ export function CreateStoryPage() {
             aria-describedby={errors.content ? 'content-error' : 'content-hint'}
             aria-invalid={errors.content ? 'true' : undefined}
             className={`px-4 py-3 resize-y min-h-[150px] ${errors.content ? 'border-red-500' : ''}`}
-            placeholder="Share a moment, experience, or perspective..."
+            placeholder={t`Share a moment, experience, or perspective...`}
           />
           <div className="flex justify-between items-center mt-1">
             <span id="content-hint" className="text-xs text-muted-foreground">
               {content.length > 0
                 ? content.length < CHAR_SOFT_MARKER
-                  ? `${content.length} characters · aim for under ${CHAR_SOFT_MARKER} for best results`
-                  : `${content.length} characters · longer is fine`
+                  ? t`${content.length} characters · aim for under ${CHAR_SOFT_MARKER} for best results`
+                  : t`${content.length} characters · longer is fine`
                 : '\u00A0'}
             </span>
           </div>
           <p className="text-xs text-muted-foreground mt-1">
-            Paste URLs or write <code className="text-xs bg-muted px-1 py-0.5 rounded">[click here](https://...)</code> for named links
+            <Trans>Paste URLs or write <code className="text-xs bg-muted px-1 py-0.5 rounded">[click here](https://...)</code> for named links</Trans>
           </p>
           {errors.content && (
             <p id="content-error" className="text-sm text-red-500 mt-1" role="alert">
@@ -408,17 +412,17 @@ export function CreateStoryPage() {
             {isSaving ? (
               <>
                 <Loader2Icon className="w-4 h-4 animate-spin" />
-                Saving...
+                <Trans>Saving...</Trans>
               </>
             ) : visibility === 'private' ? (
               <>
                 <Lock className="w-4 h-4" />
-                Save Private Story
+                <Trans>Save Private Story</Trans>
               </>
             ) : (
               <>
                 <Globe className="w-4 h-4" />
-                Publish Public Story
+                <Trans>Publish Public Story</Trans>
               </>
             )}
           </Button>

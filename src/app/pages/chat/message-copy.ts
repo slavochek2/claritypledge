@@ -3,6 +3,7 @@
  * @description P1652: "Copy text". The words of a live message: its own words if it has any, otherwise a forward's copied words, otherwise a
  * voice note's transcript once ready. null (no menu item) for anything else. The words are copied exactly as stored.
  */
+import { t } from '@lingui/core/macro';
 import { toast } from 'sonner';
 import type { ChatMessage } from '@/app/data/chat-mappers';
 import { transcriptView } from './voice-view';
@@ -24,10 +25,10 @@ export function copyableText(m: Pick<ChatMessage, 'isDeleted' | 'body' | 'forwar
 export async function copyMessageText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
-    toast('Copied');
+    toast(t`Copied`);
     return true;
   } catch {
-    toast.error("Couldn't copy. Your browser refused.");
+    toast.error(t`Couldn't copy. Your browser refused.`);
     return false;
   }
 }

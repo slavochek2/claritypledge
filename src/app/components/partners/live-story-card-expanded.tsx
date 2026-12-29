@@ -1,5 +1,9 @@
 'use client';
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import { countPoints } from '@/app/components/shared/count-labels';
 import { useState, useEffect, useRef } from 'react';
 import { ChevronDown, ChevronRight, Pin, Ear } from 'lucide-react';
 import type { StoryWithPoints, PointSummary, PositionType } from '@/app/types';
@@ -25,6 +29,8 @@ import { normalizeVideoQuotes, quotesNotInStoryText } from '@/lib/video';
 import { stripQuoteLabel } from '@/lib/story-quotes';
 import { stripHashtags } from '@/lib/utils';
 import { profilePath } from '@/lib/profile-path';
+import { Translatable } from '@/app/components/shared/Translatable';
+import { translateRef, type TranslateIn } from '@/app/components/shared/translate-ref';
 
 interface LiveStoryCardExpandedProps {
   story: StoryWithPoints;
@@ -78,6 +84,8 @@ interface LiveStoryCardExpandedProps {
   showVideoDuration?: boolean;
   /** P1336: the onboarding play cue, passed to the player (videoMode 'player'). Default none. */
   videoPlayCue?: PlayCue;
+  /** P1945 B1: set inside a letter, so "Translate" reads the letter's copy. Null: a letter with nothing to name it by. */
+  translateIn?: TranslateIn;
 }
 
 const STORY_THRESHOLD = 100;
@@ -105,7 +113,9 @@ export function LiveStoryCardExpanded({
   videoMode = 'thumbnail',
   showVideoDuration = false,
   videoPlayCue,
+  translateIn,
 }: LiveStoryCardExpandedProps) {
+  useLanguage();
   // defaultStoryExpanded falls back to readOnly for backward compat (readOnly=true → story shown in full)
   const initialStoryExpanded = defaultStoryExpanded ?? readOnly;
   // P1368: in player mode, quote timecodes seek this player instead of leaving the page.
@@ -162,14 +172,32 @@ export function LiveStoryCardExpanded({
   // exactly when that block renders, so the heading appears once rather than twice.
   // When no block renders — a legacy letter whose bodies are already inline — the
   // frozen label stays, because it still has bodies under it.
-  const contentForDisplay =
-    quotesToRender.length > 0 ? stripQuoteLabel(story.content) : story.content;
-  const strippedContent = stripHashtags(contentForDisplay, story.tags);
-  const isLongStory = strippedContent.length > STORY_THRESHOLD;
-  const displayText =
-    isLongStory && !storyExpanded
-      ? strippedContent.slice(0, STORY_THRESHOLD) + '…'
-      : strippedContent;
+  /** The story's words and their Show more, for the original or its translation. */
+  const storyText = (words: string) => {
+    const contentForDisplay = quotesToRender.length > 0 ? stripQuoteLabel(words) : words;
+    const strippedContent = stripHashtags(contentForDisplay, story.tags);
+    const isLongStory = strippedContent.length > STORY_THRESHOLD;
+    const displayText =
+      isLongStory && !storyExpanded
+        ? strippedContent.slice(0, STORY_THRESHOLD) + '…'
+        : strippedContent;
+    return (
+      <>
+        <p id={`live-story-text-${story.id}`} className="text-sm text-gray-900 leading-snug break-words">{linkifyText(displayText)}</p>
+        {isLongStory && (
+          <button
+            type="button"
+            onClick={() => { setStoryExpanded((prev) => { if (!prev) setIsExpanded(false); return !prev; }); }}
+            aria-expanded={storyExpanded}
+            aria-controls={`live-story-text-${story.id}`}
+            className="text-sm text-blue-600 hover:text-blue-700 mt-1"
+          >
+            {storyExpanded ? t`Show less` : t`Show more`}
+          </button>
+        )}
+      </>
+    );
+  };
 
   return (
     <div
@@ -280,18 +308,7 @@ export function LiveStoryCardExpanded({
                 />
               </div>
             )}
-            <p id={`live-story-text-${story.id}`} className="text-sm text-gray-900 leading-snug break-words">{linkifyText(displayText)}</p>
-            {isLongStory && (
-              <button
-                type="button"
-                onClick={() => { setStoryExpanded((prev) => { if (!prev) setIsExpanded(false); return !prev; }); }}
-                aria-expanded={storyExpanded}
-                aria-controls={`live-story-text-${story.id}`}
-                className="text-sm text-blue-600 hover:text-blue-700 mt-1"
-              >
-                {storyExpanded ? 'Show less' : 'Show more'}
-              </button>
-            )}
+            <Translatable of={translateRef('story', story.id, translateIn)} text={story.content}>{storyText}</Translatable>
           </div>
         </div>
 
@@ -371,7 +388,7 @@ export function LiveStoryCardExpanded({
           >
             {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
             <span>
-              {story.points.length} {story.points.length === 1 ? 'point' : 'points'}
+              {countPoints(story.points.length)}
             </span>
           </button>
           {footerSlot}
@@ -402,6 +419,7 @@ export function LiveStoryCardExpanded({
                   readOnly={readOnly}
                   revealed={revealed}
                   onClear={onClear ? () => onClear(point.id) : undefined}
+                  translateIn={translateIn}
                 >
                   {renderPointChildren?.(point.id)}
                 </PointRow>
@@ -441,7 +459,9 @@ export function PointRow({
   revealed = false,
   onClear,
   children,
+  translateIn,
 }: {
+  translateIn?: TranslateIn;
   point: PointSummary;
   authorName: string;
   authorAvatarUrl?: string;
@@ -468,6 +488,7 @@ export function PointRow({
   /** Render slot after point content (e.g., Submit button, position reveal badges) */
   children?: React.ReactNode;
 }) {
+  useLanguage();
   // Local state so button highlights immediately on click, independent of the
   // frozen selectedStoryData snapshot. Echoes to onPositionSelect for liveState sync.
   const [userPosition, setUserPosition] = useState<PositionType | null>(point.userPosition ?? null);
@@ -514,14 +535,16 @@ export function PointRow({
 
       {/* Point content — full text, always visible */}
       <div className="p-3 rounded-lg border border-border bg-gray-50 space-y-2">
-        <div className="flex items-start gap-2">
-          <div className="w-6 h-6 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0 text-blue-600 mt-0.5">
-            <Pin size={12} className="rotate-45" />
+        <Translatable of={translateRef('point', point.id, translateIn)} text={point.statement}>{(words) => (
+          <div className="flex items-start gap-2">
+            <div className="w-6 h-6 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0 text-blue-600 mt-0.5">
+              <Pin size={12} className="rotate-45" />
+            </div>
+            <p className="text-sm text-gray-800 flex-1 min-w-0 break-words">
+              {!letterMode && <InlineVisibilityIcon visibility={point.visibility} />}{!letterMode && ' '}{linkifyText(stripHashtags(words, point.tags))}
+            </p>
           </div>
-          <p className="text-sm text-gray-800 flex-1 min-w-0 break-words">
-            {!letterMode && <InlineVisibilityIcon visibility={point.visibility} />}{!letterMode && ' '}{linkifyText(stripHashtags(point.statement, point.tags))}
-          </p>
-        </div>
+        )}</Translatable>
 
         {!letterMode && point.tags?.length > 0 && <TagPills tags={point.tags} context="live" className="mt-1" />}
         <PositionButtons
@@ -542,7 +565,7 @@ export function PointRow({
         {!letterMode && !readOnly && isGuest && userPosition && (
           <div className="border-t border-border pt-2">
             <p className="text-xs text-gray-500">
-              Position shared live — sign up to save it
+              <Trans>Position shared live — sign up to save it</Trans>
             </p>
           </div>
         )}

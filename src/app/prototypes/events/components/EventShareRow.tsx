@@ -6,6 +6,9 @@
  * standard "You're Registered!" screen and the "You're going!" card on the event page, so the
  * channels look the same wherever someone shares an event.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { Link2, MoreHorizontal, QrCode } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -17,7 +20,7 @@ import { shareTargets } from '../prep/prep-content';
 export function EventShareRow({
   title,
   url,
-  label = 'Share',
+  label = t`Share`,
   testId,
   className = '',
 }: {
@@ -27,6 +30,7 @@ export function EventShareRow({
   testId?: string;
   className?: string;
 }) {
+  useLanguage();
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   // On a phone the last button opens the share sheet — every other app is there — so it reads
@@ -43,7 +47,7 @@ export function EventShareRow({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } else if (result === 'failed') {
-      toast.error('Could not copy link');
+      toast.error(t`Could not copy link`);
     }
   };
   const iconButton =
@@ -60,7 +64,7 @@ export function EventShareRow({
             href={href}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`Share on ${name}`}
+            aria-label={t`Share on ${name}`}
             title={name}
             className={iconButton}
             data-testid={`share-${name.toLowerCase()}`}
@@ -73,7 +77,7 @@ export function EventShareRow({
         <button
           type="button"
           onClick={copyLink}
-          aria-label={copied ? 'Copied' : canShareSheet ? 'More apps' : 'Copy link'}
+          aria-label={copied ? t`Copied` : canShareSheet ? t`More apps` : t`Copy link`}
           className="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full border border-border bg-white px-2.5 text-sm font-medium text-foreground hover:bg-muted"
           data-testid="share-event"
         >
@@ -81,14 +85,14 @@ export function EventShareRow({
           {/* Phones: icon only so the six buttons fit one row at 320px; the label returns on wider screens.
               P1542 VQA: below 640px for "Copy link" too (a narrow window without a share sheet), so the QR
               button no longer wraps onto a line of its own. The aria-label still names it. */}
-          <span className="hidden sm:inline">{copied ? 'Copied!' : canShareSheet ? 'More' : 'Copy link'}</span>
+          <span className="hidden sm:inline">{copied ? t`Copied!` : canShareSheet ? t`More` : t`Copy link`}</span>
         </button>
         {/* Founder 2026-10-04: in person ("how do I join?") the other phone just scans. */}
         <button
           type="button"
           onClick={() => setQrOpen(true)}
-          aria-label="Show QR code"
-          title="QR code"
+          aria-label={t`Show QR code`}
+          title={t`QR code`}
           className={iconButton}
           data-testid="share-qr"
         >
@@ -98,7 +102,7 @@ export function EventShareRow({
       <Dialog open={qrOpen} onOpenChange={setQrOpen}>
         <DialogContent className="w-[calc(100%-2rem)] max-w-xs mx-auto">
           <DialogHeader className="px-6">
-            <DialogTitle className="text-center">Scan to open the event</DialogTitle>
+            <DialogTitle className="text-center"><Trans>Scan to open the event</Trans></DialogTitle>
             <DialogDescription className="text-center">{title}</DialogDescription>
           </DialogHeader>
           <div className="flex justify-center rounded-lg bg-white p-4" data-testid="share-qr-code">

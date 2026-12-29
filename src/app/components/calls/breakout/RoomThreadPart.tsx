@@ -3,6 +3,7 @@
  * @description P1908: inside a breakout room the call's chat panel shows the room's own thread, and what is typed goes there.
  * Back shows the call's chat until the panel is opened again.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { Suspense, lazy } from 'react';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { useCallChatFocus } from '@/app/pages/chat/call/call-chat-focus';
@@ -12,6 +13,7 @@ import type { ScreenModel } from '../call-screen-model';
 const ThreadPanel = lazy(() => import('@/app/pages/chat/ThreadPanel').then((m) => ({ default: m.ThreadPanel })));
 
 export function RoomThreadPart({ call, summary, rootId, covered, onBack, onClose }: { call: string; summary: NonNullable<ScreenModel['chat']>; rootId: string; covered: boolean; onBack: () => void; onClose: () => void }) {
+  useLanguage();
   const focusCard = useCallChatFocus(summary.conversationId, rootId);
   return (
     <div data-testid="call-panel-breakout" className={covered ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>

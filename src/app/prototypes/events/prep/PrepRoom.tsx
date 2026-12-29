@@ -7,6 +7,10 @@
  * "Join the room without preparing" enters directly — no confirmation dialog — and is
  * remembered for this browser session, so the gate does not reappear on every visit to /room.
  */
+import { copyOf } from '@/i18n/copy';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -80,10 +84,11 @@ export function useRoomPrepGate(event: EventWithHost | null, granted: boolean): 
 /** P1675 R10: a series that states its introduction's length says it here too; every other flow keeps "Ten minutes". */
 export function roomGatePrepLine(event: EventWithHost): string {
   const stated = recipeForEvent(event).prepare.statedMinutes;
-  return stated ? `${stated} minutes of preparation lets you take part fully.` : 'Ten minutes of preparation lets you take part fully.';
+  return stated ? t`${stated} minutes of preparation lets you take part fully.` : t`Ten minutes of preparation lets you take part fully.`;
 }
 
 export function PrepRoomGate({ event, onJoin }: { event: EventWithHost; onJoin: () => void }) {
+  useLanguage();
   const navigate = useNavigate();
   const viewerId = useViewerId();
   return (
@@ -92,14 +97,14 @@ export function PrepRoomGate({ event, onJoin }: { event: EventWithHost; onJoin: 
       data-testid="prep-room-gate"
     >
       {/* [DRAFT] */}
-      <h1 className="text-2xl font-bold leading-snug text-foreground">You haven&apos;t prepared yet</h1>
+      <h1 className="text-2xl font-bold leading-snug text-foreground"><Trans>You haven&apos;t prepared yet</Trans></h1>
       <p className="text-base leading-relaxed text-muted-foreground">
-        The discussion uses a special structure. {roomGatePrepLine(event)}
+        <Trans>The discussion uses a special structure. {roomGatePrepLine(event)}</Trans>
       </p>
       <div className="flex flex-col items-center gap-1">
-        <LetterPrimaryCta label="Prepare now" onClick={() => navigate(`/events/${event.slug}/prepare?from=room`)} />
+        <LetterPrimaryCta label={t`Prepare now`} onClick={() => navigate(`/events/${event.slug}/prepare?from=room`)} />
         <LetterPrimaryCta
-          label="Join the room without preparing"
+          label={t`Join the room without preparing`}
           onClick={() => {
             if (viewerId) rememberBypass(event.id, viewerId);
             onJoin();
@@ -108,7 +113,7 @@ export function PrepRoomGate({ event, onJoin }: { event: EventWithHost; onJoin: 
         />
         {/* [DRAFT] the consequence line — no confirmation dialog on skip. */}
         <p className="text-sm text-muted-foreground" data-testid="prep-room-skip-consequence">
-          You&apos;ll miss the shared definitions and the meeting principle. You can catch up any time.
+          <Trans>You&apos;ll miss the shared definitions and the meeting principle. You can catch up any time.</Trans>
         </p>
       </div>
     </section>
@@ -127,6 +132,7 @@ export function PrepRoomBanner({ event, source = 'room', centered = false }: {
   /** P1542 VQA round 5: on the centred thank-you screens the optional learning link is centred at every width. */
   centered?: boolean;
 }) {
+  useLanguage();
   const viewerId = useViewerId();
   const { offline } = useConnectivity();
   const navigate = useNavigate();
@@ -149,8 +155,8 @@ export function PrepRoomBanner({ event, source = 'room', centered = false }: {
     `/events/${event.slug}/prepare${source === 'room' ? '?from=room' : ''}`,
     source === 'event' ? { state: { fromEvent: true } } : undefined,
   );
-  const status = progress.done === 0 ? 'Preparation not started' : `${progress.done} of ${progress.total} steps`;
-  const cta = progress.done === 0 ? 'Start your preparation' : 'Finish your preparation';
+  const status = progress.done === 0 ? t`Preparation not started` : t`${progress.done} of ${progress.total} steps`;
+  const cta = progress.done === 0 ? t`Start your preparation` : t`Finish your preparation`;
   // P1542 UAT 2026-10-23: where the series makes it optional learning (a hike), it is one quiet link, no status.
   if (offer) {
     if (progress.complete || state.learned) return null;
@@ -203,13 +209,14 @@ export function PrepRoomBanner({ event, source = 'room', centered = false }: {
 
 /** P1595 (founder-approved copy, 2026-10-30): the registered page says who organises the hike, why the short guide is
  *  worth it, the one button, and that it is optional. One place, so a swap is one line. */
-export const LEARN_INVITATION_ORGANISED = 'This hike is organised by';
-export const LEARN_INVITATION_SUBTITLE = 'We welcome honest conversations with people who see the world differently. This short guide shows what to expect.';
-export const LEARN_INVITATION_OPTIONAL = 'Optional. You can come without it.';
+const LEARN_INVITATION = copyOf(() => ({
+  subtitle: t`We welcome honest conversations with people who see the world differently. This short guide shows what to expect.`,
+  optional: t`Optional. You can come without it.`,
+}));
 /** The one button: the guide's length in its label (it replaced the separate "6 min" pill). */
 export const learnInvitationCta = (started: boolean, minutes: number | null) =>
-  minutes === null ? (started ? 'Continue' : 'See how we talk')
-  : started ? `Continue (${minutes} min left)` : `See how we talk (${minutes} min)`;
+  minutes === null ? (started ? t`Continue` : t`See how we talk`)
+  : started ? t`Continue (${minutes} min left)` : t`See how we talk (${minutes} min)`;
 
 /**
  * Round 10b (founder): what this browser last learned, from reads that all answered, about whether the learning
@@ -257,6 +264,7 @@ export function LearnInvitation({ event, className, secondary = false, hold, onP
   /** An optional one was just put off, and its button is gone. */
   onPutOff?: () => void;
 }) {
+  useLanguage();
   const viewerId = useViewerId();
   const { sessionChecked } = useAuth();
   const { offline: offlineNow } = useConnectivity();
@@ -345,7 +353,7 @@ export function LearnInvitation({ event, className, secondary = false, hold, onP
   // Computed before the skeletons too, so the placeholder holds the line it settles into (review fix, Gemini).
   const optionalLine = hikeAsksBeforeSeat(event)
     ? hikeArrival?.atDoors ? HIKE_REQUIRED_AT_EVENT : (!hikeArrival?.now && !hikeArrivalFailed && Date.now() < new Date(event.datetime).getTime() - HIKE_REMINDER_LEAD_MS ? HIKE_REQUIRED_REMINDER : HIKE_REQUIRED)
-    : LEARN_INVITATION_OPTIONAL;
+    : LEARN_INVITATION.optional;
   // The hiker's answer is still being read: the line is held as a placeholder, never a guessed promise. P1855: when it could not
   // be read, the line says what is true of the event whatever the answer, "Required for this hike."
   const optionalHeld = hikeAsksBeforeSeat(event) && hikeArrival === undefined;
@@ -392,7 +400,7 @@ export function LearnInvitation({ event, className, secondary = false, hold, onP
  * button keep their real size, so the card that replaces it moves nothing. The skeleton has no button — a shape, never a
  * dead control.
  */
-function LearnCard({ className, settled = false, name = null, slug = null, offered = true, titleHidden = false, started = false, minutes = null, optionalLine = LEARN_INVITATION_OPTIONAL, optionalHeld = false, secondary = false, named = true, onClick, onPutOff, skeleton = false }: {
+function LearnCard({ className, settled = false, name = null, slug = null, offered = true, titleHidden = false, started = false, minutes = null, optionalLine = LEARN_INVITATION.optional,optionalHeld = false, secondary = false, named = true, onClick, onPutOff, skeleton = false }: {
   /** false: no community to name, so the sentence about one is left out. */
   named?: boolean;
   /** An optional one can be put off: "Not now". */
@@ -413,10 +421,14 @@ function LearnCard({ className, settled = false, name = null, slug = null, offer
   onClick?: () => void;
   skeleton?: boolean;
 }) {
+  useLanguage();
   const bone = 'rounded-md text-transparent [box-decoration-break:clone]';
-  const who = name ?? 'this community';
+  const who = name ?? t`this community`;
   // Nothing offered and no group to name: nothing to say.
   if (!skeleton && !offered && !name) return null;
+  const organiser = slug && name
+    ? <Link to={`/groups/${slug}`} className="font-semibold underline underline-offset-4 hover:text-muted-foreground" data-testid="learn-card-community-link">{who}</Link>
+    : <span className="font-semibold">{who}</span>;
   return (
     <section
       className={cn('flex flex-col items-center gap-3 text-center', className)}
@@ -427,19 +439,16 @@ function LearnCard({ className, settled = false, name = null, slug = null, offer
     >
       <hr className="mb-3 w-full max-w-sm border-border" />
       {named && <h2 id={skeleton ? undefined : "learn-card-title"} className="text-base font-normal text-foreground [text-wrap:balance]" data-testid="learn-card-title">
-        {skeleton ? <Skeleton as="span" className={bone}>{LEARN_INVITATION_ORGANISED} this community.</Skeleton> : (
+        {skeleton ? <Skeleton as="span" className={bone}><Trans>This hike is organised by this community.</Trans></Skeleton> : (
           <span className={cn(titleHidden && 'invisible')}>
-            {LEARN_INVITATION_ORGANISED}{' '}
-            {slug && name
-              ? <Link to={`/groups/${slug}`} className="font-semibold underline underline-offset-4 hover:text-muted-foreground" data-testid="learn-card-community-link">{who}</Link>
-              : <span className="font-semibold">{who}</span>}.
+            <Trans>This hike is organised by {organiser}.</Trans>
           </span>
         )}
       </h2>}
       {offered && (
         <>
         <p className="text-base text-muted-foreground [text-wrap:balance]" data-testid="learn-card-reason">
-          {skeleton ? <Skeleton as="span" className={bone}>{LEARN_INVITATION_SUBTITLE}</Skeleton> : LEARN_INVITATION_SUBTITLE}
+          {skeleton ? <Skeleton as="span" className={bone}>{LEARN_INVITATION.subtitle}</Skeleton> : LEARN_INVITATION.subtitle}
         </p>
         {/* The ONE action on this page: the filled primary, full width (founder round 6c, J; P1595). */}
         <div className="mx-auto mt-2 w-full max-w-sm">
@@ -459,7 +468,7 @@ function LearnCard({ className, settled = false, name = null, slug = null, offer
         <p className="text-xs text-muted-foreground" data-testid="learn-card-optional">
           {skeleton || optionalHeld ? <Skeleton as="span" className={bone} data-testid={optionalHeld ? 'learn-card-optional-held' : undefined}>{optionalLine}</Skeleton> : optionalLine}
         </p>
-        {onPutOff && !skeleton && <Button variant="ghost" className="h-10 text-muted-foreground" onClick={onPutOff} data-testid="learn-card-not-now">Not now</Button>}
+        {onPutOff && !skeleton && <Button variant="ghost" className="h-10 text-muted-foreground" onClick={onPutOff} data-testid="learn-card-not-now"><Trans>Not now</Trans></Button>}
         </>
       )}
     </section>

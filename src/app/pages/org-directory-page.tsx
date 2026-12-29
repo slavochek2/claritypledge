@@ -16,6 +16,9 @@
  * Readable signed-out, like the org pages themselves. The ONLY signed-in delta
  * is a membership badge on the cards you belong to.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { plural, t } from "@lingui/core/macro";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRightIcon, CalendarDaysIcon, UsersIcon } from "lucide-react";
@@ -36,6 +39,7 @@ import type {
 } from "@/app/data/organizations-service.interface";
 
 export function OrgDirectoryPage() {
+  useLanguage();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [orgs, setOrgs] = useState<Organization[]>([]);
@@ -102,22 +106,22 @@ export function OrgDirectoryPage() {
   return (
     <div className="min-h-screen">
       <SEO
-        title="Clarity Groups"
-        description="Communities practising calibrated communication together."
+        title={t`Clarity Groups`}
+        description={t`Communities practising calibrated communication together.`}
         url="/groups"
       />
       <PageFrame>
         <PageHeader
-          title="Clarity Groups"
-          description="Communities practising calibrated communication together. Go into one to see its events and members."
+          title={t`Clarity Groups`}
+          description={t`Communities practising calibrated communication together. Go into one to see its events and members.`}
         />
         <div className="space-y-8">
         {loadError ? (
           <p className="text-base text-muted-foreground">
-            We couldn't load the groups. Please try again.
+            <Trans>We couldn't load the groups. Please try again.</Trans>
           </p>
         ) : orgs.length === 0 ? (
-          <p className="text-base text-muted-foreground">No groups yet.</p>
+          <p className="text-base text-muted-foreground"><Trans>No groups yet.</Trans></p>
         ) : (
           <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {orgs.map((org) => (
@@ -135,14 +139,13 @@ export function OrgDirectoryPage() {
         )}
 
         <p className="text-sm text-muted-foreground">
-          Looking for a single event?{" "}
+          <Trans>Looking for a single event?{" "}
           <Link
             to="/events/list"
             className="font-medium text-blue-600 underline underline-offset-2 hover:text-blue-700"
           >
             Browse all events
-          </Link>
-          .
+          </Link>.</Trans>
         </p>
         </div>
       </PageFrame>
@@ -169,6 +172,7 @@ export function OrgCard({
   /** P1389: information only (the evening close) — no link, no hover, no "Open". */
   asStatic?: boolean;
 }) {
+  useLanguage();
   const pastCount = eventSummary?.pastCount ?? 0;
 
   return (
@@ -209,7 +213,7 @@ export function OrgCard({
           data-testid="org-membership-badge"
           className="w-fit rounded-full border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
         >
-          You're a member
+          <Trans>You're a member</Trans>
         </span>
       )}
 
@@ -226,13 +230,13 @@ export function OrgCard({
         {memberCount !== null && (
           <span className="inline-flex items-center gap-1.5">
             <UsersIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {memberCount} {memberCount === 1 ? "member" : "members"}
+            {plural(memberCount, { one: '# member', other: '# members' })}
           </span>
         )}
         {pastCount > 0 && (
           <span className="inline-flex items-center gap-1.5">
             <CalendarDaysIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {pastCount} past {pastCount === 1 ? "event" : "events"}
+            {plural(pastCount, { one: '# past event', other: '# past events' })}
           </span>
         )}
       </p>
@@ -250,7 +254,7 @@ export function OrgCard({
           aria-hidden="true"
           className={`${DETAILS_BUTTON_CLASS} group-hover:bg-muted`}
         >
-          Open
+          <Trans>Open</Trans>
           <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
         </span>
       </div>}

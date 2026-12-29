@@ -36,6 +36,9 @@
  * the pre-fetch question is open — that rejection is about the callback, not about adding
  * a separate redemption route beside it.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
@@ -126,6 +129,7 @@ function isRetryableError(error: { name?: string; status?: number }): boolean {
 }
 
 export function AuthVerifyPage() {
+  useLanguage();
   const navigate = useNavigate();
   const [failed, setFailed] = useState(false);
   // Distinguishes "GoTrue rejected this token" from "we never reached GoTrue". Only the
@@ -237,7 +241,7 @@ export function AuthVerifyPage() {
               would be advice to abandon a link that still works.
             */}
             <h1 className="text-3xl font-bold">
-              {networkError ? "We couldn't reach the server" : "This link can't be used"}
+              {networkError ? t`We couldn't reach the server` : t`This link can't be used`}
             </h1>
             {/*
               The non-network branch deliberately does NOT say "valid for 1 hour" — a used
@@ -246,8 +250,8 @@ export function AuthVerifyPage() {
             */}
             <p className="text-lg text-muted-foreground">
               {networkError
-                ? 'Your link is still good. Check your connection and reload this page to try again.'
-                : 'It may already have been used, or it may have expired. Sending yourself a new one will work.'}
+                ? t`Your link is still good. Check your connection and reload this page to try again.`
+                : t`It may already have been used, or it may have expired. Sending yourself a new one will work.`}
             </p>
           </div>
           {/*
@@ -262,21 +266,21 @@ export function AuthVerifyPage() {
                 onClick={() => window.location.reload()}
                 className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring h-10 rounded-md px-6 bg-blue-500 hover:bg-blue-700 text-white"
               >
-                Try again
+                <Trans>Try again</Trans>
               </button>
             ) : (
               <Link
                 to={recoverTo}
                 className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring h-10 rounded-md px-6 bg-blue-500 hover:bg-blue-700 text-white"
               >
-                Send me a new link
+                <Trans>Send me a new link</Trans>
               </Link>
             )}
             <Link
               to="/"
               className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring h-10 rounded-md px-6 border border-input bg-background hover:bg-accent hover:text-accent-foreground"
             >
-              Return home
+              <Trans>Return home</Trans>
             </Link>
           </div>
         </div>

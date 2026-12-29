@@ -3,7 +3,9 @@
  * @description P1950: the saver of your own slider (slider-saver.ts) in React.
  */
 import { useEffect, useRef, useState } from 'react';
+import { t } from '@lingui/core/macro';
 import { toast } from 'sonner';
+import { shownError } from '@/i18n/shown-error';
 import { updateListeningSlider, type ListeningRound } from '@/app/data/call-listening-game';
 import { createSliderSaver, type SliderSaver, type UnsavedSlider } from './slider-saver';
 
@@ -14,7 +16,7 @@ export function useSliderSaver(inCall: boolean, onSaved: (round: ListeningRound)
   const [saver] = useState(() => createSliderSaver({
     send: (roundId, value) => updateListeningSlider(roundId, value),
     onSaved: (round) => onSavedRef.current(round),
-    onRefused: (words) => { if (words) toast.error(words); },
+    onRefused: (words) => { if (words) toast.error(shownError(words, t`Could not update slider`)); },
     inCall,
   }));
   useEffect(() => saver.start(), [saver]);

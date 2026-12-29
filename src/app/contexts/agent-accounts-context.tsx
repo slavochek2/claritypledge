@@ -23,6 +23,7 @@
  * `isLoading` stays true forever by design — the page keeps its existing loading state
  * rather than rendering rows it cannot correctly mark.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { createContext, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
 import { getAgentAccounts } from '@/app/data/agent-accounts-service';
 import * as Sentry from '@sentry/react';
@@ -46,6 +47,7 @@ interface AgentAccountsState {
 const AgentAccountsContext = createContext<AgentAccountsState | null>(null);
 
 export function AgentAccountsProvider({ children }: { children: ReactNode }) {
+  useLanguage();
   const [accounts, setAccounts] = useState<Map<string, string> | null>(null);
 
   useEffect(() => {

@@ -3,6 +3,7 @@
  * @description P1621: the row under a box's cards. Add card sits at the left (only while the box is selected, there is room and no run is going), See all N or Show less at the
  * right (whenever the box holds more than one card). A full box simply shows no Add card.
  */
+import { Trans } from '@lingui/react/macro';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CANVAS_QUIET_ACTION } from './canvas-pill-styles';
@@ -29,7 +30,7 @@ export function CanvasBoxFooter({ tag, showAdd, onAdd, toggle }: {
     <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 pt-1.5" data-testid="canvas-box-footer">
       {showAdd ? (
         <Button type="button" variant="ghost" onClick={onAdd} data-testid={boxAddTestId(tag)} className={CANVAS_QUIET_ACTION}>
-          <Plus className="h-4 w-4" aria-hidden />Add card
+          <Plus className="h-4 w-4" aria-hidden /><Trans>Add card</Trans>
         </Button>
       ) : <span />}
       {toggle && (

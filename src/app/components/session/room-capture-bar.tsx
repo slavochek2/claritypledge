@@ -11,6 +11,10 @@
  * lives here, and the recorder must see it is paused); an automatic pause (/live, letters) still
  * renders nothing, as D3/D13 asked.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Mic, Pause, Play, Square } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
@@ -57,10 +61,10 @@ const VISIBLE_PHASES = new Set(['capturing', 'stalled', 'observing', 'paused']);
  * p1369-offline-stop-mic.test.tsx. Open needs the server and is not offered.
  * [FOUNDER DECISION: copy — PROPOSED, spec UI Contract]
  */
-const OFFLINE_TEXT = '● Transcribing, but offline';
-const OFFLINE_DETAIL = 'Words said while offline may not be saved.';
-const OFFLINE_STOP = 'Stop microphone';
-const OFFLINE_STOPPING = 'Stopping…';
+let OFFLINE_TEXT = follow(() => t`● Transcribing, but offline`, (words) => { OFFLINE_TEXT = words; });
+let OFFLINE_DETAIL = follow(() => t`Words said while offline may not be saved.`, (words) => { OFFLINE_DETAIL = words; });
+let OFFLINE_STOP = follow(() => t`Stop microphone`, (words) => { OFFLINE_STOP = words; });
+let OFFLINE_STOPPING = follow(() => t`Stopping…`, (words) => { OFFLINE_STOPPING = words; });
 
 const ICON_BUTTON =
   'inline-flex items-center justify-center h-10 w-10 rounded-md border border-blue-300 bg-white text-blue-900 hover:bg-blue-100 disabled:opacity-50';
@@ -79,13 +83,14 @@ const BY_HAND = { stop: true } as const;
  * It replaces P1631's "styled like pause and stop", which was an icon alone on a phone. The other controls stay blue-bordered icons.
  */
 function RecordingClarifyPress({ roomId, conversationId }: { roomId: string; conversationId: string }) {
+  useLanguage();
   const { press, pending } = useClarifyRecording(roomId, conversationId);
   // The default Button is the brand blue (P1568: colour comes from the variant). Button sizes every svg at 16 px; the mirror glyph keeps its own 62% of the disc.
   return (
-    <Button type="button" onClick={press} disabled={pending} title="Clarify what was just said" data-testid="room-capture-bar-clarify"
+    <Button type="button" onClick={press} disabled={pending} title={t`Clarify what was just said`} data-testid="room-capture-bar-clarify"
       className="h-10 shrink-0 gap-1.5 px-3 [&_svg]:size-[62%]">
       <MirrorMark size="xs" />
-      <span data-testid="room-capture-bar-clarify-label">Clarify</span>
+      <span data-testid="room-capture-bar-clarify-label"><Trans>Clarify</Trans></span>
     </Button>
   );
 }
@@ -155,6 +160,7 @@ function useCompactStatus(roomId: string) {
  * recorder scrolling the feed always sees that capture is running (P1307 D9).
  */
 function CompactCaptureBar({ roomId, roundEvent = false }: { roomId: string; roundEvent?: boolean }) {
+  useLanguage();
   const { phase, open, endMyCapture, pauseMine, resumeMine, micLost, tapDown, stopping, reconnectMic, eventId, destination, conversationId, pausedForMute } = useRoomCapture();
   const needsReconnect = micLost || tapDown;   // nothing is being recorded: the one way back is this tap
   const paused = phase === 'paused';
@@ -163,7 +169,7 @@ function CompactCaptureBar({ roomId, roundEvent = false }: { roomId: string; rou
     // The starter's name reaches assistive tech too, and a name cut short shows in full on hover (review round 114, Gemini 7, GLM 13).
     // P1632 decision 37 (founder, 2026-12-08, "two lines"): below 640 px the controls wrap onto a second line, so Clarify keeps its word and nothing
     // on the first line is hidden for space (this replaces the dot-for-the-word below 360 px and the meter stepping aside beside a name).
-    <div role="status" aria-label={`Room transcription: ${named ?? status.text}`} data-testid="room-capture-bar" data-form="short"
+    <div role="status" aria-label={t`Room transcription: ${named ?? status.text}`} data-testid="room-capture-bar" data-form="short"
       className="relative z-40 bg-blue-50 border-b border-blue-200 px-4 py-1 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200">
       <div className="max-w-4xl mx-auto flex items-center gap-2 max-sm:flex-wrap max-sm:gap-y-1" data-testid="room-capture-bar-row">
         {/* Line 1 is one group that never wraps inside itself: a long name is cut short rather than pushing ⓘ onto a third line (review round 37, Opus 2). */}
@@ -180,7 +186,7 @@ function CompactCaptureBar({ roomId, roundEvent = false }: { roomId: string; rou
           <ReconnectOrPause needsReconnect={needsReconnect} noToggle={phase === 'observing' || pausedForMute} paused={paused} stopping={stopping} onReconnect={() => void reconnectMic()} onToggle={paused ? resumeMine : pauseMine} />
           <RecordingClarifyButton />
           <ShortStopButton stopping={stopping} onStop={() => endMyCapture(roomId, BY_HAND)} />
-          <button type="button" className={ICON_BUTTON} disabled={stopping} onClick={open} aria-label="Open the room" data-testid="room-capture-bar-open">
+          <button type="button" className={ICON_BUTTON} disabled={stopping} onClick={open} aria-label={t`Open the room`} data-testid="room-capture-bar-open">
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
@@ -191,11 +197,12 @@ function CompactCaptureBar({ roomId, roundEvent = false }: { roomId: string; rou
 
 /** P1783: the short bar's icon Stop asks first when it would end the transcript for someone else. */
 function ShortStopButton({ stopping, onStop }: { stopping: boolean; onStop: () => unknown }) {
+  useLanguage();
   const question = useStopQuestion(onStop);
   return (
     <>
       <button type="button" className={`${ICON_BUTTON} hover:text-destructive active:text-destructive active:bg-destructive/10`} disabled={stopping || question.checking}
-        onClick={() => void question.ask()} aria-label="Stop transcribing" data-testid="room-capture-bar-end">
+        onClick={() => void question.ask()} aria-label={t`Stop transcribing`} data-testid="room-capture-bar-end">
         <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
       </button>
       <ConfirmStopDialog open={question.open} onOpenChange={question.setOpen} onStop={onStop} />
@@ -205,6 +212,7 @@ function ShortStopButton({ stopping, onStop }: { stopping: boolean; onStop: () =
 
 /** The arrival hint of an event's running bar (every event but a round event's). */
 function EventArrivalHint() {
+  useLanguage();
   return <span className="hidden min-w-0 flex-1 basis-0 truncate text-xs text-muted-foreground lg:block" title={EVENT_TEXT_ARRIVES_SHORT} data-testid="capture-event-hint">{EVENT_TEXT_ARRIVES_SHORT}</span>;
 }
 
@@ -217,16 +225,17 @@ function LevelMeterFor({ phase }: { phase: string }) {
 /** The one recorder control: Reconnect when nothing is being recorded, else Pause or Resume; none in an observing tab, and
  *  none while muted in the call (P1802: unmuting is the way back, so a Resume there would do nothing). */
 function ReconnectOrPause({ needsReconnect, noToggle, paused, stopping, onReconnect, onToggle }: { needsReconnect: boolean; noToggle: boolean; paused: boolean; stopping: boolean; onReconnect: () => void; onToggle: () => void }) {
+  useLanguage();
   if (needsReconnect) {
     return (
-      <button type="button" className={ICON_BUTTON} disabled={stopping} onClick={onReconnect} aria-label="Reconnect mic" data-testid="capture-reconnect">
+      <button type="button" className={ICON_BUTTON} disabled={stopping} onClick={onReconnect} aria-label={t`Reconnect mic`} data-testid="capture-reconnect">
         <Mic className="h-4 w-4" aria-hidden="true" />
       </button>
     );
   }
   if (noToggle) return null;
   return (
-    <button type="button" className={ICON_BUTTON} disabled={stopping} onClick={onToggle} aria-label={paused ? 'Resume' : 'Pause'} aria-pressed={paused}>
+    <button type="button" className={ICON_BUTTON} disabled={stopping} onClick={onToggle} aria-label={paused ? t`Resume` : t`Pause`} aria-pressed={paused}>
       {paused ? <Play className="h-4 w-4" aria-hidden="true" /> : <Pause className="h-4 w-4" aria-hidden="true" />}
     </button>
   );
@@ -250,6 +259,7 @@ function CaptureDestination({ destination, className = '' }: { destination: Slic
 
 /** The offline form of the running bar: one local "Stop microphone". */
 function OfflineCaptureBar({ roomId }: { roomId: string }) {
+  useLanguage();
   const { endMyCapture } = useRoomCapture();
   // Offline, the End RPC fails or hangs after the microphone is already off; until it settles the
   // phase does not change, so the button says the stop is under way instead of inviting a retap.
@@ -258,7 +268,7 @@ function OfflineCaptureBar({ roomId }: { roomId: string }) {
     <SessionBar
       tone="offline"
       testId="room-capture-bar"
-      ariaLabel="Room transcription active"
+      ariaLabel={t`Room transcription active`}
       text={OFFLINE_TEXT}
       detail={OFFLINE_DETAIL}
       secondary={{
@@ -275,6 +285,7 @@ function OfflineCaptureBar({ roomId }: { roomId: string }) {
 }
 
 export function RoomCaptureBar({ short = false, roomEventId, roundEvent = false }: { short?: boolean; /** The event whose room draws this bar: with `roundEvent`, a round event's one-line info. */ roomEventId?: string; /** A round event (the sales mastermind): the info says only where the table's words go. */ roundEvent?: boolean }) {
+  useLanguage();
   const { phase, roomId, open, endMyCapture, manualPaused, pausedByLiveRecord, pausedForMute, eventId, destination } = useRoomCapture();
   const { offline } = useConnectivity();
   const status = useCaptureStatus();
@@ -295,7 +306,7 @@ export function RoomCaptureBar({ short = false, roomEventId, roundEvent = false 
   return (
     <SessionBar
       testId="room-capture-bar"
-      ariaLabel={starter ? `Room transcription: ${liveSessionLine(starter)}` : 'Room transcription active'}
+      ariaLabel={starter ? t`Room transcription: ${liveSessionLine(starter)}` : t`Room transcription active`}
       showDot={false}
       text={
         <span className="flex min-w-0 items-center gap-2">
@@ -337,7 +348,7 @@ const idleLabel = <span className="whitespace-nowrap">{IDLE_TEXT}</span>;
  * What the tap does — the switch's description from the old start screen — and the terms reminder
  * that switch carried (founder, 2026-09-14), now that this tap is the only way in (walkthrough 7).
  */
-const IDLE_DETAIL = `${EVENT_TRANSCRIBE_FIRST_SENTENCE} Transcription follows our Terms and Privacy Policy.`;
+let IDLE_DETAIL = follow(() => t`${EVENT_TRANSCRIBE_FIRST_SENTENCE} Transcription follows our Terms and Privacy Policy.`, (words) => { IDLE_DETAIL = words; });
 
 export function RoomTranscribeIdleBar({
   eventId,
@@ -354,6 +365,7 @@ export function RoomTranscribeIdleBar({
   /** Round events: a round is running and I am seated, so "Start transcribing" is the filled primary. */
   emphasize?: boolean;
 }) {
+  useLanguage();
   const capture = useRoomCapture();
   const { offline } = useConnectivity();
   // Stopping leaves the person asking "did it work?": say when the text comes (founder, solo test 2026-11-02). Not on a round event's bar (button and info only).
@@ -374,9 +386,9 @@ export function RoomTranscribeIdleBar({
   const running = VISIBLE_PHASES.has(capture.phase);
   if (offline || busyPhase || capturing || running) return null;
   const primary = {
-    label: starting ? 'Starting…' : START_TRANSCRIBING,
+    label: starting ? t`Starting…` : START_TRANSCRIBING,
     emphasis: roundUpdates && emphasize,
-    description: roundUpdates ? `${EVENT_TRANSCRIBE_FIRST_SENTENCE} ${ROUND_UPDATE_CONSENT} Transcription follows our Terms and Privacy Policy.` : IDLE_DETAIL,
+    description: roundUpdates ? t`${EVENT_TRANSCRIBE_FIRST_SENTENCE} ${ROUND_UPDATE_CONSENT} Transcription follows our Terms and Privacy Policy.` : IDLE_DETAIL,
     disabled: starting,
     testId: 'room-transcribe-start',
     onClick: start,
@@ -385,7 +397,7 @@ export function RoomTranscribeIdleBar({
     <SessionBar
       tone="idle"
       testId="room-transcribe-idle"
-      ariaLabel="Room transcription"
+      ariaLabel={t`Room transcription`}
       // A round event's idle bar says only what someone can act on: the button and the ⓘ (no status words, no arrival line). Every other event keeps its words.
       text={roundUpdates ? null : stopped ? <>{idleLabel}. {EVENT_TEXT_ARRIVES_SHORT}</> : idleLabel}
       // Walkthrough 9: the same ⓘ as the running bar — what is recorded and where it goes, one tap

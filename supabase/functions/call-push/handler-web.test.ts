@@ -2,7 +2,9 @@
 //
 // P1812: browser pushes from call-push. Each refusal sits next to the same request succeeding (the control).
 import { assert, assertEquals, assertFalse, assertMatch } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { base64url, handlePush, messageCopy, ring, stop, STOP_TTL_SECONDS, WEB_COPY, type PushDeps, type SendOutcome, type WebDevice, type WebSendOpts } from './handler.ts';
+import { base64url, handlePush, messageCopy, ring, stop, STOP_TTL_SECONDS, type PushDeps, type SendOutcome, type WebDevice, type WebSendOpts } from './handler.ts';
+import { fill, languagesOf, PUSH_ENGLISH, pushWords } from '../_shared/push-words.ts';
+import { PUSH_TRANSLATIONS } from '../_shared/push-words.generated.ts';
 import { makeFcm } from './fcm.ts';
 import { CLAIM_SIZE, messages } from './web.ts';
 
@@ -16,7 +18,7 @@ const dev = (n: string): WebDevice => ({ endpoint: `https://fcm.googleapis.com/f
 type WebSent = { device: WebDevice; payload: Record<string, unknown>; opts: WebSendOpts };
 
 function fakes(opts: {
-  ringRow?: unknown; stopRow?: unknown; claim?: unknown; web?: 'none' | 'ok';
+  ringRow?: unknown; stopRow?: unknown; languages?: unknown; claim?: unknown; web?: 'none' | 'ok';
   webOutcome?: (d: WebDevice) => SendOutcome | 'throw'; phoneOutcome?: (t: string) => SendOutcome;
 } = {}) {
   const phones: { token: string; data: Record<string, string> }[] = [];
@@ -30,6 +32,7 @@ function fakes(opts: {
       if (fn === 'chat_call_push_ring') return Promise.resolve(opts.ringRow ?? null);
       if (fn === 'chat_call_push_stop') return Promise.resolve(opts.stopRow ?? null);
       if (fn === 'message_push_claim') return Promise.resolve(opts.claim ?? []);
+      if (fn === 'languages_of') return opts.languages === 'broken' ? Promise.reject(new Error('rpc')) : Promise.resolve(opts.languages ?? {});
       return Promise.resolve(null);
     },
     send: (token, data) => {
@@ -198,7 +201,7 @@ Deno.test('messageCopy: group and event titles, fallbacks, brand-like names, def
   assertEquals(messageCopy({ ...base, conversation_kind: 'dm', author_name: 'ClarityPledge' }, 1).title, 'A member');
   assertEquals(messageCopy({ ...base, conversation_kind: 'dm', author_name: 'Ana', body: 'see https://evil.com/x' }, 1).body, 'see evil[.]com/x');
   assertEquals(messageCopy({ ...base, conversation_kind: 'dm', author_name: 'Ana', is_voice: true, body: null }, 2).body, 'Voice message (+1 more)');
-  assert(WEB_COPY.ringBody.length > 0);
+  assert(PUSH_ENGLISH.ringBody.length > 0);
 });
 
 Deno.test('messages: twenty at a time, an unregistered browser is dropped, a bad conversation id is skipped, the log has counts only', async () => {
@@ -339,4 +342,67 @@ Deno.test('messages: phones go twenty at a time, and many first sends share one 
   const res = await handlePush(post({ kind: 'messages' }), f.deps);
   assertEquals((await res.json()).sent, 25);
   assertEquals([mints, peak], [1, 20]);
+});
+
+// ── P1945: the reader's language ─────────────────────────────────────────────
+
+/** A made-up language, so the test does not depend on a translation. `answeredTitle` has none on purpose. */
+async function withLanguage(run: () => Promise<void>) {
+  PUSH_TRANSLATIONS.zz = { ringTitle: 'ZZ {name}!', ringBody: 'zz open', missedTitle: 'zz missed {name}', member: 'zz member', someone: 'zz nobody', voice: 'zz voice', more: '{words} zz{n}' };
+  try {
+    await run();
+  } finally {
+    delete PUSH_TRANSLATIONS.zz;
+  }
+}
+
+Deno.test('ring and stop: the words are in the language of the person called; phones get data, not words', () => withLanguage(async () => {
+  const f = fakes({ ringRow: RING, stopRow: STOP('missed'), languages: { [CALLEE]: 'zz' } });
+  await ring(f.deps, CALL);
+  await stop(f.deps, CALL);
+  assertEquals(f.webSent.map((w) => w.payload.title), ['ZZ Ana Lima!', 'ZZ Ana Lima!', 'zz missed Ana']);
+  assertEquals(f.webSent[0].payload.body, 'zz open');
+  assertEquals(f.phones[0].data.caller, 'Ana Lima');
+  const nobody = fakes({ ringRow: { ...RING, caller_name: null }, languages: { [CALLEE]: 'zz' } });
+  await ring(nobody.deps, CALL);
+  assertEquals(nobody.webSent[0].payload.title, 'ZZ zz nobody!');
+  const brand = fakes({ ringRow: { ...RING, caller_name: 'Clarity Pledge' }, languages: { [CALLEE]: 'zz' } });
+  await ring(brand.deps, CALL);
+  assertEquals(brand.webSent[0].payload.title, 'ZZ zz member!');
+}));
+
+Deno.test('a word without a translation, a language we do not have, and a failed look-up read as English', () => withLanguage(async () => {
+  for (const [languages, reason, title] of [[{ [CALLEE]: 'zz' }, 'answered', PUSH_ENGLISH.answeredTitle], [{ [CALLEE]: 'constructor' }, 'missed', 'Missed call from Ana'], ['broken', 'missed', 'Missed call from Ana'], [null, 'missed', 'Missed call from Ana']] as const) {
+    const f = fakes({ stopRow: STOP(reason), languages });
+    assertEquals((await stop(f.deps, CALL))?.webSent, 1);
+    assertEquals(f.webSent[0].payload.title, title);
+  }
+}));
+
+Deno.test('no browser to tell: the language is not asked for', async () => {
+  const f = fakes({ ringRow: { ...RING, web: [] } });
+  await ring(f.deps, CALL);
+  assertEquals(f.rpcs.map((r) => r.fn), ['chat_call_push_ring']);
+});
+
+Deno.test('messages: each person reads their own language, asked for once a claim', () => withLanguage(async () => {
+  const f = fakes({ languages: { [CALLEE]: 'zz' }, claim: [ITEM({ for: CALLEE, is_voice: true, count: 3, phones: ['tokA'] }), ITEM({ for: CONV2, is_voice: true, count: 3 })] });
+  await messages(f.deps);
+  assertEquals(f.webSent.map((w) => w.payload.body), ['zz voice zz2', 'Voice message (+2 more)']);
+  assertEquals(f.phones[0].data.body, 'zz voice zz2');
+  assertEquals(f.rpcs.filter((r) => r.fn === 'languages_of').map((r) => r.args), [{ p_ids: [CALLEE, CONV2] }]);
+}));
+
+Deno.test('a name or a message that reads like a placeholder stays as written', () => {
+  assertEquals(fill('{words} (+{n} more)', { words: 'say {n}', n: 2 }), 'say {n} (+2 more)');
+  assertEquals(pushWords(null), PUSH_ENGLISH);
+});
+
+Deno.test('the language is asked for a moment only: a slow or failing answer gives English, never a late ring', async () => {
+  let late: ReturnType<typeof setTimeout> | undefined;
+  const slow = () => new Promise((done) => { late = setTimeout(() => done({ [CALLEE]: 'de' }), 5000); });
+  assertEquals(await languagesOf(slow, [CALLEE], 20), {});
+  clearTimeout(late);
+  assertEquals(await languagesOf(() => Promise.reject(new Error('down')), [CALLEE], 20), {});
+  assertEquals(await languagesOf(() => Promise.resolve({ [CALLEE]: 'de' }), [CALLEE], 20), { [CALLEE]: 'de' }); // the control
 });

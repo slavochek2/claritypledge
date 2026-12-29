@@ -4,6 +4,7 @@
  * Route: /agreements/:id/declined
  */
 
+import { Trans } from '@lingui/react/macro';
 import { FocusHeader } from '@/app/components/layout/focus-header';
 
 export function DeclinedAgreementPage() {
@@ -19,21 +20,21 @@ export function DeclinedAgreementPage() {
           <span className="text-2xl text-muted-foreground" aria-hidden="true">—</span>
         </div>
 
-        <h1 className="text-2xl font-bold mb-3">You've declined the invitation</h1>
+        <h1 className="text-2xl font-bold mb-3"><Trans>You've declined the invitation</Trans></h1>
 
         <p className="text-muted-foreground mb-4">
-          This agreement has been closed. Your partner has been notified.
+          <Trans>This agreement has been closed. Your partner has been notified.</Trans>
         </p>
 
         <p className="text-muted-foreground/70 text-sm mb-8">
-          If you change your mind, reach out to them directly — they can always send a new invitation.
+          <Trans>If you change your mind, reach out to them directly — they can always send a new invitation.</Trans>
         </p>
 
         <a
           href="https://claritypledge.com"
           className="text-blue-600/60 hover:text-blue-600 hover:underline inline-flex items-center gap-1 text-sm"
         >
-          What is ClarityPledge?
+          <Trans>What is ClarityPledge?</Trans>
         </a>
       </div>
       </div>

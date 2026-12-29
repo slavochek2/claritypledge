@@ -4,9 +4,17 @@
  * Refactored from prototype to accept explicit props instead of using mock data
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import { countPoints, countStories } from '@/app/components/shared/count-labels';
 import { StartStoryButton } from '@/app/pages/chat/StartStoryControls';
 import { pointPress } from '@/app/pages/chat/story-press';
 import { useState, useMemo } from 'react';
+import { TranslateLine } from '@/app/components/shared/TranslateLine';
+import { useTranslated } from '@/app/components/shared/use-translated';
+import { storyRef } from '@/app/components/shared/translate-ref';
+import { StoryCardText } from './card-text';
 import { MessageCircle, ChevronDown, ChevronRight, ExternalLink, Pin, Unlink2 } from 'lucide-react';
 import { linkifyText } from '@/app/utils/linkify';
 import { EarBadge } from '@/components/ui/ear-badge';
@@ -41,6 +49,7 @@ import type { StoryAuthor } from '@/app/components/social/point-card-with-links'
 import { useReturnState } from '@/app/hooks/use-return-state';
 import { profilePath } from '@/lib/profile-path';
 import { AddPointToStoryButton } from './AddPointToStoryButton';
+import { storyAgeByMinutes as formatTimeAgo } from './story-time-ago';
 
 /** Display context for StoryCard - controls what's shown */
 export type StoryCardContext = 'profile' | 'point-detail' | 'story-detail';
@@ -68,6 +77,8 @@ interface StoryCardWithLinksProps {
   hideActions?: boolean;
   /** Disable click-to-navigate behavior */
   disableNavigation?: boolean;
+  /** P1945: no "Translate" — this viewer reads the story through a canvas, and the server cannot read it for them. */
+  noTranslate?: boolean;
   /** Get position counts for a point (for interactive position buttons) */
   getPointPositionCounts?: (point: Point) => SevenPointCounts;
   /** Callback when user clicks on a point */
@@ -105,6 +116,7 @@ export function StoryCardWithLinks({
   profileSubjectPosition,
   hideActions = false,
   disableNavigation = false,
+  noTranslate,
   getPointPositionCounts,
   onPointClick,
   currentUserId,
@@ -113,6 +125,7 @@ export function StoryCardWithLinks({
   onUnlinkPoint,
   onClear,
 }: StoryCardWithLinksProps) {
+  useLanguage();
   const { isEmbed, isExpanded, embedNavigate } = useEmbedNavigation();
   /**
    * P1259's lazy player, on this surface too (founder, 2026-09-28: clicking a still inside a
@@ -137,34 +150,24 @@ export function StoryCardWithLinks({
   // which is the only thing that renders the quote BODIES. This surface renders neither,
   // so it renders no label either: a heading with nothing under it is the defect §1 makes
   // visible, not a smaller version of it.
-  const rawText = storyTextForDisplay(story.text, tags);
-  const fullText = rawText;
-  // In embed mode, truncate long story text to keep embed compact
-  const EMBED_TRUNCATE = 750;
-  const displayText = isEmbed && fullText.length > EMBED_TRUNCATE
-    ? fullText.slice(0, EMBED_TRUNCATE).trimEnd() + '...'
-    : fullText;
-  const isStoryTextTruncated = isEmbed && fullText.length > EMBED_TRUNCATE;
+  const translated = useTranslated(storyRef(story.id, noTranslate), story.text);
+  const storyText = (
+    <StoryCardText
+      text={storyTextForDisplay(translated.words, tags)} lang={translated.lang} compact={compact} isEmbed={isEmbed}
+      onShowMore={() => embedNavigate(`/story/${story.id}`)} expanded={textExpanded} onExpand={() => setTextExpanded(true)}
+    />
+  );
+
+  /** The whole card is one control: Translate then goes under it, never inside. */
+  const cardOpens = !isDetailView && !disableNavigation;
 
   const handleCardClick = () => {
-    if (!isDetailView && !disableNavigation) {
+    if (cardOpens) {
       embedNavigate(`/story/${story.id}`);
     }
   };
 
   // Format timestamp as relative time
-  const formatTimeAgo = (timestamp: string): string => {
-    const now = new Date();
-    const then = new Date(timestamp);
-    const seconds = Math.floor((now.getTime() - then.getTime()) / 1000);
-
-    if (seconds < 60) return 'just now';
-    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-    if (seconds < 604800) return `${Math.floor(seconds / 86400)}d ago`;
-    return `${Math.floor(seconds / 604800)}w ago`;
-  };
-
   // Quote pattern: show position label outside when in point-detail context with profileSubjectPosition
   const showQuotePattern = context === 'point-detail' && profileSubjectPosition && author;
 
@@ -226,7 +229,7 @@ export function StoryCardWithLinks({
         >
           {/* Role + date (name/avatar already shown outside) */}
           <p className="text-xs text-gray-500 mb-2">
-            {author.role || 'Member'} · {formatTimeAgo(story.createdAt)}
+            {author.role || t`Member`} · {formatTimeAgo(story.createdAt)}
             {!hideActions && <> · <InlineVisibilityIcon visibility={story.visibility} /></>}
           </p>
 
@@ -235,32 +238,9 @@ export function StoryCardWithLinks({
               This file carries two copies of this block (quote pattern here, standard card
               below) and raising only one would put the two halves of one card on different
               truncation rules — the per-surface drift P1212 spent itself closing. */}
-          {compact && !textExpanded && displayText.length > 840 ? (
-            <p className="text-sm text-gray-900 break-words">
-              {linkifyText(displayText.slice(0, 840))}
-              <span
-                data-testid="more-link"
-                role="button"
-                tabIndex={0}
-                className="text-blue-600 font-medium cursor-pointer"
-                onClick={(e) => { e.stopPropagation(); setTextExpanded(true); }}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setTextExpanded(true); } }}
-              > ...more</span>
-            </p>
-          ) : (
-            <p className={`text-gray-900 break-words ${compact ? 'text-sm' : 'text-base'}`}>
-              {linkifyText(displayText)}
-              {isStoryTextTruncated && (
-                <button
-                  onClick={(e) => { e.stopPropagation(); embedNavigate(`/story/${story.id}`); }}
-                  className="ml-1 text-blue-600 hover:text-blue-700 text-sm"
-                >
-                  show more
-                </button>
-              )}
-            </p>
-          )}
+          {storyText}
         </div>
+        <TranslateLine by={translated} />
       </div>
     );
   }
@@ -275,7 +255,8 @@ export function StoryCardWithLinks({
     : `relative group ${storyBgTint} rounded-lg shadow-sm border-l-4 border-l-slate-300 border border-border overflow-hidden cursor-pointer ${storyHoverBorder} hover:border-l-slate-300 hover:shadow-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2`;
 
   return (
-    /*
+    <>
+    {/*
      * P1212 — A LATENT DEAD END, RECORDED BECAUSE NO TEST CAN SEE IT.
      *
      * `disableNavigation` strips role, tabIndex, onClick and onKeyDown from this root AND
@@ -294,7 +275,7 @@ export function StoryCardWithLinks({
      * Since 2026-09-04 the footer renders on this surface itself, so the disclosure no
      * longer depends on that navigation. Keep both: the footer is the fix, this note is why
      * the prop still deserves a look before anyone points it at live data.
-     */
+     */}
     <div
       role={!isDetailView && !disableNavigation ? 'button' : undefined}
       tabIndex={!isDetailView && !disableNavigation ? 0 : undefined}
@@ -323,7 +304,7 @@ export function StoryCardWithLinks({
               embedNavigate(profilePath(author.id));
             }}
             className="flex-shrink-0 hover:opacity-80 transition-opacity self-start"
-            aria-label={`View ${author.name}'s profile`}
+            aria-label={t`View ${author.name}'s profile`}
           >
             <GravatarAvatar
               name={author.name}
@@ -367,7 +348,7 @@ export function StoryCardWithLinks({
                 {!isAgent && !identityPending && <EarBadge count={author.ear ?? 0} name={author.name} />}
               </div>
               <p className="text-xs text-gray-500 inline-flex items-center gap-1">
-                <span>{author.role || 'Member'} · {formatTimeAgo(story.createdAt)}</span>
+                <span>{author.role || t`Member`} · {formatTimeAgo(story.createdAt)}</span>
                 {!hideActions && <InlineVisibilityIcon visibility={story.visibility} />}
               </p>
             </div>
@@ -396,31 +377,8 @@ export function StoryCardWithLinks({
             {/* Story text - indented under author */}
             {/* P1259 change 5 — 3x the old 280. Founder: "i think we can allow in all app
                 more chars before we cut of maybe 3x more?" */}
-            {compact && !textExpanded && displayText.length > 840 ? (
-              <p className="text-sm text-gray-900 break-words">
-                {linkifyText(displayText.slice(0, 840))}
-                <span
-                  data-testid="more-link"
-                  role="button"
-                  tabIndex={0}
-                  className="text-blue-600 font-medium cursor-pointer"
-                  onClick={(e) => { e.stopPropagation(); setTextExpanded(true); }}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setTextExpanded(true); } }}
-                > ...more</span>
-              </p>
-            ) : (
-              <p className={`text-gray-900 break-words ${compact ? 'text-sm' : 'text-base'}`}>
-                {linkifyText(displayText)}
-                {isStoryTextTruncated && (
-                  <button
-                    onClick={(e) => { e.stopPropagation(); embedNavigate(`/story/${story.id}`); }}
-                    className="ml-1 text-blue-600 hover:text-blue-700 text-sm"
-                  >
-                    show more
-                  </button>
-                )}
-              </p>
-            )}
+            {storyText}
+            <TranslateLine by={translated} here={!cardOpens} />
 
             {/* P1212 §4 — the quotes travel with the story on this surface too (a story linked
                 from a point). §1 removed the inline bodies; without this the reader gets the
@@ -463,16 +421,16 @@ export function StoryCardWithLinks({
                     className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 rounded-full hover:bg-blue-700 transition-colors"
                   >
                     <MessageCircle size={12} />
-                    Verify
+                    <Trans>Verify</Trans>
                   </button>
                 )}
                 {/* P621: Unlink button for story author in point-detail context */}
                 {context === 'point-detail' && !hideActions && !isEmbed && onUnlinkPoint && (
-                  <MobileTooltip content="Unlink point from story">
+                  <MobileTooltip content={t`Unlink point from story`}>
                     <button
                       onClick={(e) => { e.stopPropagation(); onUnlinkPoint(story.id); }}
                       className="min-w-10 min-h-10 flex items-center justify-center rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                      aria-label="Unlink point from story"
+                      aria-label={t`Unlink point from story`}
                     >
                       <Unlink2 className="w-4 h-4" />
                     </button>
@@ -483,7 +441,7 @@ export function StoryCardWithLinks({
                   <ShareButton
                     type="story"
                     id={story.id}
-                    title={`${author.name}'s story`}
+                    title={t`${author.name}'s story`}
                     description={story.text.slice(0, 100)}
                   />
                 )}
@@ -511,15 +469,15 @@ export function StoryCardWithLinks({
                   onClick={handlePointsToggle}
                   className="flex items-center gap-2 text-sm text-gray-600 hover:text-blue-600 transition-colors"
                   aria-expanded={pointsExpanded}
-                  aria-label={`${pointsExpanded ? 'Collapse' : 'Expand'} linked points`}
+                  aria-label={pointsExpanded ? t`Collapse linked points` : t`Expand linked points`}
                 >
                   {pointsExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                   <span>
-                    {linkedPoints.length} {linkedPoints.length === 1 ? 'point' : 'points'}
+                    {countPoints(linkedPoints.length)}
                   </span>
                 </button>
               ) : (
-                <span className="text-sm text-gray-600">0 points</span>
+                <span className="text-sm text-gray-600"><Trans>0 points</Trans></span>
               )}
               {/* Author CTA — hidden in embed and live session modes, and on a story bound to a chat card (P1632) */}
               <AddPointToStoryButton story={story} isAuthor={!isEmbed && !hideActions && isAuthor} />
@@ -532,17 +490,17 @@ export function StoryCardWithLinks({
                   <ShareButton
                     type="story"
                     id={story.id}
-                    title={`${author.name}'s story`}
+                    title={t`${author.name}'s story`}
                     description={story.text.slice(0, 100)}
                   />
                 )}
                 {/* External link - always in embed (need escape hatch), feed only otherwise */}
-                {(isEmbed || (!isDetailView && !disableNavigation)) && (
-                  <MobileTooltip content="Open story">
+                {(isEmbed || cardOpens) && (
+                  <MobileTooltip content={t`Open story`}>
                     <button
                       onClick={() => embedNavigate(`/story/${story.id}`)}
                       className="min-w-11 min-h-11 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors"
-                      aria-label="Open story"
+                      aria-label={t`Open story`}
                     >
                       <ExternalLink className="w-4 h-4" />
                     </button>
@@ -619,6 +577,8 @@ export function StoryCardWithLinks({
         </>
       )}
     </div>
+    <TranslateLine by={translated} here={cardOpens} />
+    </>
   );
 }
 
@@ -655,6 +615,7 @@ function QuotedPoint({
   // P847: Wire onClear once at page level. Do not instantiate a per-row guard.
   onClear?: () => void;
 }) {
+  useLanguage();
   const { isEmbed, embedNavigate } = useEmbedNavigation();
   const { isAgentAccountId, isLoading: identityPending } = useAgentAccountIds();
   const isAgent = isAgentAccountId(authorId);
@@ -802,13 +763,13 @@ function QuotedPoint({
                     className="flex items-center gap-1 text-sm text-gray-600 hover:text-blue-600 transition-colors"
                   >
                     <span aria-hidden="true">▶</span>
-                    <span>{viewerStoryCount} {viewerStoryCount === 1 ? 'story' : 'stories'}</span>
+                    <span>{countStories(viewerStoryCount)}</span>
                   </button>
                   <StartStoryButton
                     press={pointPress(point.id, 'story_card')}
                     className="px-2 py-1 text-xs font-medium text-white bg-blue-600 rounded-full hover:bg-blue-700 transition-colors whitespace-nowrap"
                   >
-                    + Add a story
+                    <Trans>+ Add a story</Trans>
                   </StartStoryButton>
                 </div>
               )}

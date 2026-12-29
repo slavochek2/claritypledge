@@ -4,6 +4,9 @@
  * session exists in localStorage. Gives the user a clear path to rejoin or end
  * the stale session.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 
@@ -37,6 +40,7 @@ export function RejoinPrompt({
   onEndSession,
   isRejoining,
 }: RejoinPromptProps) {
+  useLanguage();
   const [confirmingEnd, setConfirmingEnd] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -66,19 +70,19 @@ export function RejoinPrompt({
       tabIndex={-1}
       className="max-w-md mx-auto p-6 rounded-lg border border-border bg-card shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
       role="region"
-      aria-label="Active session detected"
+      aria-label={t`Active session detected`}
     >
       <div className="space-y-4 text-center">
         {/* Heading */}
         <h3 className="text-lg font-semibold">
-          Your session is still running
+          <Trans>Your session is still running</Trans>
         </h3>
 
         {/* Partner name + session code */}
         <div className="space-y-1">
           {partnerName && (
             <p className="text-sm text-foreground">
-              In session with {partnerName}
+              <Trans>In session with {partnerName}</Trans>
             </p>
           )}
           <p className="text-sm text-muted-foreground font-mono">
@@ -89,7 +93,7 @@ export function RejoinPrompt({
         {/* Guest variant: show the name they'll rejoin as */}
         {guestDisplayName && (
           <p className="text-sm text-muted-foreground">
-            Rejoin as {guestDisplayName}
+            <Trans>Rejoin as {guestDisplayName}</Trans>
           </p>
         )}
 
@@ -100,7 +104,7 @@ export function RejoinPrompt({
           className="w-full h-12 text-base"
           size="lg"
         >
-          {isRejoining ? 'Rejoining...' : 'Rejoin Session'}
+          {isRejoining ? t`Rejoining...` : t`Rejoin Session`}
         </Button>
 
         {/* Destructive action: End Session (two-click confirmation) */}
@@ -108,9 +112,9 @@ export function RejoinPrompt({
           onClick={handleEndClick}
           disabled={isRejoining}
           className="text-sm text-destructive hover:text-destructive/80 transition-colors disabled:opacity-50"
-          aria-label={confirmingEnd ? 'Confirm end session' : 'End session'}
+          aria-label={confirmingEnd ? t`Confirm end session` : t`End session`}
         >
-          {confirmingEnd ? 'Are you sure? Click to confirm' : 'End Session'}
+          {confirmingEnd ? t`Are you sure? Click to confirm` : t`End Session`}
         </button>
       </div>
     </div>

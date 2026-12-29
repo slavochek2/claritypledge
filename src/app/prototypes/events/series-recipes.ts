@@ -9,6 +9,8 @@
  * Deliberately NOT a step engine: no editor, no per-event overrides, no new step types. A third
  * series (the sales mastermind) adds one entry here, and one condition only if it needs one.
  */
+import { copyOf } from '@/i18n/copy';
+import { plural, t } from '@lingui/core/macro';
 import type { Event } from '@/app/types';
 import type { PersonalAsk } from '@/app/data/event-close-service';
 import { ALL_STEPS, type PlanStep } from './prep/prep-steps';
@@ -48,7 +50,7 @@ export interface SeriesRecipe {
   };
   /** The thank-you's invitation to the series' next event, and what the series' past guests are called.
    *  null = no next-event offer on the thank-you (a hike: often there is no next one, founder 2026-10-23). */
-  next: { heading: string; seriesPeople: string } | null;
+  next: { heading: string; seriesLine: (count: number) => string } | null;
   /** The community ask ("Join … as member"). `named`: headed with the group's own name and offered only to someone
    *  who finished the learning (otherwise the thank-you's learning link stands in), with "Review group terms" →
    *  "Accept and join" / a "Not now" text link. Clarity Night keeps its wording (`named: false`). */
@@ -118,17 +120,17 @@ export interface SeriesRecipe {
 }
 
 /** Today's close and preparation, word for word. */
-export const CLARITY_NIGHT_RECIPE: SeriesRecipe = {
+export const CLARITY_NIGHT_RECIPE: SeriesRecipe = copyOf(() => ({
   close: ['score', 'topics', 'positions', 'stance', 'improve', 'appreciate', 'asks'],
   appreciate: {
-    question: "What did you like about today's event?",
-    consent: 'You may quote me by name to invite new people to future events.',
-    placeholder: 'Your experience in 2-3 sentences. Who do you think should come to our future events, and why?',
+    question: t`What did you like about today's event?`,
+    consent: t`You may quote me by name to invite new people to future events.`,
+    placeholder: t`Your experience in 2-3 sentences. Who do you think should come to our future events, and why?`,
   },
   closeIntro: true,
   cmpOneStep: false,
-  roomClose: { title: 'Thanks for coming', body: 'The evening has ended. Two minutes to tell us how it went?' },
-  next: { heading: 'Join the next Clarity Night', seriesPeople: 'to Clarity Nights' },
+  roomClose: { title: t`Thanks for coming`, body: t`The evening has ended. Two minutes to tell us how it went?` },
+  next: { heading: t`Join the next Clarity Night`, seriesLine: (count: number) => plural(count, { one: '# person has come to Clarity Nights so far', other: '# people have come to Clarity Nights so far' }) },
   joinOffer: { named: false },
   afterChatCaption: null,
   smartOffers: false,
@@ -139,26 +141,26 @@ export const CLARITY_NIGHT_RECIPE: SeriesRecipe = {
     rounds: true,
     feedbackAlwaysOpen: false,
     principleQuestion: {
-      room: 'Do you want to try this principle with the people at this event?',
-      prepare: 'Do you want to follow this principle with the attendees at the event?',
+      room: t`Do you want to try this principle with the people at this event?`,
+      prepare: t`Do you want to follow this principle with the attendees at the event?`,
     },
     steps: null,
-    principleKicker: 'A commitment for this conversation',
+    principleKicker: t`A commitment for this conversation`,
     transcribe: true,
     backToEvent: false,
   },
-};
+}));
 
-export const SOCIAL_HIKE_RECIPE: SeriesRecipe = {
+export const SOCIAL_HIKE_RECIPE: SeriesRecipe = copyOf(() => ({
   // No topic vote after a hike. The CMP re-check only appears for someone who prepared.
   close: ['score', 'positions', 'stance', 'improve', 'appreciate', 'asks'],
   // Founder 2026-10-23: a recommendation, one helper line. Founder 2026-10-30: no box — writing it is the consent.
   appreciate: {
     // Founder UAT round 5: the question asks for openness to share, and stands alone (no helper line).
-    question: 'Are you open to sharing a recommendation for future hikers?',
-    consentLine: 'By sharing, you agree we may publish your words with your name on the series page.',
-    placeholder: 'What would you tell someone joining their first hike?',
-    stepName: 'Recommend',
+    question: t`Are you open to sharing a recommendation for future hikers?`,
+    consentLine: t`By sharing, you agree we may publish your words with your name on the series page.`,
+    placeholder: t`What would you tell someone joining their first hike?`,
+    stepName: t`Recommend`,
     optional: true,
   },
   // UAT 2026-10-23: the room's card IS the feedback intro (one entry, one time estimate); the close starts at the score.
@@ -167,14 +169,14 @@ export const SOCIAL_HIKE_RECIPE: SeriesRecipe = {
   // Founder 2026-10-23: just the button, "Takes 2 minutes" small under it; no "We need your feedback".
   // Visual review round 5 (F): a question above the lone button, so the step is not a button under its own name.
   // Round 6 (B): the button says what it does ("Start now"), not the step's name; finished, the card just says so.
-  roomClose: { title: null, body: 'Takes 2 minutes', heading: 'How was the hike?', cta: 'Start now', finished: 'Thanks, your feedback is in.' },
+  roomClose: { title: null, body: t`Takes 2 minutes`, heading: t`How was the hike?`, cta: t`Start now`, finished: t`Thanks, your feedback is in.` },
   // Founder 2026-10-23: no next-hike offer on the thank-you (often there is no next hike).
   next: null,
   joinOffer: { named: true },
   // Founder 2026-10-26 (round 9).
-  scoreStepName: 'How was the hike for you?',
+  scoreStepName: t`How was the hike for you?`,
   // Founder 2026-10-26 (round 9): two lines.
-  afterChatCaption: 'Share photos from this hike\nGet info about the next one',
+  afterChatCaption: t`Share photos from this hike\nGet info about the next one`,
   smartOffers: true,
   // P1675: a hike asks when the person will do the short introduction, how they are coming and how they would help, before the seat.
   registration: 'hike',
@@ -187,21 +189,21 @@ export const SOCIAL_HIKE_RECIPE: SeriesRecipe = {
     optional: true,
     keepFinished: true,
     offer: {
-      start: (community) => `Learn about ${community ?? 'this community'}`,
-      resume: (community) => `Continue learning about ${community ?? 'the community'}`,
+      start: (community) => (community != null ? t`Learn about ${community}` : t`Learn about this community`),
+      resume: (community) => (community != null ? t`Continue learning about ${community}` : t`Continue learning about the community`),
     },
     // Founder round 3 (2026-10-23): learning language throughout, never "preparing".
     words: {
       // Visual review round 5: one heading on the plan, naming the community (the header no longer repeats it).
-      planTitle: (community) => `Get to know ${community ?? 'the community'}`,
-      endTitle: (community) => `Thanks for taking the time to learn about ${community ?? 'the community'}`,
+      planTitle: (community) => (community != null ? t`Get to know ${community}` : t`Get to know the community`),
+      endTitle: (community) => (community != null ? t`Thanks for taking the time to learn about ${community}` : t`Thanks for taking the time to learn about the community`),
       // Round 6 (F, decision 44): no community name in it, so nothing waits on the name and nothing shows a fallback.
       roomEnd: {
-        title: "You've learned the clarity principle",
-        nextOptIn: 'Next: decide whether to try the principle on this hike.',
-        nextFeedback: 'Next: tell us how the hike went (2 minutes).',
-        toOptIn: 'Continue',
-        toFeedback: 'Continue',
+        title: t`You've learned the clarity principle`,
+        nextOptIn: t`Next: decide whether to try the principle on this hike.`,
+        nextFeedback: t`Next: tell us how the hike went (2 minutes).`,
+        toOptIn: t`Continue`,
+        toFeedback: t`Continue`,
       },
     },
   },
@@ -212,16 +214,16 @@ export const SOCIAL_HIKE_RECIPE: SeriesRecipe = {
     rounds: false,
     feedbackAlwaysOpen: true,
     principleQuestion: {
-      room: 'Do you want to try this principle with the people on this hike?',
-      prepare: 'Do you want to follow this principle with the people on this hike?',
+      room: t`Do you want to try this principle with the people on this hike?`,
+      prepare: t`Do you want to follow this principle with the people on this hike?`,
     },
     // Founder 2026-10-26: "Learn the principle" (no "(optional)"), "Decide" (was "Opt in"), "Give feedback".
-    steps: { learn: 'Learn the principle', principle: 'Decide', close: 'Share feedback' },
-    principleKicker: 'A commitment for this hike',
+    steps: { learn: t`Learn the principle`, principle: t`Decide`, close: t`Share feedback` },
+    principleKicker: t`A commitment for this hike`,
     transcribe: false,
     backToEvent: true,
   },
-};
+}));
 
 /**
  * P1529: the sales mastermind. Preparation is the learning, optional at the room's door so nobody without a
@@ -231,13 +233,13 @@ export const SOCIAL_HIKE_RECIPE: SeriesRecipe = {
  * (`appreciate`, the server derives consent by series, so the box is right here) and the personal asks. Registration asks its
  * questions before the seat (D16).
  */
-export const SALES_MASTERMIND_RECIPE: SeriesRecipe = {
+export const SALES_MASTERMIND_RECIPE: SeriesRecipe = copyOf(() => ({
   ...CLARITY_NIGHT_RECIPE,
   // No topic vote, as after a hike. [FOUNDER DECISION: copy and steps, proposed]
   close: ['score', 'positions', 'stance', 'improve', 'appreciate', 'asks'],
   closeIntro: false,
   cmpOneStep: true,
-  roomClose: { title: null, body: 'Takes 2 minutes', heading: 'How was the evening?', cta: 'Start now', finished: 'Thanks, your feedback is in.' },
+  roomClose: { title: null, body: t`Takes 2 minutes`, heading: t`How was the evening?`, cta: t`Start now`, finished: t`Thanks, your feedback is in.` },
   // The thank-you's next-event invitation is Clarity Night's ("Join the next Clarity Night"): not offered here.
   next: null,
   // statedMinutes is reset on purpose: the spread would inherit Clarity Night's 15, and the mastermind says its own role minutes.
@@ -245,10 +247,10 @@ export const SALES_MASTERMIND_RECIPE: SeriesRecipe = {
   // Founder UAT round 1: "Learn and prepare" stays in the room's step bar for everyone, done or not, as on the hikes (their pattern).
   // P1718 (founder 2026-11-24): the last step is "Review" here. With Ready back and the Canvas made at the evening the
   // bar holds six steps, and "Feedback" ran ~5px past it on a 320/375 phone; "Review" fits. Clarity Night keeps "Feedback".
-  room: { ...CLARITY_NIGHT_RECIPE.room, readiness: true, feedbackAnytime: true, steps: { learn: 'Learn and prepare', principle: 'Principle', close: 'Review' } },
+  room: { ...CLARITY_NIGHT_RECIPE.room, readiness: true, feedbackAnytime: true, steps: { learn: t`Learn and prepare`, principle: t`Principle`, close: t`Review` } },
   registration: 'mastermind',
   mastermind: true,
-};
+}));
 
 export const EVENT_FLOWS = ['clarity-night', 'social-hike', 'sales-mastermind'] as const;
 export type EventFlow = (typeof EVENT_FLOWS)[number];

@@ -3,6 +3,9 @@
  * @description P1512: the in-place editor under a message you wrote. Enter saves on a desktop pointer, Escape
  * cancels; a touch keyboard keeps Enter for the new line.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Button } from '@/components/ui/button';
 import { hasFinePointer } from './chat-hooks';
 import { PRIMARY_CLASS } from './chat-kit';
@@ -37,6 +40,7 @@ function stepHistory(h: { states: string[]; at: number }, kind: string, words: s
 }
 
 export function EditBox({ draft, saving, error, onChange, onSave, onCancel }: EditBoxProps) {
+  useLanguage();
   const selection = useRef<{ start: number; end: number } | undefined>(undefined);
   const keep = (el: HTMLTextAreaElement) => { selection.current = { start: el.selectionStart, end: el.selectionEnd }; };
   // Undo and Redo step through the states this box has held, tags included (the browser keeps only the words)
@@ -70,7 +74,7 @@ export function EditBox({ draft, saving, error, onChange, onSave, onCancel }: Ed
         // a change event alone is what some tools send. One browser event is handled once.
         onChange={(e) => typed(e.currentTarget, e.nativeEvent)}
         onInput={(e) => typed(e.currentTarget, e.nativeEvent)}
-        aria-label="Edit message"
+        aria-label={t`Edit message`}
         rows={2}
         autoFocus
         onKeyDown={(e) => {
@@ -88,10 +92,10 @@ export function EditBox({ draft, saving, error, onChange, onSave, onCancel }: Ed
       {error && <p role="alert" className="mt-1 text-xs text-red-700">{error}</p>}
       <div className="mt-1 flex gap-2">
         <Button variant="outline" className="min-h-10" onClick={onCancel}>
-          Cancel
+          <Trans>Cancel</Trans>
         </Button>
         <Button className={PRIMARY_CLASS} disabled={saving} onClick={onSave}>
-          Save
+          <Trans>Save</Trans>
         </Button>
       </div>
     </div>

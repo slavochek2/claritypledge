@@ -26,4 +26,3 @@ export function PartnerCommitmentCard({
 }
 
 /** The standard 10-minute commitment text */
-export const PARTNER_COMMITMENT_TEXT = `For the next 10 minutes, I commit to genuinely trying to understand your perspective—not to agree with it, but to understand it as you mean it—before sharing my own.`;

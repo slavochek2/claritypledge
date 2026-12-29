@@ -15,6 +15,9 @@
  * Presentational/pure — all values come from props. No new conceptual copy.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Ear } from 'lucide-react';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 
@@ -69,14 +72,15 @@ export function LetterRevealNumeric({
   readerHasPledged = false,
   compact = false,
 }: LetterRevealNumericProps) {
+  useLanguage();
   // Plain-language framing (reuses existing over/under/calibrated logic).
   let framing: string;
   if (gap === 0) {
-    framing = `You and ${authorName} are calibrated.`;
+    framing = t`You and ${authorName} are calibrated.`;
   } else if (authorRating < readerRating) {
-    framing = `${authorName} thinks you understand less than you think.`;
+    framing = t`${authorName} thinks you understand less than you think.`;
   } else {
-    framing = `${authorName} thinks you understand more than you think.`;
+    framing = t`${authorName} thinks you understand more than you think.`;
   }
 
   const readerPct = valueToPct(readerRating);
@@ -106,7 +110,7 @@ export function LetterRevealNumeric({
           {/* Header — this reveal IS the listening calibration. Blue ear marker. */}
           <p className="flex items-center justify-center gap-1.5 text-xs uppercase tracking-widest text-[#1A1A1A]/40 text-center">
             <Ear className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
-            Listening calibration
+            <Trans>Listening calibration</Trans>
           </p>
 
           {/* Framing line — single muted sentence, plain language */}
@@ -123,7 +127,7 @@ export function LetterRevealNumeric({
         className="relative w-full pt-10 pb-3"
         style={{ paddingLeft: MARKER_INSET, paddingRight: MARKER_INSET }}
         role="img"
-        aria-label={`Understanding scale 0 to 10. You: ${readerRating}. ${authorName}: ${authorRating}. Gap of ${gap}.`}
+        aria-label={t`Understanding scale 0 to 10. You: ${readerRating}. ${authorName}: ${authorRating}. Gap of ${gap}.`}
       >
         {/* Track — markers + labels are absolutely positioned relative to THIS element,
             so top-1/2 lands on the track's center line. */}
@@ -170,7 +174,7 @@ export function LetterRevealNumeric({
             style={{ left: `${readerPct}%` }}
           >
             <GravatarAvatar
-              name="You"
+              name={t`You`}
               photoUrl={readerPhotoUrl}
               avatarColor={readerAvatarColor}
               isPledger={readerHasPledged}
@@ -178,7 +182,7 @@ export function LetterRevealNumeric({
               className="!w-6 !h-6 !text-[10px]"
             />
             <span className="text-sm font-bold text-blue-600 tabular-nums leading-none">
-              You {readerRating}
+              <Trans>You {readerRating}</Trans>
             </span>
           </div>
 
@@ -211,8 +215,8 @@ export function LetterRevealNumeric({
             comprehension-rating-card keeps the longer form for the rating UI
             itself; the reveal context can lean on the shorter summary form. */}
         <div className="flex justify-between items-start mt-16 gap-2 text-[11px] text-[#1A1A1A]/40 leading-tight">
-          <span>Not at all</span>
-          <span className="text-right">Complete understanding</span>
+          <span><Trans>Not at all</Trans></span>
+          <span className="text-right"><Trans>Complete understanding</Trans></span>
         </div>
       </div>
     </div>

@@ -8,6 +8,7 @@
  * is chosen it is disabled and a hint says why (founder decision 2026-12-09 — a button that appears from nowhere
  * reads as a glitch; a disabled one with its reason is clearer, overriding P955's no-dead-disabled for this form).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -35,6 +36,7 @@ const PRIMARY = 'min-h-10 bg-blue-600 text-white hover:bg-blue-700';
 const SECONDARY = 'min-h-10 border-blue-600 text-blue-700 hover:bg-blue-50';
 
 export function ReportDialog({ open, onOpenChange, onCloseAutoFocus, kind, itemId, onBlock }: ReportDialogProps) {
+  useLanguage();
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);

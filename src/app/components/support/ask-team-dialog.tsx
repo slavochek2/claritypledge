@@ -1,4 +1,8 @@
 /** P1555: "Ask the team". Opens at once, makes no AI call, and never loses the text. */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -20,14 +24,15 @@ async function sendOnce(clientId: string, text: string): Promise<SendResult> {
   return result;
 }
 
-const PROBLEM: Partial<Record<Phase, string>> = {
-  empty: 'Write your message first.',
-  capped: 'Your message was not sent: today’s limit for messages to the team is reached. Your text is still here. Please copy it and send it by email to',
-  failed: 'Your message was not sent. Your text is still here. Try again, or copy it and send it by email to',
-};
+const PROBLEM: Partial<Record<Phase, string>> = copyOf(() => ({
+  empty: t`Write your message first.`,
+  capped: t`Your message was not sent: today’s limit for messages to the team is reached. Your text is still here. Please copy it and send it by email to`,
+  failed: t`Your message was not sent. Your text is still here. Try again, or copy it and send it by email to`,
+}));
 
 /** Mounted only while open, so each opening is a new message with its own id. */
 export function AskTeamDialog({ prefill, answerTo, onClose, onSent }: { prefill: string; answerTo: string | null; onClose: () => void; onSent: () => void }) {
+  useLanguage();
   const [text, setText] = useState(prefill);
   const [phase, setPhase] = useState<Phase>('editing');
   const clientId = useRef(crypto.randomUUID());
@@ -47,13 +52,15 @@ export function AskTeamDialog({ prefill, answerTo, onClose, onSent }: { prefill:
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy.current) onClose(); }}>
       <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto">
-        <DialogTitle>Ask the team</DialogTitle>
+        <DialogTitle><Trans>Ask the team</Trans></DialogTitle>
         <DialogDescription>
-          This goes to the ClarityPledge team by email. {answerTo ? `Their answer will come to ${answerTo}.` : 'Their answer will come to your account’s email address.'}
+          {answerTo
+            ? t`This goes to the ClarityPledge team by email. Their answer will come to ${answerTo}.`
+            : t`This goes to the ClarityPledge team by email. Their answer will come to your account’s email address.`}
         </DialogDescription>
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <Textarea
-            aria-label="Your message to the team"
+            aria-label={t`Your message to the team`}
             value={text}
             maxLength={MAX_SEND_CHARS}
             rows={7}
@@ -66,7 +73,7 @@ export function AskTeamDialog({ prefill, answerTo, onClose, onSent }: { prefill:
               {PROBLEM[phase]}{phase !== 'empty' && <> <a className="whitespace-nowrap font-medium text-blue-700 underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</>}
             </p>
           )}
-          <Button type="submit" size="lg" aria-disabled={phase === 'sending'}>{phase === 'sending' ? 'Sending…' : 'Send'}</Button>
+          <Button type="submit" size="lg" aria-disabled={phase === 'sending'}>{phase === 'sending' ? t`Sending…` : t`Send`}</Button>
         </form>
       </DialogContent>
     </Dialog>

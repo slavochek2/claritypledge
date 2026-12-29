@@ -4,6 +4,7 @@
  * Copy text, Report (on another person's message), Edit, Delete (the reactions strip sits above it, drawn by PopMenu). Each item shows only where it did before: no Clarify in the mirror itself or on the mirror's replies,
  * no Forward or Clarify on private items or voice notes, Edit and Delete only on your own words. The hover bar carries only Clarify and ⋯ (MessageToolbar).
  */
+import { t } from '@lingui/core/macro';
 import { Copy, Flag, Forward, MessageSquareText, Pencil, Reply, Trash2 } from 'lucide-react';
 import type { ChatMessage } from '@/app/data/chat-service';
 import type { MenuItem } from './chat-kit';
@@ -41,17 +42,17 @@ function pushActionItems(c: MenuContext, server: NonNullable<MenuContext['server
   const noCopy = c.noCopy ?? (c.ownerOnly || c.voiceNote);
   if (!c.agent && actions.onClarify && (c.clarifiable ?? rowClarifiable(server, c.mirrorChat?.conversationId, c.mine, noCopy, actions.getLoaded))) {
     const clarify = actions.onClarify;
-    items.push({ key: 'clarify', label: 'Clarify', Icon: ClarifyMenuIcon, onSelect: () => clarify(server) });
+    items.push({ key: 'clarify', label: t`Clarify`, Icon: ClarifyMenuIcon, onSelect: () => clarify(server) });
   }
-  items.push({ key: 'reply', label: 'Reply', Icon: Reply, onSelect: () => actions.onReply(server) });
+  items.push({ key: 'reply', label: t`Reply`, Icon: Reply, onSelect: () => actions.onReply(server) });
   if (!c.agent && actions.onThread && !server.threadRootId && !c.ownerOnly) {
     const open = actions.onThread;
-    items.push({ key: 'thread', label: 'Reply in thread', Icon: MessageSquareText, onSelect: () => open(server) });
+    items.push({ key: 'thread', label: t`Reply in thread`, Icon: MessageSquareText, onSelect: () => open(server) });
   }
   const privatePoint = server.attachmentKind === 'point' && isKnownPrivatePoint(server.attachmentId); // P1631: a private point is never forwarded
   // P1631: a whole-chat Clarify root holds no words of anyone's; a forward of it would arrive in another chat as a removed message
   const chatScopeRoot = server.forwardSnapshot?.scope === 'chat' || server.forwardSnapshot?.scope === 'recording';
-  if (!c.agent && !noCopy && !privatePoint && !chatScopeRoot) items.push({ key: 'forward', label: 'Forward', Icon: Forward, onSelect: () => actions.onForward(server) });
+  if (!c.agent && !noCopy && !privatePoint && !chatScopeRoot) items.push({ key: 'forward', label: t`Forward`, Icon: Forward, onSelect: () => actions.onForward(server) });
 }
 
 export function buildMenuItems(c: MenuContext): MenuItem[] {
@@ -62,7 +63,7 @@ export function buildMenuItems(c: MenuContext): MenuItem[] {
   if (!server || !c.live || c.privateHere) return items;
   pushActionItems(c, server, items);
   const text = copyableText(server);
-  if (text !== null) items.push({ key: 'copy', label: 'Copy text', Icon: Copy, onSelect: () => void copyMessageText(text) });
+  if (text !== null) items.push({ key: 'copy', label: t`Copy text`, Icon: Copy, onSelect: () => void copyMessageText(text) });
   // P1763: Report sits after Copy, on another person's message (or an agent's post). Never on a system line, one's own
   // words, or a row of the viewer's own mirror.
   const inOwnMirror = !!c.mirrorChat && server.conversationId === c.mirrorChat.conversationId;
@@ -71,8 +72,8 @@ export function buildMenuItems(c: MenuContext): MenuItem[] {
     items.push({ key: 'report', label: REPORT_MENU_LABEL, Icon: Flag, onSelect: () => report(server) });
   }
   if (c.mine && !c.agent) {
-    if (!c.voiceNote) items.push({ key: 'edit', label: 'Edit', Icon: Pencil, onSelect: () => c.startEdit(server.body ?? '') });
-    items.push({ key: 'delete', label: 'Delete', Icon: Trash2, onSelect: () => actions.onDelete(server), danger: true });
+    if (!c.voiceNote) items.push({ key: 'edit', label: t`Edit`, Icon: Pencil, onSelect: () => c.startEdit(server.body ?? '') });
+    items.push({ key: 'delete', label: t`Delete`, Icon: Trash2, onSelect: () => actions.onDelete(server), danger: true });
   }
   return items;
 }

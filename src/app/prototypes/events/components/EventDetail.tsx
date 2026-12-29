@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
@@ -22,7 +25,7 @@ import {
   RefreshCw,
   UserMinus,
 } from 'lucide-react';
-import { EventLocationRow, eventLocationState, ONLINE_LINK_AFTER_REGISTER, ONLINE_LINK_AFTER_REGISTER_SHORT } from './EventLocationRow';
+import { EventLocationRow, eventLocationState, ONLINE_COPY } from './EventLocationRow';
 import { JUST_REGISTERED, registrationLanding } from '../registration-landing';
 import { safeRedirectOrNull } from '@/auth/redirect-allowlist';
 import { MobileTooltip } from '@/app/components/shared/mobile-tooltip';
@@ -105,7 +108,14 @@ const ROOM_JOIN_WINDOW_MS = 60 * 60 * 1000;
 
 /** P1700: shown in place of the Register / waiting-list action to a person the host removed. */
 
+/** "Participants (3/20)", or without the limit when the event has none. */
+function ParticipantsHeading({ count, max }: { count: number; max: number | null | undefined }) {
+  useLanguage();
+  return max ? <Trans>Participants ({count}/{max})</Trans> : <Trans>Participants ({count})</Trans>;
+}
+
 export function EventDetail() {
+  useLanguage();
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -429,7 +439,7 @@ export function EventDetail() {
       if (!img.closest('[data-description-html]') || img.closest('a, button')) return;
       img.tabIndex = 0;
       img.setAttribute('role', 'button');
-      img.setAttribute('aria-label', `View image full size${img.alt ? `: ${img.alt}` : ''}`);
+      img.setAttribute('aria-label', img.alt ? t`View image full size: ${img.alt}` : t`View image full size`);
     });
   }, [descriptionEl, descriptionHtml, seriesContent]);
   const hikeDescriptionParts = useMemo(() => splitAfterRouteSection(descriptionHtml), [descriptionHtml]);
@@ -491,7 +501,7 @@ export function EventDetail() {
   const registration = useRegistrationStep({
     onClosed: () => {
       void checkRemovedAfterRefusal().then(v => {
-        if (!v) toast.error(registrationFull ? "Couldn't join the waiting list. Please try again." : "Couldn't register you. Please try again.");
+        if (!v) toast.error(registrationFull ? t`Couldn't join the waiting list. Please try again.` : t`Couldn't register you. Please try again.`);
       });
     },
     event: event ? { id: event.id, slug: event.slug } : null,
@@ -520,7 +530,7 @@ export function EventDetail() {
     listedAnswers: registration.meetingEntry,
     onRegistered: landRegistered,
     onRefused: showRefusal,
-    onClosed: () => { void checkRemovedAfterRefusal().then(v => { if (!v) toast.error("Couldn't register you. Please try again."); }); },
+    onClosed: () => { void checkRemovedAfterRefusal().then(v => { if (!v) toast.error(t`Couldn't register you. Please try again.`); }); },
     onSessionLost: () => { if (event) signInAgain(event.slug, 'rsvp', eventReturnTo); },
     onSignIn: () => {
       const returnTo = safeRedirectOrNull(searchParams.get('returnTo'));
@@ -543,10 +553,10 @@ export function EventDetail() {
       <div className="min-h-screen bg-background flex items-center justify-center">
         <MissingNoIndex kind="event" id={slug} />
         <div className="text-center">
-          <h1 className="text-2xl font-bold mb-2">Event Not Found</h1>
-          <p className="text-muted-foreground mb-4">This event doesn't exist or has been removed.</p>
+          <h1 className="text-2xl font-bold mb-2"><Trans>Event Not Found</Trans></h1>
+          <p className="text-muted-foreground mb-4"><Trans>This event doesn't exist or has been removed.</Trans></p>
           <Link to="/events">
-            <Button variant="outline">Back to Events</Button>
+            <Button variant="outline"><Trans>Back to Events</Trans></Button>
           </Link>
         </div>
       </div>
@@ -596,7 +606,7 @@ export function EventDetail() {
   // from the absolute instant `eventDate`, so it is correct in every viewer's zone
   // with no timezone arithmetic — `event.timezone` is display-only.
   const roomRowLabel =
-    !isPast && Date.now() >= eventDate.getTime() - ROOM_JOIN_WINDOW_MS ? 'Join now' : 'Event Room';
+    !isPast && Date.now() >= eventDate.getTime() - ROOM_JOIN_WINDOW_MS ? t`Join now` : t`Event Room`;
   const isFull = fullState.full;
 
   const askForm = () => (asksMeeting ? void meeting.ask() : registrationKind === 'hike' ? registration.askHike() : registration.ask());
@@ -625,7 +635,7 @@ export function EventDetail() {
       // P1700: the host closed this person's registration; the page now shows its notice instead of an error.
     } else {
       // P1369: a request that never got through, or an unknown refusal.
-      toast.error(writeFailureMessage(null, 'Couldn\'t sign you up. Please try again.', sentAt));
+      toast.error(writeFailureMessage(null, t`Couldn't sign you up. Please try again.`, sentAt));
     }
   };
   /** P1927: a one-tap event that is full: the tap joins the waiting list (no answers). A free place registers instead. */
@@ -652,7 +662,7 @@ export function EventDetail() {
     if (!event || isPast) return;
     if (profilePending) return; // P1819: signed in, profile not read yet: never the signed-out path
     if (isLoggedIn && !user) { // P1819 review: the profile read failed; sign-up would only bounce them back here
-      toast.error("Couldn't load your profile. Please reload the page and try again.");
+      toast.error(t`Couldn't load your profile. Please reload the page and try again.`);
       return;
     }
     analytics.track('event_rsvp_initiated', { event_id: event.id, event_type: eventTypeOf(event), trigger });
@@ -704,7 +714,7 @@ export function EventDetail() {
       toast.error(NEEDS_INTERNET_MESSAGE);
     } else {
       // P1441: a cancel that removed no row is a failure too — never close the dialog silently.
-      toast.error('Couldn\'t cancel your seat. Please try again.');
+      toast.error(t`Couldn't cancel your seat. Please try again.`);
     }
     setShowCancelRsvpDialog(false);
   };
@@ -748,7 +758,7 @@ export function EventDetail() {
     setIsActionLoading(false);
     setShowCancelEventDialog(false);
     if (success) {
-      toast.success('Event cancelled');
+      toast.success(t`Event cancelled`);
       navigate('/events');
     }
   };
@@ -762,9 +772,9 @@ export function EventDetail() {
     setShowUncancelEventDialog(false);
     if (success) {
       setEvent({ ...event, status: 'upcoming' });
-      toast.success('Event is back on — attendees notified');
+      toast.success(t`Event is back on — attendees notified`);
     } else {
-      toast.error('Could not reinstate the event. Please try again.');
+      toast.error(t`Could not reinstate the event. Please try again.`);
     }
   };
 
@@ -815,8 +825,8 @@ export function EventDetail() {
     return (
       <>
         {renderRsvpButton(trigger)}
-        {showPlaces && <PlainPlacesLeftLine limit={event.maxAttendees ?? null} left={fullState.placesLeft} suffix={showLink ? ONLINE_LINK_AFTER_REGISTER_SHORT : undefined} className={`mt-1 text-center ${small} text-muted-foreground`} />}
-        {showLink && !showPlaces && <p className={`mt-1 text-center ${small} text-muted-foreground`} data-testid="online-link-after-register">{ONLINE_LINK_AFTER_REGISTER}</p>}
+        {showPlaces && <PlainPlacesLeftLine limit={event.maxAttendees ?? null} left={fullState.placesLeft} suffix={showLink ? ONLINE_COPY.linkAfterRegisterShort : undefined} className={`mt-1 text-center ${small} text-muted-foreground`} />}
+        {showLink && !showPlaces && <p className={`mt-1 text-center ${small} text-muted-foreground`} data-testid="online-link-after-register">{ONLINE_COPY.linkAfterRegister}</p>}
       </>
     );
   };
@@ -827,8 +837,8 @@ export function EventDetail() {
       <div className="flex items-center gap-3">
         <CheckCircle2 className="w-6 h-6 flex-shrink-0 text-green-600" />
         <div>
-          <p className="font-semibold text-green-800">You're going!</p>
-          <p className="text-sm text-green-700">See you there</p>
+          <p className="font-semibold text-green-800"><Trans>You're going!</Trans></p>
+          <p className="text-sm text-green-700"><Trans>See you there</Trans></p>
         </div>
       </div>
       {/* Founder 2026-10-04: right after registering is when people bring a friend — the same
@@ -837,7 +847,7 @@ export function EventDetail() {
         <EventShareRow
           title={event.title}
           url={shareUrl}
-          label="Bring a friend:"
+          label={t`Bring a friend:`}
           testId="rsvp-invite"
           className="mt-3 border-t border-green-200 pt-3"
         />
@@ -852,7 +862,7 @@ export function EventDetail() {
           className="min-h-10 whitespace-nowrap text-muted-foreground hover:text-red-600 hover:bg-white/50"
         >
           <X className="w-4 h-4 mr-1" />
-          Can't make it
+          <Trans>Can't make it</Trans>
         </Button>
       </div>
       )}
@@ -913,7 +923,7 @@ export function EventDetail() {
         {/* P76 / P1512: Back to the parent. FocusHeader renders it in the shell's top bar (signed in) and in
             place for signed-out visitors; it returns to where the reader came from, and only a cold arrival
             goes to /events. */}
-        <FocusHeader fallback="/events" parentName="Events" />
+        <FocusHeader fallback="/events" parentName={t`Events`} />
 
         {/* P1114 REVISED 2026-08-21: the row sits directly under the Back control,
             above the event card — the founder annotated "the menu should be here!"
@@ -958,7 +968,7 @@ export function EventDetail() {
         {roomRowVisible && (
           <div className="mb-6 flex w-full items-center justify-start gap-6 overflow-x-auto border-b border-border">
             <span className="inline-flex min-h-11 items-center whitespace-nowrap border-b-2 border-blue-500 px-1 pb-3 text-base font-medium text-foreground">
-              Details
+              <Trans>Details</Trans>
             </span>
             <Link
               to={`/events/${slug}/room`}
@@ -976,7 +986,7 @@ export function EventDetail() {
                 className="inline-flex min-h-11 items-center whitespace-nowrap border-b-2 border-transparent px-1 pb-3 text-base font-medium text-muted-foreground transition-colors hover:text-foreground"
                 data-testid="event-tab-host"
               >
-                Host
+                <Trans>Host</Trans>
               </Link>
             )}
           </div>
@@ -1007,11 +1017,11 @@ export function EventDetail() {
                   <div className="flex items-start gap-3">
                     <Ban className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
                     <div className="flex-1">
-                      <p className="font-semibold text-red-800">This event has been cancelled</p>
+                      <p className="font-semibold text-red-800"><Trans>This event has been cancelled</Trans></p>
                       <p className="text-sm text-red-600 mt-1">
                         {isHost
-                          ? 'You cancelled this event. Attendees have been notified.'
-                          : 'The organizer cancelled this event. We apologize for any inconvenience.'}
+                          ? t`You cancelled this event. Attendees have been notified.`
+                          : t`The organizer cancelled this event. We apologize for any inconvenience.`}
                       </p>
                       {/* hasEnded, not isPast — host affordance on a finished event. */}
                       {isHost && !hasEnded && (
@@ -1024,7 +1034,7 @@ export function EventDetail() {
                             className="gap-1.5 bg-white border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800"
                           >
                             <RefreshCw className="w-3.5 h-3.5" />
-                            Uncancel Event
+                            <Trans>Uncancel Event</Trans>
                           </Button>
                         </div>
                       )}
@@ -1039,7 +1049,7 @@ export function EventDetail() {
               {isHost && !hasEnded && !isCancelled && (
                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-blue-900">You're hosting this event</span>
+                    <span className="text-sm font-medium text-blue-900"><Trans>You're hosting this event</Trans></span>
                     <div className="flex flex-wrap gap-2">
                       <Button
                         variant="outline"
@@ -1048,7 +1058,7 @@ export function EventDetail() {
                         className="gap-1.5 bg-white"
                       >
                         <Pencil className="w-3.5 h-3.5" />
-                        Edit
+                        <Trans>Edit</Trans>
                       </Button>
                       <Button
                         variant="outline"
@@ -1058,7 +1068,7 @@ export function EventDetail() {
                         className="gap-1.5 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 bg-white"
                       >
                         <Ban className="w-3.5 h-3.5" />
-                        Cancel Event
+                        <Trans>Cancel Event</Trans>
                       </Button>
                       <Button
                         variant="outline"
@@ -1067,7 +1077,7 @@ export function EventDetail() {
                         className="gap-1.5 bg-white"
                       >
                         <Copy className="w-3.5 h-3.5" />
-                        Duplicate
+                        <Trans>Duplicate</Trans>
                       </Button>
                     </div>
                   </div>
@@ -1078,7 +1088,7 @@ export function EventDetail() {
               {isHost && hasEnded && (
                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-blue-900">You hosted this event</span>
+                    <span className="text-sm font-medium text-blue-900"><Trans>You hosted this event</Trans></span>
                     <Button
                       variant="outline"
                       size="sm"
@@ -1086,7 +1096,7 @@ export function EventDetail() {
                       className="gap-1.5 bg-white"
                     >
                       <Copy className="w-3.5 h-3.5" />
-                      Duplicate
+                      <Trans>Duplicate</Trans>
                     </Button>
                   </div>
                 </div>
@@ -1137,7 +1147,7 @@ export function EventDetail() {
                     className="gap-2 border-blue-500 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
                   >
                     <CalendarPlus className="w-4 h-4" />
-                    Add to Calendar
+                    <Trans>Add to Calendar</Trans>
                     <ChevronDown className="w-3 h-3" />
                   </Button>
                   {calendarMenuOpen && (
@@ -1155,7 +1165,7 @@ export function EventDetail() {
                           <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
                           <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
                         </svg>
-                        Google Calendar
+                        <Trans>Google Calendar</Trans>
                       </a>
                       <a
                         href={getOutlookUrl(calendarEventData)}
@@ -1172,7 +1182,7 @@ export function EventDetail() {
                           <path d="M22 8v8l-4-2.5V10.5L22 8z" fill="#1490DF"/>
                           <path d="M13 7h5v10h-5V7z" fill="#28A8EA"/>
                         </svg>
-                        Outlook.com
+                        <Trans>Outlook.com</Trans>
                       </a>
                       <a
                         href={getOffice365Url(calendarEventData)}
@@ -1188,7 +1198,7 @@ export function EventDetail() {
                           <rect x="1" y="13" width="10" height="10" fill="#00A4EF"/>
                           <rect x="13" y="13" width="10" height="10" fill="#FFB900"/>
                         </svg>
-                        Microsoft 365
+                        <Trans>Microsoft 365</Trans>
                       </a>
                       <button
                         onClick={() => {
@@ -1198,7 +1208,7 @@ export function EventDetail() {
                         className="flex items-center gap-3 px-4 py-3 hover:bg-muted transition-colors w-full text-left border-t border-border"
                       >
                         <Download className="w-5 h-5 text-muted-foreground" />
-                        Download .ics file
+                        <Trans>Download .ics file</Trans>
                       </button>
                     </div>
                   )}
@@ -1271,7 +1281,7 @@ export function EventDetail() {
                   className="event-description prose prose-sm max-w-none text-foreground/80 mb-6 pt-4 border-t border-border"
                 >
                   <div data-description-html dangerouslySetInnerHTML={{ __html: seriesDescriptionParts.before }} />
-                  <SeriesReviews reviews={seriesContent.reviews} heading="What people say" />
+                  <SeriesReviews reviews={seriesContent.reviews} heading={t`What people say`} />
                   {seriesDescriptionParts.after && <div data-description-html dangerouslySetInnerHTML={{ __html: seriesDescriptionParts.after }} />}
                 </div>
               ) : kindsInDescription ? (
@@ -1316,7 +1326,7 @@ export function EventDetail() {
                 <EventShareRow
                   title={event.title}
                   url={shareUrl}
-                  label="Share this event:"
+                  label={t`Share this event:`}
                   testId="event-share-bottom"
                   className="mb-6 border-t border-border pt-4"
                 />
@@ -1360,7 +1370,7 @@ export function EventDetail() {
           <div className="lg:w-96 lg:flex-shrink-0 space-y-6">
             {/* Organizer Card */}
             <div className="bg-card rounded-xl border border-border shadow-sm p-6">
-              <h2 className="font-semibold text-sm text-muted-foreground mb-4">Event Organizer</h2>
+              <h2 className="font-semibold text-sm text-muted-foreground mb-4"><Trans>Event Organizer</Trans></h2>
 
               <Link
                 to={profilePath(event.hostSlug)}
@@ -1393,7 +1403,7 @@ export function EventDetail() {
             {/* Participants Card */}
             <div className="bg-card rounded-xl border border-border shadow-sm p-6">
               <h2 className="font-semibold text-sm text-muted-foreground mb-4">
-                Participants ({(event.attendees ?? []).length}{event.maxAttendees ? `/${event.maxAttendees}` : ''})
+                <ParticipantsHeading count={(event.attendees ?? []).length} max={event.maxAttendees} />
               </h2>
               {/* P1386: host only — how many USB-C mics to bring, shown only when one is needed. */}
               {hostMicLine && (
@@ -1431,7 +1441,7 @@ export function EventDetail() {
                           {hostPrepMarks.has(attendee.profileId) && <PrepMarks marks={hostPrepMarks.get(attendee.profileId)} />}
                           {rating != null && (
                             <span className="whitespace-nowrap text-xs text-muted-foreground" data-testid="host-opt-in-rating">
-                              understood {rating}/10
+                              <Trans>understood {rating}/10</Trans>
                             </span>
                           )}
                           {canRemoveAttendee(attendee.profileId) && (
@@ -1466,7 +1476,7 @@ export function EventDetail() {
                         <p className="break-words [overflow-wrap:anywhere] px-1 text-xs text-muted-foreground" data-testid="host-meeting-answers">
                           {meetingHostLine(meetingRow)}
                           {safeLinkHref(meetingRow.linkedinUrl) && (
-                            <>{' · '}<a href={safeLinkHref(meetingRow.linkedinUrl)} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">LinkedIn</a></>
+                            <>{' · '}<a href={safeLinkHref(meetingRow.linkedinUrl)} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline"><Trans>LinkedIn</Trans></a></>
                           )}
                         </p>
                       </div>
@@ -1534,7 +1544,7 @@ export function EventDetail() {
       {!rsvpAffordanceHidden && !isRsvpd && !removed && !removalPending && (
         <div
           role="region"
-          aria-label="Event registration"
+          aria-label={t`Event registration`}
           className={`lg:hidden fixed left-0 right-0 z-50 bg-background border-t border-border shadow-sheet px-4 py-3 ${
             showUserMenu
               ? 'bottom-16'
@@ -1597,10 +1607,10 @@ export function EventDetail() {
       <ConfirmDialog
         open={showCancelRsvpDialog}
         onOpenChange={setShowCancelRsvpDialog}
-        title="Can't make it?"
-        description="You'll be removed from the guest list. You can always join again if spots are available."
-        confirmLabel="I can't go"
-        cancelLabel="I'm still going"
+        title={t`Can't make it?`}
+        description={t`You'll be removed from the guest list. You can always join again if spots are available.`}
+        confirmLabel={t`I can't go`}
+        cancelLabel={t`I'm still going`}
         variant="destructive"
         onConfirm={confirmCancelRsvp}
         isLoading={isActionLoading}
@@ -1623,10 +1633,10 @@ export function EventDetail() {
       <ConfirmDialog
         open={showCancelEventDialog}
         onOpenChange={setShowCancelEventDialog}
-        title="Cancel this event?"
-        description="All attendees will be notified and removed from the guest list. This action cannot be undone."
-        confirmLabel="Cancel Event"
-        cancelLabel="Keep Event"
+        title={t`Cancel this event?`}
+        description={t`All attendees will be notified and removed from the guest list. This action cannot be undone.`}
+        confirmLabel={t`Cancel Event`}
+        cancelLabel={t`Keep Event`}
         variant="destructive"
         onConfirm={confirmCancelEvent}
         isLoading={isActionLoading}
@@ -1636,10 +1646,10 @@ export function EventDetail() {
       <ConfirmDialog
         open={showUncancelEventDialog}
         onOpenChange={setShowUncancelEventDialog}
-        title="Reinstate this event?"
-        description="All attendees will receive a re-announcement email with the current event details."
-        confirmLabel="Yes, Uncancel"
-        cancelLabel="Keep Cancelled"
+        title={t`Reinstate this event?`}
+        description={t`All attendees will receive a re-announcement email with the current event details.`}
+        confirmLabel={t`Yes, Uncancel`}
+        cancelLabel={t`Keep Cancelled`}
         variant="default"
         onConfirm={confirmUncancelEvent}
         isLoading={isActionLoading}

@@ -3,6 +3,7 @@
  * @description P1711 D24: the full-window call. P1857: the call itself is room/RoomColumn, what opens over or beside it is
  * room/RoomSide; this file holds the window (focus, Escape, minimising) and the state they share.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
@@ -124,6 +125,7 @@ function useWayOut(ctx: CallContextValue, model: ScreenModel) {
 /** The chat's own Transcribe, running behind the call: the call's buttons press it, after the question whoever starts it
  *  is asked (D128). */
 function CallTranscription({ chat, tr }: { chat: ScreenModel['chat']; tr: ReturnType<typeof useCallTranscribe> }) {
+  useLanguage();
   if (!chat) return null;
   return (
     <CallPartBoundary part="chat-transcribe">
@@ -140,6 +142,7 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
   authors?: Record<string, ChatAuthor>;
   goToChat: (to: string, intent?: 'follow') => unknown;
 }) {
+  useLanguage();
   useNoPageScroll();
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const { panelKey, chatOpen, setChatOpen, openPanel } = useRecalledChatOpen(ctx, model.conversationId);
@@ -183,6 +186,7 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
 }
 
 export function CallScreen() {
+  useLanguage();
   const ctx = useRoomCall();
   const chat = useContext(ChatContext);
   useMinimiseOnNavigation(ctx);

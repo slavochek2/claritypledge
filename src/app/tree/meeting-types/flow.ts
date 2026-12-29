@@ -1,18 +1,20 @@
 /** The /meeting-types steps and which of them a host can open, derived from the answers (never stored). */
-import { ANOTHER, DIMENSIONS, isComplete, type DimensionKey, type Levels } from "./model";
+import { copyOf } from "@/i18n/copy";
+import { t } from "@lingui/core/macro";
+import { DIMENSIONS, isComplete, type DimensionKey, type Levels, type MeetingChoice } from "./model";
 
 export type Step = "meeting" | "stakes" | "impact";
-export const STEPS: ReadonlyArray<{ key: Step; label: string }> = [
-  { key: "meeting", label: "Meeting" },
-  { key: "stakes", label: "Stakes" },
-  { key: "impact", label: "Impact" },
-];
+export const STEPS: ReadonlyArray<{ key: Step; label: string }> = copyOf(() => ([
+  { key: "meeting", label: t`Meeting` },
+  { key: "stakes", label: t`Stakes` },
+  { key: "impact", label: t`Impact` },
+]));
 
 export type StepState = "current" | "done" | "open" | "ahead";
 
-export type FlowInput = { meeting: string; customName: string; levels: Levels };
+export type FlowInput = { meeting: MeetingChoice; customName: string; levels: Levels };
 
-const meetingDone = (f: FlowInput) => f.meeting !== "" && (f.meeting !== ANOTHER || f.customName.trim() !== "");
+const meetingDone = (f: FlowInput) => f.meeting !== "" && (f.meeting !== "another" || f.customName.trim() !== "");
 
 /** Whether a step's own answers are all given, so its Continue goes on. */
 export const stepDone = (step: Step, f: FlowInput) => (step === "meeting" ? meetingDone(f) : step === "stakes" ? meetingDone(f) && isComplete(f.levels) : false);
@@ -45,9 +47,9 @@ export type Errors = { meeting?: string; name?: string } & Partial<Record<Dimens
 export function errorsOf(tried: ReadonlySet<Step>, f: FlowInput): Errors {
   const e: Errors = {};
   if (tried.has("meeting")) {
-    if (f.meeting === "") e.meeting = "Choose a meeting.";
-    else if (!meetingDone(f)) e.name = "Type the meeting's name.";
+    if (f.meeting === "") e.meeting = t`Choose a meeting.`;
+    else if (!meetingDone(f)) e.name = t`Type the meeting's name.`;
   }
-  if (tried.has("stakes")) for (const d of DIMENSIONS) if (f.levels[d.key] === null) e[d.key] = "Set this one.";
+  if (tried.has("stakes")) for (const d of DIMENSIONS) if (f.levels[d.key] === null) e[d.key] = t`Set this one.`;
   return e;
 }

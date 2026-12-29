@@ -1,3 +1,6 @@
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { Link } from "react-router-dom";
 import { MicIcon } from "lucide-react";
 import { useAuth } from "@/auth";
@@ -20,6 +23,7 @@ interface DualCTAProps {
  * (hosting requires an account), and to /live for verified users.
  */
 export function DualCTA({ size = "section", className = "", reversed = false }: DualCTAProps) {
+  useLanguage();
   const { user } = useAuth();
   const canHost = !!user?.isVerified;
   const liveTarget = canHost ? "/live" : "/signup";
@@ -36,17 +40,17 @@ export function DualCTA({ size = "section", className = "", reversed = false }: 
           to="/sign-pledge"
           className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md bg-blue-500 hover:bg-blue-700 text-white font-semibold h-auto shadow-lg shadow-blue-500/20 hover:shadow-xl hover:shadow-blue-500/30 transition-all ${buttonClasses}`}
         >
-          Take the Pledge
+          <Trans>Take the Pledge</Trans>
         </Link>
         <p className="text-muted-foreground">
-          or{" "}
+          <Trans>or{" "}
           <Link
             to={liveTarget}
-            title="Start a live clarity session"
+            title={t`Start a live clarity session`}
             className="text-blue-500 hover:text-blue-600 underline underline-offset-4"
           >
             Start a Clarity Session
-          </Link>
+          </Link></Trans>
         </p>
       </div>
     );
@@ -56,23 +60,23 @@ export function DualCTA({ size = "section", className = "", reversed = false }: 
     <div className={`flex flex-col items-center gap-3 ${className}`}>
       <Link
         to={liveTarget}
-        title="Start a live clarity session"
+        title={t`Start a live clarity session`}
         className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md bg-blue-500 hover:bg-blue-700 text-white font-semibold h-auto shadow-lg shadow-blue-500/20 hover:shadow-xl hover:shadow-blue-500/30 transition-all ${buttonClasses}`}
       >
         <MicIcon className="w-5 h-5" />
-        Start a Clarity Session
+        <Trans>Start a Clarity Session</Trans>
       </Link>
       {!canHost && (
-        <p className="text-xs text-muted-foreground/70">Free account required to host</p>
+        <p className="text-xs text-muted-foreground/70"><Trans>Free account required to host</Trans></p>
       )}
       <p className="text-muted-foreground">
-        or{" "}
+        <Trans>or{" "}
         <Link
           to="/sign-pledge"
           className="text-blue-500 hover:text-blue-600 underline underline-offset-4"
         >
           Take the Pledge
-        </Link>
+        </Link></Trans>
       </p>
     </div>
   );

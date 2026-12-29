@@ -7,10 +7,14 @@
  * Fixed bottom bar: Previous Story / Next Story or last-story Back to Letters.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
 import { JourneyToUnderstanding } from '@/app/components/partners/live-mode-view';
+import { letterOf } from '@/app/components/shared/translate-ref';
 import { LiveStoryCardExpanded } from '@/app/components/partners/live-story-card-expanded';
 import { FixedBottomBar } from '@/app/components/shared/fixed-bottom-bar';
 import { Button } from '@/components/ui/button';
@@ -22,6 +26,7 @@ import type { ResultsProfileData, LetterPositionStory } from '@/app/data/letters
 import { StartClaritySessionButton } from './start-clarity-session-button';
 import { ExplainBackCapture, type ExplainBackSubmitPayload } from './explain-back-capture';
 import { LetterPositionStoryDialog, type PositionStoryDialogState } from './letter-position-story-dialog';
+import { StoryGapLine } from './story-walk-gap-line';
 
 // ============================================================================
 // TYPES
@@ -76,6 +81,7 @@ interface StoryWalkProps {
 // ============================================================================
 
 export function StoryWalk({ stories, perspective, senderProfile, receiverProfile, senderName, receiverName, onPositionSelect, senderId, receiverId, deliveryId, initialIndex, onClear, isAuthenticatedReceiver, onExplainBackSubmit, positionStoriesMap, onPositionStorySaved, responsesMode = 'off', endSlot, onIndexChange, letterMode }: StoryWalkProps) {
+  useLanguage();
   const showsAuthorPrediction = letterUsesPredictions(letterMode);
   const [currentIndex, setCurrentIndex] = useState(initialIndex ?? 0);
   const counterRef = useRef<HTMLParagraphElement>(null);
@@ -137,7 +143,7 @@ export function StoryWalk({ stories, perspective, senderProfile, receiverProfile
         isChecker: true as const,
         checkerRating: current.prediction,
         responderRating: current.rating,
-        displayPartnerName: receiverName ?? 'Recipient',
+        displayPartnerName: receiverName ?? t`Recipient`,
         checkerName: senderName,
       }
     : {
@@ -167,7 +173,7 @@ export function StoryWalk({ stories, perspective, senderProfile, receiverProfile
             to={`/explain-back/${eb.id}`}
             className="inline-flex items-center text-sm text-blue-600 hover:underline min-h-11"
           >
-            View your explanation →
+            <Trans>View your explanation →</Trans>
           </Link>
         );
       }
@@ -178,7 +184,7 @@ export function StoryWalk({ stories, perspective, senderProfile, receiverProfile
             className="min-h-11 text-sm"
             onClick={() => setCaptureOpen(true)}
           >
-            Explain back what you understood
+            <Trans>Explain back what you understood</Trans>
           </Button>
         );
       }
@@ -187,6 +193,7 @@ export function StoryWalk({ stories, perspective, senderProfile, receiverProfile
     // Author (sender) side — read-only link.
     if (eb) {
       const unread = !!current.explainBackUnread;
+      const recorder = eb.recorderName ?? receiverName;
       return (
         <Link
           to={`/explain-back/${eb.id}`}
@@ -194,7 +201,7 @@ export function StoryWalk({ stories, perspective, senderProfile, receiverProfile
           className="inline-flex items-center gap-2 text-sm text-blue-600 hover:underline min-h-11"
         >
           {unread && <span className="w-2 h-2 rounded-full bg-blue-500" aria-hidden="true" />}
-          View {eb.recorderName ?? receiverName ?? 'their'} explanation →
+          {recorder != null ? <Trans>View {recorder} explanation →</Trans> : <Trans>View their explanation →</Trans>}
         </Link>
       );
     }
@@ -211,7 +218,7 @@ export function StoryWalk({ stories, perspective, senderProfile, receiverProfile
           onClick={() => setPositionDialogState({ mode: 'view', story })}
           className="inline-flex items-center text-sm text-blue-600 hover:underline min-h-11"
         >
-          {story.isOwn ? 'View my story →' : `View ${story.authorName}'s story →`}
+          {story.isOwn ? t`View my story →` : t`View ${story.authorName}'s story →`}
         </button>
       );
     }
@@ -223,12 +230,14 @@ export function StoryWalk({ stories, perspective, senderProfile, receiverProfile
           onClick={() => setPositionDialogState({ mode: 'add', pointId, position: viewerPos ?? undefined })}
           className="inline-flex items-center text-sm text-blue-600 hover:underline min-h-11"
         >
-          {viewerPos ? explainWhyLabel(viewerPos) : 'Add a story'}
+          {viewerPos ? explainWhyLabel(viewerPos) : t`Add a story`}
         </button>
       );
     }
     return null;
   }
+
+  const ratingGiven = current.rating;
 
   return (
     <div className={`${mounted ? 'animate-fade-in' : 'opacity-0'}`}>
@@ -244,7 +253,7 @@ export function StoryWalk({ stories, perspective, senderProfile, receiverProfile
           className="text-sm text-muted-foreground text-center outline-none"
           aria-live="polite"
         >
-          Story {currentIndex + 1} of {stories.length}
+          <Trans>Story {currentIndex + 1} of {stories.length}</Trans>
         </p>
 
         {/* Journey — P1379: one-to-many letters show the rating alone, no belief row */}
@@ -262,7 +271,9 @@ export function StoryWalk({ stories, perspective, senderProfile, receiverProfile
           >
             {perspective === 'receiver'
               ? publicRatingLine(current.rating)
-              : `${receiverName ?? 'They'} said ${current.rating} out of 10.`}
+              : receiverName != null
+                ? <Trans>{receiverName} said {ratingGiven} out of 10.</Trans>
+                : <Trans>They said {ratingGiven} out of 10.</Trans>}
           </p>
         ) : null}
 
@@ -271,31 +282,13 @@ export function StoryWalk({ stories, perspective, senderProfile, receiverProfile
             magnitude; only the directional read ("more/less than you think") is
             non-redundant, so we keep that and drop the quantified badge + box. */}
         {showsAuthorPrediction && current.rating != null && current.gap !== undefined && (
-          <p className="text-sm text-muted-foreground text-center w-full max-w-sm mx-auto -mt-4">
-            {perspective === 'sender' ? (
-              // Author viewing their own letter: the partner is the receiver.
-              current.gap === 0 ? (
-                <>You believe {receiverName ?? 'they'} understand{' '}
-                  <span className="font-semibold text-foreground">exactly as much</span> as they think</>
-              ) : (
-                <>You think {receiverName ?? 'they'} understand{' '}
-                  <span className="font-semibold text-foreground">
-                    {current.isOverconfident ? 'less' : 'more'}
-                  </span> than they think</>
-              )
-            ) : (
-              // Receiver viewing: the sender holds the belief about "you".
-              current.gap === 0 ? (
-                <>{senderName} believes you understand{' '}
-                  <span className="font-semibold text-foreground">exactly as much</span> as you think</>
-              ) : (
-                <>{senderName} thinks you understand{' '}
-                  <span className="font-semibold text-foreground">
-                    {current.isOverconfident ? 'less' : 'more'}
-                  </span> than you think</>
-              )
-            )}
-          </p>
+          <StoryGapLine
+            perspective={perspective}
+            gap={current.gap}
+            isOverconfident={current.isOverconfident}
+            senderName={senderName}
+            receiverName={receiverName}
+          />
         )}
 
         {/* Story card with points + "Open Story" link inside card footer */}
@@ -310,6 +303,7 @@ export function StoryWalk({ stories, perspective, senderProfile, receiverProfile
           onPositionSelect={onPositionSelect}
           onClear={onClear}
           videoMode="player" // P1368: one story at a time — play in place
+          translateIn={letterOf(current.snapshot)}
           className="w-full max-w-2xl mx-auto"
           badgePersonName={badgeProfile?.name}
           badgePersonAvatarUrl={badgeProfile?.avatarUrl}
@@ -323,7 +317,7 @@ export function StoryWalk({ stories, perspective, senderProfile, receiverProfile
                 <Link
                   to={`/story/${current.snapshot.story_id}`}
                   className="min-w-11 min-h-11 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors"
-                  aria-label="Open story"
+                  aria-label={t`Open story`}
                 >
                   <ExternalLink className="w-4 h-4" />
                 </Link>
@@ -362,7 +356,7 @@ export function StoryWalk({ stories, perspective, senderProfile, receiverProfile
         <div
           className="w-full max-w-sm flex items-center justify-center gap-4"
           role="navigation"
-          aria-label="Story navigation"
+          aria-label={t`Story navigation`}
         >
           {!isFirst && (
             <Button
@@ -371,9 +365,9 @@ export function StoryWalk({ stories, perspective, senderProfile, receiverProfile
               className={hasPrimaryCta
                 ? 'min-h-11 text-blue-600 hover:text-blue-700 hover:bg-blue-50'
                 : 'min-h-11'}
-              aria-label="Previous story"
+              aria-label={t`Previous story`}
             >
-              ← Previous Story
+              <Trans>← Previous Story</Trans>
             </Button>
           )}
           {!isLast && (
@@ -383,9 +377,9 @@ export function StoryWalk({ stories, perspective, senderProfile, receiverProfile
               className={hasPrimaryCta
                 ? 'min-h-11 text-blue-600 hover:text-blue-700 hover:bg-blue-50'
                 : 'min-h-11'}
-              aria-label="Next story"
+              aria-label={t`Next story`}
             >
-              Next Story →
+              <Trans>Next Story →</Trans>
             </Button>
           )}
         </div>

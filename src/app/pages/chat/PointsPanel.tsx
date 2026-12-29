@@ -4,6 +4,9 @@
  * point (AttachmentCard). A tap on a card's body closes the panel and reveals the message in the chat (scroll + highlight, ?m=); taps on the card's own
  * controls (position buttons, Details) keep their own meaning. Beside the chat from lg up; the whole screen below it, with Back.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useMemo } from 'react';
 import { useChat } from './chat-state';
 import { useChatPoints } from './use-chat-points';
@@ -17,6 +20,7 @@ import { PointListeningSummariesContext, useListeningGameContext } from './call/
 const CONTROL = 'button, a, input, textarea, select, [role="button"], [role="menuitem"]';
 
 export function PointsPanel({ conversationId, onClose, embedded = false }: { conversationId: string; onClose: () => void; embedded?: boolean }) {
+  useLanguage();
   const { userId, chats } = useChat();
   const lgCtx = useListeningGameContext();
   const isEventChat = useMemo(
@@ -52,7 +56,7 @@ export function PointsPanel({ conversationId, onClose, embedded = false }: { con
   };
   return (
     <section
-      aria-label="Points in this chat"
+      aria-label={t`Points in this chat`}
       data-testid="points-panel"
       className={
         embedded
@@ -62,15 +66,15 @@ export function PointsPanel({ conversationId, onClose, embedded = false }: { con
     >
       {!embedded && (
         <ThreadHeader onClose={onClose}>
-          <h2 className="truncate text-[15px] font-semibold text-foreground">Points in this chat</h2>
+          <h2 className="truncate text-[15px] font-semibold text-foreground"><Trans>Points in this chat</Trans></h2>
         </ThreadHeader>
       )}
       <PointListeningSummariesContext.Provider value={summariesCtx}>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
           {status === 'loading' && <MessagesSkeleton />}
-          {status === 'error' && <InlineError what="the points in this chat" onRetry={retry} />}
+          {status === 'error' && <InlineError message={t`Could not load the points in this chat. Try again.`} onRetry={retry} />}
           {status === 'ready' && rows.length === 0 && (
-            <p className="py-8 text-center text-sm text-muted-foreground">No points shared in this meeting yet.</p>
+            <p className="py-8 text-center text-sm text-muted-foreground"><Trans>No points shared in this meeting yet.</Trans></p>
           )}
           {status === 'ready' && rows.map((r) => (
             <div

@@ -4,6 +4,7 @@
  * only under a list that is on screen and has changes: never while reading, after a failed read, or with no changes (never publish blind,
  * decisions.md 2026-11-13 [product]). Open full draft is the workspace (canvas and mirror chat); its Publish returns to the room.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -14,6 +15,7 @@ const PRIMARY = 'min-h-12 px-8 text-base';
 const SECONDARY = 'min-h-11 px-6';
 
 export function NextVersionChanges({ changes, fullHref, fullState }: { changes: Changes; fullHref: string | null; fullState: unknown }) {
+  useLanguage();
   const { view, note, publishing, publish, reload } = changes;
   const openFull = fullHref && (
     <Button asChild variant="outline" className={SECONDARY}>

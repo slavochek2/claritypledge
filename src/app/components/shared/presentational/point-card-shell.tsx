@@ -9,8 +9,9 @@ import { Pin } from 'lucide-react';
 import { QuotedPointBox } from './quoted-point-card';
 
 interface PointCardShellProps extends Omit<HTMLAttributes<HTMLElement>, 'children'> {
-  /** the statement row's text node (the caller owns linkify, clamping, icons) */
-  statement: ReactNode;
+  /** the statement row's text node (the caller owns linkify, clamping, icons). A function is handed the row builder, to put
+   *  something under the whole row (Translate). */
+  statement: ReactNode | ((row: (text: ReactNode) => ReactNode) => ReactNode);
   /** top-right of the statement row (CP: the `⋯` menu) */
   corner?: ReactNode;
   /** under the statement, in the statement column (tags, position buttons, hints) */
@@ -27,19 +28,19 @@ interface PointCardShellProps extends Omit<HTMLAttributes<HTMLElement>, 'childre
 }
 
 export function PointCardShell({ statement, corner, children, footer, header, quoted = false, className = '', ...rest }: PointCardShellProps) {
+  const row = (text: ReactNode) => (
+    <div className="flex items-start justify-between gap-2">
+      {text}
+      {corner}
+    </div>
+  );
+  const statementRow = typeof statement === 'function' ? statement(row) : row(statement);
   if (quoted) {
     return (
       <article className={`bg-card rounded-lg shadow-sm border-l-4 border-l-slate-300 border border-border ${className}`.trim()} {...rest}>
         <div className="p-4">
           {header}
-          <QuotedPointBox
-            statement={
-              <div className="flex items-start justify-between gap-2">
-                {statement}
-                {corner}
-              </div>
-            }
-          >
+          <QuotedPointBox statement={statementRow}>
             {children}
           </QuotedPointBox>
         </div>
@@ -58,10 +59,7 @@ export function PointCardShell({ statement, corner, children, footer, header, qu
 
           <div className="flex-1 min-w-0">
             {header}
-            <div className="flex items-start justify-between gap-2">
-              {statement}
-              {corner}
-            </div>
+            {statementRow}
             {children}
           </div>
         </div>

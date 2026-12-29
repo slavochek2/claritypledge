@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { TermsChangeList, TermsFinePrint, TermsTitle } from '@/app/components/legal/terms-change-list';
@@ -14,6 +17,7 @@ interface TermsNoticeBannerProps {
  * it renders over every authed page (P1300). Does not take focus.
  */
 export function TermsNoticeBanner({ onDismiss, isLoading = false }: TermsNoticeBannerProps) {
+  useLanguage();
   // Sit above the mobile bottom nav when one is rendered, so the nav stays usable.
   const [navOffset, setNavOffset] = useState(0);
   useEffect(() => {
@@ -28,7 +32,7 @@ export function TermsNoticeBanner({ onDismiss, isLoading = false }: TermsNoticeB
 
   return (
     <section
-      aria-label="Terms update"
+      aria-label={t`Terms update`}
       data-shell-bar
       style={{ bottom: navOffset }}
       className={`fixed inset-x-0 z-50 max-h-[100dvh] overflow-y-auto border-t border-border bg-background shadow-sheet ${navOffset ? '' : 'pb-[env(safe-area-inset-bottom)]'}`}
@@ -43,7 +47,7 @@ export function TermsNoticeBanner({ onDismiss, isLoading = false }: TermsNoticeB
         <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground"><TermsFinePrint /></p>
           <Button className="h-10 shrink-0" onClick={onDismiss} disabled={isLoading}>
-            Continue
+            <Trans>Continue</Trans>
           </Button>
         </div>
       </div>

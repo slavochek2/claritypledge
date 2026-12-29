@@ -3,6 +3,8 @@
  * @description P1763: "Your reports" in Settings. Loads `my_reports()` only when the person opens it.
  * A dot marks a decision not seen before; seen decisions are remembered in localStorage per account.
  */
+import { uiLocale } from '@/i18n/format';
+import { useLanguage } from '@/i18n/use-language';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { getMyReports, type MyReport } from '@/app/data/reports';
@@ -39,6 +41,7 @@ function reasonLabel(value: string): string {
 }
 
 export function YourReportsSection({ userId }: { userId: string }) {
+  useLanguage();
   const [view, setView] = useState<View>({ kind: 'closed' });
 
   const load = async () => {
@@ -92,7 +95,7 @@ export function YourReportsSection({ userId }: { userId: string }) {
               <div className="min-w-0">
                 <p className="font-medium text-foreground">{reasonLabel(r.reason)}</p>
                 <p className="text-muted-foreground">
-                  {REPORT_REFERENCE_PREFIX} {r.reference} · {new Date(r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  {REPORT_REFERENCE_PREFIX} {r.reference} · {new Date(r.createdAt).toLocaleDateString(uiLocale('en-GB'), { day: 'numeric', month: 'short', year: 'numeric' })}
                 </p>
                 <p className="text-foreground">{REPORT_STATUS_LABEL[r.status] ?? r.status}</p>
               </div>

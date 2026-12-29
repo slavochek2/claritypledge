@@ -10,6 +10,8 @@
  * 'canvas' Back entry shows (src/tests/p1364-cache-invalidation-drift-guard derives the writing names from the migrations).
  */
 
+import { uiLocale } from '@/i18n/format';
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { canvasDisplayTitle } from '@/lib/canvas-boxes';
 import { ARTIFACTS_CANVASES_MINE, newestPublishedHref, publishedViewHref, workspaceHref } from '@/lib/canvas-hrefs';
@@ -108,7 +110,7 @@ export async function listMyCanvasVersions(): Promise<CanvasVersionOption[]> {
 
 /** "v2 · Oct 26, 2026": versions are labelled automatically; the owner never names one. */
 export function canvasVersionLabel(seq: number, publishedAt: string): string {
-  return `v${seq} · ${new Date(publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  return `v${seq} · ${new Date(publishedAt).toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric', year: 'numeric' })}`;
 }
 
 const DRAFT_COLUMNS = 'id, version_id, canvas_id, base_version_id, conversation_id, thread_root_id, state, run_count, revision, closed_at, canvas_name, version_name';
@@ -283,11 +285,11 @@ export async function getCanvasVersionCard(versionId: string, viewerId: string):
   if (d.state === 'discarded') {
     const kept = versions.some((x) => x.canvasName === d.canvas_name);
     const open = slug && d.canvas_name ? (kept ? newestPublishedHref(slug, d.canvas_name) : ARTIFACTS_CANVASES_MINE) : null;
-    return { label: 'Discarded', state: 'discarded', draft: false, href: open, openHref: open };
+    return { label: t`Discarded`, state: 'discarded', draft: false, href: open, openHref: open };
   }
   const open = slug && d.canvas_name && d.version_name ? workspaceHref(slug, d.canvas_name, d.version_name) : null;
   const facts = d.canvas_name ? await draftCardFacts(String(d.canvas_name), versions) : null;
-  return { ...(facts ? { title: facts.title, nextSeq: facts.nextSeq } : {}), ...(d.canvas_id ? { canvasId: String(d.canvas_id) } : {}), label: 'Draft', state: 'draft', draft: true, href: open, openHref: open };
+  return { ...(facts ? { title: facts.title, nextSeq: facts.nextSeq } : {}), ...(d.canvas_id ? { canvasId: String(d.canvas_id) } : {}), label: t`Draft`, state: 'draft', draft: true, href: open, openHref: open };
 }
 
 /** What a root's card is derived from besides its draft: the viewer's published versions, the viewer's slug, and the owner's own title for a canvas with no published version. */
@@ -317,16 +319,16 @@ export function cardFromDraft(draft: CanvasDraft, ctx: RootCardContext): CanvasV
   const titleOf = (): string => (mine[0] ? canvasDisplayTitle(mine[0].canvasTitle, mine[0].canvasName) : canvasDisplayTitle(ctx.titles?.get(draft.canvasName ?? ''), draft.canvasName ?? ''));
   if (draft.state === 'discarded') {
     const open = slug && draft.canvasName ? (mine.length ? newestPublishedHref(slug, draft.canvasName) : ARTIFACTS_CANVASES_MINE) : null;
-    return { ...(draft.canvasName ? { title: titleOf() } : {}), label: 'Discarded', state: 'discarded', draft: false, href: open, openHref: open, ...thread };
+    return { ...(draft.canvasName ? { title: titleOf() } : {}), label: t`Discarded`, state: 'discarded', draft: false, href: open, openHref: open, ...thread };
   }
   if (draft.state === 'published') {
     const v = ctx.versions.find((x) => x.id === draft.versionId);
     const view = slug && v ? publishedViewHref(slug, v.canvasName, v.name) : null;
-    return { title: v ? canvasDisplayTitle(v.canvasTitle, v.canvasName) : 'Canvas', label: v ? canvasVersionLabel(v.seq, v.publishedAt) : 'Published', state: 'published', draft: false, href: view, openHref: view, ...(v ? { seq: v.seq } : {}), ...thread };
+    return { title: v ? canvasDisplayTitle(v.canvasTitle, v.canvasName) : t`Canvas`, label: v ? canvasVersionLabel(v.seq, v.publishedAt) : t`Published`, state: 'published', draft: false, href: view, openHref: view, ...(v ? { seq: v.seq } : {}), ...thread };
   }
   const open = slug && draft.canvasName && draft.versionName ? workspaceHref(slug, draft.canvasName, draft.versionName) : null;
   const nextSeq = mine.reduce((top, v) => Math.max(top, v.seq), 0) + 1;
-  return { ...(draft.canvasName ? { title: titleOf(), nextSeq } : {}), label: 'Draft', state: 'draft', draft: true, href: open, openHref: open, ...thread };
+  return { ...(draft.canvasName ? { title: titleOf(), nextSeq } : {}), label: t`Draft`, state: 'draft', draft: true, href: open, openHref: open, ...thread };
 }
 
 /**

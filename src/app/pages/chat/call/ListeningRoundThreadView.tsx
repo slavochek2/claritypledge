@@ -4,6 +4,10 @@
  * opened from chat). P1857 round 5: what is known is at the top, what to do at the bottom edge (D67); in a call the header
  * has Hide while your request waits or your round runs, and × in every other state (D65).
  */
+import { shownError } from '@/i18n/shown-error';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import type { RoundTopicPreview } from '@/app/data/call-listening-topics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -154,7 +158,7 @@ function useThreadHandlers(
     try {
       await fn();
     } catch (err) {
-      const msg = (err instanceof Error ? err.message : 'Action failed').replace(/^listening_game:\s*/i, '');
+      const msg = shownError(err, t`Action failed`).replace(/^listening_game:\s*/i, '');
       toast.error(msg);
     } finally {
       setLocalBusy(null);
@@ -225,6 +229,7 @@ function RoundBodyContent({
   /** It was running while this view showed it. */
   ran: boolean;
 }) {
+  useLanguage();
   const over = round.status !== 'active' && round.status !== 'pending';
   const line = terminalLine(round, ran, nameOf, declineReason);
   const notice = line && <p data-testid={line.testId} className="shrink-0 text-sm font-medium text-muted-foreground">{line.text}</p>;
@@ -278,6 +283,7 @@ function useRanHere(round: ListeningRound | null): boolean {
 }
 
 export function ListeningRoundThreadView({ conversationId, rootId, viewerId, authors, onBackToChat, onClose, onFold, closePanel, closeName = CALL_SCREEN_COPY.closeChat }: Props) {
+  useLanguage();
   const callCtx = useListeningGameContext();
   const liveGame = callCtx?.game ?? null;
   const callNames = callCtx?.authorNames;
@@ -304,8 +310,8 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
     return (
       <ThreadShell close={close} closeLabel={closeLabel}>
         <div className="space-y-2 p-4 text-sm text-muted-foreground" data-testid="listening-round-error">
-          <p>Could not load this listening round.</p>
-          <Button type="button" variant="outline" size="sm" onClick={() => void standalone.retry()}>Try again</Button>
+          <p><Trans>Could not load this listening round.</Trans></p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void standalone.retry()}><Trans>Try again</Trans></Button>
         </div>
       </ThreadShell>
     );
@@ -313,12 +319,12 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
   if (!round) {
     return (
       <ThreadShell close={close} closeLabel={closeLabel}>
-        <div className="p-4 text-sm text-muted-foreground" data-testid="listening-round-empty">This listening round is no longer open.</div>
+        <div className="p-4 text-sm text-muted-foreground" data-testid="listening-round-empty"><Trans>This listening round is no longer open.</Trans></div>
       </ThreadShell>
     );
   }
 
-  const nameOf = (id: string) => authors[id]?.name || callNames?.[id] || 'Participant';
+  const nameOf = (id: string) => authors[id]?.name || callNames?.[id] || t`Participant`;
   return (
     <ListeningRoundPanel
       round={round}

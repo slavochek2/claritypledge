@@ -2,6 +2,7 @@
  * @file RidePosted.tsx
  * @description P1855: where the confirmation's ride card was, once the ride is posted: it says so and links to the chat.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef } from 'react';
 import { Check } from 'lucide-react';
 import { RIDE_POSTED } from './ride-offer';
@@ -13,6 +14,7 @@ export function RidePosted({ eventId, justNow, className }: {
   justNow: boolean;
   className?: string;
 }) {
+  useLanguage();
   const open = useOpenEventChat(eventId);
   const line = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (justNow) line.current?.focus({ preventScroll: true }); }, [justNow]);

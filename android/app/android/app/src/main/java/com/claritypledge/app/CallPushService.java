@@ -85,12 +85,12 @@ public class CallPushService extends FirebaseMessagingService {
         if (!rang || wasStopped || CallRing.answeredHere(this, call) || CallRing.declinedHere(this, call)
             || d.get("for") == null || !d.get("for").equals(CallRing.account(this))) return;
         String reason = d.get("reason");
-        String caller = d.get("caller") == null || d.get("caller").trim().isEmpty() ? "Someone" : d.get("caller").trim();
+        String caller = Words.caller(this, d.get("caller"));
         if (caller.length() > 60) caller = caller.substring(0, 60);
         if ("answered".equals(reason)) {
-            CallRing.postNotice(this, call, getString(R.string.answered_elsewhere), conv);
+            CallRing.postNotice(this, call, Words.of(this, R.string.answered_elsewhere), conv);
         } else if ("missed".equals(reason)) {
-            CallRing.postNotice(this, call, getString(R.string.missed_from, caller), conv);
+            CallRing.postNotice(this, call, Words.of(this, R.string.missed_from, caller), conv);
         }
         // "declined": nothing (this phone's own Decline, or the person declined on another device).
         Log.i(CallRing.TAG, "stopped: call=" + call + " reason=" + reason);

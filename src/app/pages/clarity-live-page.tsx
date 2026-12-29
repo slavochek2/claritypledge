@@ -3,6 +3,10 @@
  * @description P23: Live Clarity Sessions - Two people join, talk naturally,
  * the app acts as a quiet referee enforcing the understanding protocol.
  */
+import { shownError } from '@/i18n/shown-error';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLinksTriggerOverride } from '@/app/components/layout/event-links-context';
@@ -104,6 +108,7 @@ import { ChunkUploadQueue } from '@/lib/chunk-upload-queue';
 import { safeRedirectOrNull } from '@/auth/redirect-allowlist';
 import { raceWithTimeout } from '@/lib/race-with-timeout';
 import { useLiveViewState } from './use-live-practice-action-watch';
+import { pickLatestUnderstandingPoint } from './live/pick-understanding-point';
 import { useUploadHealth } from '@/hooks/use-upload-health';
 import { useTerminateSession } from '@/hooks/use-terminate-session';
 
@@ -265,23 +270,6 @@ export function isBothAcknowledgedCompat(
 // See: B48 (mic permission gating), P28.1 (audio recording)
 // ============================================================================
 
-// P804: Picks the #understanding-tagged point with the highest v<N> tag.
-// Pre-P800: parses v<N> from systemTags to identify the latest version.
-// Post-P800: selectedStoryData.points contains only HEAD versions; same code picks it.
-function pickLatestUnderstandingPoint(
-  points: Array<{ id: string; systemTags?: string[] | null }>
-): { id: string } | undefined {
-  const candidates = points.filter(p => p.systemTags?.includes('understanding'));
-  if (candidates.length === 0) return undefined;
-  return candidates.reduce((best, p) => {
-    const vOf = (pt: typeof p) => {
-      const tag = pt.systemTags?.find(t => /^v\d+$/.test(t));
-      return tag ? parseInt(tag.slice(1), 10) : 0;
-    };
-    return vOf(p) > vOf(best) ? p : best;
-  });
-}
-
 // P804: Shared badge-certification helper. Checks is_certifier, picks the latest
 // #understanding point, verifies listener's agree position, inserts badge_points row.
 // Returns { badgePointEarned, newBadgeCount, isCertifier } — caller sets React state.
@@ -348,6 +336,7 @@ async function awardBadgeIfEligible({
 
 
 export function ClarityLivePage() {
+  useLanguage();
   // Get room code from URL if present (for direct join via shared link)
   const { code: urlCode } = useParams<{ code?: string }>();
   const navigate = useNavigate();
@@ -1588,10 +1577,10 @@ export function ClarityLivePage() {
           // Leave the room view for the join form, which is the re-join action.
           setGuestSeatLost(true);
         } else if (err instanceof Error && err.message.includes('migration')) {
-          setError('Unable to save changes. Please refresh the page and try again.');
+          setError(t`Unable to save changes. Please refresh the page and try again.`);
         } else {
           // Show user-friendly error for other cases
-          setError('Failed to sync with partner. Please try again.');
+          setError(t`Failed to sync with partner. Please try again.`);
         }
         // Revert to the state before this update (using ref avoids stale closure)
         setLiveState(stateBeforeUpdate);
@@ -1819,10 +1808,10 @@ export function ClarityLivePage() {
       isChecker: state.checkerIsCreator === isCreator,
     };
     return state.selectedStoryId
-      ? { title: contentTitle || 'Story verification', type: 'story' as const, ...journeyData, storyData: state.selectedStoryData }
+      ? { title: contentTitle || t`Story verification`, type: 'story' as const, ...journeyData, storyData: state.selectedStoryData }
       : state.selectedPointId
-        ? { title: contentTitle || 'Point verification', type: 'point' as const, ...journeyData }
-        : { title: 'Free conversation', type: 'free' as const, ...journeyData };
+        ? { title: contentTitle || t`Point verification`, type: 'point' as const, ...journeyData }
+        : { title: t`Free conversation`, type: 'free' as const, ...journeyData };
   }, [partnerName, isCreator]);
 
   /** P562/P592: "Discuss another story" from free mode success — dual-ack pattern */
@@ -2387,11 +2376,11 @@ export function ClarityLivePage() {
     const historyEntry = currentState.roundRecorded === true
       ? null
       : currentState.selectedStoryId
-        ? { title: contentTitle || 'Story verification', type: 'story' as const, skipped: true }
+        ? { title: contentTitle || t`Story verification`, type: 'story' as const, skipped: true }
         : currentState.selectedPointId
-          ? { title: contentTitle || 'Point verification', type: 'point' as const, skipped: true }
+          ? { title: contentTitle || t`Point verification`, type: 'point' as const, skipped: true }
           : currentState.checkerName
-            ? { title: 'Free conversation', type: 'free' as const, skipped: true }
+            ? { title: t`Free conversation`, type: 'free' as const, skipped: true }
             : null;
 
     // Reset to idle state for a fresh start
@@ -2927,7 +2916,7 @@ export function ClarityLivePage() {
       // Step 2: Mic granted - now safe to join the session
       const joinedSession = await joinClaritySession(code, joinName, user?.id);
       if (!joinedSession) {
-        setError('Session not found or already full');
+        setError(t`Session not found or already full`);
         return;
       }
 
@@ -2969,7 +2958,7 @@ export function ClarityLivePage() {
       // Step 3: Now transition to live view (mic is granted, session is joined)
       setView('live');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to join session');
+      setError(shownError(err, t`Failed to join session`));
     } finally {
       setIsLoading(false);
     }
@@ -2991,7 +2980,7 @@ export function ClarityLivePage() {
 
     } catch (err) {
       console.error('Terms acceptance failed:', err);
-      setError(err instanceof Error ? err.message : 'Failed to record consent.');
+      setError(shownError(err, t`Failed to record consent.`));
     } finally {
       setConsentLoading(false);
     }
@@ -3086,10 +3075,10 @@ export function ClarityLivePage() {
   const validateName = (inputName: string): string | null => {
     const trimmed = inputName.trim();
     if (!trimmed) {
-      return 'Please enter your name';
+      return t`Please enter your name`;
     }
     if (trimmed.length > MAX_NAME_LENGTH) {
-      return `Name must be ${MAX_NAME_LENGTH} characters or less`;
+      return t`Name must be ${MAX_NAME_LENGTH} characters or less`;
     }
     return null;
   };
@@ -3150,7 +3139,7 @@ export function ClarityLivePage() {
         await bootstrapLetterSourcedSession(newSession);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create session');
+      setError(shownError(err, t`Failed to create session`));
     } finally {
       setIsLoading(false);
     }
@@ -3176,7 +3165,7 @@ export function ClarityLivePage() {
         const guestName = rejoinSession.guestDisplayName;
         const joinName = user?.name || guestName || name.trim();
         if (!joinName) {
-          setError('Unable to rejoin — name not found');
+          setError(t`Unable to rejoin — name not found`);
           setIsRejoining(false);
           return;
         }
@@ -3234,7 +3223,7 @@ export function ClarityLivePage() {
       });
     } catch (err) {
       console.error('[Live] Failed to rejoin session:', err);
-      setError(err instanceof Error ? err.message : 'Failed to rejoin session');
+      setError(shownError(err, t`Failed to rejoin session`));
     } finally {
       setIsRejoining(false);
     }
@@ -3293,7 +3282,7 @@ export function ClarityLivePage() {
     // Extract code from URL or direct input
     const extractedCode = extractCodeFromInput(roomCode);
     if (!extractedCode) {
-      setError('Enter a 6-character code or a session link');
+      setError(t`Enter a 6-character code or a session link`);
       return;
     }
     const normalizedCode = extractedCode;
@@ -3322,7 +3311,7 @@ export function ClarityLivePage() {
           await recordSessionConsent(normalizedCode, user.id);
           await completeJoin(normalizedCode, user.name || name);
         } catch (err) {
-          setError(err instanceof Error ? err.message : 'Failed to record consent');
+          setError(shownError(err, t`Failed to record consent`));
         }
       }
     } else {
@@ -3759,7 +3748,7 @@ export function ClarityLivePage() {
 
           setView('live');
         } else {
-          setError('Session not found or already full');
+          setError(t`Session not found or already full`);
         }
       }
       // Recording will start automatically via the useEffect when micStatus becomes 'granted'
@@ -3787,7 +3776,7 @@ export function ClarityLivePage() {
     setShowMicDialog(false);
     resetMic();
     pendingJoinRef.current = null; // Clear any pending join info
-    toast.error('Microphone access is required to join Clarity Sessions');
+    toast.error(t`Microphone access is required to join Clarity Sessions`);
     if (!session) {
       setView('start');
       return;
@@ -3883,7 +3872,7 @@ export function ClarityLivePage() {
         <div className="flex-1 flex items-center justify-center px-4">
           <div className="w-full max-w-md">
             <ReconnectingCountdown
-              partnerName={departedPartnerName ?? 'Partner'}
+              partnerName={departedPartnerName ?? t`Partner`}
               startTime={gracePeriodStart}
               gracePeriodSeconds={SESSION_GRACE_PERIOD_SECONDS}
               onExpired={handleGracePeriodExpired}
@@ -3924,9 +3913,9 @@ export function ClarityLivePage() {
             onPointerDownOutside={(e) => e.preventDefault()}
           >
             <DialogHeader>
-              <DialogTitle className="sr-only">Upload in progress</DialogTitle>
+              <DialogTitle className="sr-only"><Trans>Upload in progress</Trans></DialogTitle>
               <DialogDescription className="text-base text-foreground">
-                Audio is still uploading. Leaving may lose your recording.
+                <Trans>Audio is still uploading. Leaving may lose your recording.</Trans>
               </DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-3">
@@ -3934,7 +3923,7 @@ export function ClarityLivePage() {
                 className="w-full"
                 onClick={() => setShowUploadNavGuard(false)}
               >
-                Stay on this page
+                <Trans>Stay on this page</Trans>
               </Button>
               <button
                 className="text-sm text-muted-foreground hover:text-foreground transition-colors"
@@ -3948,7 +3937,7 @@ export function ClarityLivePage() {
                   navigate('/live', { replace: true });
                 }}
               >
-                Leave anyway
+                <Trans>Leave anyway</Trans>
               </button>
             </div>
           </DialogContent>
@@ -3978,7 +3967,7 @@ export function ClarityLivePage() {
   if (view === 'start') {
     // P396: Join via link — two-state model (authenticated / anonymous guest)
     if (isJoinViaLink) {
-      const joinTitle = hostName ? `Join ${hostName}'s Session` : 'Join Clarity Session';
+      const joinTitle = hostName ? t`Join ${hostName}'s Session` : t`Join Clarity Session`;
       // P396: name-only requirement (no email)
       const canJoinViaLink = !validateName(name);
       // Redirect URL for login/signup flows — returns user to session after auth
@@ -3993,7 +3982,7 @@ export function ClarityLivePage() {
               {!hostName && (
                 <div className="inline-flex items-center px-3 py-1.5 bg-muted rounded-full">
                   <span className="text-sm text-muted-foreground">
-                    Room: <span className="font-mono font-medium">{roomCode}</span>
+                    <Trans>Room: <span className="font-mono font-medium">{roomCode}</span></Trans>
                   </span>
                 </div>
               )}
@@ -4007,8 +3996,8 @@ export function ClarityLivePage() {
               >
                 <ShieldOff className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                 <div>
-                  <div className="text-sm font-medium text-muted-foreground">Private session</div>
-                  <div className="text-xs text-muted-foreground">AI insights disabled</div>
+                  <div className="text-sm font-medium text-muted-foreground"><Trans>Private session</Trans></div>
+                  <div className="text-xs text-muted-foreground"><Trans>AI insights disabled</Trans></div>
                 </div>
               </div>
             )}
@@ -4020,7 +4009,7 @@ export function ClarityLivePage() {
                 {isLoading || consentLoading || !error ? (
                   <div className="flex items-center justify-center py-8 text-muted-foreground">
                     <Loader2 className="w-5 h-5 animate-spin mr-2" />
-                    Joining session...
+                    <Trans>Joining session...</Trans>
                   </div>
                 ) : (
                   <>
@@ -4032,14 +4021,14 @@ export function ClarityLivePage() {
                       className="w-full"
                       size="lg" data-primary-action="join-session"
                     >
-                      Join Session
+                      <Trans>Join Session</Trans>
                     </Button>
 
                     <Link
                       to="/live"
                       className="inline-flex items-center justify-center text-sm text-muted-foreground hover:text-foreground transition-colors w-full"
                     >
-                      Back
+                      <Trans>Back</Trans>
                     </Link>
                   </>
                 )}
@@ -4066,7 +4055,7 @@ export function ClarityLivePage() {
                   to="/live"
                   className="inline-flex items-center justify-center text-sm text-muted-foreground hover:text-foreground transition-colors w-full"
                 >
-                  Back
+                  <Trans>Back</Trans>
                 </Link>
               </div>
             )}
@@ -4104,7 +4093,7 @@ export function ClarityLivePage() {
       return (
         <div className="flex flex-col min-h-[calc(100dvh-9rem)] lg:min-h-[calc(100dvh-5rem)]">
           <div className="flex-1 flex items-center justify-center">
-            <div className="animate-pulse text-muted-foreground">Creating session...</div>
+            <div className="animate-pulse text-muted-foreground"><Trans>Creating session...</Trans></div>
           </div>
         </div>
       );
@@ -4143,10 +4132,10 @@ export function ClarityLivePage() {
             {/* Page title - always shows "Clarity Session" */}
             <div className="text-center space-y-1">
               <h1 className="text-2xl font-semibold">
-                Clarity Session
+                <Trans>Clarity Session</Trans>
               </h1>
               <p className="text-muted-foreground">
-                Verify understanding in real-time
+                <Trans>Verify understanding in real-time</Trans>
               </p>
             </div>
 
@@ -4158,10 +4147,10 @@ export function ClarityLivePage() {
                     {/* P396: Guest: name-only input - above buttons */}
                     {!isLoggedIn && (
                       <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="name" className="text-sm font-medium">What should we call you?</Label>
+                        <Label htmlFor="name" className="text-sm font-medium"><Trans>What should we call you?</Trans></Label>
                         <Input
                           id="name"
-                          placeholder="Enter your name"
+                          placeholder={t`Enter your name`}
                           value={name}
                           onChange={(e) => setName(e.target.value)}
                           autoFocus
@@ -4175,7 +4164,7 @@ export function ClarityLivePage() {
                       <button
                         role="switch"
                         aria-checked={!isPrivate}
-                        aria-label={isPrivate ? 'Private session — recording disabled' : 'Transcribe for AI insights'}
+                        aria-label={isPrivate ? t`Private session — recording disabled` : t`Transcribe for AI insights`}
                         onClick={() => setIsPrivate((prev) => !prev)}
                         className={`flex items-center gap-3 w-full min-h-11 px-3 py-2 rounded-lg border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
                           isPrivate
@@ -4190,19 +4179,19 @@ export function ClarityLivePage() {
                         <div className="flex flex-col gap-0.5">
                           {isPrivate ? (
                             <>
-                              <span className="text-xs font-medium text-muted-foreground">Private session</span>
-                              <span className="text-xs text-muted-foreground">AI insights disabled</span>
+                              <span className="text-xs font-medium text-muted-foreground"><Trans>Private session</Trans></span>
+                              <span className="text-xs text-muted-foreground"><Trans>AI insights disabled</Trans></span>
                             </>
                           ) : (
-                            <span className="text-xs text-muted-foreground">Transcribe for AI insights</span>
+                            <span className="text-xs text-muted-foreground"><Trans>Transcribe for AI insights</Trans></span>
                           )}
                         </div>
                       </button>
                       {/* SR-only announcement for screen readers when toggle changes */}
                       <span className="sr-only" aria-live="polite">
                         {isPrivate
-                          ? 'Recording disabled. Only Terms & Privacy acceptance is required.'
-                          : 'Recording enabled. Please re-confirm your consent.'}
+                          ? t`Recording disabled. Only Terms & Privacy acceptance is required.`
+                          : t`Recording enabled. Please re-confirm your consent.`}
                       </span>
                     </div>
 
@@ -4215,7 +4204,7 @@ export function ClarityLivePage() {
                         className="rounded-full h-11 px-5" data-primary-action="new-session"
                       >
                         <Mic className="h-[18px] w-[18px]" />
-                        <span className="text-sm">{isLoading ? 'Creating...' : 'New session'}</span>
+                        <span className="text-sm">{isLoading ? t`Creating...` : t`New session`}</span>
                       </Button>
 
                       {/* Code input + Join - with real-time validation */}
@@ -4230,12 +4219,12 @@ export function ClarityLivePage() {
                         let inputError: string | null = null;
                         if (hasInput && !isValidInput) {
                           if (roomCode.includes('/') || roomCode.includes('.')) {
-                            inputError = 'Invalid session link';
+                            inputError = t`Invalid session link`;
                           } else {
-                            inputError = 'Code must be 6 characters';
+                            inputError = t`Code must be 6 characters`;
                           }
                         } else if (hasInput && isValidInput && !guestCanProceed) {
-                          inputError = isLoggedIn ? '' : 'Enter your name first';
+                          inputError = isLoggedIn ? '' : t`Enter your name first`;
                         }
 
                         return (
@@ -4252,7 +4241,7 @@ export function ClarityLivePage() {
                                     : 'text-muted-foreground'
                                 }`} />
                                 <input
-                                  placeholder="Enter a code or link"
+                                  placeholder={t`Enter a code or link`}
                                   value={roomCode}
                                   onChange={(e) => setRoomCode(e.target.value)}
                                   maxLength={500}
@@ -4268,7 +4257,7 @@ export function ClarityLivePage() {
                                     : 'text-muted-foreground cursor-default'
                                 }`}
                               >
-                                Join
+                                <Trans>Join</Trans>
                               </button>
                             </div>
                             {inputError && (
@@ -4288,7 +4277,7 @@ export function ClarityLivePage() {
                       onClick={handleLoginClick}
                       className="text-sm text-muted-foreground hover:text-foreground transition-colors"
                     >
-                      Already have an account? <span className="underline">Log in</span>
+                      <Trans>Already have an account? <span className="underline">Log in</span></Trans>
                     </button>
                   </div>
                 )}
@@ -4302,28 +4291,28 @@ export function ClarityLivePage() {
                 {!isLoggedIn && (
                   <div className="text-center pt-4">
                     <p className="text-sm text-muted-foreground" data-testid="live-guest-terms">
-                      By starting or joining, you agree to our{' '}
+                      <Trans>By starting or joining, you agree to our{' '}
                       <a href="/terms-of-service" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
                         Terms
                       </a>{' '}
                       and{' '}
                       <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
                         Privacy Policy
-                      </a>.
+                      </a>.</Trans>
                     </p>
                   </div>
                 )}
                 {isLoggedIn && !isPrivate && (
                   <div className="text-center pt-4">
                     <p className="text-sm text-muted-foreground" data-testid="live-terms-reminder">
-                      Transcription follows our{' '}
+                      <Trans>Transcription follows our{' '}
                       <a href="/terms-of-service" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
                         Terms
                       </a>{' '}
                       and{' '}
                       <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
                         Privacy Policy
-                      </a>.
+                      </a>.</Trans>
                     </p>
                   </div>
                 )}
@@ -4362,8 +4351,8 @@ export function ClarityLivePage() {
     if (isMobile && navigator.share) {
       try {
         await navigator.share({
-          title: 'Join my Clarity Session',
-          text: `Join my Clarity Session`,
+          title: t`Join my Clarity Session`,
+          text: t`Join my Clarity Session`,
           url: shareLink,
         });
         // P106: Track successful native share
@@ -4397,8 +4386,8 @@ export function ClarityLivePage() {
     // Display-friendly link (without https://)
     const displayLink = shareLink.replace('https://', '').replace('http://', '');
     const waitingMessage = partnerNameFromUrl
-      ? `Waiting for ${partnerNameFromUrl} to join...`
-      : 'Waiting for partner to join...';
+      ? t`Waiting for ${partnerNameFromUrl} to join...`
+      : t`Waiting for partner to join...`;
 
     return (
       <div className="flex flex-col min-h-[calc(100dvh-9rem)] lg:min-h-[calc(100dvh-5rem)]">
@@ -4408,16 +4397,16 @@ export function ClarityLivePage() {
               <>
                 <h2 className="text-2xl font-semibold">{waitingMessage}</h2>
                 <p className="text-muted-foreground">
-                  They can join by:
+                  <Trans>They can join by:</Trans>
                 </p>
               </>
             ) : session.targetListenerId ? (
-              <h2 className="text-2xl font-semibold">Waiting for {listenerDisplayName ?? 'listener'}...</h2>
+              <h2 className="text-2xl font-semibold">{listenerDisplayName != null ? <Trans>Waiting for {listenerDisplayName}...</Trans> : <Trans>Waiting for listener...</Trans>}</h2>
             ) : (
               <>
-                <h2 className="text-2xl font-semibold">Invite Your Partner</h2>
+                <h2 className="text-2xl font-semibold"><Trans>Invite Your Partner</Trans></h2>
                 <p className="text-muted-foreground">
-                  Share this link to start your clarity session:
+                  <Trans>Share this link to start your clarity session:</Trans>
                 </p>
               </>
             )}
@@ -4429,7 +4418,7 @@ export function ClarityLivePage() {
                 className="flex items-center justify-center p-3 bg-muted rounded-lg"
               >
                 <span className="text-sm text-muted-foreground">
-                  Invite sent to {listenerDisplayName ?? 'listener'}
+                  {listenerDisplayName != null ? <Trans>Invite sent to {listenerDisplayName}</Trans> : <Trans>Invite sent to listener</Trans>}
                 </span>
               </div>
             ) : (
@@ -4451,7 +4440,7 @@ export function ClarityLivePage() {
                   ) : (
                     <Share2 className="h-4 w-4 mr-1" />
                   )}
-                  {copied ? 'Copied!' : 'Share'}
+                  {copied ? t`Copied!` : t`Share`}
                 </Button>
               </div>
             )}
@@ -4471,27 +4460,27 @@ export function ClarityLivePage() {
                     <>
                       <ShieldOff className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                       <div>
-                        <div className="text-sm font-medium text-muted-foreground">Private session</div>
-                        <div className="text-xs text-muted-foreground">AI insights disabled</div>
+                        <div className="text-sm font-medium text-muted-foreground"><Trans>Private session</Trans></div>
+                        <div className="text-xs text-muted-foreground"><Trans>AI insights disabled</Trans></div>
                       </div>
                     </>
                   ) : (
                     <>
                       <Sparkles className="w-4 h-4 text-blue-500 flex-shrink-0" />
-                      <div className="text-sm text-blue-700">Session transcribed for AI insights</div>
+                      <div className="text-sm text-blue-700"><Trans>Session transcribed for AI insights</Trans></div>
                     </>
                   )}
                 </div>
 
                 {isFromEvent ? (
                   <p className="text-xs text-muted-foreground">
-                    • Tapping "Join" on the event page<br />
+                    <Trans>• Tapping "Join" on the event page<br />
                     • Scanning this QR code<br />
-                    • Using this link
+                    • Using this link</Trans>
                   </p>
                 ) : (
                   <p className="text-xs text-muted-foreground">
-                    Or show them this QR code:
+                    <Trans>Or show them this QR code:</Trans>
                   </p>
                 )}
 
@@ -4512,7 +4501,7 @@ export function ClarityLivePage() {
               onClick={() => void handleCancelWaiting()}
               className="text-muted-foreground w-full"
             >
-              Cancel
+              <Trans>Cancel</Trans>
             </Button>
           </div>
         </div>

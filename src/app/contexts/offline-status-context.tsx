@@ -21,6 +21,7 @@
  * 20 s so that a captive-portal recovery (no `online` event) is noticed too.
  */
 /* eslint-disable react-refresh/only-export-components -- provider + its hooks and copy live together */
+import { t } from '@lingui/core/macro';
 import {
   createContext,
   useCallback,
@@ -40,6 +41,7 @@ import {
 import { lastProbeFailureKind, probeSupabase } from '@/lib/supabase-probe';
 import { formatSeenAge } from '@/lib/format-seen-age';
 import { useAuth } from '@/auth';
+import { STRIP_OFFLINE_TEXT, STRIP_SLOW_TEXT } from './offline-strip-copy';
 
 export { probeSupabase, PROBE_FAILURE_COOLDOWN_MS, _resetProbeForTesting } from '@/lib/supabase-probe';
 
@@ -56,12 +58,10 @@ interface OfflineStatusValue {
 
 const OfflineStatusContext = createContext<OfflineStatusValue | null>(null);
 
-/** Copy — UI Contract. [FOUNDER DECISION: copy — PROPOSED] */
-export const STRIP_OFFLINE_TEXT = 'Offline';
-/** [FOUNDER DECISION 2026-09-30] "Offline · saved copy from {age}"; under a minute: "Offline · saved copy". */
-/** A saved copy shown because the network is slow, not down (P1337): never called offline. */
-export const STRIP_SLOW_TEXT = 'Saved copy · updating…';
-export const stripCachedText = (age: string) => (age === 'just now' ? 'Offline · saved copy' : `Offline · saved copy from ${age}`);
+export { STRIP_OFFLINE_TEXT, STRIP_SLOW_TEXT };
+/** `age` comes from formatSeenAge, which says "just now" in the reader's language. */
+// i18n-ignore: the same message on both sides, in one language
+export const stripCachedText = (age: string) => (age === t`just now` ? t`Offline · saved copy` : t`Offline · saved copy from ${age}`);
 
 const PROBE_INTERVAL_MS = 20_000;
 /** A reconnect within this long of the previous one means the refresh it caused failed again. */

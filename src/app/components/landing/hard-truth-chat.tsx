@@ -31,6 +31,9 @@
  * wherever it's mounted (the coach page has no page-level MotionConfig — and does not
  * consume this component; /coach has its own local HardTruthChat, verified P987).
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useState, useRef, useEffect, type ReactNode } from "react";
 import { BanIcon, BrainIcon } from "lucide-react";
 import { motion, useInView, useReducedMotion, animate, MotionConfig } from "framer-motion";
@@ -76,9 +79,9 @@ export interface HardTruthChatProps {
 
 export function HardTruthChat({
   variant = "you-withheld",
-  heading = <>When the hard truth is <span className="text-blue-500">difficult to say</span></>,
+  heading = <><Trans>When the hard truth is <span className="text-blue-500">difficult to say</span></Trans></>,
   contact,
-  subtitle = "last seen recently",
+  subtitle = t`last seen recently`,
   received,
   honest,
   sent,
@@ -87,6 +90,7 @@ export function HardTruthChat({
   thoughtBody,
   avatarSrc = "/customer-avatar.jpg",
 }: HardTruthChatProps) {
+  useLanguage();
   const reduce = useReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.4 });
@@ -180,7 +184,7 @@ export function HardTruthChat({
                     {collapsed ? (
                       <>
                         <p className="flex items-center gap-1.5 text-sm italic text-[#54656f]">
-                          <BanIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> You deleted this message
+                          <BanIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> <Trans>You deleted this message</Trans>
                         </p>
                         <p className="mt-1.5 border-t border-[#54656f]/15 pt-1.5 text-[13px] italic text-[#3b4a54] leading-snug">
                           {honest}
@@ -225,7 +229,7 @@ export function HardTruthChat({
                     reduced motion. This is the payload of the beat; it must not vanish. */}
                 <motion.div className="-mx-3 border-y border-border bg-muted px-3 py-3" {...fade(phase >= 3, 0.5)}>
                   <p className="text-[10px] uppercase tracking-wider text-foreground/70">
-                    {`ON ${contact.toUpperCase()}'S PHONE · 12:03 · TYPED, NEVER SENT`}
+                    {t`ON ${contact.toUpperCase()}'S PHONE · 12:03 · TYPED, NEVER SENT`}
                   </p>
                   <p className="mt-1.5 text-[15px] text-foreground leading-snug">
                     {honest}

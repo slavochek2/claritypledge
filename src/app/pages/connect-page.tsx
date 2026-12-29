@@ -9,6 +9,9 @@
  * redact `/connect/<token>` (url-token-redaction.ts, index.html), and this page sends no referrer.
  * Every rule is on the server; this page never turns a token into a profile id.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { copyOf } from "@/i18n/copy";
+import { t } from "@lingui/core/macro";
 import { SignupTermsLine } from "@/app/components/legal/signup-terms-line";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -30,23 +33,23 @@ import {
 } from "@/app/data/contact-code-utils";
 
 // [FOUNDER DECISION: copy] — every string below is a placeholder.
-const COPY = {
-  notWorking: "This code no longer works",
-  notWorkingHint: "Ask them to show you their code again.",
-  paused: "This code is paused until tomorrow",
+const COPY = copyOf(() => ({
+  notWorking: t`This code no longer works`,
+  notWorkingHint: t`Ask them to show you their code again.`,
+  paused: t`This code is paused until tomorrow`,
   pausedHint:
     // A reset does not lift the owner's daily limit, so this must not suggest a new code (Opus review 2).
-    "Too many people opened it today. Try again tomorrow.",
-  tooMany: "You have started a lot of new chats today",
-  tooManyHint: "Try again tomorrow.",
-  failed: "Something went wrong",
-  failedHint: "Check your connection and try again.",
+    t`Too many people opened it today. Try again tomorrow.`,
+  tooMany: t`You have started a lot of new chats today`,
+  tooManyHint: t`Try again tomorrow.`,
+  failed: t`Something went wrong`,
+  failedHint: t`Check your connection and try again.`,
   signUpLine: (first: string) =>
-    `Create a free account to message ${first}. You'll go straight to your chat.`,
-  useEmail: "Use email",
-  haveAccount: "I have an account",
-  retry: "Try again",
-};
+    t`Create a free account to message ${first}. You'll go straight to your chat.`,
+  useEmail: t`Use email`,
+  haveAccount: t`I have an account`,
+  retry: t`Try again`,
+}));
 
 type View =
   | { kind: "loading" }
@@ -65,6 +68,7 @@ function useNoReferrer() {
 }
 
 export function ConnectPage() {
+  useLanguage();
   const { token } = useParams<{ token: string }>();
   const navigate = useNavigate();
   const { user, isLoading: authLoading, sessionChecked } = useAuth();

@@ -16,6 +16,8 @@
  * Screen readers get the story as text instead, in order: the sentence, who agreed, what each
  * person did, the closing line. The drawing is hidden from them.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { t } from "@lingui/core/macro";
 import { useEffect, useRef, useState } from "react";
 import { motion, useInView, useReducedMotion, type Transition } from "framer-motion";
 import type { AgreedExample } from "./fable-content";
@@ -108,12 +110,13 @@ function PersonMark({ person, shape, x, size, index, beat }: { person: Person; s
 
 /** Everything a screen reader needs, in story order. Each string is in the DOM once, so nothing is said twice. */
 function Story({ example }: { example: AgreedExample }) {
+  useLanguage();
   return (
     <div className="sr-only">
       <p>{example.when}</p>
       <blockquote>{`“${example.said}”`}</blockquote>
       <p>{example.agreed}</p>
-      <ul aria-label="Who agreed">
+      <ul aria-label={t`Who agreed`}>
         {example.people.map((p) => (
           <li key={p.name}>{p.name}</li>
         ))}

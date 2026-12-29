@@ -6,6 +6,7 @@
  * Re-exported by canvas-draft-service.ts, which keeps the reads.
  */
 
+import { t } from '@lingui/core/macro';
 import { clearStartRefusal, markStartDone, markStartGoing, recordStartRefusal } from './canvas-start-refusals';
 import { supabase } from '@/lib/supabase';
 import { clearListReturnCache } from '@/lib/list-return-cache';
@@ -271,7 +272,7 @@ export async function sendCanvasWorkspaceMessage(a: SendCanvasMessageArgs): Prom
         p_attachment: a.attachment ?? null,
         p_client_id: a.clientId,
       });
-    if (error || !data) failRpc('sendCanvasWorkspaceMessage', error, 'Could not send this message');
+    if (error || !data) failRpc('sendCanvasWorkspaceMessage', error, t`Could not send this message`);
     const r = data as Row;
     if (a.tap && r.status === 'refused' && r.code === 'stale_button') throw new CanvasTapRefused();
     const refused = refusalOf(r);
@@ -292,7 +293,7 @@ export async function sendCanvasWorkspaceMessage(a: SendCanvasMessageArgs): Prom
 export async function openCanvasDraft(fromVersionId: string | null = null): Promise<OpenDraftResult> {
   try {
     const { data, error } = await supabase.rpc('canvas_draft_open', { p_from_version: fromVersionId });
-    if (error || !data) failRpc('openCanvasDraft', error, 'Could not start a canvas draft');
+    if (error || !data) failRpc('openCanvasDraft', error, t`Could not start a canvas draft`);
     const r = data as Row;
     return openedResultOf(r, r.status === 'open_elsewhere' ? 'open_elsewhere' : 'opened', await readOpenedDraft(String(r.draft_id)));
   } finally {
@@ -327,7 +328,7 @@ export function staleToEvent(refused: CanvasRefused, draftId: string): CanvasRef
 export async function discardCanvasDraft(draftId: string, expectedRevision: number): Promise<{ ok: true; discarded: boolean } | CanvasRefused> {
   try {
     const { data, error } = await supabase.rpc('canvas_draft_discard', { p_draft: draftId, p_expected_revision: expectedRevision });
-    if (error) failRpc('discardCanvasDraft', error, 'Could not discard this draft');
+    if (error) failRpc('discardCanvasDraft', error, t`Could not discard this draft`);
     const refused = refusalOf(data as Row | null);
     if (refused) return staleToEvent(refused, draftId);
     // Whoever else shows this draft (the canvas page beside its thread) re-reads: it is closed now, wherever it was closed.
@@ -349,7 +350,7 @@ export async function publishCanvasDraft(draftId: string, expectedRevision: numb
   try {
     const { data, error } = await supabase.rpc('canvas_draft_publish', { p_draft: draftId, p_expected_revision: expectedRevision });
     if (error || !data) {
-      failRpc('publishCanvasDraft', error, 'Could not publish this draft'); // v6 raises only for authorization or a bad link: every state refusal is a typed result
+      failRpc('publishCanvasDraft', error, t`Could not publish this draft`); // v6 raises only for authorization or a bad link: every state refusal is a typed result
     }
     const r = data as Row;
     const refused = refusalOf(r);

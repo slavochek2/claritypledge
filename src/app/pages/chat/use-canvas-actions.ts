@@ -9,6 +9,7 @@
  * AT THAT MOMENT (a ref, so a Retry after a refusal carries the revision the re-read found), and the run begins on the server when its transcript lands:
  * nothing here starts it. A refusal says nothing but keeps the clip for Retry (the stored clip is committed again, never uploaded again).
  */
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { sendCanvasWorkspaceMessage, type CanvasRefusalCode } from '@/app/data/canvas-draft-service';
@@ -27,10 +28,10 @@ const unresolved = createUnresolvedClientIds();
 
 /** What a refused Send says. [FOUNDER DECISION: busy_elsewhere and stale_view wording; S3 owns it] */
 export function sendRefusedText(code: CanvasRefusalCode): string {
-  if (code === 'busy' || code === 'busy_elsewhere') return DRAFT_ERROR_TEXT.BUSY ?? 'That did not go through. Try again.';
-  if (code === 'cap_reached') return DRAFT_ERROR_TEXT.REVISION_CAP ?? 'That did not go through. Try again.';
+  if (code === 'busy' || code === 'busy_elsewhere') return DRAFT_ERROR_TEXT.BUSY ?? t`That did not go through. Try again.`;
+  if (code === 'cap_reached') return DRAFT_ERROR_TEXT.REVISION_CAP ?? t`That did not go through. Try again.`;
   if (code === 'stale_view') return STALE_VIEW_TEXT; // P1653: a send that was behind says what the offers say
-  return DRAFT_ERROR_TEXT.FAILED ?? 'That did not go through. Try again.';
+  return DRAFT_ERROR_TEXT.FAILED ?? t`That did not go through. Try again.`;
 }
 
 export function useCanvasActions({ thread, available, onBusyElsewhere }: { thread: CanvasThread | null; available: boolean | null; onBusyElsewhere?: () => void }): { onSend: ((body: string, tap?: LinkTap) => Promise<boolean>) | null; onVoice: VoiceSender | null; sending: boolean } {

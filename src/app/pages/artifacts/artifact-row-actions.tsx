@@ -18,6 +18,9 @@
  * Handlers and guards are the old row menu's (docs-service deleteDoc, letters-service deleteLetter); Add recipient opens
  * the overview's own dialog; Share opens the canvas page's own share panel (CanvasShareControl).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MoreHorizontal } from 'lucide-react';
@@ -73,9 +76,9 @@ interface Props {
 async function copy(text: string) {
   try {
     await navigator.clipboard.writeText(text);
-    toast.success('Link copied to clipboard');
+    toast.success(t`Link copied to clipboard`);
   } catch {
-    toast.error('Failed to copy link');
+    toast.error(t`Failed to copy link`);
   }
 }
 
@@ -110,7 +113,7 @@ function OpenAction({ href, label, onOpen }: { href?: string | null; label: stri
   if (!href) return null;
   return (
     <button type="button" aria-label={label} className={PRIMARY_CLASS} onClick={() => { onOpen?.(); navigate(href); }}>
-      Open
+      <Trans>Open</Trans>
     </button>
   );
 }
@@ -121,7 +124,7 @@ function OpenMenuItem({ href, onOpen, state }: { href?: string | null; onOpen?: 
   if (!href) return null;
   return (
     <DropdownMenuItem className="min-h-10" onSelect={() => { onOpen?.(); navigate(href, { state }); }}>
-      <span>Open</span>
+      <span><Trans>Open</Trans></span>
     </DropdownMenuItem>
   );
 }
@@ -138,13 +141,14 @@ function needsSeparator(dangerCount: number, regularCount: number, hasOpen: bool
 
 /** The row's "…" menu: Open first, then the regular items, then the delete item under a line. Nothing when empty. */
 function RowMenu({ row, menu, onOpen }: { row: ArtifactRow; menu: MenuItem[]; onOpen?: () => void }) {
+  useLanguage();
   if (menu.length === 0) return null;
   const regular = menu.filter(m => !m.danger);
   const danger = menu.filter(m => m.danger);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label={`Actions for ${row.title}`} className={ICON_CLASS}>
+        <button type="button" aria-label={t`Actions for ${row.title}`} className={ICON_CLASS}>
           <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
@@ -174,7 +178,7 @@ function CanvasShareAction({ label, title, canvasName, canvasLink, shared, gener
   return (
     <div className="relative">
       <button type="button" aria-label={label} className={PRIMARY_CLASS} onClick={() => setShareSignal(n => n + 1)}>
-        Share
+        <Trans>Share</Trans>
       </button>
       {canvasName && canvasLink && (
         // pointer-events-none: this box only anchors the panel under the button; it must never take clicks.
@@ -197,6 +201,7 @@ function CanvasShareAction({ label, title, canvasName, canvasLink, shared, gener
 }
 
 export function ArtifactRowActions({ row, userSlug, onChanged, onOpen }: Props) {
+  useLanguage();
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState<'draft' | 'letter' | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -211,13 +216,13 @@ export function ArtifactRowActions({ row, userSlug, onChanged, onOpen }: Props) 
     setDeleting(true);
     try {
       await docsService.deleteDoc(ref.docId);
-      toast.success('Draft deleted');
+      toast.success(t`Draft deleted`);
       setConfirm(null);
       onChanged();
     } catch (err) {
       toast.error(err instanceof Error && err.message === 'SEALED_LETTERS_EXIST'
-        ? "Can't delete — letters were sent from this draft."
-        : "Couldn't delete draft.");
+        ? t`Can't delete — letters were sent from this draft.`
+        : t`Couldn't delete draft.`);
     } finally {
       setDeleting(false);
     }
@@ -228,13 +233,13 @@ export function ArtifactRowActions({ row, userSlug, onChanged, onOpen }: Props) 
     setDeleting(true);
     try {
       await deleteLetter(ref.letterId);
-      toast.success('Letter deleted.');
+      toast.success(t`Letter deleted.`);
       setConfirm(null);
       onChanged();
     } catch (err) {
       toast.error(err instanceof Error && err.message === 'DELIVERIES_EXIST'
-        ? "Can't delete — letter has been shared."
-        : "Couldn't delete letter.");
+        ? t`Can't delete — letter has been shared.`
+        : t`Couldn't delete letter.`);
     } finally {
       setDeleting(false);
     }
@@ -251,7 +256,7 @@ export function ArtifactRowActions({ row, userSlug, onChanged, onOpen }: Props) 
       if (!address) throw new Error('no link token');
       await copy(address);
     } catch {
-      toast.error('Failed to copy link');
+      toast.error(t`Failed to copy link`);
     }
   };
   const publicLetterLink = ref.letterId ? `${window.location.origin}/letter/${ref.letterId}` : null;
@@ -283,64 +288,64 @@ export function ArtifactRowActions({ row, userSlug, onChanged, onOpen }: Props) 
     case 'draft':
       menu = [{
         id: 'delete-draft',
-        label: 'Delete draft',
+        label: t`Delete draft`,
         danger: true,
-        disabledReason: ref.hasSentLetters ? "Can't delete — letters were sent from this draft." : undefined,
+        disabledReason: ref.hasSentLetters ? t`Can't delete — letters were sent from this draft.` : undefined,
         run: () => setConfirm('draft'),
       }];
       main = control(
-        'Prepare letter',
+        t`Prepare letter`,
         () => navigate(`/letter/${ref.docId}/compose`),
-        (ref.storyCount ?? 0) === 0 ? 'Add at least one story first.' : undefined,
+        (ref.storyCount ?? 0) === 0 ? t`Add at least one story first.` : undefined,
       );
       break;
     case 'sent':
       menu = [
-        ...(ref.isPublicLetter ? [{ id: 'copy-link', label: 'Copy link', run: () => { if (publicLetterLink) void copy(publicLetterLink); } }] : []),
+        ...(ref.isPublicLetter ? [{ id: 'copy-link', label: t`Copy link`, run: () => { if (publicLetterLink) void copy(publicLetterLink); } }] : []),
         {
           id: 'preview',
-          label: 'Preview',
-          disabledReason: ref.sourceDocId ? undefined : 'The draft this letter was sealed from is gone.',
+          label: t`Preview`,
+          disabledReason: ref.sourceDocId ? undefined : t`The draft this letter was sealed from is gone.`,
           run: () => { if (ref.sourceDocId) window.open(`/letter/${ref.sourceDocId}/preview`, '_blank', 'noopener,noreferrer'); },
         },
         {
           id: 'delete-letter',
-          label: 'Delete letter',
+          label: t`Delete letter`,
           danger: true,
-          disabledReason: (ref.deliveryCount ?? 0) > 0 ? "Can't delete — letter has been shared." : undefined,
+          disabledReason: (ref.deliveryCount ?? 0) > 0 ? t`Can't delete — letter has been shared.` : undefined,
           run: () => setConfirm('letter'),
         },
       ];
       main = (
-        <button type="button" aria-label={name('Add recipient')} className={PRIMARY_CLASS} onClick={() => setAddOpen(true)}>
+        <button type="button" aria-label={name(t`Add recipient`)} className={PRIMARY_CLASS} onClick={() => setAddOpen(true)}>
           <span aria-hidden="true">+</span>
-          <span>Add recipient</span>
+          <span><Trans>Add recipient</Trans></span>
         </button>
       );
       break;
     case 'received-letter':
     case 'received-canvas':
       // Nothing else to do here: a quiet Open, in the same place and style as every other row's action.
-      main = <OpenAction href={row.href} label={name('Open')} onOpen={onOpen} />;
+      main = <OpenAction href={row.href} label={name(t`Open`)} onOpen={onOpen} />;
       break;
     case 'canvas':
       if (row.list === 'canvas-drafts') {
         // W5 Drafts: the row opens the draft in the workspace; "…" can discard it. Nothing to share or link to from here.
         menu = draftMenu.discard;
-        main = <OpenAction href={row.href} label={name('Open')} onOpen={onOpen} />;
+        main = <OpenAction href={row.href} label={name(t`Open`)} onOpen={onOpen} />;
         break;
       }
       menu = [
         ...draftMenu.open,
         {
           id: 'copy-link',
-          label: 'Copy link',
-          disabledReason: canvasShared ? undefined : 'Share this canvas first to get a link.',
+          label: t`Copy link`,
+          disabledReason: canvasShared ? undefined : t`Share this canvas first to get a link.`,
           run: () => { void copyCanvasLink(); },
         },
         ...draftMenu.discard,
       ];
-      main = <CanvasShareAction label={name('Share')} title={row.title} canvasName={canvasName} canvasLink={canvasLink} shared={canvasShared} generalAccess={ref.generalAccess} onChanged={onChanged} />;
+      main = <CanvasShareAction label={name(t`Share`)} title={row.title} canvasName={canvasName} canvasLink={canvasLink} shared={canvasShared} generalAccess={ref.generalAccess} onChanged={onChanged} />;
       break;
   }
 
@@ -356,18 +361,18 @@ export function ArtifactRowActions({ row, userSlug, onChanged, onOpen }: Props) 
       <ConfirmDialog
         open={confirm === 'draft'}
         onOpenChange={open => { if (!open) setConfirm(null); }}
-        title="Delete draft"
-        description={`Are you sure you want to delete “${row.title}”? This cannot be undone.`}
-        confirmLabel={deleting ? 'Deleting...' : 'Delete'}
+        title={t`Delete draft`}
+        description={t`Are you sure you want to delete “${row.title}”? This cannot be undone.`}
+        confirmLabel={deleting ? t`Deleting...` : t`Delete`}
         isLoading={deleting}
         onConfirm={() => void handleDeleteDraft()}
       />
       <ConfirmDialog
         open={confirm === 'letter'}
         onOpenChange={open => { if (!open) setConfirm(null); }}
-        title="Delete letter?"
-        description="This will remove the published letter and its public link permanently."
-        confirmLabel="Delete"
+        title={t`Delete letter?`}
+        description={t`This will remove the published letter and its public link permanently.`}
+        confirmLabel={t`Delete`}
         isLoading={deleting}
         onConfirm={() => void handleDeleteLetter()}
       />

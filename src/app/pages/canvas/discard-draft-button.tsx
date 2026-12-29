@@ -6,6 +6,9 @@
  * After a discard the page leaves the draft: a draft from vN returns to vN (published view, no ws=1); a canvas never published
  * lands on Artifacts > Canvases. Not drawn in the pending Clone state: nothing is written there, and Cancel (or the panel's ×) leaves it.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -18,16 +21,17 @@ import { START_OVER_LABEL } from '@/app/pages/chat/canvas-thread-copy';
 import { CANVAS_WORKSPACE_PARAM } from '@/app/components/layout/bottom-nav-routes';
 import { discardLanding } from './discard-draft-landing';
 
-const DISCARD_LABEL = 'Discard';
+let DISCARD_LABEL = follow(() => t`Discard`, (words) => { DISCARD_LABEL = words; });
 // [FOUNDER DECISION: wording] Texts follow the Artifacts row's confirm (discard-draft-dialog.tsx) and its toasts.
-const STALE_TEXT = 'This draft just changed. Discard it again if you still want to.';
-const FAILED_TEXT = "Couldn't discard the draft.";
+let STALE_TEXT = follow(() => t`This draft just changed. Discard it again if you still want to.`, (words) => { STALE_TEXT = words; });
+let FAILED_TEXT = follow(() => t`Couldn't discard the draft.`, (words) => { FAILED_TEXT = words; });
 
 /**
  * `startOver` (§2, a draft at its 30 updates with nothing to publish): the same checked discard, but it lands ready for the next Send: on the
  * published version the draft came from with `ws=1`, which is the pending Clone (nothing written; the next Send opens a fresh draft).
  */
 export function DiscardDraftButton({ ready, ownerSlug, canvasName, startOver = false }: { ready: CanvasReady; ownerSlug: string; canvasName: string; startOver?: boolean }) {
+  useLanguage();
   const draft = ready.draft;
   const navigate = useNavigate();
   const location = useLocation();
@@ -66,17 +70,17 @@ export function DiscardDraftButton({ ready, ownerSlug, canvasName, startOver = f
 
   return (
     <>
-      <button type="button" className={CANVAS_DISCARD_TEXT} aria-label={startOver ? START_OVER_LABEL : 'Discard draft'} onClick={() => setAsking(true)} data-testid={startOver ? 'canvas-start-over' : 'canvas-discard'}>
+      <button type="button" className={CANVAS_DISCARD_TEXT} aria-label={startOver ? START_OVER_LABEL : t`Discard draft`} onClick={() => setAsking(true)} data-testid={startOver ? 'canvas-start-over' : 'canvas-discard'}>
         {startOver ? START_OVER_LABEL : DISCARD_LABEL}
       </button>
       <ConfirmDialog
         open={asking}
         onOpenChange={o => { if (!o && !discarding) setAsking(false); }}
-        title="Discard draft"
+        title={t`Discard draft`}
         description={neverPublished
-          ? 'Discard this draft? Nothing of this canvas was published.'
-          : 'Discard this draft? Its changes are removed. Published versions stay as they are.'}
-        confirmLabel={discarding ? 'Discarding...' : 'Discard'}
+          ? t`Discard this draft? Nothing of this canvas was published.`
+          : t`Discard this draft? Its changes are removed. Published versions stay as they are.`}
+        confirmLabel={discarding ? t`Discarding...` : t`Discard`}
         isLoading={discarding}
         onConfirm={() => void discard()}
       />

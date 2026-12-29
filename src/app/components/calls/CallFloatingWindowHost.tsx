@@ -5,6 +5,7 @@
  * picture-in-picture window (decisions.md 2026-11-30, the engine chunk ruling). Unmounting it (the call ended, the person
  * left) closes the window.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { lazy, Suspense, useCallback, useContext } from 'react';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { ChatContext } from '@/app/pages/chat/chat-state';
@@ -34,6 +35,7 @@ function useWindowModel(ctx: ReturnType<typeof useRoomCall>, live: boolean): { n
 }
 
 export function CallFloatingWindowHost() {
+  useLanguage();
   const ctx = useRoomCall();
   const status = ctx?.call.status;
   // Leaving keeps it, so End shows busy as on the call page; the window closes once the call is over.

@@ -5,6 +5,7 @@
  * section, minimised pill and floating window. It reads while the tab is in front, or while the floating window is open
  * (the page is then often hidden); with the tab hidden and no floating window it pauses, as P1748 did.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useContext, useEffect, useState } from 'react';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { useFloatingWindowOpen } from '@/app/components/calls/floating-window-store';
@@ -16,6 +17,7 @@ import { setHostCall, useHostRecheck } from './use-host-waiting';
 import { useMeetingInfo } from './use-meeting-info';
 
 export function MeetingWaitingWatcher() {
+  useLanguage();
   const room = useRoomCall();
   const chat = useContext(ChatContext);
   const status = room?.call.status;

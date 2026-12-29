@@ -5,6 +5,7 @@
  * in the owner row above it (the Speaker's, for a watcher), as on a profile's points. A story topic keeps a
  * one-line preview.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { TodaysStoryPage } from '@/app/pages/chat/clarify-story-start';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -154,6 +155,7 @@ export function ListeningRoundPointCard({ pointId, viewerId, ownerId, fallbackTe
   /** Called after a position save resolved (and the kept read was dropped). */
   onPositionSaved?: () => void;
 }) {
+  useLanguage();
   const { point: read, failed, key } = useRoundPoint(pointId, viewerId);
   const { live, named, shownOwner, ownerPending } = useRoundOwner(pointId, viewerId, ownerId, key);
   const point = read && !ownerPending ? withFresh(read, live.fresh) : null;

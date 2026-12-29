@@ -27,6 +27,7 @@ export default defineConfig({
   reporter: [['list']],
   globalSetup: path.resolve(REPO_ROOT, 'e2e/offline/global-setup.ts'),
   use: {
+    locale: 'en-US',
     baseURL: BASE_URL,
     serviceWorkers: 'allow',
     trace: 'retain-on-failure',

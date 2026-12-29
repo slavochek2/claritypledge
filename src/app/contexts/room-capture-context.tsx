@@ -29,6 +29,7 @@
  * No client ends a room for anyone else: End calls end_transcribe_room_capture for THIS
  * person only. The pure state machine, predicates and lock live in room-capture-core.ts.
  */
+import { useLanguage } from '@/i18n/use-language';
 import {
   createContext,
   useCallback,
@@ -195,6 +196,7 @@ export function useRoomCapture(): RoomCaptureContextValue {
  *  sent first made the tail — and any queued chunks — undeliverable (external review). */
 
 export function RoomCaptureProvider({ children }: { children: ReactNode }) {
+  useLanguage();
   const { user, sessionChecked } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -577,14 +579,14 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
         return { started: false, reason: 'join' };
       }
       if (!member.consentGivenAt) {
-        dispatch({ type: 'JOIN_FAILED', message: 'consent was not recorded' });
+        dispatch({ type: 'JOIN_FAILED', message: 'consent was not recorded' }); // i18n-ignore: no screen shows it
         return { started: false, reason: 'join' };
       }
       return await beginCapture(room, member, displayName, user.id, gen);
     } catch (err) {
       console.error('[room-capture] join failed:', err);
       stopMedia();
-      dispatch({ type: 'JOIN_FAILED', message: err instanceof Error ? err.message : 'join failed' });
+      dispatch({ type: 'JOIN_FAILED', message: err instanceof Error ? err.message : 'join failed' }); // i18n-ignore: no screen shows it
       return refusedStart(err, user.id);
     }
   }, [user, endMyCapture, beginCapture, stopMedia]);

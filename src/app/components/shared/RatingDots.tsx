@@ -4,6 +4,7 @@
  * Used in Live sessions and verification status panels.
  */
 
+import { Trans } from '@lingui/react/macro';
 interface RatingDotsProps {
   rating: number;
   size?: 'sm' | 'md';
@@ -43,7 +44,7 @@ export function RatingDotsPending({ size = 'sm' }: { size?: 'sm' | 'md' }) {
   return (
     <div className="flex items-center gap-1.5">
       <span className={`${dotSize} bg-blue-500 rounded-full animate-pulse`} />
-      <span className={`${textSize} text-muted-foreground italic`}>Pending</span>
+      <span className={`${textSize} text-muted-foreground italic`}><Trans>Pending</Trans></span>
     </div>
   );
 }

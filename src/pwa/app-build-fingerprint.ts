@@ -26,7 +26,7 @@ export const APP_BUILD_META_NAME = 'app-build';
 /** Directories whose files are inputs, minus tests. */
 const INPUT_DIRS = ['src', 'public'];
 /** Single files that change what the build emits. */
-const INPUT_FILES = ['index.html', 'package-lock.json', 'vite.config.ts', 'tailwind.config.js', 'postcss.config.js'];
+const INPUT_FILES = ['index.html', 'package-lock.json', 'vite.config.ts', 'scripts/i18n/lingui.config.ts', 'tailwind.config.js', 'postcss.config.js'];
 
 function isTestFile(rel: string): boolean {
   return rel.startsWith('src/tests/') || /\.(test|spec)\.[cm]?[jt]sx?$/.test(rel);

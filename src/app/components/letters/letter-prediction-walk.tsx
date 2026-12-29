@@ -5,6 +5,9 @@
  * prop-name mismatch ("Chapter NaN of undefined") and removes the bespoke parallel layout.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useMemo, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { LiveStoryCardExpanded } from '@/app/components/partners/live-story-card-expanded';
@@ -46,6 +49,7 @@ export function LetterPredictionWalk({
   onClose,
   isPublicDoc,
 }: LetterPredictionWalkProps) {
+  useLanguage();
   const [currentIndex, setCurrentIndex] = useState(0);
   const currentStory = stories[currentIndex];
   const { user } = useAuth();
@@ -113,10 +117,10 @@ export function LetterPredictionWalk({
   };
 
   const promptText = receiverName
-    ? `How well do you believe ${receiverName} understands your intended meaning behind your story?`
-    : 'How well do you believe readers will understand your intended meaning behind your story?';
+    ? t`How well do you believe ${receiverName} understands your intended meaning behind your story?`
+    : t`How well do you believe readers will understand your intended meaning behind your story?`;
 
-  const ctaLabel = isLastStory ? (isPublicDoc ? 'Seal & Get Link' : 'Review') : 'Continue';
+  const ctaLabel = isLastStory ? (isPublicDoc ? t`Seal & Get Link` : t`Review`) : t`Continue`;
 
   return (
     <div className="fixed inset-0 z-50 bg-background flex flex-col">
@@ -129,13 +133,13 @@ export function LetterPredictionWalk({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Exit letter preparation"
+          aria-label={t`Exit letter preparation`}
           className="flex-shrink-0 -ml-1 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-gray-100 transition-colors"
         >
           <ArrowLeft size={20} />
         </button>
         <span className="text-sm text-muted-foreground whitespace-nowrap flex-shrink-0">
-          Preparing to send
+          <Trans>Preparing to send</Trans>
         </span>
         {stories.length > 1 && (
           <>

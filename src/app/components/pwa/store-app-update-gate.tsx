@@ -6,6 +6,7 @@
  * the page learns about late still shows. It stays off /live and /transcribe, as the site's own update notice does.
  * Text approved by the founder, 2026-12-26.
  */
+import { Trans } from '@lingui/react/macro';
 import { useEffect, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -32,13 +33,13 @@ export function StoreAppUpdateGate() {
       className="fixed inset-0 z-[70] flex flex-col items-center justify-center gap-6 bg-white px-6 text-center"
     >
       <h1 id="store-app-update-title" className="text-2xl font-semibold text-gray-900">
-        Update the app
+        <Trans>Update the app</Trans>
       </h1>
       <p className="max-w-sm text-base text-gray-700">
-        This version no longer works with ClarityPledge. Update it to continue. You won&apos;t lose anything.
+        <Trans>This version no longer works with ClarityPledge. Update it to continue. You won&apos;t lose anything.</Trans>
       </p>
       <Button asChild size="lg" className="min-h-10">
-        <a href={storeListingUrl()}>Update in Google Play</a>
+        <a href={storeListingUrl()}><Trans>Update in Google Play</Trans></a>
       </Button>
     </div>
   );

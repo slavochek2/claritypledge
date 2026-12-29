@@ -67,6 +67,7 @@ export default defineConfig({
   outputDir: path.join(ROOT, 'test-results/p1882'),
   reporter: [['list']],
   use: {
+    locale: 'en-US', // P1945: the app follows the browser's language; tests read it in English on any machine
     baseURL: `http://localhost:${PORT}`,
     storageState,
     trace: 'off',

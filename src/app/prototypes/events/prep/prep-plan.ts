@@ -9,6 +9,8 @@
  * the research question. A part counts as done only when COMPLETED against its current content
  * version — a skip is not completion, and bumping a version re-shows that part.
  */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { sectionsForLevel, type MeetingTermsLevel } from '@/app/content/meeting-terms';
 import type { PrepPart, PrepPartRow, PrepStepKey } from '@/app/data/event-prep-service';
 import { LISTENING_GAME_COPY } from './listening-game';
@@ -39,21 +41,21 @@ export const CMP7_TAG = 'cmp7';
 /** /meet's standard level (DEFAULT_LEVEL = 3 in meeting-terms-page.tsx). */
 export const PRINCIPLE_LEVEL: MeetingTermsLevel = 3;
 
-export const STEP_LABELS: Record<PlanStep, string> = {
-  welcome: 'See how this event is different',
-  story: 'Learn the definition of cognitive understanding',
-  principle: 'Decide about your participation in a new social norm',
-  game: 'The Listening Game: how to reveal the gap in 3 seconds',
-  cmp7: 'Share your view on the expected benefits',
-  stake: 'Set your positions on the points we discuss',
-  research: "Decide if you'd like to volunteer in R&D",
-  canvas: 'Your Clarity Canvas', // [FOUNDER DECISION: copy, proposed]
-};
+export const STEP_LABELS: Record<PlanStep, string> = copyOf(() => ({
+  welcome: t`See how this event is different`,
+  story: t`Learn the definition of cognitive understanding`,
+  principle: t`Decide about your participation in a new social norm`,
+  game: t`The Listening Game: how to reveal the gap in 3 seconds`,
+  cmp7: t`Share your view on the expected benefits`,
+  stake: t`Set your positions on the points we discuss`,
+  research: t`Decide if you'd like to volunteer in R&D`,
+  canvas: t`Your Clarity Canvas`, // [FOUNDER DECISION: copy, proposed]
+}));
 
 /** Step 5 names the event's point count and topic. */
 export function stepLabel(step: PlanStep, eventPointCount: number | null, topic: string): string {
   if (step === 'stake' && eventPointCount) {
-    return `Set your positions on ${eventPointCount} points about “${topic}”`;
+    return t`Set your positions on ${eventPointCount} points about “${topic}”`;
   }
   return STEP_LABELS[step];
 }
@@ -148,14 +150,14 @@ export const SECONDS_PER_DECISION = 20;
 export const CANVAS_STEP_SECONDS = 12 * 60;
 const READING_WORDS_PER_MINUTE = 200;
 
-export const PRINCIPLE_WORDS = sectionsForLevel(PRINCIPLE_LEVEL)
+export const PRINCIPLE_WORDS = sectionsForLevel(PRINCIPLE_LEVEL) // i18n-ignore: a word count for a minutes estimate, no words shown
   .map((s) => `${s.heading} ${s.text}`)
   .join(' ')
   .split(/\s+/)
   .filter(Boolean).length;
 
 /** P1685: the words of the Listening Game's written text (heading, subtitle, roles, closing line). */
-export const LISTENING_GAME_WORDS = [LISTENING_GAME_COPY.heading, LISTENING_GAME_COPY.subtitle, LISTENING_GAME_COPY.rolesHeading, ...LISTENING_GAME_COPY.roles.flatMap((r) => [r.name, r.text]), LISTENING_GAME_COPY.closing]
+export const LISTENING_GAME_WORDS = [LISTENING_GAME_COPY.heading, LISTENING_GAME_COPY.subtitle, LISTENING_GAME_COPY.rolesHeading, ...LISTENING_GAME_COPY.roles.flatMap((r) => [r.name, r.text]), LISTENING_GAME_COPY.closing] // i18n-ignore: a word count for a minutes estimate, no words shown
   .join(' ')
   .split(/\s+/)
   .filter(Boolean).length;

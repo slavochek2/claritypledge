@@ -4,6 +4,7 @@
  * shows its actions (canvas-box). P1536: on the owner's draft, an empty box shows the question the drafting agent left for the owner (owner only: readers, and the owner on a
  * published version, see a plain empty box).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useRef, type ReactNode } from 'react';
 import { CANVAS_LAYERS, type CanvasBoxTag } from '@/lib/canvas-boxes';
 import type { PointWithUserPosition } from '@/app/types';
@@ -38,6 +39,7 @@ export function CanvasGrid({ boxes, renderCard, onMore, questions, changed, edit
   /** the canvas on screen: typed text for another canvas is never shown here */
   canvasId?: string;
 }) {
+  useLanguage();
   const ref = useRef<HTMLDivElement>(null);
   const columns = useContainerColumns(ref);
   // P1621: only the canvas's owner can select a box: the workspace carries Mention in chat for the owner alone, and `edit` exists only on the owner's open draft.

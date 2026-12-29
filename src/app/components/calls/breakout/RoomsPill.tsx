@@ -3,6 +3,7 @@
  * @description P1908: the breakout rooms' part of the call's top bar: the room you are in (in the main room, "Breakout
  * rooms") and the time left. Pressing it opens the list of rooms, for anyone. Red for the last seconds in a room.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { UsersRound, WifiOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Breakouts } from '@/app/contexts/use-breakouts';
@@ -29,6 +30,7 @@ export function RoomsPill({ b, sheets, reconnecting, isDesktop, className }: {
   /** The top bar's own look for its buttons. */
   className: string;
 }) {
+  useLanguage();
   const left = useSecondsLeft(b.copy, b.open);
   const room = b.room?.name ?? null;
   const last = room !== null && left !== null && left <= LAST_SECONDS;

@@ -5,6 +5,9 @@
  * A typed email adds an "Invite {email}" row (P1748's email invite). Add adds the chosen people at once and sends
  * the chosen invites; the dialog closes when all went through, otherwise it stays with a line for each refusal.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, UserPlus, X } from 'lucide-react';
@@ -19,6 +22,7 @@ import { MEETING_COPY } from './meeting-copy';
 import { EMAIL_SHAPE, useAddPeople } from './use-add-people';
 
 export function AddPeopleDialog({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
+  useLanguage();
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const q = query.trim();
@@ -54,9 +58,9 @@ export function AddPeopleDialog({ conversationId, onClose }: { conversationId: s
       >
         <DialogHeader className="flex shrink-0 flex-row items-center justify-between space-y-0 px-6 pb-2 pt-5 text-left">
           <DialogTitle className="text-xl font-normal">{MEETING_COPY.addPeople}</DialogTitle>
-          <DialogDescription className="sr-only">Choose people you know, or type an email to invite someone new.</DialogDescription>
+          <DialogDescription className="sr-only"><Trans>Choose people you know, or type an email to invite someone new.</Trans></DialogDescription>
           <DialogClose asChild>
-            <button type="button" aria-label="Close" className={cn('-mr-2 flex h-10 w-10 items-center justify-center rounded-full hover:bg-accent', FOCUS_RING)}>
+            <button type="button" aria-label={t`Close`} className={cn('-mr-2 flex h-10 w-10 items-center justify-center rounded-full hover:bg-accent', FOCUS_RING)}>
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </DialogClose>
@@ -95,11 +99,11 @@ export function AddPeopleDialog({ conversationId, onClose }: { conversationId: s
             <>
               <p className="px-6 pb-1 pt-3 text-sm font-medium text-muted-foreground">{MEETING_COPY.suggestions}</p>
               {peopleState.status === 'loading' && (
-                <div role="status" aria-label="Loading people" className="flex flex-col gap-3 px-6 py-3" data-testid="add-people-loading">
+                <div role="status" aria-label={t`Loading people`} className="flex flex-col gap-3 px-6 py-3" data-testid="add-people-loading">
                   {[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 w-full rounded-lg" />)}
                 </div>
               )}
-              {peopleState.status === 'error' && <InlineError what="people" onRetry={retry} compact />}
+              {peopleState.status === 'error' && <InlineError message={t`Could not load people. Try again.`} onRetry={retry} compact />}
               {peopleState.status === 'ready' && people.length === 0 && <p className="px-6 py-6 text-center text-sm text-muted-foreground">{MEETING_COPY.noOne}</p>}
               {people.length > 0 && (
                 <ul data-testid="add-people-suggestions">

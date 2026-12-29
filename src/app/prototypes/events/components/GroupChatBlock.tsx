@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { MessagesSquare, Lock } from 'lucide-react';
 import { classifyGroupChat, type GroupChatProvider } from '../group-chat-utils';
 import { safeLinkHref } from '../location-utils';
@@ -79,6 +81,7 @@ const NEUTRAL = {
  * label.
  */
 export function GroupChatBlock({ url, showLockedState = false, variant = 'button', onOpen, lockedLine }: GroupChatBlockProps) {
+  useLanguage();
   if (!url) {
     if (!showLockedState) return null;
     return (
@@ -91,8 +94,8 @@ export function GroupChatBlock({ url, showLockedState = false, variant = 'button
           {/* Founder-authored 2026-08-31; one line for every in-person event since 2026-09-11. */}
           {lockedLine ?? (
             <>
-              Register and you'll get an invitation to our private WhatsApp group, right here. Last-minute
-              changes, questions, and getting there. If you need a lift, just ask.
+              <Trans>Register and you'll get an invitation to our private WhatsApp group, right here. Last-minute
+              changes, questions, and getting there. If you need a lift, just ask.</Trans>
             </>
           )}
         </p>
@@ -139,7 +142,7 @@ export function GroupChatBlock({ url, showLockedState = false, variant = 'button
       </a>
       <p className="text-xs text-muted-foreground mt-2 max-w-md">
         {/* Founder-authored 2026-08-31; shortened to one line by the founder (P1387, 2026-10-02). */}
-        Last-minute changes, questions, lifts.
+        <Trans>Last-minute changes, questions, lifts.</Trans>
       </p>
     </div>
   );

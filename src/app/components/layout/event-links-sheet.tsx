@@ -7,6 +7,9 @@
  * The sheet entries take ANSWER_BUTTON_CLASS (the room's outlined treatment) for the featured row; the design-system
  * suite scans this file and event-links-menu.tsx for raw colours.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer';
 import { ANSWER_BUTTON_CLASS } from '@/app/components/agreements/meeting-principle-view';
 import { cn } from '@/lib/utils';
@@ -23,6 +26,7 @@ export interface EventLinksSheetProps {
 }
 
 export default function EventLinksSheet({ open, onOpenChange, eventSlug, entries, go }: EventLinksSheetProps) {
+  useLanguage();
   return (
   <Drawer open={open} onOpenChange={onOpenChange}>
     {/* P1310: the sheet is bottom-anchored and `h-auto` (drawer.tsx), so it grows UPWARD
@@ -38,13 +42,13 @@ export default function EventLinksSheet({ open, onOpenChange, eventSlug, entries
         scanning it, and a fix should meet that standard rather than relax it. */}
     <DrawerContent data-testid="event-links-menu" data-shape="sheet" className="event-links-sheet px-4 pb-6">
       {/* P1351: sr-only — a visible "Tools" title sat directly above the selected "Tools" tab (visual QA). */}
-      <DrawerTitle className="sr-only">Tools</DrawerTitle>
+      <DrawerTitle className="sr-only"><Trans>Tools</Trans></DrawerTitle>
       {/* Keeps the space the visible title used to take, so the grab handle clears the tabs. */}
       <div aria-hidden="true" className="h-4 shrink-0" />
       <DrawerDescription className="sr-only">
         {eventSlug
-          ? 'Destinations for this event. The list does not change during the event.'
-          : 'Destinations for this session.'}
+          ? t`Destinations for this event. The list does not change during the event.`
+          : t`Destinations for this session.`}
       </DrawerDescription>
       {/* The tabs and the entries scroll together; the title does not — so the heading
           that names the sheet stays on screen no matter how long a tab's list is. With
@@ -58,7 +62,7 @@ export default function EventLinksSheet({ open, onOpenChange, eventSlug, entries
           whose list is taller than the space (Letters) made EVERY item in the sheet's flex
           column shrink a little — drag handle included — so the title and switch rode up
           2–3px on that tab only. Measured: nothing scrolled; the list height changed. */}
-      <nav className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain" aria-label={eventSlug ? 'Event links' : 'Links'}>
+      <nav className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain" aria-label={eventSlug ? t`Event links` : t`Links`}>
         <LinksMenuTabs
           entries={entries}
           renderEntry={(entry, key) => (

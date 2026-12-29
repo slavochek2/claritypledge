@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, CalendarDays, Users } from 'lucide-react';
@@ -80,6 +83,7 @@ export function EventsList({
   canHost = false,
   isMember = false,
 }: EventsListProps = {}) {
+  useLanguage();
   const { user, session } = useAuth();
   const [searchParams] = useSearchParams();
   const seriesParam = searchParams.get('series');
@@ -290,9 +294,9 @@ export function EventsList({
     <div className="flex gap-2">
       {!isOrgScoped && (
       <Link to="/co-create">
-        <Button variant="outline" aria-label="Co-create" className="h-10 gap-2 px-3 sm:px-4">
+        <Button variant="outline" aria-label={t`Co-create`} className="h-10 gap-2 px-3 sm:px-4">
           <Users className="w-4 h-4" />
-          <span className="hidden sm:inline">Co-create</span>
+          <span className="hidden sm:inline"><Trans>Co-create</Trans></span>
         </Button>
       </Link>
       )}
@@ -301,7 +305,7 @@ export function EventsList({
       <Link to={orgSlug ? `/events/new?org=${encodeURIComponent(orgSlug)}` : '/events/new'}>
         <Button className="h-10 gap-2 bg-blue-500 hover:bg-blue-700 text-white">
           <Plus className="w-4 h-4" />
-          Host Event
+          <Trans>Host Event</Trans>
         </Button>
       </Link>
     </div>
@@ -316,6 +320,8 @@ export function EventsList({
   const pillClass = (t: Tab) =>
     `${pillBase} ${tab === t ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`;
 
+  const upcomingCount = upcomingEvents.length;
+  const pastCount = pastEvents.length;
   // Tabs — hidden when series-filtered (only upcoming sessions matter in that context).
   const filterTabs = !isSeriesFiltered && (
         // P1698 decision 6: with the third pill, counts longer than today's (e.g. "Past (10000)") wrap to a second row
@@ -323,7 +329,7 @@ export function EventsList({
         <div
           className={showMyTab ? 'flex flex-wrap max-w-full gap-1 bg-muted p-1 rounded-lg w-fit' : 'flex gap-1 bg-muted p-1 rounded-lg w-fit'}
           role="tablist"
-          aria-label="Event filters"
+          aria-label={t`Event filters`}
         >
           <button
             role="tab"
@@ -331,7 +337,7 @@ export function EventsList({
             onClick={() => setActiveTab('upcoming')}
             className={pillClass('upcoming')}
           >
-            Upcoming{ready && ` (${upcomingEvents.length})`}
+            {ready ? <Trans>Upcoming ({upcomingCount})</Trans> : <Trans>Upcoming</Trans>}
           </button>
           <button
             role="tab"
@@ -339,7 +345,7 @@ export function EventsList({
             onClick={() => setActiveTab('past')}
             className={pillClass('past')}
           >
-            Past{ready && ` (${pastEvents.length})`}
+            {ready ? <Trans>Past ({pastCount})</Trans> : <Trans>Past</Trans>}
           </button>
           {showMyTab && mine && (
             <button
@@ -348,7 +354,7 @@ export function EventsList({
               onClick={() => setActiveTab('my')}
               className={pillClass('my')}
             >
-              My events ({mine.upcoming.length + mine.past.length})
+              <Trans>My events ({mine.upcoming.length + mine.past.length})</Trans>
             </button>
           )}
         </div>
@@ -386,7 +392,7 @@ export function EventsList({
         </div>
       ) : (
         <>
-          <PageHeader title="Events" actions={showActions && !listIsEmpty ? actionButtons : undefined} />
+          <PageHeader title={t`Events`} actions={showActions && !listIsEmpty ? actionButtons : undefined} />
           {filterTabs && <div className="mb-4">{filterTabs}</div>}
         </>
       )}
@@ -401,7 +407,7 @@ export function EventsList({
             {mine.past.length > 0 && (
               <section data-testid="my-events-past" className={mine.upcoming.length > 0 ? 'mt-8' : undefined}>
                 <div className="mb-4 flex items-center gap-3">
-                  <span className="text-sm font-medium text-muted-foreground">Past</span>
+                  <span className="text-sm font-medium text-muted-foreground"><Trans>Past</Trans></span>
                   <span className="h-px flex-1 bg-border" aria-hidden="true" />
                 </div>
                 {cardGrid(mine.past)}
@@ -411,9 +417,9 @@ export function EventsList({
         ) : failed ? (
           <div role="alert" className="flex flex-col items-center gap-3 py-8 text-center">
             {/* [FOUNDER DECISION: events-list failure copy is a placeholder.] */}
-            <p className="text-muted-foreground">Events could not be loaded.</p>
+            <p className="text-muted-foreground"><Trans>Events could not be loaded.</Trans></p>
             <Button variant="outline" className="min-h-10" onClick={retry}>
-              Retry
+              <Trans>Retry</Trans>
             </Button>
           </div>
         ) : loading ? (
@@ -430,14 +436,14 @@ export function EventsList({
                     follows it under its own divider. Dashed border marks it as an
                     absence rather than a card. */}
                 <div className="mb-6 rounded-lg border border-dashed border-border px-6 py-8 text-center">
-                  <h3 className="text-base font-semibold">Nothing coming up yet</h3>
+                  <h3 className="text-base font-semibold"><Trans>Nothing coming up yet</Trans></h3>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Nothing is scheduled right now. Here is what this group has hosted.
+                    <Trans>Nothing is scheduled right now. Here is what this group has hosted.</Trans>
                   </p>
                 </div>
                 <div className="mb-4 flex items-center gap-3">
                   <span className="text-sm font-medium text-muted-foreground">
-                    {orgName ? `Previously in ${orgName}` : 'Previously'}
+                    {orgName ? t`Previously in ${orgName}` : t`Previously`}
                   </span>
                   <span className="h-px flex-1 bg-border" aria-hidden="true" />
                 </div>
@@ -462,18 +468,18 @@ export function EventsList({
                     run. They get their own line, pointing at the header's Host event. */}
                 {canHost ? (
                   <>
-                    <h3 className="text-lg font-semibold">No events yet</h3>
+                    <h3 className="text-lg font-semibold"><Trans>No events yet</Trans></h3>
                     <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-                      Use Host event above to schedule this group&apos;s first one.
+                      <Trans>Use Host event above to schedule this group&apos;s first one.</Trans>
                     </p>
                   </>
                 ) : (
                   <>
-                    <h3 className="text-lg font-semibold">The first event is being planned</h3>
+                    <h3 className="text-lg font-semibold"><Trans>The first event is being planned</Trans></h3>
                     <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
                       {isMember
-                        ? "This group hasn't hosted an event yet. It will appear here once it is scheduled."
-                        : "This group hasn't hosted an event yet. Join to hear when the first one is scheduled."}
+                        ? t`This group hasn't hosted an event yet. It will appear here once it is scheduled.`
+                        : t`This group hasn't hosted an event yet. Join to hear when the first one is scheduled.`}
                     </p>
                   </>
                 )}
@@ -481,12 +487,12 @@ export function EventsList({
             ) : (
               <>
                 <h3 className="text-lg font-semibold">
-                  {tab === 'upcoming' ? 'Nothing coming up yet' : 'Nothing in the past yet'}
+                  {tab === 'upcoming' ? t`Nothing coming up yet` : t`Nothing in the past yet`}
                 </h3>
                 <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
                   {tab === 'upcoming'
-                    ? 'Nothing is scheduled right now.'
-                    : 'Events appear here once they have been held.'}
+                    ? t`Nothing is scheduled right now.`
+                    : t`Events appear here once they have been held.`}
                 </p>
               </>
             )}
@@ -511,14 +517,14 @@ export function EventsList({
               <CalendarDays className="w-8 h-8 text-muted-foreground" />
             </div>
             <h3 className="text-xl font-semibold mb-2">
-              {isSeriesFiltered ? 'No upcoming sessions' : `No ${tab} events`}
+              {isSeriesFiltered ? t`No upcoming sessions` : tab === 'past' ? t`No past events` : t`No upcoming events`}
             </h3>
             <p className="text-muted-foreground mb-6">
               {isSeriesFiltered
-                ? 'Check back soon — new sessions are added regularly.'
+                ? t`Check back soon — new sessions are added regularly.`
                 : tab === 'upcoming'
-                  ? 'Check back later or host your own!'
-                  : 'Past events will appear here after they conclude.'}
+                  ? t`Check back later or host your own!`
+                  : t`Past events will appear here after they conclude.`}
             </p>
             {/* P77: unauthenticated visitors get the signup CTA here. Authenticated
                 users get the real actions here too — the header row drops them while
@@ -530,12 +536,12 @@ export function EventsList({
                 showCmCard ? (
                   // Decision 6: with the Chiang Mai card as the main thing, hosting becomes a quiet link.
                   <Link to="/signup" className="inline-flex min-h-10 items-center text-sm font-medium text-blue-600 hover:underline">
-                    Sign Up to Host
+                    <Trans>Sign Up to Host</Trans>
                   </Link>
                 ) : (
                   <Link to="/signup">
                     <Button className="bg-blue-500 hover:bg-blue-700 text-white">
-                      Sign Up to Host
+                      <Trans>Sign Up to Host</Trans>
                     </Button>
                   </Link>
                 )
@@ -552,12 +558,12 @@ export function EventsList({
       {!isOrgScoped && !isSeriesFiltered && events.length > 0 && tab === 'upcoming' && !isLoggedIn && (
         <div className={embedded ? 'max-w-5xl mx-auto px-4 pb-12' : 'pb-12'}>
           <div className="bg-blue-50 rounded-xl p-6 text-center">
-            <h2 className="text-xl font-semibold mb-2">Want to host an event?</h2>
+            <h2 className="text-xl font-semibold mb-2"><Trans>Want to host an event?</Trans></h2>
             <p className="text-muted-foreground mb-4">
-              Sign up to create and host your own Clarity events.
+              <Trans>Sign up to create and host your own Clarity events.</Trans>
             </p>
             <Link to="/signup">
-              <Button className="bg-blue-500 hover:bg-blue-700 text-white">Sign Up to Host</Button>
+              <Button className="bg-blue-500 hover:bg-blue-700 text-white"><Trans>Sign Up to Host</Trans></Button>
             </Link>
           </div>
         </div>

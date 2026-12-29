@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
@@ -5,8 +7,9 @@ import { Skeleton } from '@/components/ui/skeleton';
  * a statement line pair and the two positions side by side.
  */
 export function CompareRowsSkeleton() {
+  useLanguage();
   return (
-    <ul role="status" aria-label="Loading comparison" data-testid="compare-rows-skeleton" className="space-y-3">
+    <ul role="status" aria-label={t`Loading comparison`} data-testid="compare-rows-skeleton" className="space-y-3">
       {[0, 1, 2].map((i) => (
         <li key={i} className="space-y-3 rounded-lg border border-border bg-card p-4">
           <Skeleton className="h-4 w-full" />

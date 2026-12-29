@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { forwardRef } from 'react';
 import { AGREEMENT_VERSIONS, type AgreementVersion } from '@/app/content/agreement-versions';
 import { OathText } from '@/app/content/oath-emphasis';
@@ -20,6 +22,7 @@ function truncate(str: string, max: number): string {
  */
 export const ExportAgreementCertificate = forwardRef<HTMLDivElement, ExportAgreementCertificateProps>(
   ({ creatorName, partnerName, termsText, agreementVersion = 'legacy' }, ref) => {
+    useLanguage();
     const displayCreator = truncate(creatorName, 30);
     const displayPartner = truncate(partnerName, 30);
     // P857: oath body resolves from the pinned version. Result-level fallback
@@ -63,7 +66,7 @@ export const ExportAgreementCertificate = forwardRef<HTMLDivElement, ExportAgree
               fontFamily: 'Georgia, serif',
             }}
           >
-            Clarity Partner Agreement
+            <Trans>Clarity Partner Agreement</Trans>
           </h2>
           <p
             style={{
@@ -74,7 +77,7 @@ export const ExportAgreementCertificate = forwardRef<HTMLDivElement, ExportAgree
               margin: 0,
             }}
           >
-            A mutual commitment to clarity
+            <Trans>A mutual commitment to clarity</Trans>
           </p>
           <p
             style={{
@@ -85,7 +88,7 @@ export const ExportAgreementCertificate = forwardRef<HTMLDivElement, ExportAgree
               margin: '8px 0 0 0',
             }}
           >
-            We all crave being understood. Let&apos;s commit to listen.
+            <Trans>We all crave being understood. Let&apos;s commit to listen.</Trans>
           </p>
         </div>
 
@@ -99,8 +102,8 @@ export const ExportAgreementCertificate = forwardRef<HTMLDivElement, ExportAgree
             marginBottom: '16px',
           }}
         >
-          We, <span style={{ fontWeight: 'bold' }}>{displayCreator}</span> and{' '}
-          <span style={{ fontWeight: 'bold' }}>{displayPartner}</span>, agree to:
+          <Trans>We, <span style={{ fontWeight: 'bold' }}>{displayCreator}</span> and{' '}
+          <span style={{ fontWeight: 'bold' }}>{displayPartner}</span>, agree to:</Trans>
         </div>
 
         {/* Divider */}
@@ -140,7 +143,7 @@ export const ExportAgreementCertificate = forwardRef<HTMLDivElement, ExportAgree
                 margin: '0 0 8px 0',
               }}
             >
-              Our terms:
+              <Trans>Our terms:</Trans>
             </p>
             <p
               style={{

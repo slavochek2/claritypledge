@@ -5,6 +5,10 @@
  * the organisation + General (link to the live group page); an event names itself with its date
  * (link to the live event page); the mirror always says whose mirror it is, also on a phone.
  */
+import { uiLocale } from '@/i18n/format';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { takeInviteOffer } from './group/invite-offer';
 import { GroupTitle } from './group/GroupTitle';
@@ -48,7 +52,7 @@ const TITLE_BOX = 'inline-flex max-w-full min-h-11 min-w-0 items-center gap-2.5 
 
 function eventWhen(iso: string): string {
   const d = new Date(iso);
-  return `${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · ${viewerTime(d)}`;
+  return `${d.toLocaleDateString(uiLocale(), { weekday: 'short', month: 'short', day: 'numeric' })} · ${viewerTime(d)}`;
 }
 
 /** P1748: the meeting chat's menu items; nothing for any other kind. */
@@ -63,15 +67,16 @@ function CircleMenuDialogs({ chat, open, onClose, returnFocusRef }: { chat: Chat
 }
 
 function Title({ chat, onMirrorInfo, onMembers, groupTitleRef }: { chat: ChatSummary; onMirrorInfo?: () => void; onMembers: () => void; groupTitleRef: RefObject<HTMLButtonElement | null> }) {
+  useLanguage();
   switch (chat.kind) {
     case 'dm': {
       const other = chat.other;
       const body = (
         <>
-          <PersonMark person={other ?? { name: 'Deleted user', deleted: true }} size="sm" className="hidden sm:inline-flex" />
+          <PersonMark person={other ?? { name: t`Deleted user`, deleted: true }} size="sm" className="hidden sm:inline-flex" />
           <span className="min-w-0">
-            <h1 className={NAME}>{other?.name ?? 'Deleted user'}</h1>
-            {chat.isPartner && <span className={SUB}>Clarity Partner</span>}
+            <h1 className={NAME}>{other?.name ?? t`Deleted user`}</h1>
+            {chat.isPartner && <span className={SUB}><Trans>Clarity Partner</Trans></span>}
           </span>
         </>
       );
@@ -88,8 +93,8 @@ function Title({ chat, onMirrorInfo, onMembers, groupTitleRef }: { chat: ChatSum
         <>
           <ChannelMark kind="group" size="sm" className="hidden sm:flex" />
           <span className="min-w-0">
-            <h1 className={NAME}>{chat.org?.name ?? 'Group'}</h1>
-            <span className={SUB}>General</span>
+            <h1 className={NAME}>{chat.org?.name ?? t`Group`}</h1>
+            <span className={SUB}><Trans>General</Trans></span>
           </span>
         </>
       );
@@ -106,7 +111,7 @@ function Title({ chat, onMirrorInfo, onMembers, groupTitleRef }: { chat: ChatSum
         <>
           <ChannelMark kind="event" size="sm" className="hidden sm:flex" />
           <span className="min-w-0">
-            <h1 className={NAME}>{chat.event?.title ?? 'Event'}</h1>
+            <h1 className={NAME}>{chat.event?.title ?? t`Event`}</h1>
             {chat.event && <span className={SUB}>{eventWhen(chat.event.datetime)}</span>}
           </span>
         </>
@@ -134,7 +139,7 @@ function Title({ chat, onMirrorInfo, onMembers, groupTitleRef }: { chat: ChatSum
         </>
       );
       return onMirrorInfo ? (
-        <button type="button" onClick={onMirrorInfo} aria-label={`About ${mirrorLabel(chat)}`} data-testid="mirror-info-open" className={cn(TITLE_BOX, 'w-full text-left', HOVER, FOCUS_RING)}>
+        <button type="button" onClick={onMirrorInfo} aria-label={t`About ${mirrorLabel(chat)}`} data-testid="mirror-info-open" className={cn(TITLE_BOX, 'w-full text-left', HOVER, FOCUS_RING)}>
           {body}
         </button>
       ) : (
@@ -181,6 +186,7 @@ function useMeetingDialog() {
 }
 
 export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere = false, rounds, onOpenRound, onTranscribe, transcribeBusy, pointsCount, onOpenPoints, callControl }: HeaderProps) {
+  useLanguage();
   const other = chat.other;
   const canBlock = chat.kind === 'dm' && !!other?.id;
   const { meetingDialog, setMeetingDialog, openFromMenu, openFromTitle, groupTitleRef, returnFocusRef } = useMeetingDialog();
@@ -193,7 +199,7 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
     <header className="relative z-10 flex min-h-14 shrink-0 items-center gap-1 border-b bg-background px-2 lg:px-4">
       <button
         type="button"
-        aria-label={cameFromElsewhere ? 'Back' : 'Back to chats'}
+        aria-label={cameFromElsewhere ? t`Back` : t`Back to chats`}
         onClick={actions.onBack}
         className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full', !cameFromElsewhere && 'lg:hidden', HOVER, FOCUS_RING)}
       >
@@ -204,7 +210,7 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
       </div>{callControl}<TranscribeHeaderButton onTranscribe={onTranscribe} busy={transcribeBusy} /><EventRoomLink chat={chat} iconOnPhone />
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <button type="button" aria-label="More" className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground', HOVER, FOCUS_RING)}>
+          <button type="button" aria-label={t`More`} className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground', HOVER, FOCUS_RING)}>
             <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
           </button>
         </DropdownMenuTrigger>
@@ -213,14 +219,14 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
           {chat.kind !== 'mirror' && !!pointsCount && onOpenPoints && (
             <DropdownMenuItem className="min-h-10" onSelect={onOpenPoints} data-testid="points-in-chat-item">
               <Pin className="mr-2 h-4 w-4" aria-hidden="true" />
-              Points in this chat ({pointsCount})
+              <Trans>Points in this chat ({pointsCount})</Trans>
             </DropdownMenuItem>
           )}
           {chat.kind === 'dm' && other?.slug && (
             <DropdownMenuItem asChild className="min-h-10">
               <Link to={profilePath(other.slug)}>
                 <UserRound className="mr-2 h-4 w-4" aria-hidden="true" />
-                View profile
+                <Trans>View profile</Trans>
               </Link>
             </DropdownMenuItem>
           )}
@@ -228,7 +234,7 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
             <DropdownMenuItem asChild className="min-h-10">
               <Link to={`/groups/${chat.org.slug}`}>
                 <ExternalLink className="mr-2 h-4 w-4" aria-hidden="true" />
-                Group page
+                <Trans>Group page</Trans>
               </Link>
             </DropdownMenuItem>
           )}
@@ -236,7 +242,7 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
             <DropdownMenuItem asChild className="min-h-10">
               <Link to={`/events/${chat.event.slug}`}>
                 <ExternalLink className="mr-2 h-4 w-4" aria-hidden="true" />
-                Event page
+                <Trans>Event page</Trans>
               </Link>
             </DropdownMenuItem>
           )}
@@ -246,7 +252,7 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
           <ChatMuteAlertsItem chat={chat} />
           <DropdownMenuItem className="min-h-10" onSelect={actions.onMarkUnread}>
             <CircleDot className="mr-2 h-4 w-4" aria-hidden="true" />
-            Mark as unread
+            <Trans>Mark as unread</Trans>
           </DropdownMenuItem>
           {canBlock && (
             <>
@@ -260,12 +266,12 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
               {blocked ? (
                 <DropdownMenuItem className="min-h-10" onSelect={actions.onUnblock}>
                   <Ban className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Unblock
+                  <Trans>Unblock</Trans>
                 </DropdownMenuItem>
               ) : (
                 <DropdownMenuItem className="min-h-10 text-red-700 focus:text-red-700" onSelect={actions.onBlock}>
                   <Ban className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Block
+                  <Trans>Block</Trans>
                 </DropdownMenuItem>
               )}
             </>

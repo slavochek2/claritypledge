@@ -41,7 +41,8 @@ import { getNewCards, newCardKey, resetNewCards } from '@/app/components/canvas/
 import { dropFocusRequest, hasFocusRequest, requestFocus } from '@/app/components/canvas/canvas-focus-request';
 import { firstVisitKey } from '@/app/components/canvas/use-box-selection';
 import { DUPLICATE_POINT_TEXT, FULL_BOX_TEXT, UNSAVED_TEXT_LABEL } from '@/app/components/canvas/canvas-new-card-copy';
-import { BUSY_POINT_TEXT, EMPTY_POINT_TEXT, FAILED_POINT_TEXT, GONE_POINT_TEXT, RUN_GOING_TEXT, STALE_POINT_TEXT, type PointEditConfig } from '@/app/components/canvas/canvas-point-edit';
+import { type PointEditConfig } from '@/app/components/canvas/canvas-point-edit';
+import { BUSY_POINT_TEXT, EMPTY_POINT_TEXT, FAILED_POINT_TEXT, GONE_POINT_TEXT, RUN_GOING_TEXT, STALE_POINT_TEXT } from '@/app/components/canvas/canvas-point-edit-copy';
 import { useEditedPointFollow } from '@/app/pages/canvas/use-edited-point-follow';
 import { useCanvasDraftSync } from '@/app/pages/canvas/use-canvas-draft-sync';
 import { CANVAS_LAYERS, type CanvasBoxTag } from '@/lib/canvas-boxes';

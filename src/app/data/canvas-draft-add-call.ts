@@ -3,6 +3,7 @@
  * @description P1621: the owner's hand-add of a point to a box of their open draft (migration 20261106000000, canvas_draft_add_point).
  * Its own file: canvas-draft-calls.ts is at its size limit. Re-exported by canvas-draft-service.ts.
  */
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { clearListReturnCache } from '@/lib/list-return-cache';
 import { failRpc, refusalOf, type CanvasRefused, type Row } from './canvas-draft-calls';
@@ -20,7 +21,7 @@ export async function addCanvasDraftPoint(
     const { data, error } = await supabase.rpc('canvas_draft_add_point', {
       p_draft: draftId, p_box: box, p_statement: statement, p_expected_revision: expectedRevision, p_client_id: clientId,
     });
-    if (error) failRpc('addCanvasDraftPoint', error, 'Could not save this point');
+    if (error) failRpc('addCanvasDraftPoint', error, t`Could not save this point`);
     const refused = refusalOf(data as Row | null);
     if (refused) {
       if (refused.refused === 'stale_view' || refused.refused === 'box_full' || refused.refused === 'not_found') reReadWhenVisible(draftId);   // the screen holds an old revision: re-read

@@ -3,6 +3,7 @@
  * @description Shared component for displaying a person row with avatar, name, and optional action.
  * Used in Dashboard (people from events) and EventDetail (participants list).
  */
+import { Trans } from "@lingui/react/macro";
 import { Link } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
 import { GravatarAvatar } from "@/components/ui/gravatar-avatar";
@@ -108,13 +109,13 @@ export function PersonRow({
       {action === "going" && (
         <span className="flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-green-50 text-green-700 border border-green-200">
           <CheckCircle2 className="w-3 h-3" />
-          Going
+          <Trans>Going</Trans>
         </span>
       )}
       {action === "attended" && (
         <span className="flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-green-50 text-green-700 border border-green-200">
           <CheckCircle2 className="w-3 h-3" />
-          Attended
+          <Trans>Attended</Trans>
         </span>
       )}
     </div>

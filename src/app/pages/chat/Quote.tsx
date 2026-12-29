@@ -5,6 +5,9 @@
  * compact point or story card). Pressing the block goes to the original; without an original to go to it is
  * plain text, never a dead control.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -33,20 +36,22 @@ interface Props {
 
 /** The "Go to original" control of a split quote. */
 function GoToOriginal({ summary, onJump }: { summary?: string; onJump: () => void }) {
+  useLanguage();
   return (
     <button
       type="button"
       data-testid="go-to-original"
-      aria-label={summary ? `Go to original message: ${summary}` : 'Go to original message'}
+      aria-label={summary ? t`Go to original message: ${summary}` : t`Go to original message`}
       onClick={onJump}
       className={cn('-my-1 flex min-h-10 shrink-0 items-center rounded-lg px-2 text-xs font-medium text-blue-700', HOVER, FOCUS_RING)}
     >
-      Go to original
+      <Trans>Go to original</Trans>
     </button>
   );
 }
 
-export function Quote({ testId, label, summary, body, children, onJump, onRemove, removeLabel = 'Remove', className, splitJump = false }: Props) {
+export function Quote({ testId, label, summary, body, children, onJump, onRemove, removeLabel = t`Remove`, className, splitJump = false }: Props) {
+  useLanguage();
   const shell = 'block w-full rounded-xl border bg-muted/40 p-3 text-left';
   if (onJump && splitJump) {
     return (
@@ -74,7 +79,7 @@ export function Quote({ testId, label, summary, body, children, onJump, onRemove
   return (
     <div className={cn('relative mt-1 w-full max-w-md', className)}>
       {onJump ? (
-        <button type="button" data-testid={testId} aria-label={summary ? `Go to original message: ${summary}` : 'Go to original message'} onClick={onJump} className={cn(shell, HOVER, FOCUS_RING)}>
+        <button type="button" data-testid={testId} aria-label={summary ? t`Go to original message: ${summary}` : t`Go to original message`} onClick={onJump} className={cn(shell, HOVER, FOCUS_RING)}>
           {inner}
         </button>
       ) : (

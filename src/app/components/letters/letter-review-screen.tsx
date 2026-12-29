@@ -3,6 +3,10 @@
  * @description P661: Review screen — shows prediction summary, preview link, and Seal & Send.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import { countStories } from '@/app/components/shared/count-labels';
 import { ArrowLeft, ExternalLink, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FixedBottomBar } from '@/app/components/shared/fixed-bottom-bar';
@@ -37,9 +41,8 @@ export function LetterReviewScreen({
   responsesMode = 'off',
   onResponsesModeChange,
 }: LetterReviewScreenProps) {
-  const displayName = mode === 'one-to-one' && receiverName
-    ? receiverName
-    : 'readers';
+  useLanguage();
+  const displayName = mode === 'one-to-one' && receiverName;
 
   return (
     <>
@@ -50,26 +53,26 @@ export function LetterReviewScreen({
           type="button"
           onClick={onBack}
           disabled={sealing}
-          aria-label="Back to prediction"
+          aria-label={t`Back to prediction`}
           className="flex-shrink-0 -ml-1 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-gray-100 transition-colors disabled:opacity-40"
         >
           <ArrowLeft size={20} />
         </button>
-        <span className="text-sm text-muted-foreground">Back</span>
+        <span className="text-sm text-muted-foreground"><Trans>Back</Trans></span>
       </div>
 
       {/* pb-28 clears the FixedBottomBar so the last content isn't hidden behind it */}
       <div className="max-w-2xl mx-auto px-4 py-6 pb-28 space-y-6">
-      <h2 className="text-xl font-semibold text-foreground">Ready to send</h2>
+      <h2 className="text-xl font-semibold text-foreground"><Trans>Ready to send</Trans></h2>
 
       {/* Recipient info */}
       <div className="text-sm text-muted-foreground">
         {mode === 'one-to-one' && emails.length > 0 ? (
-          <p>To: {receiverName} ({emails.join(', ')})</p>
+          <p><Trans>To: {receiverName} ({emails.join(', ')})</Trans></p>
         ) : (
-          <p>To: Anyone with a link</p>
+          <p><Trans>To: Anyone with a link</Trans></p>
         )}
-        <p>{stories.length} {stories.length === 1 ? 'story' : 'stories'}</p>
+        <p>{countStories(stories.length)}</p>
       </div>
 
       {/* Prediction summary */}
@@ -80,7 +83,7 @@ export function LetterReviewScreen({
               {docStory.story.content.slice(0, 80)}{docStory.story.content.length > 80 ? '...' : ''}
             </p>
             <span className="text-sm font-medium text-muted-foreground whitespace-nowrap">
-              Your prediction: {predictions.get(docStory.story_id) ?? '—'}
+              <Trans>Your prediction: {predictions.get(docStory.story_id) ?? '—'}</Trans>
             </span>
           </div>
         ))}
@@ -89,7 +92,7 @@ export function LetterReviewScreen({
       {/* P952: Responses control */}
       {onResponsesModeChange && (
         <fieldset className="space-y-2">
-          <legend className="text-sm font-medium text-foreground">Should readers explain your stories back to you?</legend>
+          <legend className="text-sm font-medium text-foreground"><Trans>Should readers explain your stories back to you?</Trans></legend>
           <div className="flex flex-col gap-1 mt-2">
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -100,7 +103,7 @@ export function LetterReviewScreen({
                 onChange={() => onResponsesModeChange('off')}
                 className="accent-blue-600"
               />
-              <span className="text-sm text-foreground">Just read the letter</span>
+              <span className="text-sm text-foreground"><Trans>Just read the letter</Trans></span>
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -111,7 +114,7 @@ export function LetterReviewScreen({
                 onChange={() => onResponsesModeChange('invite')}
                 className="accent-blue-600"
               />
-              <span className="text-sm text-foreground">Ask them to explain your stories back (voice or text)</span>
+              <span className="text-sm text-foreground"><Trans>Ask them to explain your stories back (voice or text)</Trans></span>
             </label>
           </div>
         </fieldset>
@@ -130,7 +133,7 @@ export function LetterReviewScreen({
           rel="noopener noreferrer"
         >
           <ExternalLink className="h-4 w-4 mr-2" />
-          Preview as {displayName}
+          {displayName ? <Trans>Preview as {displayName}</Trans> : <Trans>Preview as readers</Trans>}
         </a>
       </Button>
       </div>
@@ -145,11 +148,11 @@ export function LetterReviewScreen({
           className="w-full max-w-sm mx-auto rounded-full font-bold min-h-14"
         >
           {sealing ? (
-            'Sealing...'
+            t`Sealing...`
           ) : (
             <>
               <Sparkles className="h-4 w-4 mr-2" />
-              Seal & Send
+              <Trans>Seal & Send</Trans>
             </>
           )}
         </Button>

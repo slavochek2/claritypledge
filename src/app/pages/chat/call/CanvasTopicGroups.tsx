@@ -5,6 +5,7 @@
  * P1857 round 7, D94: each canvas is folded until its heading is pressed; while a search is typed every canvas with a hit
  * is open (the list holds only hits then).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -60,6 +61,7 @@ export function CanvasTopicGroups({ topics, viewerId, onPick, onLoadMore, search
   /** A search is typed: every canvas listed holds a hit, so each is open. */
   searching?: boolean;
 }) {
+  useLanguage();
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (id: string) => setOpened((was) => {
     const next = new Set(was);

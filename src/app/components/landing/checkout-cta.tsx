@@ -1,4 +1,7 @@
 /** The buy button of a plan (P1822, P1894): signed in, it opens Stripe; signed out, it leads through sign-in first. */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/auth";
@@ -24,31 +27,32 @@ interface CheckoutCtaProps {
 type Outcome = Exclude<CheckoutResult["kind"], "url">;
 
 function CheckoutMessage({ outcome, mark }: { outcome: Outcome; mark: CheckoutMark }) {
+  useLanguage();
   if (outcome === "already_premium") {
     // Guided start brings its own Premium, so a member asks for it instead of paying for two.
     return mark === "guided_start" ? (
       <p role="status" className="mt-2 text-sm text-muted-foreground" data-testid="plan-already-premium">
-        You're already on Premium.{" "}
-        <a href={ASK_GUIDED_START_HREF} className="text-blue-700 underline">Ask us to add Guided start</a>
+        <Trans>You're already on Premium.{" "}
+        <a href={ASK_GUIDED_START_HREF} className="text-blue-700 underline">Ask us to add Guided start</a></Trans>
       </p>
     ) : (
       <p role="status" className="mt-2 text-sm text-muted-foreground" data-testid="plan-already-premium">
-        You're already on Premium.{" "}
-        <ManageSubscription label="Manage your subscription" />
+        <Trans>You're already on Premium.</Trans>{" "}
+        <ManageSubscription label={t`Manage your subscription`} />
       </p>
     );
   }
   if (outcome === "price_changed") {
     return (
       <p role="alert" className="mt-2 text-sm text-destructive" data-testid="plan-checkout-price-changed">
-        The price has changed.{" "}
-        <button type="button" className="rounded-sm font-medium underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600" onClick={() => window.location.reload()}>Reload the page.</button>
+        <Trans>The price has changed.</Trans>{" "}
+        <button type="button" className="rounded-sm font-medium underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600" onClick={() => window.location.reload()}><Trans>Reload the page.</Trans></button>
       </p>
     );
   }
   return (
     <p role="alert" className="mt-2 text-sm text-destructive" data-testid="plan-checkout-error">
-      Checkout didn't open. Please try again.
+      <Trans>Checkout didn't open. Please try again.</Trans>
     </p>
   );
 }
@@ -58,6 +62,7 @@ function CheckoutMessage({ outcome, mark }: { outcome: Outcome; mark: CheckoutMa
  * changed from the address bar. No fallback to a Payment Link: that is the weakness this replaces.
  */
 function SignedInCheckout({ purchase, mark, label, variant, testId, onOpen }: CheckoutCtaProps) {
+  useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const openNow = searchParams.get(OPEN_CHECKOUT_PARAM) === mark;
   const opened = useRef(false);
@@ -106,7 +111,7 @@ function SignedInCheckout({ purchase, mark, label, variant, testId, onOpen }: Ch
   return (
     <div className="w-full">
       <Button variant={variant} className={PLAN_BUTTON} onClick={start} disabled={busy} data-testid={testId}>
-        {busy ? "Opening checkout…" : label}
+        {busy ? t`Opening checkout…` : label}
       </Button>
       {outcome && <CheckoutMessage outcome={outcome} mark={mark} />}
     </div>

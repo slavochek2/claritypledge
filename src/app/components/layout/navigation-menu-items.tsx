@@ -20,6 +20,10 @@
  * - 'dropdown' (default): desktop dropdown menus (uses DropdownMenuItem)
  * - 'mobile': mobile menu (plain Links with mobile styling)
  */
+import { useLanguage } from '@/i18n/use-language';
+import { follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { forwardRef, type ReactNode } from 'react';
 import { Link, useLocation, type LinkProps } from 'react-router-dom';
 import { analytics } from '@/lib/mixpanel';
@@ -51,10 +55,11 @@ import { EVENTS_NAV_TO, PRICING_PATHS, PUBLIC_NAV_GROUPS, isEventsNavActive } fr
 import { useHelpVisible } from './app-shell/help-entry';
 
 /** The signed-in shell's middle section (founder 2026-12-18): Use cases, then the Learn rows. */
-const ABOUT_GROUP_LABEL = 'About ClarityPledge';
-const LEARN_ITEMS = PUBLIC_NAV_GROUPS.find((g) => g.label === 'Learn')?.items ?? [];
+let ABOUT_GROUP_LABEL = follow(() => t`About ClarityPledge`, (words) => { ABOUT_GROUP_LABEL = words; });
+/** Read when drawn: the list's words follow the language. */
+const learnItems = () => PUBLIC_NAV_GROUPS.find((g) => g.id === 'learn')?.items ?? [];
 /** Pricing's label, path and icon come from the one nav list; in the shell it sits under "Your account". */
-const PRICING_ITEM = PUBLIC_NAV_GROUPS.flatMap((g) => [...g.items]).find((i) => i.to === '/pricing');
+const pricingItem = () => PUBLIC_NAV_GROUPS.flatMap((g) => [...g.items]).find((i) => i.to === '/pricing');
 
 /** P1555: Help lives in the shell menu, not the sidebar; hidden where help-entry.ts hides it. Shell only:
  *  the hook needs the shell's providers, so it renders only when the caller is the signed-in shell. */
@@ -66,7 +71,7 @@ function HelpRow({ variant, className, iconClass, onItemClick }: { variant: 'dro
   const link = (
     <Link to="/support" aria-current={current} className={`${className}${current ? ' font-semibold text-foreground' : ''}`} onClick={onItemClick}>
       <CircleHelpIcon className={iconClass} />
-      Help
+      <Trans>Help</Trans>
     </Link>
   );
   return variant === 'dropdown' ? <DropdownMenuItem asChild>{link}</DropdownMenuItem> : link;
@@ -75,7 +80,7 @@ function HelpRow({ variant, className, iconClass, onItemClick }: { variant: 'dro
 /** The signed-in account block. Not part of PUBLIC_NAV_GROUPS: these three carry test
  *  ids, a sign-out handler and no icon-from-data, so they stay hand-written — the same
  *  reasoning that keeps Take the Pledge / Log In / Create Account out of that list. */
-const ACCOUNT_GROUP_LABEL = 'Your account';
+let ACCOUNT_GROUP_LABEL = follow(() => t`Your account`, (words) => { ACCOUNT_GROUP_LABEL = words; });
 
 /**
  * Is this menu entry the page you are on?
@@ -108,7 +113,7 @@ function GetAppMobileRow({ className, iconClass, onDone, source = 'avatar_menu' 
   return (
     <ActiveLink to="/app" className={className} onClick={() => { trackGetApp(source); onDone(); }}>
       <DownloadIcon className={iconClass} />
-      Get the app
+      <Trans>Get the app</Trans>
     </ActiveLink>
   );
 }
@@ -119,7 +124,7 @@ function GetAppDropdownItem({ source = 'avatar_menu', onDone }: { source?: GetAp
     <DropdownMenuItem asChild>
       <ActiveLink to="/app" className="cursor-pointer" onClick={() => { trackGetApp(source); onDone?.(); }}>
         <DownloadIcon className="w-4 h-4 mr-2" />
-        Get the app
+        <Trans>Get the app</Trans>
       </ActiveLink>
     </DropdownMenuItem>
   );
@@ -136,13 +141,14 @@ function PublicGetApp({ omitAccountGroup, children }: { omitAccountGroup: boolea
 /** P1892 (founder, 2026-12-24): Usage is its own row, with how much is used and when it renews. The menu's content exists only
  *  while it is open, so this is one read per opening. Until the answer is there, or without one, the row is only its name. */
 function UsageRow({ variant, className, iconClass, onItemClick }: { variant: 'dropdown' | 'rows'; className: string; iconClass: string; onItemClick?: () => void }) {
+  useLanguage();
   const { user } = useAuth();
   const plan = useMyPlan(user?.id);
   const summary = plan && usageSummary(plan, new Date());
   const link = (
     <ActiveLink to={USAGE_PATH} className={className} onClick={onItemClick} data-testid="menu-usage">
       <GaugeIcon className={iconClass} />
-      Usage
+      <Trans>Usage</Trans>
       {summary && <>{' '}<span className="ml-auto whitespace-nowrap pl-3 text-xs font-normal text-muted-foreground">{summary}</span></>}
     </ActiveLink>
   );
@@ -153,6 +159,8 @@ function UsageRow({ variant, className, iconClass, onItemClick }: { variant: 'dr
 function AccountGroupMobile({ className, iconClass, labelClass, testIds, onItemClick, onSignOut, shell = false }: {
   className: string; iconClass: string; labelClass: string; testIds: boolean; onItemClick: () => void; onSignOut: () => void; shell?: boolean;
 }) {
+  useLanguage();
+  const PRICING_ITEM = pricingItem();
   return (
   <div
     role="group"
@@ -177,7 +185,7 @@ function AccountGroupMobile({ className, iconClass, labelClass, testIds, onItemC
         onClick={onItemClick}
       >
         <HistoryIcon className={iconClass} />
-        Session History
+        <Trans>Session History</Trans>
       </Link>
     )}
     <Link
@@ -187,7 +195,7 @@ function AccountGroupMobile({ className, iconClass, labelClass, testIds, onItemC
       data-testid={testIds ? 'settings' : undefined}
     >
       <SettingsIcon className={iconClass} />
-      Settings
+      <Trans>Settings</Trans>
     </Link>
     {shell && <GetAppMobileRow className={className} iconClass={iconClass} onDone={onItemClick} />}
     <button
@@ -196,7 +204,7 @@ function AccountGroupMobile({ className, iconClass, labelClass, testIds, onItemC
       data-testid={testIds ? 'sign-out' : undefined}
     >
       <LogOutIcon className={iconClass} />
-      Log Out
+      <Trans>Log Out</Trans>
     </button>
   </div>
   );
@@ -204,6 +212,8 @@ function AccountGroupMobile({ className, iconClass, labelClass, testIds, onItemC
 
 /** The signed-in account block, dropdown items. */
 function AccountGroupDropdown({ testIds, onSignOut, shell = false }: { testIds: boolean; onSignOut: () => void; shell?: boolean }) {
+  useLanguage();
+  const PRICING_ITEM = pricingItem();
   return (
   <DropdownMenuGroup>
     <DropdownMenuSeparator />
@@ -224,14 +234,14 @@ function AccountGroupDropdown({ testIds, onSignOut, shell = false }: { testIds: 
       <DropdownMenuItem asChild>
         <Link to="/sessions" className="cursor-pointer">
           <HistoryIcon className="w-4 h-4 mr-2" />
-          Session History
+          <Trans>Session History</Trans>
         </Link>
       </DropdownMenuItem>
     )}
     <DropdownMenuItem asChild data-testid={testIds ? 'settings' : undefined}>
       <Link to="/settings" className="cursor-pointer">
         <SettingsIcon className="w-4 h-4 mr-2" />
-        Settings
+        <Trans>Settings</Trans>
       </Link>
     </DropdownMenuItem>
     {shell && <GetAppDropdownItem />}
@@ -241,7 +251,7 @@ function AccountGroupDropdown({ testIds, onSignOut, shell = false }: { testIds: 
       data-testid={testIds ? 'sign-out' : undefined}
     >
       <LogOutIcon className="w-4 h-4 mr-2" />
-      Log Out
+      <Trans>Log Out</Trans>
     </DropdownMenuItem>
   </DropdownMenuGroup>
   );
@@ -278,17 +288,18 @@ function withStoreAppOmissions(omit: readonly string[]): readonly string[] {
 /** The signed-in shell's own rows after the app rows (founder 2026-12-18): Session History, Help, then
  *  "About ClarityPledge" (Use cases, Blog, Manifesto, About). Sheet/mobile rows. */
 function ShellSectionsRows({ linkClass, iconClass, labelClass, onItemClick }: { linkClass: string; iconClass: string; labelClass: string; onItemClick: () => void }) {
+  useLanguage();
   return (
     <>
             <Link to="/sessions" className={linkClass} onClick={onItemClick}>
               <HistoryIcon className={iconClass} />
-              Session History
+              <Trans>Session History</Trans>
             </Link>
             <HelpRow variant="rows" className={linkClass} iconClass={iconClass} onItemClick={onItemClick} />
             <div role="group" aria-labelledby={groupHeadingId(ABOUT_GROUP_LABEL)} className="mt-3 border-t border-border pt-3 flex flex-col">
               <div id={groupHeadingId(ABOUT_GROUP_LABEL)} className={labelClass}>{ABOUT_GROUP_LABEL}</div>
               <UseCasesMobileEntry linkClass={linkClass} iconClass={iconClass} onItemClick={onItemClick} />
-              {LEARN_ITEMS.map((item) =>
+              {learnItems().map((item) =>
                 'external' in item && item.external ? (
                   <a key={item.to} href={item.to} className={linkClass} onClick={onItemClick} target="_blank" rel="noopener noreferrer">
                     <item.Icon className={iconClass} />
@@ -308,12 +319,13 @@ function ShellSectionsRows({ linkClass, iconClass, labelClass, onItemClick }: { 
 
 /** The same, as dropdown items. */
 function ShellSectionsDropdown({ onItemClick }: { onItemClick: () => void }) {
+  useLanguage();
   return (
     <>
           <DropdownMenuItem asChild>
             <Link to="/sessions" className="cursor-pointer">
               <HistoryIcon className="w-4 h-4 mr-2" />
-              Session History
+              <Trans>Session History</Trans>
             </Link>
           </DropdownMenuItem>
           <HelpRow variant="dropdown" className="cursor-pointer" iconClass="w-4 h-4 mr-2" onItemClick={onItemClick} />
@@ -323,7 +335,7 @@ function ShellSectionsDropdown({ onItemClick }: { onItemClick: () => void }) {
               {ABOUT_GROUP_LABEL}
             </DropdownMenuLabel>
             <UseCasesDropdownEntry onItemClick={onItemClick} />
-            {LEARN_ITEMS.map((item) => (
+            {learnItems().map((item) => (
               <DropdownMenuItem key={item.to} asChild>
                 {'external' in item && item.external ? (
                   <a href={item.to} className="cursor-pointer flex items-center" target="_blank" rel="noopener noreferrer">
@@ -386,6 +398,7 @@ export function NavigationMenuItems({
   shellMenu = false,
   flat = false,
 }: NavigationMenuItemsProps) {
+  useLanguage();
   // Exactly one of these is true at any time (`showPublicCTAs = !showUserMenu`,
   // use-nav-auth-state.ts) — so the public sections below render unconditionally
   // and only the account block branches.
@@ -488,7 +501,7 @@ export function NavigationMenuItems({
               data-testid={includeTestIds ? 'take-pledge' : undefined}
             >
               <FileTextIcon className={iconClass} />
-              Take the Pledge
+              <Trans>Take the Pledge</Trans>
             </Link>
             {!hideLoginItem && (
               <Link
@@ -498,7 +511,7 @@ export function NavigationMenuItems({
                 data-testid={includeTestIds ? 'login-option' : undefined}
               >
                 <LogIn className={iconClass} />
-                Log In
+                <Trans>Log In</Trans>
               </Link>
             )}
             <Link
@@ -508,7 +521,7 @@ export function NavigationMenuItems({
               data-testid={includeTestIds ? 'create-account-option' : undefined}
             >
               <UserPlusIcon className={iconClass} />
-              Create Account
+              <Trans>Create Account</Trans>
             </Link>
           </div>
         )}
@@ -583,21 +596,21 @@ export function NavigationMenuItems({
           <DropdownMenuItem asChild data-testid={includeTestIds ? 'take-pledge' : undefined}>
             <Link to="/sign-pledge" className="cursor-pointer">
               <FileTextIcon className="w-4 h-4 mr-2" />
-              Take the Pledge
+              <Trans>Take the Pledge</Trans>
             </Link>
           </DropdownMenuItem>
           {!hideLoginItem && (
             <DropdownMenuItem asChild data-testid={includeTestIds ? 'login-option' : undefined}>
               <Link to="/login" className="cursor-pointer">
                 <LogIn className="w-4 h-4 mr-2" />
-                Log In
+                <Trans>Log In</Trans>
               </Link>
             </DropdownMenuItem>
           )}
           <DropdownMenuItem asChild data-testid={includeTestIds ? 'create-account-option' : undefined}>
             <Link to="/signup" className="cursor-pointer">
               <UserPlusIcon className="w-4 h-4 mr-2" />
-              Create Account
+              <Trans>Create Account</Trans>
             </Link>
           </DropdownMenuItem>
         </>

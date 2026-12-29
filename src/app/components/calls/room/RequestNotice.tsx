@@ -5,6 +5,7 @@
  * not opted in, D108) and Not now. A point or story opens
  * inside it, with its own scroll, and is open in the round too once accepted (D83). It stays until it is answered or withdrawn; only Accept opens the round.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useId } from 'react';
 import { Button } from '@/components/ui/button';
 import { getFirstName } from '@/app/components/partners/utils';
@@ -32,6 +33,7 @@ function useFocusOnArrival(roundId: string) {
 
 /** D110: Accept is blue-bordered only when another filled button was on screen as it arrived (one-filled.ts). */
 export function RequestNotice({ round, game, userId }: { round: ListeningRound; game: Pick<RoomGame, 'listening' | 'authorNames' | 'ask'>; userId: string }) {
+  useLanguage();
   const bodyId = useId();
   useFocusOnArrival(round.id);
   const kind = round.pointId ? 'point' : round.storyId ? 'story' : null;

@@ -6,6 +6,10 @@
  * Mixpanel address redaction covers it (src/lib/url-token-redaction.ts, index.html), and the page takes it out of the
  * address once read, so it is not left in history or in a later page's referrer.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { copyOf } from "@/i18n/copy";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -23,7 +27,7 @@ import { useAuth } from "@/auth";
 
 const SETTINGS_URL = "/settings#emails";
 const SIGN_IN_URL = "/login?redirect=/settings%23emails";
-const KIND_LABELS: Record<string, string> = { messages: "Messages", event_reminders: "Event reminders" };
+const KIND_LABELS: Record<string, string> = copyOf(() => ({ messages: t`Messages`, event_reminders: t`Event reminders` }));
 
 type Phase =
   | { name: "loading" }
@@ -36,10 +40,10 @@ function Expired() {
   const { user } = useAuth();
   return (
     <div className="space-y-4">
-      <p>This link has expired. Choose your emails in Settings.</p>
+      <p><Trans>This link has expired. Choose your emails in Settings.</Trans></p>
       <Button asChild>
         {/* Already signed in: straight to Settings, no sign-in detour (founder 2026-12-09). */}
-        {user ? <Link to={SETTINGS_URL}>Open Settings</Link> : <Link to={SIGN_IN_URL}>Sign in to choose emails</Link>}
+        {user ? <Link to={SETTINGS_URL}><Trans>Open Settings</Trans></Link> : <Link to={SIGN_IN_URL}><Trans>Sign in to choose emails</Trans></Link>}
       </Button>
     </div>
   );
@@ -49,18 +53,19 @@ function Expired() {
 function DescribeFailed({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="space-y-4">
-      <p>Something went wrong. Try again.</p>
-      <Button type="button" onClick={onRetry}>Try again</Button>
+      <p><Trans>Something went wrong. Try again.</Trans></p>
+      <Button type="button" onClick={onRetry}><Trans>Try again</Trans></Button>
     </div>
   );
 }
 
 function Done({ stopped, muted }: { stopped: string[]; muted: string[] }) {
+  useLanguage();
   const { before, after } = doneMessage(stopped, muted);
   return (
     <p>
       {before}
-      <Link to="/settings#emails" className="text-blue-600 hover:underline">Settings</Link>
+      <Link to="/settings#emails" className="text-blue-600 hover:underline"><Trans>Settings</Trans></Link>
       {after}
     </p>
   );
@@ -81,6 +86,7 @@ function StopForm({ description, token, onDone, onExpired }: {
   onDone: (stopped: string[], muted: string[]) => void;
   onExpired: () => void;
 }) {
+  useLanguage();
   // Every kind starts checked; a chat starts unchecked.
   const [kinds, setKinds] = useState<Record<string, boolean>>(
     Object.fromEntries(description.preferences.map((p) => [p.key, true])),
@@ -94,7 +100,7 @@ function StopForm({ description, token, onDone, onExpired }: {
     const preferences = Object.keys(kinds).filter((k) => kinds[k]);
     const chatIds = Object.keys(chats).filter((c) => chats[c]);
     if (preferences.length === 0 && chatIds.length === 0) {
-      setMessage("Nothing is checked.");
+      setMessage(t`Nothing is checked.`);
       return;
     }
     setMessage(null);
@@ -104,7 +110,7 @@ function StopForm({ description, token, onDone, onExpired }: {
       if (result.ok) onDone(result.stopped, result.muted);
       else onExpired();
     } catch {
-      setMessage("Something went wrong. Try again.");
+      setMessage(t`Something went wrong. Try again.`);
     } finally {
       setBusy(false);
     }
@@ -126,7 +132,7 @@ function StopForm({ description, token, onDone, onExpired }: {
           <CheckRow
             key={c.id}
             id={`mute-${c.id}`}
-            label={`Only mute "${c.title}"`}
+            label={t`Only mute "${c.title}"`}
             checked={chats[c.id] ?? false}
             onChange={(v) => setChats((m) => ({ ...m, [c.id]: v }))}
           />
@@ -134,7 +140,7 @@ function StopForm({ description, token, onDone, onExpired }: {
       </div>
       <p className="text-sm text-muted-foreground">{ALWAYS_SENT_LINE}</p>
       <Button type="button" onClick={press} aria-disabled={busy} className={busy ? "opacity-60" : undefined}>
-        {busy ? "Stopping…" : "Stop the checked emails"}
+        {busy ? t`Stopping…` : t`Stop the checked emails`}
       </Button>
       {message && <p role="status" className="text-sm text-destructive">{message}</p>}
     </div>
@@ -163,6 +169,7 @@ function takeTicket(fromAddress: string | null): string | null {
 }
 
 export function EmailStopPage() {
+  useLanguage();
   const [params, setParams] = useSearchParams();
   // Read once: the address loses the ticket right after (below), and the page keeps working from this copy.
   const [token] = useState(() => takeTicket(params.get("ticket")));
@@ -197,7 +204,7 @@ export function EmailStopPage() {
 
   return (
     <PageFrame size="reading">
-      <PageHeader title="Unsubscribe or choose emails" />
+      <PageHeader title={t`Unsubscribe or choose emails`} />
       {phase.name === "expired" && <Expired />}
       {phase.name === "error" && <DescribeFailed onRetry={retry} />}
       {phase.name === "done" && <Done stopped={phase.stopped} muted={phase.muted} />}

@@ -9,6 +9,9 @@
  * Each mark is a Popover opened by tap (phone) or hover (desktop) — MobileTooltip opens on hover
  * and long-press only, so a tap on a phone explained nothing (P1336 review 2026-10-01).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { plural, t } from '@lingui/core/macro';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Check, MapPin, Mic } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -26,13 +29,13 @@ export interface PrepMarkState {
   arrivedAt?: string | null;
 }
 
-export const PREPARED_HINT = 'Prepared for the event';
-export const MIC_HINTS = {
-  own: 'Brings own mic',
-  usbc: 'Needs a USB-C mic',
-  lightning: 'Needs a Lightning mic',
-  other: 'Needs a mic: other or unknown connector',
-} as const satisfies Record<MarkMic, string>;
+export const PREPARED_COPY = copyOf(() => ({ hint: t`Prepared for the event` }));
+export const MIC_HINTS = copyOf(() => ({
+  own: t`Brings own mic`,
+  usbc: t`Needs a USB-C mic`,
+  lightning: t`Needs a Lightning mic`,
+  other: t`Needs a mic: other or unknown connector`,
+} as const satisfies Record<MarkMic, string>));
 /** The small letter after the two overlapping mics: which connector the host would need. */
 const MIC_LETTER = { usbc: 'C', lightning: 'L', other: '?' } as const;
 
@@ -63,8 +66,6 @@ export function withArrivals(
   return marks;
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /**
  * The host's packing line, or null when nobody needs a mic (the line is then not shown):
  * "Bring 2 USB-C mics, 1 Lightning mic · 1 needs another kind of mic".
@@ -74,8 +75,12 @@ export function micLine(marks: ReadonlyMap<string, PrepMarkState>): string | nul
   const usbc = count('usbc');
   const lightning = count('lightning');
   const other = count('other');
-  const bring = [usbc > 0 && plural(usbc, 'USB-C mic', 'USB-C mics'), lightning > 0 && plural(lightning, 'Lightning mic', 'Lightning mics')].filter(Boolean);
-  const parts = [bring.length > 0 && `Bring ${bring.join(', ')}`, other > 0 && `${other} ${other === 1 ? 'needs' : 'need'} another kind of mic`].filter(Boolean);
+  const bring = [
+    usbc > 0 && plural(usbc, { one: '# USB-C mic', other: '# USB-C mics' }),
+    lightning > 0 && plural(lightning, { one: '# Lightning mic', other: '# Lightning mics' }),
+  ].filter(Boolean);
+  const list = bring.join(', ');
+  const parts = [bring.length > 0 && t`Bring ${list}`, other > 0 && plural(other, { one: '# needs another kind of mic', other: '# need another kind of mic' })].filter(Boolean);
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
@@ -133,6 +138,7 @@ function HintMark({ label, testId, className, children }: { label: string; testI
 }
 
 export function PrepMarks({ marks }: { marks: PrepMarkState | undefined }) {
+  useLanguage();
   if (!marks || (!marks.prepared && !marks.mic && !marks.arrivedAt)) return null;
   return (
     <span className="inline-flex shrink-0 items-center gap-1" data-testid="prep-marks">
@@ -140,7 +146,7 @@ export function PrepMarks({ marks }: { marks: PrepMarkState | undefined }) {
           the row has no width to spare: names win. */}
       {!marks.prepared && <span className="hidden h-3.5 w-3.5 sm:inline-block" aria-hidden="true" />}
       {marks.prepared && (
-        <HintMark label={PREPARED_HINT} testId="prep-mark-prepared" className="text-blue-600 dark:text-blue-400">
+        <HintMark label={PREPARED_COPY.hint}testId="prep-mark-prepared" className="text-blue-600 dark:text-blue-400">
           <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />
         </HintMark>
       )}
@@ -220,8 +226,8 @@ export function useHostOptIns(eventId: string | undefined, enabled: boolean): Re
 export function groupByOptIn<T extends { profileId: string }>(people: T[], optIns: ReadonlyMap<string, HostOptIn>) {
   const of = (p: T) => optIns.get(p.profileId)?.state ?? 'undecided';
   return [
-    { key: 'in' as const, title: 'Opted in', people: people.filter(p => of(p) === 'in') },
-    { key: 'out' as const, title: 'Opted out', people: people.filter(p => of(p) === 'out') },
-    { key: 'undecided' as const, title: 'Undecided', people: people.filter(p => of(p) === 'undecided') },
+    { key: 'in' as const, title: t`Opted in`, people: people.filter(p => of(p) === 'in') },
+    { key: 'out' as const, title: t`Opted out`, people: people.filter(p => of(p) === 'out') },
+    { key: 'undecided' as const, title: t`Undecided`, people: people.filter(p => of(p) === 'undecided') },
   ];
 }

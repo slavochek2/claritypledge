@@ -34,7 +34,7 @@ describe("meeting-types flow", () => {
 
   it("opens each step only once every step before it is answered", () => {
     expect(canOpen("stakes", empty)).toBe(false);
-    const picked = { ...empty, meeting: "Hiring decision" };
+    const picked = { ...empty, meeting: "hiring" as const };
     expect(canOpen("stakes", picked)).toBe(true);
     expect(canOpen("impact", picked)).toBe(false);
     expect(canOpen("impact", { ...picked, levels: all(2) })).toBe(true);
@@ -42,7 +42,7 @@ describe("meeting-types flow", () => {
   });
 
   it("needs a typed name for Another meeting", () => {
-    const another = { ...empty, meeting: "Another meeting" };
+    const another = { ...empty, meeting: "another" as const };
     expect(missingOn("meeting", another)).toBe("name");
     expect(errorsOf(new Set(["meeting"]), another)).toEqual({ name: "Type the meeting's name." });
     expect(missingOn("meeting", { ...another, customName: "  " })).toBe("name");

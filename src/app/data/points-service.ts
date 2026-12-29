@@ -27,7 +27,7 @@ const baseService = withListReturnCacheInvalidation(
  * (/feed, /stake), so no cached or in-flight copy brings the old position back.
  */
 export const pointsService: PointsServiceType = {
-  ...baseService,
+  ...baseService, // i18n-ignore: functions, whose words are made when they run
   // Every write is recorded under the generation it was MADE with (position-write-generation.ts):
   // an answer arriving after a newer write's never overwrites it in the cache.
   async setPosition(pointId: string, userId: string, position: PositionType, reasoning?: string) {

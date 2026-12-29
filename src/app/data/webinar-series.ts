@@ -1,11 +1,14 @@
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import type { EventWithHost } from '@/app/types';
 
-export const WEBINAR_SERIES = {
-  TITLE_PREFIX: "Clarity Experiment #",
-  TITLE: "Clarity Experiment #1: I've Lost Co-Founders. Here's How to Keep Yours.",
+export const WEBINAR_SERIES = copyOf(() => ({
+  // i18n-ignore: compared with the event titles in the database
+  TITLE_PREFIX: 'Clarity Experiment #',
+  TITLE: t`Clarity Experiment #1: I've Lost Co-Founders. Here's How to Keep Yours.`,
   HOST_ID: 'a99042ef-e740-446a-8734-389c8589cc17',
   SERIES_PARAM: 'lost-cofounders',
-} as const;
+} as const));
 
 export function filterWebinarSeries(events: EventWithHost[]): EventWithHost[] {
   return events.filter(

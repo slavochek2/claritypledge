@@ -6,6 +6,7 @@
  * journal of "what happened", not a curated list of "what counted" — abandoned
  * sessions are rendered de-emphasized in the UI rather than hidden.
  */
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import type { SessionHistoryItem, TranscriptionJobStatus } from '@/app/types';
 import { getMyRoomStates, type RoomStateInfo, type TranscriptionState } from './room-transcription-state';
@@ -52,8 +53,8 @@ function mapSessionFromDb(
 ): SessionSummary {
   const isCreator = row.creator_profile_id === profileId;
   const partnerName = isCreator
-    ? (row.joiner_name ?? row.creator_name ?? 'Unknown')
-    : (row.creator_name ?? 'Unknown');
+    ? (row.joiner_name ?? row.creator_name ?? t`Unknown`)
+    : (row.creator_name ?? t`Unknown`);
   const history = row.live_state?.sessionHistory ?? [];
   const roundCount = history.filter((r) => !r.skipped).length;
 

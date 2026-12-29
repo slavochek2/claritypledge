@@ -4,6 +4,10 @@
  * Shows user's drafts with [Edit Draft] and [Send as Letter] actions.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import { countPoints, countStories } from '@/app/components/shared/count-labels';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FileText, Plus, Lock, Globe, MoreHorizontal, Trash2, Mail } from 'lucide-react';
@@ -37,6 +41,7 @@ interface DraftsTabProps {
 }
 
 export function DraftsTab({ userId }: DraftsTabProps) {
+  useLanguage();
   const navigate = useNavigate();
   const [docs, setDocs] = useState<ClarityDoc[]>([]);
   const [fetchState, setFetchState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
@@ -58,7 +63,7 @@ export function DraftsTab({ userId }: DraftsTabProps) {
       setFetchState('done');
     } catch {
       if (read !== latestRead.current) return;
-      toast.error('Failed to load drafts');
+      toast.error(t`Failed to load drafts`);
       setFetchState('error');
     }
   }, [userId]);
@@ -74,7 +79,7 @@ export function DraftsTab({ userId }: DraftsTabProps) {
       const doc = await docsService.createDoc(visibility);
       navigate(`/letters/drafts/${doc.id}`);
     } catch {
-      toast.error("Couldn't create draft.");
+      toast.error(t`Couldn't create draft.`);
       setCreating(false);
     }
   };
@@ -84,14 +89,14 @@ export function DraftsTab({ userId }: DraftsTabProps) {
     setDeleting(true);
     try {
       await docsService.deleteDoc(deleteTarget.id);
-      toast.success('Draft deleted');
+      toast.success(t`Draft deleted`);
       setDeleteTarget(null);
       fetchDocs();
     } catch (err) {
       if (err instanceof Error && err.message === 'SEALED_LETTERS_EXIST') {
-        toast.error("Can't delete — letters were sent from this draft.");
+        toast.error(t`Can't delete — letters were sent from this draft.`);
       } else {
-        toast.error("Couldn't delete draft.");
+        toast.error(t`Couldn't delete draft.`);
       }
     } finally {
       setDeleting(false);
@@ -103,9 +108,9 @@ export function DraftsTab({ userId }: DraftsTabProps) {
   if (fetchState === 'error') {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center gap-3">
-        <p className="text-sm text-muted-foreground">Something went wrong loading your drafts.</p>
+        <p className="text-sm text-muted-foreground"><Trans>Something went wrong loading your drafts.</Trans></p>
         <Button variant="outline" size="sm" onClick={fetchDocs}>
-          Retry
+          <Trans>Retry</Trans>
         </Button>
       </div>
     );
@@ -117,12 +122,12 @@ export function DraftsTab({ userId }: DraftsTabProps) {
         <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center">
           <FileText className="w-8 h-8 text-muted-foreground" />
         </div>
-        <p className="text-sm text-muted-foreground">No drafts yet.</p>
+        <p className="text-sm text-muted-foreground"><Trans>No drafts yet.</Trans></p>
         <Popover>
           <PopoverTrigger asChild>
             <Button>
               <Plus className="w-4 h-4" />
-              New Draft
+              <Trans>New Draft</Trans>
             </Button>
           </PopoverTrigger>
           <PopoverContent className="w-64 p-2">
@@ -156,10 +161,10 @@ export function DraftsTab({ userId }: DraftsTabProps) {
                 </div>
                 <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
                   <span>
-                    {doc.story_count} {doc.story_count === 1 ? 'story' : 'stories'} &middot; {doc.point_count} {doc.point_count === 1 ? 'point' : 'points'}
+                    {countStories(doc.story_count)} &middot; {countPoints(doc.point_count)}
                   </span>
                   <span aria-hidden="true">&middot;</span>
-                  <span>Updated {formatTimeAgo(doc.updated_at)} ago</span>
+                  <span><Trans>Updated {formatTimeAgo(doc.updated_at)} ago</Trans></span>
                 </div>
               </div>
               {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- stopPropagation wrapper, not interactive */}
@@ -170,7 +175,7 @@ export function DraftsTab({ userId }: DraftsTabProps) {
                       variant="ghost"
                       size="icon"
                       className="h-10 w-10 min-h-11"
-                      aria-label={`Actions for ${doc.title}`}
+                      aria-label={t`Actions for ${doc.title}`}
                     >
                       <MoreHorizontal className="w-4 h-4" />
                     </Button>
@@ -185,11 +190,11 @@ export function DraftsTab({ userId }: DraftsTabProps) {
                     >
                       <span className="flex items-center gap-2">
                         <Trash2 className="w-4 h-4" />
-                        Delete
+                        <Trans>Delete</Trans>
                       </span>
                       {doc.has_sent_letters && (
                         <span className="text-xs text-muted-foreground pl-6">
-                          Can't delete — letters were sent from this draft.
+                          <Trans>Can't delete — letters were sent from this draft.</Trans>
                         </span>
                       )}
                     </DropdownMenuItem>
@@ -199,7 +204,7 @@ export function DraftsTab({ userId }: DraftsTabProps) {
                       onClick={() => navigate(`/letter/${doc.id}/compose`)}
                     >
                       <Mail className="w-4 h-4" />
-                      Prepare Letter
+                      <Trans>Prepare Letter</Trans>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -209,17 +214,17 @@ export function DraftsTab({ userId }: DraftsTabProps) {
                   className="hidden sm:inline-flex text-blue-500 hover:text-blue-600 min-h-11"
                   onClick={(e) => { e.stopPropagation(); navigate(`/letters/drafts/${doc.id}`); }}
                 >
-                  Edit
+                  <Trans>Edit</Trans>
                 </Button>
                 <Button
                   size="sm"
                   className="hidden sm:inline-flex min-h-11"
                   disabled={doc.story_count === 0}
-                  title={doc.story_count === 0 ? 'Add at least one story first.' : undefined}
+                  title={doc.story_count === 0 ? t`Add at least one story first.` : undefined}
                   onClick={(e) => { e.stopPropagation(); navigate(`/letter/${doc.id}/compose`); }}
                 >
                   <Mail className="w-4 h-4 mr-1" />
-                  Prepare Letter
+                  <Trans>Prepare Letter</Trans>
                 </Button>
               </div>
             </div>
@@ -231,17 +236,17 @@ export function DraftsTab({ userId }: DraftsTabProps) {
       <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete draft</DialogTitle>
+            <DialogTitle><Trans>Delete draft</Trans></DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete &ldquo;{deleteTarget?.title}&rdquo;? This cannot be undone.
+              <Trans>Are you sure you want to delete &ldquo;{deleteTarget?.title}&rdquo;? This cannot be undone.</Trans>
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setDeleteTarget(null)} disabled={deleting}>
-              Cancel
+              <Trans>Cancel</Trans>
             </Button>
             <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
-              {deleting ? 'Deleting...' : 'Delete'}
+              {deleting ? t`Deleting...` : t`Delete`}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -261,8 +266,8 @@ function CreateDocOptions({ onSelect, disabled }: { onSelect: (v: ContentVisibil
       >
         <Lock className="w-4 h-4 text-muted-foreground flex-shrink-0" />
         <div>
-          <div className="font-medium">Private Draft</div>
-          <div className="text-xs text-muted-foreground">Only people you share with can see this</div>
+          <div className="font-medium"><Trans>Private Draft</Trans></div>
+          <div className="text-xs text-muted-foreground"><Trans>Only people you share with can see this</Trans></div>
         </div>
       </button>
       <button
@@ -272,8 +277,8 @@ function CreateDocOptions({ onSelect, disabled }: { onSelect: (v: ContentVisibil
       >
         <Globe className="w-4 h-4 text-muted-foreground flex-shrink-0" />
         <div>
-          <div className="font-medium">Public Draft</div>
-          <div className="text-xs text-muted-foreground">Visible on your profile</div>
+          <div className="font-medium"><Trans>Public Draft</Trans></div>
+          <div className="text-xs text-muted-foreground"><Trans>Visible on your profile</Trans></div>
         </div>
       </button>
     </>

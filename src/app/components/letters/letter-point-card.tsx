@@ -17,6 +17,8 @@
 
 import type { ReactNode } from 'react';
 import { Pin } from 'lucide-react';
+import { Translatable } from '@/app/components/shared/Translatable';
+import type { ContentRef } from '@/app/data/translate-content-service';
 
 /**
  * Contained statement card — matches the PointRow visual (blue pin in a circle +
@@ -26,20 +28,25 @@ import { Pin } from 'lucide-react';
 export function StatementPointCard({
   statement,
   className = '',
+  translateOf = null,
 }: {
   statement: string;
   className?: string;
+  /** P1945 B1: names the statement for "Translate"; absent or null offers none. */
+  translateOf?: ContentRef | null;
 }) {
   return (
     <div className={`rounded-lg border border-border bg-gray-50 p-4 ${className}`}>
-      <div className="flex items-start gap-3">
-        <div className="w-6 h-6 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0 text-blue-600 mt-0.5">
-          <Pin size={12} className="rotate-45" />
+      <Translatable of={translateOf} text={statement}>{(words) => (
+        <div className="flex items-start gap-3">
+          <div className="w-6 h-6 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0 text-blue-600 mt-0.5">
+            <Pin size={12} className="rotate-45" />
+          </div>
+          <p className="text-lg font-medium text-[#1A1A1A] flex-1 min-w-0 break-words leading-snug">
+            {words}
+          </p>
         </div>
-        <p className="text-lg font-medium text-[#1A1A1A] flex-1 min-w-0 break-words leading-snug">
-          {statement}
-        </p>
-      </div>
+      )}</Translatable>
     </div>
   );
 }
@@ -51,9 +58,10 @@ interface LetterPointCardProps {
   framingQuestion?: string;
   /** Position selector — typically <PositionButtons> from PositionButton.tsx */
   children?: ReactNode;
+  translateOf?: ContentRef | null;
 }
 
-export function LetterPointCard({ statement, framingQuestion, children }: LetterPointCardProps) {
+export function LetterPointCard({ statement, framingQuestion, children, translateOf }: LetterPointCardProps) {
   return (
     <div className="bg-white rounded-xl w-full max-w-lg mx-auto">
       {framingQuestion && (
@@ -63,7 +71,7 @@ export function LetterPointCard({ statement, framingQuestion, children }: Letter
       )}
 
       {/* Primary focal element: the belief statement, in the contained PointRow-style card */}
-      <StatementPointCard statement={statement} />
+      <StatementPointCard statement={statement} translateOf={translateOf} />
 
       {/* Position selector slot — full-width, centered, bigger (no compact/narrow) */}
       {children && (

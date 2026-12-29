@@ -5,6 +5,10 @@
  * The list holds no message text. Opening a chat is recorded by the same call that returns it, so it is
  * opened by a tap, or by the link in an "Ask the team" email (?member=), never ahead of time.
  */
+import { t } from '@lingui/core/macro';
+import { uiLocale } from '@/i18n/format';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -16,7 +20,7 @@ import { listAdminSupportChats, openAdminSupportChat, type AdminSupportChat, typ
 import { NotFoundPage } from '@/app/pages/not-found-page';
 import { analytics } from '@/lib/mixpanel';
 
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const when = (iso: string) => new Date(iso).toLocaleString(uiLocale('device'), { dateStyle: 'medium', timeStyle: 'short' });
 
 function OpenChat({ ownerId, name }: { ownerId: string; name: string }) {
   const [messages, setMessages] = useState<SupportMessage[] | null | undefined>(undefined);
@@ -27,29 +31,30 @@ function OpenChat({ ownerId, name }: { ownerId: string; name: string }) {
   }, [ownerId]);
   return (
     <>
-      <Button asChild variant="outline" className="min-h-10"><Link to="/admin/support">All support chats</Link></Button>
+      <Button asChild variant="outline" className="min-h-10"><Link to="/admin/support"><Trans>All support chats</Trans></Link></Button>
       <h1 className="mt-4 break-words text-2xl font-bold">{name}</h1>
-      <p className="mb-6 text-sm text-muted-foreground">Opening this chat was recorded.</p>
+      <p className="mb-6 text-sm text-muted-foreground"><Trans>Opening this chat was recorded.</Trans></p>
       {messages === undefined && <Skeleton className="h-24 w-full" />}
-      {messages === null && <p role="alert">This chat could not be opened.</p>}
-      {messages?.length === 0 && <p>Nothing written here.</p>}
+      {messages === null && <p role="alert"><Trans>This chat could not be opened.</Trans></p>}
+      {messages?.length === 0 && <p><Trans>Nothing written here.</Trans></p>}
       <ol className="-mx-4">{messages?.map((m) => <SupportMessageRow key={m.id} message={m} author={{ name }} />)}</ol>
     </>
   );
 }
 
 function ChatList({ chats }: { chats: AdminSupportChat[] }) {
+  useLanguage();
   return (
     <>
-      <h1 className="mb-6 text-2xl font-bold">Support chats</h1>
-      {chats.length === 0 && <p>Nobody has written yet.</p>}
+      <h1 className="mb-6 text-2xl font-bold"><Trans>Support chats</Trans></h1>
+      {chats.length === 0 && <p><Trans>Nobody has written yet.</Trans></p>}
       <ul className="divide-y border-y">
         {chats.map((c) => (
           <li key={c.ownerId}>
             <Link to={`/admin/support?member=${c.ownerId}`} className="flex min-h-14 flex-col justify-center rounded px-2 py-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <span className="break-words font-medium">{c.name}</span>
               <span className="text-sm text-muted-foreground">
-                {c.questions} asked, {c.unanswered} not answered, {c.askedTeam} sent to the team. Last: {when(c.lastAt)}
+                <Trans>{c.questions} asked, {c.unanswered} not answered, {c.askedTeam} sent to the team. Last: {when(c.lastAt)}</Trans>
               </span>
             </Link>
           </li>
@@ -60,6 +65,7 @@ function ChatList({ chats }: { chats: AdminSupportChat[] }) {
 }
 
 export function AdminSupportPage() {
+  useLanguage();
   const { user, isLoading } = useAuth();
   const [params] = useSearchParams();
   const [chats, setChats] = useState<AdminSupportChat[] | null | undefined>(undefined);
@@ -77,7 +83,7 @@ export function AdminSupportPage() {
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-8">
       {member
-        ? <OpenChat key={member} ownerId={member} name={chats.find((c) => c.ownerId === member)?.name ?? 'This member'} />
+        ? <OpenChat key={member} ownerId={member} name={chats.find((c) => c.ownerId === member)?.name ?? t`This member`} />
         : <ChatList chats={chats} />}
     </main>
   );

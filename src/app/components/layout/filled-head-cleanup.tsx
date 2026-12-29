@@ -4,11 +4,13 @@
  * to another address, those values must go even if the next page has no SEO of its own.
  * Renders nothing; lives inside the router.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { clearFilledHead } from '@/app/components/seo-head';
 
 export function FilledHeadCleanup() {
+  useLanguage();
   const { pathname } = useLocation();
   const first = useRef(pathname);
   useEffect(() => {

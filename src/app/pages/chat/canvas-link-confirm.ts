@@ -1,13 +1,15 @@
 /**
- * P1653 F3: the two buttons under the mirror's reply to a link that only gave a thin page ("Is this your business?"). Labels, tokens and the
- * marker are the server's (canvas-reply-table.ts), imported and never copied. A tap sends ONLY the fixed token as the owner's message: nothing the
+ * P1653 F3: the two buttons under the mirror's reply to a link that only gave a thin page ("Is this your business?"). Tokens and the
+ * marker are the server's (canvas-reply-table.ts), imported and never copied; the labels are its English, translated on screen. A tap sends ONLY the fixed token as the owner's message: nothing the
  * agent wrote ever travels back, so a tap cannot add evidence. Pure: the node that draws them is CanvasLinkConfirm.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import type { ChatMessage } from '@/app/data/chat-service';
 import { PAGE_BUTTONS, pageButtonsFor } from '../../../../supabase/functions/_shared/canvas-reply-table.ts';
 
-export const LINK_YES_LABEL = PAGE_BUTTONS.yes.label;
-export const LINK_NO_LABEL = PAGE_BUTTONS.no.label;
+export let LINK_YES_LABEL = follow(() => t`Yes, this is my business`, (words) => { LINK_YES_LABEL = words; });
+export let LINK_NO_LABEL = follow(() => t`Not mine`, (words) => { LINK_NO_LABEL = words; });
 export const LINK_CONFIRM_QUESTION = PAGE_BUTTONS.question;
 export const LINK_YES_TOKEN = PAGE_BUTTONS.yes.token;
 export const LINK_NO_TOKEN = PAGE_BUTTONS.no.token;

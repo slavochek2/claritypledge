@@ -32,6 +32,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { buildCorsHeaders } from '../_shared/cors.ts';
 import { guestNotAllowed, isHeldAccount } from '../_shared/guest.ts';
 import { callerHasCurrentTerms, TERMS_NOT_ACCEPTED_BODY, TERMS_NOT_ACCEPTED_STATUS } from '../_shared/terms-gate.ts';
+import { languageNoteReader } from '../_shared/answer-language.ts';
 import { readLinkText } from '../_shared/canvas-material.ts';
 import { STUB_HEADER, geminiCaller, resolveEnabled, stubAllowed, stubCaller } from '../_shared/canvas-model.ts';
 import { geminiTokenCounter } from '../_shared/mirror-agent.ts';
@@ -93,6 +94,7 @@ function internalDeps(cors: Record<string, string>): InternalDeps {
       userId: ownerId, model: realModel, cors, afterResponse: runAfterResponse, service: draftService(svc),
       readLink: (url, signal) => readLinkText(url, { fetch: (u, init) => fetch(u, init), resolve: resolveAll, signal }),
       count: tokenCounter(false),
+      languageNote: languageNoteReader((name, args) => svc.rpc(name, args)),
     }, internalBody),
   };
 }
@@ -140,6 +142,7 @@ Deno.serve(async (req: Request) => {
     service: draftService(service),
     readLink: (url, signal) => readLinkText(url, { fetch: (u, init) => fetch(u, init), resolve: resolveAll, signal }),
     count: tokenCounter(stubbed),
+    languageNote: languageNoteReader((name, args) => service.rpc(name, args)),
   };
   return multipart ? await handleUpload(ctx, req) : await handleRun(ctx, body);
 });

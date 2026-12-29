@@ -68,6 +68,11 @@
  * times between steps, and a fixed padding sized for one clips the last roster row under
  * another. Same ResizeObserver-on-ref pattern as meeting-terms-page.tsx's own rating bar.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import { TranslatedNote } from '@/i18n/translated-note';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { markRoundEvent } from '@/lib/round-event-registry';
 import { useLocation } from 'react-router-dom';
@@ -92,13 +97,8 @@ import { useRoomBack } from './use-room-back';
 import { FixedBottomBar } from '@/app/components/shared/fixed-bottom-bar';
 import { PersonRow } from '@/app/components/shared/PersonRow';
 import { sectionsForLevel, type MeetingTermsLevel } from '@/app/content/meeting-terms';
-import {
-  PRIMARY_BUTTON_CLASS,
-  ANSWER_BUTTON_CLASS,
-  BAR_FADE_CLASS,
-  BAR_INNER_CLASS,
-  UNDERSTANDING_QUESTION,
-} from '@/app/components/agreements/meeting-principle-view';
+import { PRIMARY_BUTTON_CLASS, ANSWER_BUTTON_CLASS, BAR_FADE_CLASS, BAR_INNER_CLASS } from '@/app/components/agreements/meeting-principle-view';
+import { UNDERSTANDING_QUESTION } from '@/app/components/agreements/meeting-principle-copy';
 import { setRoomOptIn, setRoomRating, resetRoomAnswer } from '@/app/data/event-room-service';
 import { EVENT_GRACE_HOURS } from '@/app/data/events-service-real';
 import { EventRoomGateScreen, isMastermindHost, roomEntryFallback } from './EventRoomGate';
@@ -130,7 +130,7 @@ import type { EventRoomMember } from '@/app/types';
 
 
 const PRINCIPLE_LEVEL: MeetingTermsLevel = 3;
-const PRINCIPLE_TITLE = 'Clarity Meeting Principle';
+let PRINCIPLE_TITLE = follow(() => t`Clarity Meeting Principle`, (words) => { PRINCIPLE_TITLE = words; });
 
 /**
  * Three columns from `min-[1600px]`, not `xl` (1280px) — round 4, founder: "the clarity
@@ -210,8 +210,7 @@ function RosterRow({ member, showEarBadge = true }: { member: EventRoomMember; s
                 facilitator reads off a wall, so they get the width back. Nothing is lost:
                 the group heading directly above already says opted in or opted out, which
                 is the only thing "understood at" was disambiguating. */}
-            <span className="hidden sm:inline">understood at </span>
-            {member.comprehensionRating}/10
+            <Trans><span className="hidden sm:inline">understood at </span>{member.comprehensionRating}/10</Trans>
           </span>
           )}
           </span>
@@ -266,6 +265,7 @@ export function RosterGroup({
 }
 
 export function EventRoomMeet() {
+  useLanguage();
   const access = useEventRoomAccess();
   const { slug, event, granted, offline: accessOffline } = access;
   const isOnline = isOnlineEvent(event);
@@ -455,8 +455,8 @@ export function EventRoomMeet() {
   const statusText =
     step === 'answered'
       ? self?.optedIn
-        ? 'Opted in'
-        : 'Opted out'
+        ? t`Opted in`
+        : t`Opted out`
       : step === 'rating'
         ? ''
         : ''; // Walkthrough 9: the question above the principle already asks; no status line.
@@ -572,7 +572,7 @@ export function EventRoomMeet() {
         idle={event && !isFrozen && !moment.eveningOver && roomRecipe.room.transcribe ? (
           <RoomTranscribeIdleBar
             eventId={event.id}
-            displayName={user?.name || user?.email || 'Participant'}
+            displayName={user?.name || user?.email || 'Participant' /* i18n-ignore: saved as the name */}
             onFailed={() => setStartFailed(true)}
             roundUpdates={roomRecipe.mastermind}
             emphasize={moment.live && moment.seated}
@@ -622,7 +622,7 @@ export function EventRoomMeet() {
       {(viewing === 'close' || feedback) && !learning && moment.nextVersionOffered && (
         <div className={PAGE_CONTAINER}>
           <button type="button" onClick={() => onStep('table')} className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-blue-600 underline" data-testid="room-next-version-link">
-            Your next version is waiting in Table &rarr;
+            <Trans>Your next version is waiting in Table &rarr;</Trans>
           </button>
         </div>
       )}
@@ -656,7 +656,7 @@ export function EventRoomMeet() {
           // bar and nothing captured, and is told so. [FOUNDER DECISION: copy — PROPOSED, build
           // with it and confirm at the live look]
           <p role="status" className="mt-2 text-sm text-muted-foreground" data-testid="room-transcription-failed">
-            Transcription couldn&rsquo;t start.
+            <Trans>Transcription couldn&rsquo;t start.</Trans>
           </p>
         )}
       </div>
@@ -698,7 +698,7 @@ export function EventRoomMeet() {
                 type="button"
                 onClick={() => setPrincipleOpen(o => !o)}
                 aria-expanded={principleOpen}
-                aria-label={principleOpen ? 'Hide the Clarity Meeting Principle' : 'Show the Clarity Meeting Principle'}
+                aria-label={principleOpen ? t`Hide the Clarity Meeting Principle` : t`Show the Clarity Meeting Principle`}
                 className="flex min-h-11 min-w-0 items-center gap-2 text-sm"
               >
                 <ChevronDown className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', principleOpen && 'rotate-180')} aria-hidden />
@@ -719,7 +719,7 @@ export function EventRoomMeet() {
                   className="min-h-11 shrink-0 text-sm font-medium text-blue-600 disabled:opacity-50"
                 >
                   {/* One quiet line, "Opted in · Change" (founder, 2026-10-05). */}
-                  Change
+                  <Trans>Change</Trans>
                 </button>
               )}
             </div>
@@ -736,7 +736,7 @@ export function EventRoomMeet() {
               title={PRINCIPLE_TITLE}
               kicker={roomRecipe.room.principleKicker}
               balanced={shellBack}
-              epigraph="We all crave being understood. Let's commit to listen."
+              epigraph={t`We all crave being understood. Let's commit to listen.`}
             >
               <CertificateOathBody sections={sectionsForLevel(PRINCIPLE_LEVEL)} prettyWrap={shellBack} />
             </CertificateFrame>
@@ -744,7 +744,7 @@ export function EventRoomMeet() {
 
           {isFrozen && viewing !== 'close' && (
             <div data-testid="room-frozen-notice" className="rounded-lg border border-border bg-muted p-4 text-sm">
-              This has closed. Here&apos;s who opted in.
+              <Trans>This has closed. Here&apos;s who opted in.</Trans>
             </div>
           )}
         </div>
@@ -771,9 +771,9 @@ export function EventRoomMeet() {
               <RosterWait status={rosterStatus} />
             ) : (
               <>
-                <RosterGroup title="Opted in" testId="room-roster-in" members={inMembers} count={hostMerged?.in} />
-                <RosterGroup title="Opted out" testId="room-roster-out" members={outMembers} count={hostMerged?.out} />
-                <RosterGroup title="Undecided" testId="room-roster-undecided" members={undecidedMembers} count={hostMergedUndecided} />
+                <RosterGroup title={t`Opted in`} testId="room-roster-in" members={inMembers} count={hostMerged?.in} />
+                <RosterGroup title={t`Opted out`} testId="room-roster-out" members={outMembers} count={hostMerged?.out} />
+                <RosterGroup title={t`Undecided`} testId="room-roster-undecided" members={undecidedMembers} count={hostMergedUndecided} />
                 {undecidedMembers.length === 0 && !hostMergedUndecided && (
                   /* Empty-Undecided is the payoff of this whole feature, not a nothing —
                      it is the moment the facilitator's "move yourself out of undecided" has
@@ -781,7 +781,7 @@ export function EventRoomMeet() {
                      saying nothing would render that moment as a heading quietly vanishing,
                      which on a projected screen is indistinguishable from still loading. */
                   <p data-testid="room-roster-all-answered" className="text-sm text-muted-foreground">
-                    Everyone has answered.
+                    <Trans>Everyone has answered.</Trans>
                   </p>
                 )}
               </>
@@ -890,12 +890,12 @@ export function EventRoomMeet() {
 
               {writeFailed && (
                 <p role="status" className="text-center text-sm font-medium text-destructive">
-                  {reconciled ? <>That didn&apos;t save. Try again.</> : stuck ? <>We couldn&apos;t confirm your answer saved.</> : <>Reconnecting&hellip;</>}
+                  {reconciled ? <><Trans>That didn&apos;t save. Try again.</Trans></> : stuck ? <><Trans>We couldn&apos;t confirm your answer saved.</Trans></> : <><Trans>Reconnecting&hellip;</Trans></>}
                 </p>
               )}
               {/* The re-read budget ran out (use-room-write.ts): "Try again" is the only way forward, so it is the filled,
                   full-width button (Button Decision Rules). */}
-              {stuck && <Button className="min-h-11 w-full" onClick={retryReconcile} data-testid="room-write-retry">Try again</Button>}
+              {stuck && <Button className="min-h-11 w-full" onClick={retryReconcile} data-testid="room-write-retry"><Trans>Try again</Trans></Button>}
 
               {step === 'choosing' && (
                 /* Founder-annotated "this is nice and simple!" on the shipped /meet's copy
@@ -914,7 +914,7 @@ export function EventRoomMeet() {
                     // Clarity Night keeps its filled Opt in.
                     className={shellBack ? cn(PRIMARY_BUTTON_CLASS, 'flex-1 min-h-14 rounded-full') : cn(PRIMARY_BUTTON_CLASS, 'flex-1')}
                   >
-                    Opt in
+                    <Trans>Opt in</Trans>
                   </Button>
                   <Button
                     data-testid="room-opt-in-no"
@@ -923,10 +923,11 @@ export function EventRoomMeet() {
                     size="lg"
                     className={cn(ANSWER_BUTTON_CLASS, 'flex-1', shellBack && 'min-h-14 rounded-full')}
                   >
-                    Opt out
+                    <Trans>Opt out</Trans>
                   </Button>
                 </div>
               )}
+              {step === 'choosing' && <TranslatedNote />}
 
               {step === 'rating' && (
                 /* The shared card, with the shipped /meet's own overrides: px-2 at mobile
@@ -957,7 +958,7 @@ export function EventRoomMeet() {
                   question={event ? HOST_VOICED_UNDERSTANDING_QUESTION : UNDERSTANDING_QUESTION}
                   onSelect={handleSubmitRating}
                   disabled={submitting}
-                  submitLabel="Submit"
+                  submitLabel={t`Submit`}
                   ctaClassName={cn(PRIMARY_BUTTON_CLASS, 'mt-3 w-full')}
                   className="px-2 sm:px-5"
                   questionClassName="text-lg font-semibold text-center leading-snug"
@@ -978,7 +979,7 @@ export function EventRoomMeet() {
                   disabled={submitting}
                   className={cn(ANSWER_BUTTON_CLASS, 'w-full')}
                 >
-                  Change your choice
+                  <Trans>Change your choice</Trans>
                 </Button>
               )}
 
@@ -1021,8 +1022,8 @@ export function LearnInRoom({ active, state, onMounted, render }: {
   if (state.error) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-10 text-center" data-testid="room-learn-error">
-        <p className="text-base text-muted-foreground">We could not load the learning.</p>
-        <Button variant="outline" className="mt-4 min-h-11" onClick={() => void state.reload()} data-testid="room-learn-retry">Try again</Button>
+        <p className="text-base text-muted-foreground"><Trans>We could not load the learning.</Trans></p>
+        <Button variant="outline" className="mt-4 min-h-11" onClick={() => void state.reload()} data-testid="room-learn-retry"><Trans>Try again</Trans></Button>
       </div>
     );
   }

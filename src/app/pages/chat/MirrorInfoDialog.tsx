@@ -4,6 +4,9 @@
  * and role, Rename and New portrait. New portrait shows only where the mirror can paint (an AI call); the face itself and
  * Rename always do. P1537: no gender picker and no privacy line (founder, 2026-10-21).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -13,6 +16,7 @@ import { mirrorRole } from './chat-view-model';
 import { useMirror } from './mirror-state';
 
 export function MirrorInfoDialog({ chat, onRename, onClose }: { chat: ChatSummary; onRename: () => void; onClose: () => void }) {
+  useLanguage();
   const mirror = useMirror();
   const name = chat.title ?? mirrorRole(chat);
   const canPaint = mirror?.enabled === true;
@@ -26,26 +30,26 @@ export function MirrorInfoDialog({ chat, onRename, onClose }: { chat: ChatSummar
           <div className="relative mb-2">
             <MirrorMark size="xl" />
             {status === 'painting' && (
-              <span className="absolute inset-0 flex items-center justify-center rounded-sm bg-background/60" role="status" aria-label="Painting a new portrait">
+              <span className="absolute inset-0 flex items-center justify-center rounded-sm bg-background/60" role="status" aria-label={t`Painting a new portrait`}>
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-hidden="true" />
               </span>
             )}
           </div>
           <DialogTitle className="max-w-full break-words">{name}</DialogTitle>
           {chat.title && <DialogDescription>{mirrorRole(chat)}</DialogDescription>}
-          {credit && <p className="text-xs text-muted-foreground" data-testid="mirror-credit">Painted in the style of {credit.artist}</p>}
+          {credit && <p className="text-xs text-muted-foreground" data-testid="mirror-credit"><Trans>Painted in the style of {credit.artist}</Trans></p>}
         </DialogHeader>
 
-        {status === 'capped' && <p role="status" className="text-sm text-muted-foreground">No more new portraits today. Try again tomorrow.</p>}
+        {status === 'capped' && <p role="status" className="text-sm text-muted-foreground"><Trans>No more new portraits today. Try again tomorrow.</Trans></p>}
         {status === 'terms' && (
           <div role="alert" data-testid="mirror-terms" className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-            <span>Accept the updated terms to use your mirror agent.</span>
+            <span><Trans>Accept the updated terms to use your mirror agent.</Trans></span>
             <Button variant="ghost" className="min-h-10 text-blue-700 hover:bg-blue-50 hover:text-blue-700" onClick={() => window.location.reload()}>
-              Reload
+              <Trans>Reload</Trans>
             </Button>
           </div>
         )}
-        {status === 'failed' && <p role="alert" className="text-sm text-red-700">Could not paint a new portrait. Try again.</p>}
+        {status === 'failed' && <p role="alert" className="text-sm text-red-700"><Trans>Could not paint a new portrait. Try again.</Trans></p>}
 
         <div className="flex flex-col-reverse items-stretch gap-2 sm:flex-row sm:justify-center">
           <Button
@@ -56,11 +60,11 @@ export function MirrorInfoDialog({ chat, onRename, onClose }: { chat: ChatSummar
               onRename();
             }}
           >
-            Rename
+            <Trans>Rename</Trans>
           </Button>
           {canPaint && (
             <Button className={PRIMARY_CLASS} disabled={status === 'painting'} onClick={() => void mirror?.newFace()}>
-              {status === 'painting' ? 'Painting…' : 'New portrait'}
+              {status === 'painting' ? t`Painting…` : t`New portrait`}
             </Button>
           )}
         </div>

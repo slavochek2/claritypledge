@@ -9,6 +9,9 @@
  * Polls for active rooms every 5s. Allows participants to signal
  * readiness and join each other without out-of-band link exchange.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { eventsService } from '@/app/data/events-service';
@@ -28,6 +31,7 @@ interface PracticeRoomsProps {
 }
 
 export function PracticeRooms({ eventId, eventSlug, currentUserId, currentUserName }: PracticeRoomsProps) {
+  useLanguage();
   const navigate = useNavigate();
   const [rooms, setRooms] = useState<EventPracticeRoom[]>([]);
   const [isOpening, setIsOpening] = useState(false);
@@ -103,7 +107,7 @@ export function PracticeRooms({ eventId, eventSlug, currentUserId, currentUserNa
     <div className="bg-card rounded-xl border border-border shadow-sm p-6">
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
-        <h2 className="font-semibold text-sm text-muted-foreground">Clarity Practice Rooms</h2>
+        <h2 className="font-semibold text-sm text-muted-foreground"><Trans>Clarity Practice Rooms</Trans></h2>
         <button
           onClick={handleOpenRoom}
           disabled={openButtonDisabled}
@@ -115,13 +119,13 @@ export function PracticeRooms({ eventId, eventSlug, currentUserId, currentUserNa
               : 'text-blue-600 bg-blue-50 hover:bg-blue-100',
           ].join(' ')}
         >
-          + Open a room
+          <Trans>+ Open a room</Trans>
         </button>
       </div>
 
       {/* Room list */}
       {rooms.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No open rooms yet. Be the first!</p>
+        <p className="text-sm text-muted-foreground"><Trans>No open rooms yet. Be the first!</Trans></p>
       ) : (
         <ul className="space-y-2" aria-live="polite">
           {rooms.map(room => (
@@ -149,8 +153,9 @@ interface RoomRowProps {
 }
 
 function RoomRow({ room, isMyRoom, onJoin, onLeave }: RoomRowProps) {
+  useLanguage();
   const isActive = room.status === 'active';
-  const displayName = isMyRoom ? 'You' : room.creatorName;
+  const displayName = isMyRoom ? t`You` : room.creatorName;
 
   return (
     <li
@@ -160,10 +165,10 @@ function RoomRow({ room, isMyRoom, onJoin, onLeave }: RoomRowProps) {
       ].join(' ')}
       aria-label={
         isActive
-          ? `${room.creatorName} in session`
+          ? t`${room.creatorName} in session`
           : isMyRoom
-          ? 'You · waiting...'
-          : `${room.creatorName} · waiting...`
+          ? t`You · waiting...`
+          : t`${room.creatorName} · waiting...`
       }
     >
       {/* Avatar */}
@@ -182,7 +187,7 @@ function RoomRow({ room, isMyRoom, onJoin, onLeave }: RoomRowProps) {
       <span className="flex-1 text-sm">
         <span className="font-medium">{displayName}</span>
         <span className="text-muted-foreground">
-          {isActive ? ' · in session' : ' · waiting...'}
+          {isActive ? t` · in session` : t` · waiting...`}
         </span>
       </span>
 
@@ -197,13 +202,13 @@ function RoomRow({ room, isMyRoom, onJoin, onLeave }: RoomRowProps) {
           onClick={onLeave}
           className="text-xs text-muted-foreground hover:text-red-600 transition-colors px-2 py-1 rounded hover:bg-red-50"
         >
-          Leave
+          <Trans>Leave</Trans>
         </button>
       ) : (
         <button
           onClick={onJoin}
           disabled={!room.sessionCode}
-          aria-label={`Join ${room.creatorName}'s room`}
+          aria-label={t`Join ${room.creatorName}'s room`}
           className={[
             'text-xs font-medium px-2 py-1 rounded transition-colors',
             room.sessionCode
@@ -211,7 +216,7 @@ function RoomRow({ room, isMyRoom, onJoin, onLeave }: RoomRowProps) {
               : 'text-muted-foreground/50 cursor-not-allowed',
           ].join(' ')}
         >
-          Join →
+          <Trans>Join →</Trans>
         </button>
       )}
     </li>

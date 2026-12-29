@@ -4,6 +4,7 @@
  * can change by itself (the round's clock running, the words arriving, a draft being written); everything else is read on
  * mount, when the rounds move, when the tab returns, and after the person's own tap.
  */
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getEveningEnd,
@@ -233,7 +234,7 @@ export function useOwnerUpdate(eventId: string, enabled: boolean, roundsKey: str
     if (!offer?.draftId || offer.revision === null || !offer.runId) return null;
     const r = await retryCanvasRun({ draftId: offer.draftId, failedRunId: offer.runId, expectedRevision: offer.revision, clientId: crypto.randomUUID() });
     if (!r.ok) return { kind: 'error', text: RETRY_REFUSED[r.refused] ?? NOTE_FAILED };
-    return r.start && !r.start.ok ? { kind: 'error', text: 'Your mirror could not start the draft. Try again in a moment.' } : null;
+    return r.start && !r.start.ok ? { kind: 'error', text: t`Your mirror could not start the draft. Try again in a moment.` } : null;
   });
 
   return { offer, draft, note, busy, readFailed, reread: readOffer, canvasName, draftFailed, retryDraft, make, retry };

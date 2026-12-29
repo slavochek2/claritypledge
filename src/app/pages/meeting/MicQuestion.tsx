@@ -2,6 +2,7 @@
  * @file MicQuestion.tsx
  * @description P1857 D84: the one question before the browser's own, in the place of "Ask to join". One filled button.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { PRIMARY_ACTION_ATTR } from '@/lib/offscreen-action-detector';
@@ -10,6 +11,7 @@ import { DARK_PRIMARY, DARK_SECONDARY } from './meeting-dark';
 import type { MicQuestion as Question } from './use-mic-question';
 
 export function MicQuestion({ question, action }: { question: Question; action: string }) {
+  useLanguage();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus(), []);
   return (

@@ -3,6 +3,7 @@
  * @description P1536 (Design v6): trying a failed run again. Re-exported by canvas-draft-service.ts with the other draft calls.
  */
 
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { clearListReturnCache } from '@/lib/list-return-cache';
 import { failRpc, refusalOf, staleToEvent, startCanvasRun, type CanvasRefused, type RunStart, type Row } from './canvas-draft-calls';
@@ -20,7 +21,7 @@ export async function retryCanvasRun(a: { draftId: string; failedRunId: string; 
     const { data, error } = await supabase.rpc('canvas_draft_retry', {
       p_draft: a.draftId, p_failed_run: a.failedRunId, p_expected_revision: a.expectedRevision, p_client_id: a.clientId,
     });
-    if (error || !data) failRpc('retryCanvasRun', error, 'Could not try again');
+    if (error || !data) failRpc('retryCanvasRun', error, t`Could not try again`);
     const r = data as Row;
     const refused = refusalOf(r);
     if (refused) return staleToEvent(refused, a.draftId);

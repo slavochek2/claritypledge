@@ -3,6 +3,7 @@
  * @description P1799 (founder 2026-12-10): Clarify must stay visible when the top labels shrink, so it moved from the
  * transcription label. P1857 (D16): a desktop shows it above the tray in Transcribe's place, a phone beside the ask.
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { ReactNode } from 'react';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
 import { useClarifyDraftAvailability } from '@/app/pages/chat/use-clarify-availability';
@@ -18,6 +19,7 @@ interface ClarifyPress { press: () => void; pending: boolean }
  *  in one place: what they share (the round, a number not sent yet) stays when the transcription starts or stops.
  *  `onNoWords`: a press before the first words opens Your Mirror, which says it is listening (P1857 D114). */
 export function ClarifyOrElse({ on, fallback, onNoWords, children }: { on: boolean; fallback: ReactNode; onNoWords?: () => void; children: (clarify: ClarifyPress) => ReactNode }) {
+  useLanguage();
   const { phase, roomId, conversationId } = useRoomCapture();
   const eligible = on && !!roomId && !!conversationId && CLARIFY_PHASES.has(phase);
   const available = useClarifyDraftAvailability(eligible);

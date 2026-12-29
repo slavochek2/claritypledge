@@ -1,3 +1,4 @@
+import { Trans } from '@lingui/react/macro';
 import { Bot } from 'lucide-react';
 
 /**
@@ -51,7 +52,7 @@ export function MachineChip({
       className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 ${SIZES[size].text} ${className}`}
     >
       <Bot size={SIZES[size].icon} aria-hidden="true" className="shrink-0" />
-      Agent
+      <Trans>Agent</Trans>
     </span>
   );
 }

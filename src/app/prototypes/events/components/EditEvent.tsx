@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Calendar, Clock,
@@ -28,6 +31,7 @@ import { HikeQuestionsFields } from '../prep/HikeQuestionsFields';
 import { PrepSettingsFields, normalizeStatementTag, validateStatementTag } from '../prep/PrepSettingsFields';
 
 export function EditEvent() {
+  useLanguage();
   const { slug } = useParams<{ slug: string }>();
   // Cancel, Save and Back return the way the host came: a POP when the event page opened this form, so the
   // event page's own Back does not land on the form again. A cold arrival goes to the event, replaced.
@@ -126,10 +130,10 @@ export function EditEvent() {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
-          <h1 className="text-2xl font-bold mb-2">Event Not Found</h1>
-          <p className="text-muted-foreground mb-4">This event doesn't exist or has been removed.</p>
+          <h1 className="text-2xl font-bold mb-2"><Trans>Event Not Found</Trans></h1>
+          <p className="text-muted-foreground mb-4"><Trans>This event doesn't exist or has been removed.</Trans></p>
           <Link to="/events" replace>
-            <Button variant="outline">Back to Events</Button>
+            <Button variant="outline"><Trans>Back to Events</Trans></Button>
           </Link>
         </div>
       </div>
@@ -141,9 +145,9 @@ export function EditEvent() {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
-          <h1 className="text-2xl font-bold mb-2">Access Denied</h1>
-          <p className="text-muted-foreground mb-4">Only the event host can edit this event.</p>
-          <Button variant="outline" onClick={backToEvent}>Back to Event</Button>
+          <h1 className="text-2xl font-bold mb-2"><Trans>Access Denied</Trans></h1>
+          <p className="text-muted-foreground mb-4"><Trans>Only the event host can edit this event.</Trans></p>
+          <Button variant="outline" onClick={backToEvent}><Trans>Back to Event</Trans></Button>
         </div>
       </div>
     );
@@ -154,10 +158,10 @@ export function EditEvent() {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
-          <h1 className="text-2xl font-bold mb-2">Sign Up Required</h1>
-          <p className="text-muted-foreground mb-4">You need an account to edit events.</p>
+          <h1 className="text-2xl font-bold mb-2"><Trans>Sign Up Required</Trans></h1>
+          <p className="text-muted-foreground mb-4"><Trans>You need an account to edit events.</Trans></p>
           <Link to="/signup">
-            <Button className="bg-blue-500 hover:bg-blue-700 text-white">Sign Up</Button>
+            <Button className="bg-blue-500 hover:bg-blue-700 text-white"><Trans>Sign Up</Trans></Button>
           </Link>
         </div>
       </div>
@@ -174,9 +178,9 @@ export function EditEvent() {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center px-4">
-          <h1 className="text-2xl font-bold mb-2">This event has ended and can't be edited.</h1>
+          <h1 className="text-2xl font-bold mb-2"><Trans>This event has ended and can't be edited.</Trans></h1>
           <Button asChild className="bg-blue-500 hover:bg-blue-700 text-white">
-            <Link to={`/events/new?from=${encodeURIComponent(slug ?? '')}`}>Duplicate as new event</Link>
+            <Link to={`/events/new?from=${encodeURIComponent(slug ?? '')}`}><Trans>Duplicate as new event</Trans></Link>
           </Button>
         </div>
       </div>
@@ -195,22 +199,22 @@ export function EditEvent() {
     const newErrors: Record<string, string> = {};
 
     if (!title.trim() || title.length < 5) {
-      newErrors.title = 'Title must be at least 5 characters';
+      newErrors.title = t`Title must be at least 5 characters`;
     }
     const limitProblem = limitError(maxAttendees);
     if (limitProblem) newErrors.maxAttendees = limitProblem;
     if (!date) {
-      newErrors.date = 'Please select a date';
+      newErrors.date = t`Please select a date`;
     } else {
       if (!time) {
-        newErrors.date = 'Please select a time';
+        newErrors.date = t`Please select a time`;
       } else {
         // P1757: an unchanged start always saves (fixing a link mid-event); a moved start must be in the future.
         const startUnchanged = originalStart?.date === date && originalStart?.time === time;
         // Strictly future: a start already passed makes the update email path cancel the
         // scheduled emails and then stop without rescheduling them (send-event-emails handleUpdate).
         if (!startUnchanged && new Date(`${date}T${time}:00`).getTime() <= Date.now()) {
-          newErrors.date = 'Event must start in the future';
+          newErrors.date = t`Event must start in the future`;
         }
       }
     }
@@ -227,7 +231,7 @@ export function EditEvent() {
       newErrors.statementTag = statementTagError;
     }
     if (!description.trim() || description.length < 20) {
-      newErrors.description = 'Description must be at least 20 characters';
+      newErrors.description = t`Description must be at least 20 characters`;
     }
 
     setErrors(newErrors);
@@ -269,10 +273,10 @@ export function EditEvent() {
     setIsSubmitting(false);
 
     if (success) {
-      toast.success('Event updated successfully');
+      toast.success(t`Event updated successfully`);
       backToEvent();
     } else {
-      setErrors({ submit: 'Failed to update event. Please try again.' });
+      setErrors({ submit: t`Failed to update event. Please try again.` });
     }
   };
 
@@ -280,26 +284,26 @@ export function EditEvent() {
     <div className="min-h-screen bg-background">
       <div className="max-w-2xl mx-auto px-4 pt-6">
         {/* P1512: Back renders in the shell's top bar. Outside the <form>: a button in it would submit. */}
-        <FocusHeader fallback={`/events/${slug}`} parentName="Event" />
+        <FocusHeader fallback={`/events/${slug}`} parentName={t`Event`} />
       </div>
       <form onSubmit={handleSubmit} className="max-w-2xl mx-auto px-4 pb-6">
         {/* Title */}
         <div className="mb-6">
-          <h1 className="text-2xl font-bold">Edit Event</h1>
-          <p className="text-muted-foreground mt-1">Update your event details below.</p>
+          <h1 className="text-2xl font-bold"><Trans>Edit Event</Trans></h1>
+          <p className="text-muted-foreground mt-1"><Trans>Update your event details below.</Trans></p>
         </div>
 
         <div className="space-y-6">
           {/* Event Name */}
           <div>
             <Label htmlFor="title" className="flex items-center gap-2 mb-2">
-              Event Name *
+              <Trans>Event Name *</Trans>
             </Label>
             <Input
               id="title"
               value={title}
               onChange={e => setTitle(e.target.value)}
-              placeholder="e.g., Clarity Hike: Golden Gate Edition"
+              placeholder={t`e.g., Clarity Hike: Golden Gate Edition`}
               className={errors.title ? 'border-red-500' : ''}
             />
             {errors.title && (
@@ -312,7 +316,7 @@ export function EditEvent() {
             <div>
               <Label htmlFor="date" className="flex items-center gap-2 mb-2">
                 <Calendar className="w-4 h-4" />
-                Date *
+                <Trans>Date *</Trans>
               </Label>
               <Input
                 id="date"
@@ -329,7 +333,7 @@ export function EditEvent() {
             <div>
               <Label htmlFor="time" className="flex items-center gap-2 mb-2">
                 <Clock className="w-4 h-4" />
-                Time *
+                <Trans>Time *</Trans>
               </Label>
               <Input
                 id="time"
@@ -344,7 +348,7 @@ export function EditEvent() {
           <div>
             <Label className="flex items-center gap-2 mb-2">
               <Globe className="w-4 h-4" />
-              Timezone *
+              <Trans>Timezone *</Trans>
             </Label>
             <select
               value={timezone}
@@ -362,7 +366,7 @@ export function EditEvent() {
           {/* Duration */}
           <div>
             <Label className="flex items-center gap-2 mb-2">
-              Duration *
+              <Trans>Duration *</Trans>
             </Label>
             <select
               value={durationMinutes}
@@ -395,7 +399,7 @@ export function EditEvent() {
           <div>
             <Label htmlFor="maxAttendees" className="flex items-center gap-2 mb-2">
               <Users className="w-4 h-4" />
-              Limit on registrations
+              <Trans>Limit on registrations</Trans>
             </Label>
             <Input
               id="maxAttendees"
@@ -403,7 +407,7 @@ export function EditEvent() {
               inputMode="numeric"
               value={maxAttendees}
               onChange={e => setMaxAttendees(e.target.value)}
-              placeholder="No limit"
+              placeholder={t`No limit`}
               className={errors.maxAttendees ? 'border-red-500' : ''}
               aria-invalid={!!errors.maxAttendees}
               aria-describedby={errors.maxAttendees ? 'maxAttendees-error' : undefined}
@@ -417,24 +421,24 @@ export function EditEvent() {
           <div>
             <Label htmlFor="groupChatUrl" className="flex items-center gap-2 mb-2">
               <MessagesSquare className="w-4 h-4" />
-              Group chat link
+              <Trans>Group chat link</Trans>
             </Label>
             <Input
               id="groupChatUrl"
               value={groupChatUrl}
               onChange={e => setGroupChatUrl(e.target.value)}
-              placeholder="e.g., https://chat.whatsapp.com/..."
+              placeholder={t`e.g., https://chat.whatsapp.com/...`}
               className={errors.groupChatUrl ? 'border-red-500' : ''}
             />
             {errors.groupChatUrl
               ? <p className="text-sm text-red-500 mt-1">{errors.groupChatUrl}</p>
               : groupChatLoadFailed
                 ? <p className="text-xs text-amber-600 mt-1">
-                    This event has a group chat link, but it could not be loaded. Leave the field
-                    blank to keep the existing link, or type a new one to replace it.
+                    <Trans>This event has a group chat link, but it could not be loaded. Leave the field
+                    blank to keep the existing link, or type a new one to replace it.</Trans>
                   </p>
                 : <p className="text-xs text-muted-foreground mt-1">
-                    Optional. Shown as a button to people who have registered — and to nobody else.
+                    <Trans>Optional. Shown as a button to people who have registered — and to nobody else.</Trans>
                   </p>
             }
           </div>
@@ -472,13 +476,13 @@ export function EditEvent() {
           <div>
             <Label htmlFor="description" className="flex items-center gap-2 mb-2">
               <FileText className="w-4 h-4" />
-              Description *
+              <Trans>Description *</Trans>
             </Label>
             <Textarea
               id="description"
               value={description}
               onChange={e => setDescription(e.target.value)}
-              placeholder="What will you do? Who should come? (Markdown supported)"
+              placeholder={t`What will you do? Who should come? (Markdown supported)`}
               rows={6}
               className={errors.description ? 'border-red-500' : ''}
             />
@@ -486,7 +490,7 @@ export function EditEvent() {
               <p className="text-sm text-red-500 mt-1">{errors.description}</p>
             )}
             <p className="text-xs text-muted-foreground mt-1">
-              Markdown formatting is supported
+              <Trans>Markdown formatting is supported</Trans>
             </p>
           </div>
 
@@ -505,14 +509,14 @@ export function EditEvent() {
               onClick={backToEvent}
               className="flex-1"
             >
-              Cancel
+              <Trans>Cancel</Trans>
             </Button>
             <Button
               type="submit"
               className="flex-1 bg-blue-500 hover:bg-blue-700 text-white"
               disabled={isSubmitting}
             >
-              {isSubmitting ? 'Saving...' : 'Save Changes'}
+              {isSubmitting ? t`Saving...` : t`Save Changes`}
             </Button>
           </div>
         </div>

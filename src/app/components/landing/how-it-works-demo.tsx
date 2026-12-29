@@ -7,6 +7,8 @@
  * Owns `demo_video_seen` (35% of the frame on screen, once) and `demo_video_play` (first play,
  * once). A page with no film (DEMO_BY_PAGE null) shows the heading and steps only, and fires nothing.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 import { PlayCircleIcon } from "lucide-react";
 import { analytics } from "@/lib/mixpanel";
@@ -22,6 +24,7 @@ const TEXT_FRAME =
 const COLUMNS: Record<number, string> = { 3: "lg:grid-cols-3", 4: "sm:grid-cols-2 lg:grid-cols-4", 5: "sm:grid-cols-2 lg:grid-cols-5" };
 
 export function HowItWorksDemoSection({ location, anchorAlias, video = DEMO_BY_PAGE[location] }: { location: UseCaseLocation; anchorAlias?: string; video?: DemoVideo | null }) {
+  useLanguage();
   const [failed, setFailed] = useState(false);
   const frameRef = useRef<HTMLDivElement>(null);
   useSeenOnce(frameRef, () => analytics.track("demo_video_seen", { location }), video !== null && !failed);
@@ -94,6 +97,7 @@ export function HowItWorksDemoSection({ location, anchorAlias, video = DEMO_BY_P
  * It jumps to the film just below and starts it. Sends `demo_link_clicked` with the page.
  */
 export function WatchDemoLink({ location }: { location: UseCaseLocation }) {
+  useLanguage();
   if (!DEMO_BY_PAGE[location]) return null; // no film on this page: nothing to jump to
   return (
     <button
@@ -105,7 +109,7 @@ export function WatchDemoLink({ location }: { location: UseCaseLocation }) {
       className="inline-flex max-w-full items-center justify-center gap-2.5 rounded-full border-2 border-blue-600 bg-background px-5 py-[14px] text-[0.9375rem] font-semibold text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 sm:px-8 sm:py-[18px] sm:text-lg"
     >
       <PlayCircleIcon className="h-5 w-5 shrink-0" aria-hidden />
-      Watch demo video
+      <Trans>Watch demo video</Trans>
     </button>
   );
 }

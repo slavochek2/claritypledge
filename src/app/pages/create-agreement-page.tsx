@@ -6,6 +6,12 @@
  * The certificate IS the form. Editable partner name is inline in the certificate
  * body. Email and visibility controls appear below the certificate.
  */
+import { isStandIn } from '@/i18n/no-name';
+import { TranslatedNote } from '@/i18n/translated-note';
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf, follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FocusHeader } from '@/app/components/layout/focus-header';
@@ -29,7 +35,7 @@ const TERMS_MAX = 1000;
 /** P483: Does this lookup result represent an existing user with a valid name? */
 function isExistingUserWithName(party: { name: string }): boolean {
   const name = party.name?.trim();
-  return !!name && name !== 'Unknown';
+  return !!name && !isStandIn(name, 'Unknown');
 }
 
 // A *suggestion* of what to define — shown as a greyed placeholder, never written
@@ -39,19 +45,17 @@ function isExistingUserWithName(party: { name: string }): boolean {
 // carries the calibration mechanic; the terms add the three dimensions the oath
 // doesn't: channel (sync live / async letters), scope (which topics), and a
 // graceful termination (one final clarity cycle before parting).
-const TERMS_PLACEHOLDER = `Request channel: [synchronous in live meetings / asynchronous via clarity letters]
-Scope: [limited to specific topics or meeting type]
-Termination: [before ending, we each answer one final clarity letter and hold one clarity live session]`;
+let TERMS_PLACEHOLDER = follow(() => t`Request channel: [synchronous in live meetings / asynchronous via clarity letters]\nScope: [limited to specific topics or meeting type]\nTermination: [before ending, we each answer one final clarity letter and hold one clarity live session]`, (words) => { TERMS_PLACEHOLDER = words; });
 
 const VISIBILITY_OPTIONS: {
   value: AgreementVisibility;
   icon: typeof GlobeIcon;
   label: string;
   tooltip: string;
-}[] = [
-  { value: 'public', icon: GlobeIcon, label: 'Public', tooltip: 'Anyone can view this agreement.' },
-  { value: 'private', icon: LockIcon, label: 'Private', tooltip: 'Only you and your partner can view this agreement.' },
-];
+}[] = copyOf(() => ([
+  { value: 'public', icon: GlobeIcon, label: t`Public`, tooltip: t`Anyone can view this agreement.` },
+  { value: 'private', icon: LockIcon, label: t`Private`, tooltip: t`Only you and your partner can view this agreement.` },
+]));
 
 function AvatarBadge({ party }: { party: AgreementParty }) {
   const initials = party.name
@@ -80,6 +84,7 @@ function AvatarBadge({ party }: { party: AgreementParty }) {
 }
 
 export function CreateAgreementPage() {
+  useLanguage();
   const navigate = useNavigate();
   // P1364: back to where the reader came from; a cold arrival goes to /me, never off-site.
   const { user, session, isLoading: authLoading } = useAuth();
@@ -168,7 +173,7 @@ export function CreateAgreementPage() {
       debounceRef.current = setTimeout(async () => {
         // Self-invite check
         if (user?.email && trimmed.toLowerCase() === user.email.toLowerCase()) {
-          setErrors((prev) => ({ ...prev, partnerEmail: "You can't invite yourself" }));
+          setErrors((prev) => ({ ...prev, partnerEmail: t`You can't invite yourself` }));
           return;
         }
 
@@ -205,31 +210,31 @@ export function CreateAgreementPage() {
 
     const nameTrimmed = partnerName.trim();
     if (!nameTrimmed) {
-      newErrors.partnerName = 'Partner name is required';
+      newErrors.partnerName = t`Partner name is required`;
     } else if (nameTrimmed.length > 100) {
-      newErrors.partnerName = 'Name must be 100 characters or fewer';
+      newErrors.partnerName = t`Name must be 100 characters or fewer`;
     }
 
     // P878: a picker-selected partner satisfies the recipient requirement without an email
     const emailTrimmed = partnerEmail.trim();
     if (!selectedPartner) {
       if (!emailTrimmed) {
-        newErrors.partnerEmail = 'Partner email is required';
+        newErrors.partnerEmail = t`Partner email is required`;
       } else if (user?.email && emailTrimmed.toLowerCase() === user.email.toLowerCase()) {
-        newErrors.partnerEmail = "You can't invite yourself";
+        newErrors.partnerEmail = t`You can't invite yourself`;
       }
     }
 
     if (!termsText.trim()) {
-      newErrors.termsText = 'Terms cannot be empty';
+      newErrors.termsText = t`Terms cannot be empty`;
     }
 
     setErrors(newErrors);
 
     // Focus the partner name input on validation error (ARIA / UX requirement)
     if (newErrors.partnerName) {
-      // The input is inside the certificate — find via aria-label
-      const input = document.querySelector<HTMLInputElement>('input[aria-label="Partner\'s full name"]');
+      // The input is inside the certificate — find by its mark
+      const input = document.querySelector<HTMLInputElement>('input[data-partner-name]');
       input?.focus();
     }
 
@@ -261,7 +266,7 @@ export function CreateAgreementPage() {
           analytics.track('agreement_create_failed', { reason: 'duplicate' });
           setErrors((prev) => ({
             ...prev,
-            partnerEmail: 'You already have an active agreement with this person',
+            partnerEmail: t`You already have an active agreement with this person`,
           }));
           setIsSubmitting(false);
           return;
@@ -278,18 +283,18 @@ export function CreateAgreementPage() {
 
       if (!agreement) {
         analytics.track('agreement_create_failed', { reason: 'insert_returned_null' });
-        setSubmitError('Failed to create agreement. Please try again.');
+        setSubmitError(t`Failed to create agreement. Please try again.`);
         setIsSubmitting(false);
         return;
       }
 
       analytics.track('agreement_create_success', { agreement_id: agreement.id });
-      toast.success(`Agreement sent — waiting for ${partnerName.trim()} to co-sign.`);
+      toast.success(t`Agreement sent — waiting for ${partnerName.trim()} to co-sign.`);
       navigate(`${profilePath(creatorSlug ?? user.id)}/partners`);
     } catch (err) {
       console.error('Error creating agreement:', err);
       analytics.track('agreement_create_failed', { reason: 'exception', error: String(err) });
-      setSubmitError('Failed to create agreement. Please check your connection and try again.');
+      setSubmitError(t`Failed to create agreement. Please check your connection and try again.`);
       setIsSubmitting(false);
     }
   };
@@ -310,9 +315,9 @@ export function CreateAgreementPage() {
       {/* Nameless creator error */}
       {creatorHasNoName && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 mb-6" role="alert">
-          Please add your name in{' '}
+          <Trans>Please add your name in{' '}
           <a href="/settings" className="underline font-medium">Settings</a>{' '}
-          before creating an agreement.
+          before creating an agreement.</Trans>
         </div>
       )}
 
@@ -328,7 +333,7 @@ export function CreateAgreementPage() {
           onPartnerNameChange={handlePartnerNameChange}
           partnerNameValue={partnerName}
           partnerNameError={errors.partnerName}
-          partnerNamePlaceholder="Full name of your partner"
+          partnerNamePlaceholder={t`Full name of your partner`}
           partnerNameReadOnly={isPartnerNameLocked}
           onTermsChange={handleTermsChange}
           termsError={errors.termsText}
@@ -337,7 +342,7 @@ export function CreateAgreementPage() {
               {/* Partner Email */}
               <div>
                 <label htmlFor="partner-email" className="block text-sm font-medium mb-2">
-                  Partner <span className="text-red-500">*</span>
+                  <Trans>Partner</Trans> <span className="text-red-500">*</span>
                 </label>
                 {/* P878: name typeahead over existing relationships; email = first-contact fallback */}
                 <ProfilePickerInput
@@ -346,23 +351,23 @@ export function CreateAgreementPage() {
                   onValueChange={handleEmailChange}
                   selected={selectedPartner}
                   onSelect={handlePartnerSelect}
-                  placeholder="Name or email"
-                  ariaLabel="Search by name, or enter their email"
+                  placeholder={t`Name or email`}
+                  ariaLabel={t`Search by name, or enter their email`}
                   hasError={!!errors.partnerEmail}
                   isBusy={isLookingUp}
                 />
 
                 {!errors.partnerEmail && !selectedPartner && lookupResult === 'not-found' && (
                   <p className="text-sm text-muted-foreground mt-2" role="status">
-                    No account found — they&apos;ll be invited to create one.
+                    <Trans>No account found — they&apos;ll be invited to create one.</Trans>
                   </p>
                 )}
                 {!errors.partnerEmail && lookupResult !== null && lookupResult !== 'not-found' && (
                   <div className="mt-2" role="status">
-                    <p className="text-sm text-green-700 font-medium mb-1">Account found ✓</p>
+                    <p className="text-sm text-green-700 font-medium mb-1"><Trans>Account found ✓</Trans></p>
                     <AvatarBadge party={lookupResult} />
                     {isPartnerNameLocked && (
-                      <p className="text-xs text-[#1A1A1A]/50 mt-1">Using their registered name</p>
+                      <p className="text-xs text-[#1A1A1A]/50 mt-1"><Trans>Using their registered name</Trans></p>
                     )}
                   </div>
                 )}
@@ -375,7 +380,7 @@ export function CreateAgreementPage() {
 
               {/* Visibility Selector */}
               <fieldset>
-                <legend className="block text-sm font-medium mb-2">Visibility</legend>
+                <legend className="block text-sm font-medium mb-2"><Trans>Visibility</Trans></legend>
                 <div className="flex gap-2">
                   {VISIBILITY_OPTIONS.map((opt) => {
                     const Icon = opt.icon;
@@ -419,12 +424,13 @@ export function CreateAgreementPage() {
                 {isSubmitting ? (
                   <>
                     <Loader2Icon className="w-4 h-4 animate-spin mr-2" />
-                    Sending...
+                    <Trans>Sending...</Trans>
                   </>
                 ) : (
-                  'Seal & Send \u2726'
+                  t`Seal & Send ✦`
                 )}
               </Button>
+              <TranslatedNote className="text-[#1A1A1A]/60" />
             </div>
           }
         />

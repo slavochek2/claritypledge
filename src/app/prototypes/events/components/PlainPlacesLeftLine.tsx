@@ -6,6 +6,9 @@
  * register_with_meeting_answers). No line without a limit, and none at zero (the button already says the event is full).
  * The mastermind keeps its own "seats left" line (RegistrationQuestions.tsx), unchanged.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { plural } from '@lingui/core/macro';
+
 export function placesLeft(limit: number | null | undefined, attendees: ReadonlyArray<{ profileId: string }> | undefined, hostId: string | undefined): number | null {
   if (!limit || limit <= 0) return null;
   const taken = (attendees ?? []).filter((a) => a.profileId !== hostId).length;
@@ -22,11 +25,12 @@ export function PlainPlacesLeftLine({ limit, left: given, attendees, hostId, suf
   suffix?: string;
   className?: string;
 }) {
+  useLanguage();
   const left = given !== undefined ? given : placesLeft(limit, attendees, hostId);
   if (typeof left !== 'number' || left <= 0 || !limit) return null;
   return (
     <p className={className} data-testid="plain-places-left">
-      {left} of {limit} {left === 1 ? 'place' : 'places'} left{suffix ? ` · ${suffix}` : ''}
+      {plural(left, { one: `# of ${limit} place left`, other: `# of ${limit} places left` })}{suffix ? ` · ${suffix}` : ''}
     </p>
   );
 }

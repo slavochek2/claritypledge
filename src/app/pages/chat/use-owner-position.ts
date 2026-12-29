@@ -2,6 +2,7 @@
  * P1631: the owner's own position write on a draft point, the way every point card writes it (P1420): checked in order, an unanswered write is settled by asking the
  * server (never rolled back at once), a newer click owns the display, and a changed server value is taken once no write is pending. Moved out of ClarifyDraftCard unchanged.
  */
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { OwnerPosition } from '@/app/data/clarify-service';
@@ -49,7 +50,7 @@ export function useOwnerPosition(userId: string, pointId: string, serverValue: O
         if (!isNetworkWriteFailure(err, sentAt)) {
           if (!isLatest()) return;
           setPosition(saved.current);
-          toast.error('Failed to save position.');
+          toast.error(t`Failed to save position.`);
           return;
         }
         // sent, never answered: it may have landed. Ask the server. Nothing thrown here may escape the click.
@@ -62,7 +63,7 @@ export function useOwnerPosition(userId: string, pointId: string, serverValue: O
             return;
           }
           setPosition(saved.current);
-          toast.error(outcome.kind === 'rejected' ? 'Your position was not saved. Try again.' : UNRESOLVED_WRITE_MESSAGE);
+          toast.error(outcome.kind === 'rejected' ? t`Your position was not saved. Try again.` : UNRESOLVED_WRITE_MESSAGE);
         } catch {
           if (!isLatest()) return;
           setPosition(saved.current);

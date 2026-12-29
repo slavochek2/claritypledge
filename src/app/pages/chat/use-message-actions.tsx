@@ -2,6 +2,7 @@
  * P1512: what pressing Forward, Clarify, Delete or the chat's Mark as unread does — shared by the
  * conversation and its thread panel so the two can never disagree.
  */
+import { t } from '@lingui/core/macro';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { type ChatMessage, type ChatSummary } from '@/app/data/chat-service';
@@ -47,6 +48,7 @@ export function useMessageActions({ summary, conv, onReply, onThread }: Options)
   const conversationId = summary.conversationId;
   const clarifyOn = useClarifyAvailable(summary);
 
+  // i18n-ignore: the memo holds only handlers; their words are read when pressed
   const actions = useMemo<ListActions>(
     () => ({
       onReply,
@@ -86,12 +88,12 @@ export function useMessageActions({ summary, conv, onReply, onThread }: Options)
       {forwardSource && (
         <ForwardDialog
           source={forwardSource}
-          authorName={(forwardSource.authorId ? authors[forwardSource.authorId]?.name ?? 'Unknown member' : 'Deleted user')}
+          authorName={(forwardSource.authorId ? authors[forwardSource.authorId]?.name ?? t`Unknown member` : t`Deleted user`)}
           chats={forwardTargets}
           revalidate={refresh}
           onClose={() => setForwardSource(null)}
           onForwarded={(target) =>
-            toast('Forwarded', { action: { label: 'Open', onClick: () => goToChat(chatPath(target.conversationId), 'follow') } })
+            toast(t`Forwarded`, { action: { label: t`Open`, onClick: () => goToChat(chatPath(target.conversationId), 'follow') } })
           }
         />
       )}
@@ -100,9 +102,9 @@ export function useMessageActions({ summary, conv, onReply, onThread }: Options)
       )}
       {deleteSource && (
         <ConfirmDialog
-          title="Delete this message?"
-          description="It is removed for everyone in this chat. Copies already forwarded keep their own text."
-          confirmLabel="Delete"
+          title={t`Delete this message?`}
+          description={t`It is removed for everyone in this chat. Copies already forwarded keep their own text.`}
+          confirmLabel={t`Delete`}
           onConfirm={() => remove(deleteSource.id)}
           onClose={() => setDeleteSource(null)}
         />

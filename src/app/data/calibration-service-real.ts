@@ -3,6 +3,7 @@
  * @description P117: Real Supabase calibration service implementation
  */
 
+import { t } from '@lingui/core/macro';
 import type {
   CalibrationService,
   RecordVerificationInput,
@@ -95,9 +96,9 @@ function mapVerificationWithProfilesFromDb(
     listenerRating: row.listener_rating,
     accuracyAchieved: row.accuracy_achieved,
     createdAt: row.created_at,
-    speakerName: row.speaker?.name ?? 'Unknown',
+    speakerName: row.speaker?.name ?? t`Unknown`,
     speakerSlug: row.speaker?.slug ?? '',
-    listenerName: row.listener?.name ?? 'Unknown',
+    listenerName: row.listener?.name ?? t`Unknown`,
     listenerSlug: row.listener?.slug ?? '',
   };
 }

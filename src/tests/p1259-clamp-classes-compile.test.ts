@@ -129,7 +129,8 @@ describe('P1259 — every line-clamp class in the tree actually compiles', () =>
    * and a bare `line-clamp-6` on the feed point statement).
    */
   it.each([
-    ['the profile story body', 'app/pages/profile-page-v2.tsx', 'line-clamp-[40]'],
+    ['the profile story body', 'app/components/shared/clamped-story-text.tsx', 'line-clamp-[40]'],
+    ['the profile page, which draws it with that component', 'app/pages/profile-page-v2.tsx', '<ClampedStoryText '],
     ['the feed story body', 'app/components/feed/feed-story-card.tsx', 'line-clamp-[40]'],
     ['the feed point statement', 'app/components/feed/feed-point-card.tsx', 'line-clamp-[40]'],
     ['the compact story detail card', 'app/components/social/StoryCardDetail.tsx', "'text-base line-clamp-[40]'"],

@@ -2,6 +2,7 @@
  * @file ClarifyThreadFooter.tsx
  * @description P1631/P1632: the bottom of a Clarify thread: the hint while there is no draft, the composer, and "Write it myself".
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { ClarifyDraft } from '@/app/data/clarify-service';
 import type { ClarifyStartKind } from '@/app/data/clarify-story-types';
 import { ClarifyComposer } from './ClarifyComposer';
@@ -23,6 +24,7 @@ export function ClarifyThreadFooter({ rootId, userId, thread, mentioned, onClear
   quiet: boolean;
   self: string | null;
 }) {
+  useLanguage();
   const { drafts } = thread;
   // a guess run being made never holds the box: typing (or a pick, a tick, a press) cancels it on the server
   const working = drafts.some((d) => (d.state === 'queued' || d.state === 'running') && d.runKind !== 'guess');

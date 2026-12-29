@@ -3,8 +3,9 @@
  * @description The event page's chat area (P1194, P1811): on a ride hike a member (registered, or the host) gets the action block (Add to
  * calendar + Event chat, and the WhatsApp/Telegram group as a small link under it); everyone else gets the locked reason to register.
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { EventWithHost } from '@/app/types';
-import { openedChatLabel, useGroupChatOpened } from '../use-group-chat-opened';
+import { useGroupChatOpened } from '../use-group-chat-opened';
 import { classifyGroupChat } from '../group-chat-utils';
 import { GroupChatQuietLink } from '../prep/PrepPieces';
 import { recipeForEvent } from '../series-recipes';
@@ -24,6 +25,7 @@ export function EventPageGroupChat({ event, groupChatUrl, viewerId, member, cale
   /** The calendar entry while the event can still be added (not over, not cancelled, start known); null otherwise. */
   calendar: CalendarEventData | null;
 }) {
+  useLanguage();
   // P1542 round 6 (decision 43): a hike records that the group link was opened (the offers elsewhere stand down).
   const smartChat = recipeForEvent(event).smartOffers;
   const chatOpen = useGroupChatOpened(event.id, smartChat ? groupChatUrl : null, viewerId);
@@ -34,7 +36,7 @@ export function EventPageGroupChat({ event, groupChatUrl, viewerId, member, cale
     if (smartChat && groupChatUrl && chatOpen.opened !== false) {
       return chatOpen.opened === true && !hasEnded ? (
         <div className="mb-6">
-          <GroupChatQuietLink url={groupChatUrl} label={openedChatLabel(classifyGroupChat(groupChatUrl).label)} onOpen={() => markOpened('event_page')} />
+          <GroupChatQuietLink url={groupChatUrl} label={classifyGroupChat(groupChatUrl).openLabel} onOpen={() => markOpened('event_page')} />
         </div>
       ) : null;
     }

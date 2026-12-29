@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { reportUnlessBlip } from '@/lib/report-unless-blip';
@@ -52,6 +54,7 @@ function isGateExempt(pathname: string): boolean {
 }
 
 export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
+  useLanguage();
   const { user, session, isLoading, signOut } = useAuth();
   // P1809: a held account accepted the current terms at the door (guest_enter); the server refuses it everything else.
   const held = isHeldSession(session);
@@ -144,7 +147,7 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
     } catch (err) {
       reportAcceptFailure(err);
       setAcceptError(
-        'Could not save your acceptance. Check your connection and try again.'
+        t`Could not save your acceptance. Check your connection and try again.`
       );
     } finally {
       setIsAccepting(false);
@@ -193,7 +196,7 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
         isLoading={isAccepting}
         dismissible={false}
         errorMessage={acceptError}
-        cancelLabel="Decline and log out"
+        cancelLabel={t`Decline and log out`}
       />
     </>
   );

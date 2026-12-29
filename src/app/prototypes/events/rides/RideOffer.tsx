@@ -4,6 +4,8 @@
  * call for: offer my free seats, or find a ride. One text box that starts with what the answers already say, for the person
  * to change; exactly that text is sent, never without the press, and never empty. On the confirmation (P1855) it is the one step on the page until then. Posted or "Not now", it does not come back (kept on the server, so on every device).
  */
+import { isSameLine } from '@/i18n/copy';
+import { useLanguage } from '@/i18n/use-language';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { useChatNavigate } from '@/app/pages/chat/chat-hooks';
 import { Button } from '@/components/ui/button';
@@ -69,6 +71,7 @@ export function useRideOffer(event: EventWithHost, viewerId: string | null, { on
 
 /** The event page's ride card: posting opens the chat. */
 export function RideOffer({ event, viewerId, className }: { event: EventWithHost; viewerId: string | null; className?: string }) {
+  useLanguage();
   const { offer, end } = useRideOffer(event, viewerId);
   if (!offer || !viewerId) return null;
   return <RideOfferCard key={offer.key} event={event} viewerId={viewerId} offer={offer} className={className} onEnd={end} />;
@@ -83,6 +86,7 @@ export function RideOfferCard({ event, viewerId, offer, className, stay = false,
   /** The offer is over: posted, or not (put off, or the hike has started). */
   onEnd: (posted: boolean) => void;
 }) {
+  useLanguage();
   const id = useId();
   const go = useChatNavigate();
   const chat = useContext(ChatContext);
@@ -139,7 +143,7 @@ export function RideOfferCard({ event, viewerId, offer, className, stay = false,
     <section className={cn('rounded-lg border border-border bg-card p-4 text-left', className)} aria-labelledby={`${id}-title`} data-testid="ride-offer">
       <h2 id={`${id}-title`} className="text-base font-semibold text-foreground" data-testid="ride-offer-title">{copy.RIDE_OFFER_TITLE[offer.kind]}</h2>
       <label htmlFor={`${id}-text`} className="mt-3 block text-sm text-muted-foreground">{copy.RIDE_QUESTION[offer.kind]}</label>
-      <Textarea className="mt-1" ref={textRef} id={`${id}-text`} rows={4} maxLength={1000} value={text} readOnly={busy} onChange={(e) => { setText(e.target.value); if (error === copy.RIDE_TEXT_EMPTY) setError(null); }} data-testid="ride-offer-text" aria-describedby={error ? `${id}-error` : undefined} />
+      <Textarea className="mt-1" ref={textRef} id={`${id}-text`} rows={4} maxLength={1000} value={text} readOnly={busy} onChange={(e) => { setText(e.target.value); if (isSameLine(error, copy.RIDE_TEXT_EMPTY)) setError(null); }} data-testid="ride-offer-text" aria-describedby={error ? `${id}-error` : undefined} />
       {error && <p id={`${id}-error`} role="alert" className="mt-2 text-sm text-red-600" data-testid="ride-offer-error">{error}</p>}
       {/* On a phone the two stack full width: side by side they do not fit next to the card's edges. */}
       <div className="mt-3 grid gap-1 sm:flex sm:items-center sm:gap-2">

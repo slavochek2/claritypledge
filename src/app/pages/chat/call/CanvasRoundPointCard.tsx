@@ -5,6 +5,7 @@
  * either player during it. The position buttons write through the canvas's own checked write (the ordinary point
  * reads and writes do not admit someone the canvas was only shared with).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useRef } from 'react';
 import { canvasService } from '@/app/data/canvas-service';
 import { FeedPointCard, type FeedPointCardCanvas } from '@/app/components/feed/feed-point-card';
@@ -46,6 +47,7 @@ function asCardPoint(p: CanvasRoundPoint, viewerId: string): PointWithUserPositi
 }
 
 export function CanvasRoundPointCard({ point, viewerId, onChange }: { point: CanvasRoundPoint; viewerId: string; onChange?: (position: PositionType | null) => void }) {
+  useLanguage();
   // The card reports "saved" after a failed write too (the canvas page re-reads); tell the round only of a real one,
   // and which: the position now held, or null once it is cleared (review rounds 1 and 2).
   const landed = useRef<{ position: PositionType | null } | null>(null);

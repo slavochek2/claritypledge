@@ -9,6 +9,7 @@
  * `change_managers_cta_clicked` with the CTA's location ("hero" | "closing"),
  * `change_managers_pledge_clicked` on the hero pledge link, and the noindex SEO with its OG card.
  */
+import { useLanguage } from "@/i18n/use-language";
 import { useEffect } from "react";
 import { SEO } from "@/app/components/seo";
 import { analytics } from "@/lib/mixpanel";
@@ -22,13 +23,14 @@ const TRACKING: FableTracking = {
 };
 
 export function ChangeManagersPage() {
+  useLanguage();
   useEffect(() => {
     analytics.track("landing_page_viewed", { variant: "change-managers" });
   }, []);
 
   return (
     <ChangeFable
-      tracking={TRACKING}
+      tracking={TRACKING} /* i18n-ignore: the title and the link preview are English (P1945 A4) */
       seo={<SEO title={CHANGE_MANAGERS_OG.title} description={CHANGE_MANAGERS_OG.description} url="/change-managers" image={CHANGE_MANAGERS_OG.image} noIndex />}
     />
   );

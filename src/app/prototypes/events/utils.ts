@@ -1,4 +1,7 @@
 // Shared utilities for events prototype
+import { uiLocale, MACHINE_LOCALE } from '@/i18n/format';
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import type { EventMeetingMode } from '@/app/types';
 
 // ============= SHARED CONSTANTS =============
@@ -6,63 +9,63 @@ import type { EventMeetingMode } from '@/app/types';
 /**
  * Duration options for event forms (stored in minutes)
  */
-export const DURATIONS = [
-  { value: 30, label: '30 minutes' },
-  { value: 60, label: '1 hour' },
-  { value: 90, label: '1.5 hours' },
-  { value: 120, label: '2 hours' },
-  { value: 180, label: '3 hours' },
-  { value: 240, label: '4 hours' },
-  { value: 1440, label: 'All day' },
-] as const;
+export const DURATIONS = copyOf(() => ([
+  { value: 30, label: t`30 minutes` },
+  { value: 60, label: t`1 hour` },
+  { value: 90, label: t`1.5 hours` },
+  { value: 120, label: t`2 hours` },
+  { value: 180, label: t`3 hours` },
+  { value: 240, label: t`4 hours` },
+  { value: 1440, label: t`All day` },
+] as const));
 
 /**
  * Comprehensive timezone list with UTC offsets and major cities
  * Format: "(UTC±HH:MM) Region - Cities"
  */
-export const TIMEZONES = [
+export const TIMEZONES = copyOf(() => ([
   // UTC-12 to UTC-8
-  { value: 'Pacific/Midway', label: '(UTC-11:00) Midway Island, Samoa' },
-  { value: 'Pacific/Honolulu', label: '(UTC-10:00) Hawaii - Honolulu' },
-  { value: 'America/Anchorage', label: '(UTC-09:00) Alaska - Anchorage' },
-  { value: 'America/Los_Angeles', label: '(UTC-08:00) Pacific Time - Los Angeles, Seattle, Vancouver' },
+  { value: 'Pacific/Midway', label: t`(UTC-11:00) Midway Island, Samoa` },
+  { value: 'Pacific/Honolulu', label: t`(UTC-10:00) Hawaii - Honolulu` },
+  { value: 'America/Anchorage', label: t`(UTC-09:00) Alaska - Anchorage` },
+  { value: 'America/Los_Angeles', label: t`(UTC-08:00) Pacific Time - Los Angeles, Seattle, Vancouver` },
 
   // UTC-7 to UTC-5
-  { value: 'America/Denver', label: '(UTC-07:00) Mountain Time - Denver, Phoenix, Calgary' },
-  { value: 'America/Chicago', label: '(UTC-06:00) Central Time - Chicago, Houston, Mexico City' },
-  { value: 'America/New_York', label: '(UTC-05:00) Eastern Time - New York, Toronto, Miami' },
+  { value: 'America/Denver', label: t`(UTC-07:00) Mountain Time - Denver, Phoenix, Calgary` },
+  { value: 'America/Chicago', label: t`(UTC-06:00) Central Time - Chicago, Houston, Mexico City` },
+  { value: 'America/New_York', label: t`(UTC-05:00) Eastern Time - New York, Toronto, Miami` },
 
   // UTC-4 to UTC-2
-  { value: 'America/Halifax', label: '(UTC-04:00) Atlantic Time - Halifax, Puerto Rico' },
-  { value: 'America/Sao_Paulo', label: '(UTC-03:00) South America - São Paulo, Buenos Aires' },
+  { value: 'America/Halifax', label: t`(UTC-04:00) Atlantic Time - Halifax, Puerto Rico` },
+  { value: 'America/Sao_Paulo', label: t`(UTC-03:00) South America - São Paulo, Buenos Aires` },
 
   // UTC±0
-  { value: 'UTC', label: '(UTC+00:00) UTC - Coordinated Universal Time' },
-  { value: 'Europe/London', label: '(UTC+00:00) UK & Ireland - London, Dublin' },
+  { value: 'UTC', label: t`(UTC+00:00) UTC - Coordinated Universal Time` },
+  { value: 'Europe/London', label: t`(UTC+00:00) UK & Ireland - London, Dublin` },
 
   // UTC+1 to UTC+3
-  { value: 'Europe/Paris', label: '(UTC+01:00) Central Europe - Paris, Berlin, Amsterdam, Rome' },
-  { value: 'Europe/Helsinki', label: '(UTC+02:00) Eastern Europe - Helsinki, Kyiv, Athens, Cairo' },
-  { value: 'Europe/Moscow', label: '(UTC+03:00) Moscow, Istanbul, Riyadh, Nairobi' },
+  { value: 'Europe/Paris', label: t`(UTC+01:00) Central Europe - Paris, Berlin, Amsterdam, Rome` },
+  { value: 'Europe/Helsinki', label: t`(UTC+02:00) Eastern Europe - Helsinki, Kyiv, Athens, Cairo` },
+  { value: 'Europe/Moscow', label: t`(UTC+03:00) Moscow, Istanbul, Riyadh, Nairobi` },
 
   // UTC+4 to UTC+5:30
-  { value: 'Asia/Dubai', label: '(UTC+04:00) Gulf - Dubai, Abu Dhabi, Baku' },
-  { value: 'Asia/Karachi', label: '(UTC+05:00) Pakistan - Karachi, Islamabad' },
-  { value: 'Asia/Kolkata', label: '(UTC+05:30) India - Mumbai, Delhi, Bangalore, Kolkata' },
+  { value: 'Asia/Dubai', label: t`(UTC+04:00) Gulf - Dubai, Abu Dhabi, Baku` },
+  { value: 'Asia/Karachi', label: t`(UTC+05:00) Pakistan - Karachi, Islamabad` },
+  { value: 'Asia/Kolkata', label: t`(UTC+05:30) India - Mumbai, Delhi, Bangalore, Kolkata` },
 
   // UTC+6 to UTC+7
-  { value: 'Asia/Dhaka', label: '(UTC+06:00) Bangladesh - Dhaka' },
-  { value: 'Asia/Bangkok', label: '(UTC+07:00) Indochina - Bangkok, Ho Chi Minh, Jakarta' },
+  { value: 'Asia/Dhaka', label: t`(UTC+06:00) Bangladesh - Dhaka` },
+  { value: 'Asia/Bangkok', label: t`(UTC+07:00) Indochina - Bangkok, Ho Chi Minh, Jakarta` },
 
   // UTC+8 to UTC+9
-  { value: 'Asia/Singapore', label: '(UTC+08:00) Singapore, Hong Kong, Kuala Lumpur, Perth' },
-  { value: 'Asia/Shanghai', label: '(UTC+08:00) China - Beijing, Shanghai, Taipei' },
-  { value: 'Asia/Tokyo', label: '(UTC+09:00) Japan & Korea - Tokyo, Seoul' },
+  { value: 'Asia/Singapore', label: t`(UTC+08:00) Singapore, Hong Kong, Kuala Lumpur, Perth` },
+  { value: 'Asia/Shanghai', label: t`(UTC+08:00) China - Beijing, Shanghai, Taipei` },
+  { value: 'Asia/Tokyo', label: t`(UTC+09:00) Japan & Korea - Tokyo, Seoul` },
 
   // UTC+10 to UTC+12
-  { value: 'Australia/Sydney', label: '(UTC+10:00) Eastern Australia - Sydney, Melbourne' },
-  { value: 'Pacific/Auckland', label: '(UTC+12:00) New Zealand - Auckland, Wellington' },
-] as const;
+  { value: 'Australia/Sydney', label: t`(UTC+10:00) Eastern Australia - Sydney, Melbourne` },
+  { value: 'Pacific/Auckland', label: t`(UTC+12:00) New Zealand - Auckland, Wellington` },
+] as const));
 
 // ============= FORMATTING FUNCTIONS =============
 
@@ -70,19 +73,19 @@ export const TIMEZONES = [
  * Format duration in minutes to human-readable string
  */
 export function formatDuration(minutes: number): string {
-  if (minutes >= 1440) return 'All day';
+  if (minutes >= 1440) return t`All day`;
   if (minutes >= 60) {
     const hours = minutes / 60;
-    return hours === 1 ? '1 hour' : `${hours} hours`;
+    return hours === 1 ? t`1 hour` : t`${hours} hours`;
   }
-  return `${minutes} minutes`;
+  return t`${minutes} minutes`;
 }
 
 /**
  * Format a date for display (e.g., "Monday, January 20, 2026")
  */
 export function formatDate(date: Date): string {
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString(uiLocale(), {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
@@ -99,11 +102,11 @@ export function formatDateShort(date: Date): string {
   tomorrow.setDate(tomorrow.getDate() + 1);
 
   if (date.toDateString() === today.toDateString()) {
-    return 'Today';
+    return t`Today`;
   } else if (date.toDateString() === tomorrow.toDateString()) {
-    return 'Tomorrow';
+    return t`Tomorrow`;
   } else {
-    return date.toLocaleDateString('en-US', {
+    return date.toLocaleDateString(uiLocale(), {
       weekday: 'short',
       month: 'short',
       day: 'numeric'
@@ -116,7 +119,7 @@ export function formatDateShort(date: Date): string {
  * 24 hour to avoid confusions") — the same clock the event emails and the on-time line use.
  */
 export function formatTime(date: Date): string {
-  return date.toLocaleTimeString('en-GB', {
+  return date.toLocaleTimeString(uiLocale('en-GB'), {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
@@ -255,7 +258,7 @@ export function buildICSContent(event: ICSEventData, now: Date = new Date()): st
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Clarity Pledge//Events//EN',
+    'PRODID:-//Clarity Pledge//Events//EN', // i18n-ignore: a calendar file's code
     'BEGIN:VEVENT',
     `UID:${event.id}@claritypledge.com`,
     `DTSTAMP:${formatICSDate(now)}`,
@@ -344,47 +347,47 @@ export function getTimezoneLabel(ianaTimezone: string, at: Date): string {
 
   const cities: Record<string, string> = {
     // Americas
-    'Pacific/Midway': 'Samoa',
-    'Pacific/Honolulu': 'Hawaii',
-    'America/Anchorage': 'Alaska',
-    'America/Los_Angeles': 'Los Angeles',
-    'America/Denver': 'Denver',
-    'America/Chicago': 'Chicago',
-    'America/New_York': 'New York',
-    'America/Halifax': 'Halifax',
-    'America/Sao_Paulo': 'São Paulo',
+    'Pacific/Midway': t`Samoa`,
+    'Pacific/Honolulu': t`Hawaii`,
+    'America/Anchorage': t`Alaska`,
+    'America/Los_Angeles': t`Los Angeles`,
+    'America/Denver': t`Denver`,
+    'America/Chicago': t`Chicago`,
+    'America/New_York': t`New York`,
+    'America/Halifax': t`Halifax`,
+    'America/Sao_Paulo': t`São Paulo`,
 
     // Europe & Africa
-    'Europe/London': 'London',
-    'Europe/Paris': 'Paris',
-    'Europe/Helsinki': 'Helsinki',
-    'Europe/Moscow': 'Moscow',
+    'Europe/London': t`London`,
+    'Europe/Paris': t`Paris`,
+    'Europe/Helsinki': t`Helsinki`,
+    'Europe/Moscow': t`Moscow`,
 
     // Middle East & Asia
-    'Asia/Dubai': 'Dubai',
-    'Asia/Karachi': 'Karachi',
-    'Asia/Kolkata': 'Mumbai',
-    'Asia/Dhaka': 'Dhaka',
-    'Asia/Bangkok': 'Bangkok',
-    'Asia/Singapore': 'Singapore',
-    'Asia/Shanghai': 'Shanghai',
-    'Asia/Tokyo': 'Tokyo',
+    'Asia/Dubai': t`Dubai`,
+    'Asia/Karachi': t`Karachi`,
+    'Asia/Kolkata': t`Mumbai`,
+    'Asia/Dhaka': t`Dhaka`,
+    'Asia/Bangkok': t`Bangkok`,
+    'Asia/Singapore': t`Singapore`,
+    'Asia/Shanghai': t`Shanghai`,
+    'Asia/Tokyo': t`Tokyo`,
 
     // Oceania
-    'Australia/Sydney': 'Sydney',
-    'Pacific/Auckland': 'Auckland',
+    'Australia/Sydney': t`Sydney`,
+    'Pacific/Auckland': t`Auckland`,
   };
   const city = cities[ianaTimezone];
   if (!city) return ianaTimezone;
 
   try {
     // 'shortOffset' renders "GMT-7", "GMT+5:30", or a bare "GMT" for zero.
-    const gmt = new Intl.DateTimeFormat('en-US', { timeZone: ianaTimezone, timeZoneName: 'shortOffset' })
+    const gmt = new Intl.DateTimeFormat(MACHINE_LOCALE, { timeZone: ianaTimezone, timeZoneName: 'shortOffset' })
       .formatToParts(at)
       .find((part) => part.type === 'timeZoneName')?.value;
     if (!gmt?.startsWith('GMT')) return ianaTimezone;
     const offset = gmt.slice(3) || '+0';
-    return `UTC${offset} ${city}`;
+    return `UTC${offset} ${city}`; // i18n-ignore: UTC offset notation; the city is already translated
   } catch {
     // Invalid date, or an engine without 'shortOffset' support.
     return ianaTimezone;

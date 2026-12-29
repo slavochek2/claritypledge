@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState } from 'react';
 import { useParams, Link, Navigate, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { useReturnToParent } from '@/app/hooks/use-go-back';
@@ -33,6 +36,7 @@ function RsvpConfirmLocation({
   locationIsUrl: boolean;
   hikeMeetName?: string;
 }) {
+  useLanguage();
   const isVirtual = event.meetingMode === 'online_cp' || event.meetingMode === 'online_external' || locationInfo.type === 'virtual';
   return (
     <div className="flex items-start gap-3">
@@ -52,7 +56,7 @@ function RsvpConfirmLocation({
           className={`hover:underline${locationIsUrl ? ' truncate min-w-0' : ''}`}
         >
           {/* P1403: same label as the event page for a hike. */}
-          {hikeMeetName ? `Meet at ${hikeMeetName}` : getLocationDisplayLabel(locationInfo, event.location)}
+          {hikeMeetName ? t`Meet at ${hikeMeetName}` : getLocationDisplayLabel(locationInfo, event.location)}
         </a>
       )}
     </div>
@@ -61,6 +65,7 @@ function RsvpConfirmLocation({
 
 
 export function RsvpConfirm() {
+  useLanguage();
   const { slug } = useParams<{ slug: string }>();
   // The event page opens this screen and marks the route state. Only then is the entry below the event, so
   // going back to it (after the 10 seconds, or from the link below) POPS and the event's own Back does not land
@@ -145,9 +150,9 @@ export function RsvpConfirm() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-10 text-center" data-testid="rsvp-confirm-error">
         {/* P1855: the registration went through, whatever the details do: that is said first here too. */}
-        {justRegistered && viewerId && <h1 className="mb-2 text-2xl font-bold text-foreground">You&apos;re registered</h1>}
-        <p className="text-base text-muted-foreground">We could not load this page.</p>
-        <Button variant="outline" className="mt-4 min-h-11" onClick={() => (event ? setPlaceAttempt : setAttempt)((n) => n + 1)} data-testid="rsvp-confirm-retry">Try again</Button>
+        {justRegistered && viewerId && <h1 className="mb-2 text-2xl font-bold text-foreground"><Trans>You&apos;re registered</Trans></h1>}
+        <p className="text-base text-muted-foreground"><Trans>We could not load this page.</Trans></p>
+        <Button variant="outline" className="mt-4 min-h-11" onClick={() => (event ? setPlaceAttempt : setAttempt)((n) => n + 1)} data-testid="rsvp-confirm-retry"><Trans>Try again</Trans></Button>
       </div>
     );
   }
@@ -156,10 +161,10 @@ export function RsvpConfirm() {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
-          <h1 className="text-2xl font-bold mb-2">Event Not Found</h1>
-          <p className="text-muted-foreground mb-4">This event doesn't exist or has been removed.</p>
+          <h1 className="text-2xl font-bold mb-2"><Trans>Event Not Found</Trans></h1>
+          <p className="text-muted-foreground mb-4"><Trans>This event doesn't exist or has been removed.</Trans></p>
           <Link to="/events">
-            <Button variant="outline">Back to Events</Button>
+            <Button variant="outline"><Trans>Back to Events</Trans></Button>
           </Link>
         </div>
       </div>
@@ -177,7 +182,7 @@ export function RsvpConfirm() {
         {/* This screen hides the phone bottom bar: it keeps a Back (the shell top bar). */}
         {/* Round 5c (J): a hike's thank-you names where Back goes (it does go to the event). */}
         {recipeForEvent(event).prepare.offer
-          ? <FocusHeader onBack={backToEvent} label="Back to the event" aria-label="Back to the event" />
+          ? <FocusHeader onBack={backToEvent} label={t`Back to the event`} aria-label={t`Back to the event`} />
           : <FocusHeader onBack={backToEvent} />}
         <PrepConfirm event={event} roomWay={roomWay} />
       </>
@@ -220,9 +225,9 @@ export function RsvpConfirm() {
           </div>
 
           {/* Title */}
-          <h1 className="text-2xl font-bold mb-2">You&apos;re registered</h1>
+          <h1 className="text-2xl font-bold mb-2"><Trans>You&apos;re registered</Trans></h1>
           <p className="text-muted-foreground mb-6">
-            We've added you to the guest list. See you there!
+            <Trans>We've added you to the guest list. See you there!</Trans>
           </p>
 
           {/* Event Summary */}
@@ -262,7 +267,7 @@ export function RsvpConfirm() {
               <EventShareRow
                 title={event.title}
                 url={`${window.location.origin}/events/${event.slug}`}
-                label="Bring a friend:"
+                label={t`Bring a friend:`}
                 testId="rsvp-confirm-share"
                 className="pt-1"
               />
@@ -279,7 +284,7 @@ export function RsvpConfirm() {
               }}
             >
               <Button variant="ghost" className="w-full gap-2">
-                View Event Details
+                <Trans>View Event Details</Trans>
                 <ArrowRight className="w-4 h-4" />
               </Button>
             </Link>
@@ -288,7 +293,7 @@ export function RsvpConfirm() {
           {/* Auto-redirect notice */}
           {!roomWay && (
             <p className="text-xs text-muted-foreground mt-6">
-              Redirecting to event page in a few seconds...
+              <Trans>Redirecting to event page in a few seconds...</Trans>
             </p>
           )}
         </div>
@@ -299,7 +304,7 @@ export function RsvpConfirm() {
             to="/events"
             className="text-sm text-muted-foreground hover:text-foreground transition-colors"
           >
-            Browse more events
+            <Trans>Browse more events</Trans>
           </Link>
         </div>
       </div>

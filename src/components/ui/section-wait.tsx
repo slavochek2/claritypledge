@@ -9,6 +9,7 @@
  * a re-mount starts a fresh deadline. onRetry must re-run that section's read. A caller whose read
  * rejects passes `failed`, so the fallback shows at once; it clears `failed` when it re-runs the read.
  */
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "./button";
 import { SECTION_WAIT_DEADLINE_MS } from "./section-wait-deadline";
@@ -37,7 +38,7 @@ export function SectionWait({ children, onRetry, failed = false }: SectionWaitPr
   return (
     <div role="status" className="flex flex-col items-center justify-center gap-3 py-8 text-center">
       {/* [FOUNDER DECISION: section slow-load copy is a placeholder.] */}
-      <p className="text-sm text-muted-foreground">This is taking longer than usual.</p>
+      <p className="text-sm text-muted-foreground"><Trans>This is taking longer than usual.</Trans></p>
       {/* P1586 visual QA: the same 40px outline button as the page notice and the events-list Retry. */}
       <Button
         variant="outline"
@@ -48,7 +49,7 @@ export function SectionWait({ children, onRetry, failed = false }: SectionWaitPr
           onRetry();
         }}
       >
-        Retry
+        <Trans>Retry</Trans>
       </Button>
     </div>
   );

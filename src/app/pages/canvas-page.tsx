@@ -42,6 +42,9 @@
  * Browse page (src.md): no back button; BottomNav shows on mobile.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
+import { copyOf } from '@/i18n/copy';
 import { CanvasLoadError } from './canvas-page-placeholders';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
@@ -86,7 +89,7 @@ import { canvasPageClass, useCanvasWorkspace, useReportCanvasReady, useWorkspace
 /** Reading order: layer by layer, box by box (sixth round R1). The same order at every width (a
  *  phone stacks it), and Previous / Next walk it. */
 const READING_ORDER: readonly CanvasBoxTag[] = CANVAS_LAYERS.flatMap(l => l.boxes);
-const ORDERED_BOXES = [...CANVAS_BOXES].sort((a, b) => READING_ORDER.indexOf(a.tag) - READING_ORDER.indexOf(b.tag));
+const ORDERED_BOXES = copyOf(() => [...CANVAS_BOXES].sort((a, b) => READING_ORDER.indexOf(a.tag) - READING_ORDER.indexOf(b.tag)));
 
 /** What is on screen, and which viewer + address it was read FOR. */
 interface Loaded {
@@ -95,6 +98,7 @@ interface Loaded {
 }
 
 export function CanvasPage() {
+  useLanguage();
   const { handle, projectTag: rawTag } = useParams<{ handle: string; projectTag: string }>();
   const projectTag = normalizeProjectTag(rawTag);
   const { session, sessionChecked } = useAuth();
@@ -463,7 +467,7 @@ export function CanvasPage() {
       await canvasService.removeAddedStory(storyId);
       refresh();
     } catch {
-      toast.error('Failed to remove your story. Please try again.');
+      toast.error(t`Failed to remove your story. Please try again.`);
     }
   };
   const renderCard = (point: PointWithUserPosition) => ready && (
@@ -509,9 +513,9 @@ export function CanvasPage() {
       {(openPoint || openBox) && ready && (
         <PointPanel
           onClose={closePanel}
-          label={openPoint ? `Point: ${openPoint.statement}` : `${openBoxTitle}`}
+          label={openPoint ? t`Point: ${openPoint.statement}` : `${openBoxTitle}`}
           viewKey={openPoint?.id ?? `box:${openBox}`}
-          closeLabel={openPoint ? 'Close point' : 'Close box'}
+          closeLabel={openPoint ? t`Close point` : t`Close box`}
           covered={storyDialog !== null || readerStoryDialog !== null}
           step={openPoint
             ? openPointStep(openPoint, boxes, previousPoint?.id, nextPoint?.id, openPanel)

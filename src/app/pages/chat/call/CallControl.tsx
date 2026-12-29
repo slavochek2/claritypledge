@@ -4,6 +4,7 @@
  * call. Direct chats: Call and Video call, which ring (D22). Groups and events: Call or Join call (D25). In this chat's
  * call: Return to call (D24). In a call elsewhere: Switch to this call.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Phone, Video } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -95,6 +96,7 @@ function callControlShown(ctx: CallContextValue, id: string): boolean {
 }
 
 function CallControlButton({ chat, ctx, paused }: { chat: ChatSummary; ctx: CallContextValue; paused: boolean }) {
+  useLanguage();
   const { subscribe } = useChat();
   const id = chat.conversationId;
   const readChat = ctx.readChat;

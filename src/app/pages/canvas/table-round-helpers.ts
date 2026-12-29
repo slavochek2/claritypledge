@@ -3,6 +3,7 @@
  * @description P1529: pure rules for a canvas opened from the event room's table. (1) What the host's last move on the rounds was (a round ended, a new one started),
  * read between two polls. (2) Who the table's counterpart is, the person the canvas opens in Compare with.
  */
+import { t } from '@lingui/core/macro';
 import type { EventRoundsState } from '@/app/data/event-rounds-service';
 import type { CanvasPerson } from '@/app/components/canvas/canvas-page-data';
 import type { EventRoomMember } from '@/app/types';
@@ -30,7 +31,7 @@ export function roundChange(prev: RoundMark | null, next: RoundMark | null): Rou
 
 /** [FOUNDER DECISION: copy, proposed] The bar's first sentence. */
 export function roundChangeLine(c: RoundChange): string {
-  return `Round ${c.roundNo} ${c.kind}.`;
+  return c.kind === 'ended' ? t`Round ${c.roundNo} ended.` : t`Round ${c.roundNo} started.`;
 }
 
 /**
@@ -53,7 +54,7 @@ export function tableCounterpart(args: { state: EventRoundsState; roster: readon
     id = partner ? profileOf(partner.id) : null;
     name = partner ? roster.find(m => m.id === partner.id)?.displayName ?? '' : '';
   }
-  return id && id !== viewerId ? { id, name: name || 'Partner', hasPledged: false, count: 0 } : null;
+  return id && id !== viewerId ? { id, name: name || t`Partner`, hasPledged: false, count: 0 } : null;
 }
 
 const NON_TEXT_INPUTS = new Set(['button', 'checkbox', 'radio', 'submit', 'reset', 'range', 'file', 'image', 'color']);

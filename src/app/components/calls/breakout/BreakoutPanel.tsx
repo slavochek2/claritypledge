@@ -4,6 +4,7 @@
  * it, Join and Return to main room. The host also has it in More: one button before the first setup, the plan, Edit rooms and
  * Close rooms. A card on a desktop, a sheet as tall as the screen on a phone, the host's one main action pinned.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -43,6 +44,7 @@ function useSend(b: Breakouts) {
 }
 
 function CloseQuestion({ open, seconds, onCancel, onClose }: { open: boolean; seconds: number; onCancel: () => void; onClose: () => void }) {
+  useLanguage();
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onCancel(); }}>
       <DialogContent hideCloseButton data-testid="breakout-close-question" className="max-w-sm" onKeyDown={(e) => e.stopPropagation()}>
@@ -60,6 +62,7 @@ function CloseQuestion({ open, seconds, onCancel, onClose }: { open: boolean; se
 }
 
 function BeforeRooms({ people }: { people: readonly RoomPerson[] }) {
+  useLanguage();
   return (
     <section aria-label={COPY.mainRoom} data-testid="breakout-before" className="p-3">
       <h3 className="text-sm font-semibold">{COPY.mainRoom} <span className="font-normal tabular-nums text-muted-foreground">({people.length})</span></h3>
@@ -134,6 +137,7 @@ function footerOf(p: ReturnType<typeof usePanel>): ReactNode {
 }
 
 export function BreakoutPanel(props: Props) {
+  useLanguage();
   const { b, me, host, isDesktop, onClose } = props;
   const p = usePanel(props);
   // Anyone else has nothing here once the rooms closed.

@@ -2,6 +2,9 @@
  * @file MeetingLinkDialog.tsx
  * @description P1748 §8, P1820 §5: the meeting link with Copy for every member; the host also gets Add people and Make a new link.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { QRCodeSVG } from 'qrcode.react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useRef, useState } from 'react';
@@ -16,6 +19,7 @@ import { meetingInfoChanged, useMeetingInfo } from './use-meeting-info';
 
 /** `code`/`isHost` may be passed when already known (just created); otherwise the dialog reads them. */
 export function MeetingLinkDialog({ conversationId, code, isHost, onClose }: { conversationId: string; code?: string; isHost?: boolean; onClose: () => void }) {
+  useLanguage();
   const known = code !== undefined && isHost !== undefined;
   const { info, failed } = useMeetingInfo(known ? null : conversationId);
   const [fresh, setFresh] = useState<string | null>(null);
@@ -37,7 +41,7 @@ export function MeetingLinkDialog({ conversationId, code, isHost, onClose }: { c
       setFresh(await makeNewMeetingLink(conversationId));
       meetingInfoChanged(conversationId); // the ready card and other readers show the new link
     } catch {
-      setError("Couldn't make a new link. Please try again.");
+      setError(t`Couldn't make a new link. Please try again.`);
     } finally {
       busy.current = false;
       setRenewing(false);
@@ -55,11 +59,11 @@ export function MeetingLinkDialog({ conversationId, code, isHost, onClose }: { c
           <>
             <MeetingLinkRow code={link} />
             <div className="flex justify-center rounded-lg bg-white p-3" data-testid="group-link-qr">
-              <QRCodeSVG value={meetingUrl(link)} size={160} aria-label="QR code for the invite link" role="img" />
+              <QRCodeSVG value={meetingUrl(link)} size={160} aria-label={t`QR code for the invite link`} role="img" />
             </div>
           </>
         ) : failed ? (
-          <p className="text-sm text-muted-foreground">Couldn&apos;t load the link.</p>
+          <p className="text-sm text-muted-foreground"><Trans>Couldn&apos;t load the link.</Trans></p>
         ) : (
           <Skeleton className="h-10 w-full" data-testid="meeting-link-loading" />
         )}

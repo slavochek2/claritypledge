@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/auth';
+import { useLanguage } from '@/i18n/use-language';
 import { useNavigate, type Location } from 'react-router-dom';
 import { tryRoomRoster } from '@/app/data/event-room-service';
 import { isViewingDraft, type CanvasPerson, type CanvasReady } from '@/app/components/canvas/canvas-page-data';
@@ -158,7 +159,9 @@ export function useTableCanvas(a: {
 }): { counterpart: CanvasPerson | null; roundBar: RoundReturnBarProps | null } {
   const { table, viewerId, ready, editing } = a;
   const { state, loaded, roster } = useTableRounds(table?.eventId ?? null);
-  const raw = useMemo(() => tableCounterpart({ state, roster, viewerId, canvasOwnerId: ready?.ownerId }), [state, roster, viewerId, ready?.ownerId]);
+  const language = useLanguage();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the words made inside follow it
+  const raw = useMemo(() => tableCounterpart({ state, roster, viewerId, canvasOwnerId: ready?.ownerId }), [state, roster, viewerId, ready?.ownerId, language]);
   const counterpart = useStableCounterpart(table ? raw : null, a.canvasKey);
   useCompareDefault({ counterpart, ready, params: a.params, setParams: a.setParams, canvasKey: a.canvasKey, state: a.state });
   const roundBar = useRoundReturn(table?.eventId ? table.to : null, table?.eventId ?? null, roundMarkOf(state), loaded, editing);

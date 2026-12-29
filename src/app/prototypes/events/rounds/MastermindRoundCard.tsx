@@ -9,6 +9,9 @@
  * Compare step for this flow). Between rounds it also shows the owner's next-version card (one per owned round, never during a running round). Sibling of RoundCard.tsx,
  * chosen by FlowRoundCard.tsx. Wording is a draft: [FOUNDER DECISION: copy].
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -46,6 +49,7 @@ export function MastermindRoundCard({
   /** Whether any round has started: the room's optional preparation line steps aside once one has. */
   onRoundsStarted?: (started: boolean) => void;
 }) {
+  useLanguage();
   // The same poll as RoundCard: a round the host still runs outlives the clock's close.
   const [liveSeen, setLiveSeen] = useState(false);
   const [rounds, setRounds] = useState<EventRoundsState>(EMPTY_ROUNDS_STATE);
@@ -129,28 +133,28 @@ export function MastermindRoundCard({
   // Every other canvas shared with the event. A failed read leaves none: the table's canvas alone, no chooser.
   const others = choices.failed || !tableOwnerId ? [] : choices.list.filter(c => c.ownerId !== tableOwnerId);
   const tableLink = canvas?.shared && canvas.canvasName ? canvasPageHref(canvas.ownerSlug, canvas.canvasName) : null;
-  const otherLinks = others.map(c => ({ id: c.ownerId, label: `Open ${shortName(c.ownerName) || MISSING_NAME}\u2019s canvas`, to: canvasPageHref(c.ownerSlug ?? c.ownerId, c.name) }));
+  const otherLinks = others.map(c => ({ id: c.ownerId, label: t`Open ${shortName(c.ownerName) || MISSING_NAME}\u2019s canvas`, to: canvasPageHref(c.ownerSlug ?? c.ownerId, c.name) }));
 
-  const target = { to: tableLink, label: isOwner ? 'Open your canvas' : `Open ${ownerName}\u2019s canvas`, onOpen: table.role === 'owner' ? undefined : () => { try { recordCanvasOpen(round.id, canvas?.ownerProfileId ?? ''); } catch { /* not a gate */ } } };
+  const target = { to: tableLink, label: isOwner ? t`Open your canvas` : t`Open ${ownerName}\u2019s canvas`, onOpen: table.role === 'owner' ? undefined : () => { try { recordCanvasOpen(round.id, canvas?.ownerProfileId ?? ''); } catch { /* not a gate */ } } };
   const unshared = table.owner && loaded && !!canvas && !tableLink && !noCanvas;
 
   return (
     <>
       <section className="rounded-xl border border-blue-200 bg-card p-4 shadow-sm" data-testid="mastermind-round-card" data-role={table.role}>
         <TableStatus table={mine.table} clock={clock} timing={roundTiming(round)} hasObserver={tableHasObserver} />
-        {!table.owner && <p className="mt-2 text-base font-medium break-words" data-testid="round-card-setup">The host is still setting up your table</p>}
+        {!table.owner && <p className="mt-2 text-base font-medium break-words" data-testid="round-card-setup"><Trans>The host is still setting up your table</Trans></p>}
         <MyRole role={table.role} />
         <InstructionBox steps={steps} />
         <TablePeople faces={faces} />
 
         {table.owner && (unshared
-          ? <p className="mt-3 text-sm text-muted-foreground" data-testid="round-canvas-unshared">This Clarity Canvas is no longer shared</p>
+          ? <p className="mt-3 text-sm text-muted-foreground" data-testid="round-canvas-unshared"><Trans>This Clarity Canvas is no longer shared</Trans></p>
           : loaded && canvas && <CanvasOpen micFirst={live && !capturing} offer={phase ? canvasOffer(table.role, phase) : 'primary'} target={target} linkState={fromRoom} />)}
 
         {canvasFailed && (
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground" role="alert" data-testid="round-canvas-error">
-            <span>Could not load this Clarity Canvas.</span>
-            <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={retryCanvas} data-testid="round-canvas-retry">Retry</Button>
+            <span><Trans>Could not load this Clarity Canvas.</Trans></span>
+            <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={retryCanvas} data-testid="round-canvas-retry"><Trans>Retry</Trans></Button>
           </div>
         )}
 

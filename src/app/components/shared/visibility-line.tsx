@@ -4,6 +4,8 @@
  * Matches the inline banner styling from story-detail-page AddPointForm.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Lock, Globe } from 'lucide-react';
 import type { ContentVisibility } from '@/app/types';
 
@@ -14,6 +16,7 @@ interface VisibilityLineProps {
 }
 
 export function VisibilityLine({ visibility, source }: VisibilityLineProps) {
+  useLanguage();
   const isPrivate = visibility === 'private';
 
   return (
@@ -33,8 +36,8 @@ export function VisibilityLine({ visibility, source }: VisibilityLineProps) {
       )}
       <span className="text-foreground">
         {isPrivate
-          ? 'Only people you share with can see this.'
-          : 'This will be public — visible on your profile'}
+          ? t`Only people you share with can see this.`
+          : t`This will be public — visible on your profile`}
         {source && (
           <span className="text-muted-foreground">
             {' '}&middot; {source}

@@ -3,6 +3,8 @@
  * @description P1778 (UAT 1): under the 10/10 result, why no badge was earned (the server's reason code, never worked out
  * here), and for the Listener the one control that opens the understanding point so they can agree on the spot.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { useEffect, useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -32,6 +34,7 @@ function usePointStatement(pointId: string): string | null | undefined {
 
 /** Opens the one understanding point with its position buttons; saving agree at 10/10 earns the badge on the server. */
 function AgreeControl({ pointId, viewerId, onPositionSaved }: { pointId: string; viewerId: string; onPositionSaved: () => void }) {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const bodyId = useId();
   const text = usePointStatement(pointId);
@@ -48,7 +51,7 @@ function AgreeControl({ pointId, viewerId, onPositionSaved }: { pointId: string;
         onClick={() => setOpen((o) => !o)}
         className="flex min-h-10 w-full items-center rounded-lg border border-blue-300 bg-white px-3 text-left text-sm shadow-sm hover:bg-blue-50"
       >
-        <span className="mr-1.5 shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-blue-700">point</span>
+        <span className="mr-1.5 shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-blue-700"><Trans>point</Trans></span>
         <span className="min-w-0 flex-1 truncate text-foreground">{text}</span>
         <ChevronDown className={cn('ml-1 h-4 w-4 shrink-0 text-muted-foreground', open && 'rotate-180')} aria-hidden="true" />
       </button>
@@ -68,6 +71,7 @@ export function RoundBadgeOutcome({ badge, isListener, listenerName, viewerId, o
   viewerId: string;
   onPositionSaved: () => void;
 }) {
+  useLanguage();
   if (!badge || badge.earned) return null;
   const { reason } = badge;
   if (reason !== 'no_position' && reason !== 'disagrees' && reason !== 'already_earned') return null;

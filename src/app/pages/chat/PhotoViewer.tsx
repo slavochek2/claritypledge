@@ -4,6 +4,9 @@
  * between them, Escape and the Close button leave, and "N / M" says where you are. A lapsed link is refreshed (see use-viewer-links);
  * a photo that still will not load says so and offers Retry. Focus returns to where it was, Tab stays inside, the page does not scroll.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
@@ -48,6 +51,7 @@ function trapTab(e: KeyboardEvent, dialog: HTMLElement | null) {
 }
 
 export function PhotoViewer({ messageId, items: initial, start = 0, onClose }: Props) {
+  useLanguage();
   const { items, isFailed, imageFailed, retry } = useViewerLinks(messageId, initial);
   const [index, setIndex] = useState(Math.min(Math.max(start, 0), Math.max(initial.length - 1, 0)));
   const touchX = useRef<number | null>(null);
@@ -85,7 +89,7 @@ export function PhotoViewer({ messageId, items: initial, start = 0, onClose }: P
       ref={dialog}
       role="dialog"
       aria-modal="true"
-      aria-label="Photo viewer"
+      aria-label={t`Photo viewer`}
       data-testid="photo-viewer"
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black px-2 py-16 sm:px-14"
       onTouchStart={(e) => { touchX.current = e.touches[0]?.clientX ?? null; }}
@@ -100,24 +104,24 @@ export function PhotoViewer({ messageId, items: initial, start = 0, onClose }: P
     >
       {failed ? (
         <div className="flex flex-col items-center gap-3 text-white">
-          <p>Couldn&apos;t load this photo.</p>
+          <p><Trans>Couldn&apos;t load this photo.</Trans></p>
           <Button type="button" onClick={() => retry(current.id)} className="h-10">
-            Retry
+            <Trans>Retry</Trans>
           </Button>
         </div>
       ) : (
-        <img key={current.url} src={current.url} alt={`${index + 1} of ${count}`} className="max-h-full max-w-full object-contain" onError={() => imageFailed(current)} />
+        <img key={current.url} src={current.url} alt={t`${index + 1} of ${count}`} className="max-h-full max-w-full object-contain" onError={() => imageFailed(current)} />
       )}
-      <button ref={close} type="button" aria-label="Close" onClick={onClose} className={cn(OVERLAY_BUTTON, 'right-3 top-3', FOCUS_RING)}>
+      <button ref={close} type="button" aria-label={t`Close`} onClick={onClose} className={cn(OVERLAY_BUTTON, 'right-3 top-3', FOCUS_RING)}>
         <X className="h-5 w-5" aria-hidden="true" />
       </button>
       {index > 0 && (
-        <button type="button" aria-label="Previous photo" onClick={() => go(-1)} className={cn(OVERLAY_BUTTON, 'left-3 top-1/2 -translate-y-1/2', FOCUS_RING)}>
+        <button type="button" aria-label={t`Previous photo`} onClick={() => go(-1)} className={cn(OVERLAY_BUTTON, 'left-3 top-1/2 -translate-y-1/2', FOCUS_RING)}>
           <ChevronLeft className="h-6 w-6" aria-hidden="true" />
         </button>
       )}
       {index < count - 1 && (
-        <button type="button" aria-label="Next photo" onClick={() => go(1)} className={cn(OVERLAY_BUTTON, 'right-3 top-1/2 -translate-y-1/2', FOCUS_RING)}>
+        <button type="button" aria-label={t`Next photo`} onClick={() => go(1)} className={cn(OVERLAY_BUTTON, 'right-3 top-1/2 -translate-y-1/2', FOCUS_RING)}>
           <ChevronRight className="h-6 w-6" aria-hidden="true" />
         </button>
       )}

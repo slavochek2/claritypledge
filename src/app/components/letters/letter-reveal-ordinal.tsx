@@ -13,28 +13,34 @@
  * Badges wrap rather than overflow at 320px.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import type { PositionType } from '@/app/types';
+import type { ContentRef } from '@/app/data/translate-content-service';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { StatementPointCard } from './letter-point-card';
 
 // Full readable labels. Canonical copies live in PositionBadge; duplicated here so the
 // reveal can show the prominent full-word form ("Somewhat agrees") rather than the tiny
 // inline badge's intensity notation ("Agrees−"), which reads as cryptic at small size.
-const POSITION_FULL_LABELS: Record<PositionType, string> = {
-  strongly_agree: 'Strongly agrees',
-  agree: 'Agrees',
-  somewhat_agree: 'Somewhat agrees',
-  unsure: 'Unsure',
-  somewhat_disagree: 'Somewhat disagrees',
-  disagree: 'Disagrees',
-  strongly_disagree: 'Strongly disagrees',
-};
+const POSITION_FULL_LABELS: Record<PositionType, string> = copyOf(() => ({
+  strongly_agree: t`Strongly agrees`,
+  agree: t`Agrees`,
+  somewhat_agree: t`Somewhat agrees`,
+  unsure: t`Unsure`,
+  somewhat_disagree: t`Somewhat disagrees`,
+  disagree: t`Disagrees`,
+  strongly_disagree: t`Strongly disagrees`,
+}));
 
 interface LetterRevealOrdinalProps {
   readerPosition: PositionType;
   authorPosition: PositionType;
   /** Belief statement — rendered below the positions in the contained statement card. */
   statement?: string;
+  translateOf?: ContentRef | null;
   /** Author display name + avatar attribution. */
   authorName: string;
   authorPhotoUrl?: string;
@@ -60,6 +66,7 @@ function StanceColumn({
   hasPledged: boolean;
   position: PositionType;
 }) {
+  useLanguage();
   return (
     <div className="flex-1 min-w-0 flex flex-col items-center gap-3">
       {/* Small attribution: avatar + name */}
@@ -86,6 +93,7 @@ export function LetterRevealOrdinal({
   readerPosition,
   authorPosition,
   statement,
+  translateOf,
   authorName,
   authorPhotoUrl,
   authorAvatarColor = '#475569',
@@ -94,17 +102,18 @@ export function LetterRevealOrdinal({
   readerAvatarColor = '#0044CC',
   readerHasPledged = false,
 }: LetterRevealOrdinalProps) {
+  useLanguage();
   return (
     <div className="flex flex-col items-center gap-6">
       {/* Header — plain position reveal, NO ear marker */}
       <p className="text-xs uppercase tracking-widest text-[#1A1A1A]/40 text-center">
-        Where you each stand
+        <Trans>Where you each stand</Trans>
       </p>
 
       {/* Positions are the hero — side by side, each with small avatar + name above */}
       <div className="flex gap-4 sm:gap-6 justify-center items-start w-full">
         <StanceColumn
-          name="You"
+          name={t`You`}
           photoUrl={readerPhotoUrl}
           avatarColor={readerAvatarColor}
           hasPledged={readerHasPledged}
@@ -121,7 +130,7 @@ export function LetterRevealOrdinal({
       </div>
 
       {/* Statement below, in the same contained card as the engage screen */}
-      {statement && <StatementPointCard statement={statement} className="w-full" />}
+      {statement && <StatementPointCard statement={statement} translateOf={translateOf} className="w-full" />}
     </div>
   );
 }

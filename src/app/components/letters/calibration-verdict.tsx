@@ -8,6 +8,9 @@
  * unit-tested.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 interface CalibrationVerdictProps {
   /** Author's display (first) name. */
   authorName: string;
@@ -27,6 +30,7 @@ interface CalibrationVerdictProps {
 }
 
 export function CalibrationVerdict({ authorName, authorRating, gap, isReverseStory = false, className = '' }: CalibrationVerdictProps) {
+  useLanguage();
   const calibrated = gap === 0;
   return (
     <div
@@ -34,17 +38,17 @@ export function CalibrationVerdict({ authorName, authorRating, gap, isReverseSto
     >
       <div className="flex justify-center mb-1.5">
         <span className={`${calibrated ? 'bg-green-500' : 'bg-blue-500'} text-white text-xs font-semibold px-2.5 py-0.5 rounded-full`}>
-          {calibrated ? 'Perfectly calibrated' : `${gap}-point gap`}
+          {calibrated ? t`Perfectly calibrated` : t`${gap}-point gap`}
         </span>
       </div>
       <p className={`text-sm leading-snug ${calibrated ? 'text-green-800' : 'text-blue-700'}`}>
         {isReverseStory ? (
           <>
-            Before you answered, <span className="font-semibold">{authorName}</span> estimated you would rate their capture of your meaning at a <span className="font-semibold">{authorRating}</span>.
+            <Trans>Before you answered, <span className="font-semibold">{authorName}</span> estimated you would rate their capture of your meaning at a <span className="font-semibold">{authorRating}</span>.</Trans>
           </>
         ) : (
           <>
-            Before you answered, <span className="font-semibold">{authorName}</span> estimated you understood their intended meaning at a <span className="font-semibold">{authorRating}</span>.
+            <Trans>Before you answered, <span className="font-semibold">{authorName}</span> estimated you understood their intended meaning at a <span className="font-semibold">{authorRating}</span>.</Trans>
           </>
         )}
       </p>

@@ -8,6 +8,7 @@
  * The close itself is drawn only from a visible tab too, so its follow-up reads never start from a hidden one.
  * Someone the close does not belong to (no registration) is sent back to the room, as /close sends them to the event.
  */
+import { Trans } from '@lingui/react/macro';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getEventClose, type CloseState } from '@/app/data/event-close-service';
 import { Button } from '@/components/ui/button';
@@ -66,8 +67,8 @@ export function CloseInRoom({ event, viewerId, room }: { event: EventWithHost; v
     // P1542 review G8: a retry in place, like the in-room learning's.
     return (
       <div className="mx-auto max-w-2xl px-4 py-10 text-center" data-testid="close-in-room-failed">
-        <p className="text-base text-muted-foreground">We could not load the feedback.</p>
-        <Button variant="outline" className="mt-4 min-h-11" onClick={() => setAttempt((n) => n + 1)} data-testid="close-in-room-retry">Try again</Button>
+        <p className="text-base text-muted-foreground"><Trans>We could not load the feedback.</Trans></p>
+        <Button variant="outline" className="mt-4 min-h-11" onClick={() => setAttempt((n) => n + 1)} data-testid="close-in-room-retry"><Trans>Try again</Trans></Button>
       </div>
     );
   }

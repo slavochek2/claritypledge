@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
   formatTimecode,
@@ -88,6 +91,7 @@ export function PosterPlayButton({ pulse = false }: { pulse?: boolean }) {
  */
 export const StoryVideoPlayer = forwardRef<StoryVideoPlayerHandle, StoryVideoPlayerProps>(
   function StoryVideoPlayer({ videoUrl, durationSeconds, posterUrl, showDurationOnPoster = false, playCue, onBlockedChange, className = '' }, ref) {
+    useLanguage();
     const containerRef = useRef<HTMLDivElement>(null);
     const playerRef = useRef<{ seekTo?: (s: number, allowSeekAhead: boolean) => void; playVideo?: () => void; destroy?: () => void } | null>(null);
     const readyRef = useRef(false);
@@ -264,8 +268,8 @@ export const StoryVideoPlayer = forwardRef<StoryVideoPlayerHandle, StoryVideoPla
             videoUrl={videoUrl}
             sourceHref={videoUrl}
             durationSeconds={durationSeconds}
-            alt="Video thumbnail — the player is blocked here; opens the source"
-            actionLabel="Watch on YouTube"
+            alt={t`Video thumbnail — the player is blocked here; opens the source`}
+            actionLabel={t`Watch on YouTube`}
           />
           {/*
             Blind review, round 2 defect 7: the fallback was structurally
@@ -287,8 +291,8 @@ export const StoryVideoPlayer = forwardRef<StoryVideoPlayerHandle, StoryVideoPla
             data-testid="story-video-blocked-notice"
             className="mt-2 text-xs text-gray-500 dark:text-gray-400"
           >
-            The player is blocked here, probably by an extension or a network
-            policy. The thumbnail above opens the video at its source.
+            <Trans>The player is blocked here, probably by an extension or a network
+            policy. The thumbnail above opens the video at its source.</Trans>
           </p>
         </div>
       );
@@ -301,7 +305,7 @@ export const StoryVideoPlayer = forwardRef<StoryVideoPlayerHandle, StoryVideoPla
         <button
           type="button"
           onClick={() => setActivated(true)}
-          aria-label="Play video"
+          aria-label={t`Play video`}
           data-testid="story-video-facade"
           className={`group relative block w-full overflow-hidden rounded-lg ${posterUrl ? 'bg-white' : 'bg-black'} aspect-video ${className}`}
         >

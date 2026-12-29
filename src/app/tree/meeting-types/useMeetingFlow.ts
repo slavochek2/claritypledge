@@ -1,7 +1,7 @@
 /** State and actions for /meeting-types: one meeting, its five levels, and the step shown. */
 import { useState } from "react";
 import { flushSync } from "react-dom";
-import { ANOTHER, NO_LEVELS, type DimensionKey, type Level, type Levels } from "./model";
+import { NO_LEVELS, meetingWords, type DimensionKey, type Level, type Levels, type MeetingChoice } from "./model";
 import { STEPS, canOpen, errorsOf, missingOn, nextOf, stateOf, stepDone, type FlowInput, type Step, type StepState } from "./flow";
 
 /** Moves focus to the first question still unanswered, so a refused Continue lands where the host has to act. */
@@ -12,14 +12,14 @@ function focusQuestion(key: string) {
 }
 
 export function useMeetingFlow() {
-  const [meeting, setMeeting] = useState("");
+  const [meeting, setChoice] = useState<MeetingChoice>("");
   const [customName, setCustomName] = useState("");
   const [levels, setLevels] = useState<Levels>(NO_LEVELS);
   const [step, setStep] = useState<Step>("meeting");
   const [tried, setTried] = useState<ReadonlySet<Step>>(new Set());
 
   const flow: FlowInput = { meeting, customName, levels };
-  const name = meeting === ANOTHER ? customName.trim() : meeting;
+  const name = meeting === "another" ? customName.trim() : meetingWords(meeting);
   const states = Object.fromEntries(STEPS.map((s) => [s.key, stateOf(s.key, step, flow)])) as Record<Step, StepState>;
 
   const forgetLevels = () => {
@@ -44,9 +44,9 @@ export function useMeetingFlow() {
     ready: stepDone(step, flow),
     // A different meeting starts with its bars unset: the last meeting's levels are not this one's.
     // That holds for a typed name too, so retyping it is a different meeting.
-    setMeeting: (m: string) => {
+    setMeeting: (m: MeetingChoice) => {
       if (m === meeting) return;
-      setMeeting(m);
+      setChoice(m);
       forgetLevels();
       // A fresh choice answers the refused Continue; a name field it reveals starts clean until Continue is pressed again.
       setTried((t) => new Set([...t].filter((s) => s !== "meeting")));

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
+import { plainSource } from './helpers/plain-source';
 import { splitAfterFirstSection } from '@/app/prototypes/events/hike/hike-utils';
 
 describe('non-hike series: reviews close the first description section', () => {
@@ -20,7 +21,7 @@ describe('non-hike series: reviews close the first description section', () => {
     expect(splitAfterFirstSection('<h2>Only</h2><p>x</p>').matched).toBe(false);
   });
   it('EventDetail renders the reviews between the two halves on non-hike pages', () => {
-    const src = readFileSync('src/app/prototypes/events/components/EventDetail.tsx', 'utf8');
+    const src = plainSource(readFileSync('src/app/prototypes/events/components/EventDetail.tsx', 'utf8'));
     const before = src.indexOf('seriesDescriptionParts.before');
     const reviews = src.indexOf('heading="What people say"');
     const after = src.indexOf('seriesDescriptionParts.after');

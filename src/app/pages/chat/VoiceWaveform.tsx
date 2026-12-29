@@ -4,6 +4,8 @@
  * playhead are filled, the rest muted. A tap or drag on them moves the playhead (pointer events, so touch works too);
  * ←/→ move it 5 s. The bars themselves are decoration: the slider role carries the meaning.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useMemo, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from './chat-kit';
@@ -19,6 +21,7 @@ interface Props {
 }
 
 export function VoiceWaveform({ waveform, durationMs, positionMs, onSeek }: Props) {
+  useLanguage();
   const heights = useMemo(() => barLevels(waveform).map(barHeightPx), [waveform]);
   const filled = filledBars(positionMs, durationMs, heights.length);
   const dragging = useRef(false);
@@ -38,11 +41,11 @@ export function VoiceWaveform({ waveform, durationMs, positionMs, onSeek }: Prop
     <div
       role="slider"
       tabIndex={0}
-      aria-label="Seek voice message"
+      aria-label={t`Seek voice message`}
       aria-valuemin={0}
       aria-valuemax={Math.ceil(durationMs / 1000)}
       aria-valuenow={Math.floor(position / 1000)}
-      aria-valuetext={`${formatClock(position)} of ${formatDuration(durationMs)}`}
+      aria-valuetext={t`${formatClock(position)} of ${formatDuration(durationMs)}`}
       data-testid="voice-waveform"
       className={cn('flex h-8 w-full min-w-0 cursor-pointer touch-pan-y items-center gap-px rounded-sm', FOCUS_RING)}
       onKeyDown={onKeyDown}

@@ -2,6 +2,9 @@
  * @file badge-earned-headline.tsx
  * @description The line that says a round earned a badge point, on /live (free-mode-success.tsx) and in a call's round.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Award } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -13,9 +16,10 @@ export function BadgeEarnedHeadline({ count, full, href, verifiedName }: {
   /** Set for the person who verified it: whom they verified. */
   verifiedName?: string;
 }) {
+  useLanguage();
   const headline = full
-    ? `Full badge earned! 9/9 clarity points verified`
-    : `Badge point earned! ${Math.min(count ?? 0, 9)}/9 clarity points verified`;
+    ? t`Full badge earned! 9/9 clarity points verified`
+    : t`Badge point earned! ${Math.min(count ?? 0, 9)}/9 clarity points verified`;
   return (
     <div className="text-center">
       <Award className="h-6 w-6 text-green-600 mx-auto mb-1" aria-hidden />
@@ -28,7 +32,7 @@ export function BadgeEarnedHeadline({ count, full, href, verifiedName }: {
       </h2>
       {verifiedName !== undefined && (
         <p className="text-sm text-green-600 mt-1">
-          You verified {verifiedName} on a clarity point
+          <Trans>You verified {verifiedName} on a clarity point</Trans>
         </p>
       )}
     </div>

@@ -2,6 +2,7 @@
  * @file use-mention-picker.ts
  * @description P1520 / P1521: the @ list's state for the composer: what is typed after the @, what matches, the keys, and what a pick does.
  */
+import { t } from '@lingui/core/macro';
 import { useEffect, useState, type KeyboardEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
@@ -58,7 +59,7 @@ export function useMentionPicker({ field, draftKey, text, caret, mentions, loadi
   const pickPerson = (person: { id: string; name: string }, from: number, at: number) => {
     const next = insertMention(tags.stored, from, at, person);
     if (joinTagged(tags.tags, next.value).length > max) {
-      toast.error('That message is too long to tag another person.');
+      toast.error(t`That message is too long to tag another person.`);
       return;
     }
     // At once, not on the next frame: a letter typed in between would land before the caret moved ("ee heres").

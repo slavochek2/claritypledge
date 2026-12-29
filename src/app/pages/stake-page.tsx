@@ -24,6 +24,9 @@
  * instrument's order being the stored order rather than a render-time accident.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
 import { storiesService } from '@/app/data/stories-service';
@@ -123,7 +126,40 @@ interface StakePageProps {
   onlyIds?: string[];
 }
 
+interface StakeTabBarProps {
+  pointCount: number;
+  storyCount: number;
+  activeTab: StakeTab;
+  onSelect: (tab: StakeTab) => void;
+}
+
+function StakeTabBar({ pointCount, storyCount, activeTab, onSelect }: StakeTabBarProps) {
+  useLanguage();
+  return (
+    <div className="mb-4 flex gap-2" role="tablist" data-testid="stake-tabs">
+      {(['points', 'stories'] as StakeTab[]).map(tabKey => (
+        <button
+          key={tabKey}
+          role="tab"
+          aria-selected={activeTab === tabKey}
+          data-testid={`stake-tab-${tabKey}`}
+          onClick={() => onSelect(tabKey)}
+          className={`min-h-11 px-4 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === tabKey
+              ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400'
+              : 'border-transparent text-muted-foreground'
+          }`}
+        >
+          {/* P1296 item 6 / P500 — counts on the tabs, as the profile and /feed have them. */}
+          {tabKey === 'points' ? <Trans>Points ({pointCount})</Trans> : <Trans>Stories ({storyCount})</Trans>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function StakePage({ tag: tagProp, embedded = false, pointsOnly = false, onlyUnstaked = false, linksInNewTab = false, onlyIds }: StakePageProps = {}) {
+  useLanguage();
   const onlyIdsKey = onlyIds ? onlyIds.join(',') : null;
   const params = useParams<{ tag: string }>();
   const tag = tagProp ?? params.tag;
@@ -248,7 +284,7 @@ export function StakePage({ tag: tagProp, embedded = false, pointsOnly = false, 
       show(rows);
     } catch {
       if (rid !== requestIdRef.current) return;
-      if (!refreshInPlace) setError('Could not load this list.');
+      if (!refreshInPlace) setError(t`Could not load this list.`);
     } finally {
       if (rid === requestIdRef.current) setLoading(false);
     }
@@ -426,12 +462,12 @@ export function StakePage({ tag: tagProp, embedded = false, pointsOnly = false, 
   if (!tagIsValid) {
     return (
       <div className="min-h-screen bg-background pt-4 pb-8">
-        <SEO title="Stake — ClarityPledge" description="Take a position." />
+        <SEO title={t`Stake — ClarityPledge`} description={t`Take a position.`} />
         <div className="mx-auto w-full max-w-2xl px-4">
           <FocusHeader fallback={BACK_FALLBACK} />
           <div className="py-12 text-center" data-testid="stake-invalid-tag">
-            <h2 className="mb-2 text-lg font-medium text-foreground">Nothing here</h2>
-            <p className="text-muted-foreground">This link doesn't point at anything.</p>
+            <h2 className="mb-2 text-lg font-medium text-foreground"><Trans>Nothing here</Trans></h2>
+            <p className="text-muted-foreground"><Trans>This link doesn't point at anything.</Trans></p>
           </div>
         </div>
       </div>
@@ -453,7 +489,7 @@ export function StakePage({ tag: tagProp, embedded = false, pointsOnly = false, 
   return (
     <LinksInNewTabContext.Provider value={linksInNewTab}>
     <div className={embedded ? 'bg-background' : 'min-h-screen bg-background pt-4 pb-8'}>
-      {!embedded && <SEO title={`${tag} — ClarityPledge`} description={`Take a position on ${tag}.`} />}
+      {!embedded && <SEO title={t`${tag} — ClarityPledge`} description={t`Take a position on ${tag}.`} />}
       <div className={embedded ? 'w-full' : 'mx-auto w-full max-w-2xl px-4'}>
         {/* No "Home" title, no search box, no tag cloud, no sort toggle, no
             Share a Story button — every one of those is removed on purpose.
@@ -471,27 +507,7 @@ export function StakePage({ tag: tagProp, embedded = false, pointsOnly = false, 
             length cap short of isSafeTag, and must not push past 320px. */}
         {!embedded && <h1 className="mb-4 text-2xl font-bold text-foreground break-words">{tag}</h1>}
 
-        {showTabs && (
-          <div className="mb-4 flex gap-2" role="tablist" data-testid="stake-tabs">
-            {(['points', 'stories'] as StakeTab[]).map(t => (
-              <button
-                key={t}
-                role="tab"
-                aria-selected={activeTab === t}
-                data-testid={`stake-tab-${t}`}
-                onClick={() => selectTab(t)}
-                className={`min-h-11 px-4 text-sm font-medium border-b-2 transition-colors ${
-                  activeTab === t
-                    ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400'
-                    : 'border-transparent text-muted-foreground'
-                }`}
-              >
-                {/* P1296 item 6 / P500 — counts on the tabs, as the profile and /feed have them. */}
-                {t === 'points' ? `Points (${points.length})` : `Stories (${stories.length})`}
-              </button>
-            ))}
-          </div>
-        )}
+        {showTabs && <StakeTabBar pointCount={points.length} storyCount={stories.length} activeTab={activeTab} onSelect={selectTab} />}
 
         {loading ? (
           <FeedSkeleton />
@@ -504,13 +520,13 @@ export function StakePage({ tag: tagProp, embedded = false, pointsOnly = false, 
               onClick={() => void fetchData()}
               className="min-h-11 font-medium text-blue-600 transition-colors hover:text-blue-700"
             >
-              Retry
+              <Trans>Retry</Trans>
             </button>
           </div>
         ) : isEmpty ? (
           <div className="py-12 text-center" data-testid="stake-empty">
-            <h2 className="mb-2 text-lg font-medium text-foreground">No public content yet</h2>
-            <p className="text-muted-foreground">Stories and points shared publicly will appear here.</p>
+            <h2 className="mb-2 text-lg font-medium text-foreground"><Trans>No public content yet</Trans></h2>
+            <p className="text-muted-foreground"><Trans>Stories and points shared publicly will appear here.</Trans></p>
           </div>
         ) : (
           <div className="space-y-4" data-testid="stake-list">
@@ -552,7 +568,7 @@ export function StakePage({ tag: tagProp, embedded = false, pointsOnly = false, 
           <BottomBackButton
             fallback={BACK_FALLBACK}
             testId="stake-bottom-back"
-            ariaLabel="Go back from the end of the list"
+            ariaLabel={t`Go back from the end of the list`}
           />
         )}
       </div>

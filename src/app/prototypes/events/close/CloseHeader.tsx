@@ -9,6 +9,9 @@
  * step bar, so the thank-you adds nothing and every other step's header is drawn into the room's sticky head (`slot`,
  * as the in-room learning does) — never a second fixed bar, never a second Back in the shell bar.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { createPortal } from 'react-dom';
 import { ArrowLeft } from 'lucide-react';
 import { FocusHeader } from '@/app/components/layout/focus-header';
@@ -37,6 +40,7 @@ export type CloseHeaderProps = {
 };
 
 export function CloseHeader(p: CloseHeaderProps) {
+  useLanguage();
   // P1512: the end screen is a destination with the menus back: its Back is the shell top bar's.
   // Round 5c (J): after submitting, "Back" read like returning to the form; a hike's thank-you names where it goes.
   // Screens whose Back returns to the thank-you: the welcome, and a hike's group terms (opened from the thank-you's
@@ -48,16 +52,16 @@ export function CloseHeader(p: CloseHeaderProps) {
     // terms' own "Not now" and the welcome's "Continue" return to the thank-you instead.
     if (p.step === 'end' || toEnd) return null;
   } else {
-    if (p.step === 'end') return <FocusHeader onBack={p.backToEvent} label="Back to the event" aria-label="Back to the event" />;
+    if (p.step === 'end') return <FocusHeader onBack={p.backToEvent} label={t`Back to the event`} aria-label={t`Back to the event`} />;
     // Round 6b: outside the room they use the shell's standard Back (top bar), back to the thank-you.
-    if (toEnd) return <FocusHeader onBack={p.toEnd} label="Back" aria-label="Back" />;
+    if (toEnd) return <FocusHeader onBack={p.toEnd} label={t`Back`} aria-label={t`Back`} />;
   }
   const row = (
     <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-2" data-testid="step-header">
       {!(p.embedded && p.firstQuestion) && <button
         type="button"
         onClick={toEnd ? p.toEnd : p.onBack}
-        aria-label="Back"
+        aria-label={t`Back`}
         data-testid="header-back"
         className="flex-shrink-0 -ml-1 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-gray-100 transition-colors"
       >
@@ -79,15 +83,16 @@ export function CloseHeader(p: CloseHeaderProps) {
 }
 
 function CloseHeaderTitle({ step, joinContext, title, progress }: Pick<CloseHeaderProps, 'step' | 'joinContext' | 'title' | 'progress'>) {
+  useLanguage();
   if (step === 'welcome') return <span className="min-w-0 flex-1" />;
   if (step === 'intro' || step === 'join') {
     return joinContext ? (
       <div className="min-w-0 flex-1" data-testid="join-context">
-        <p className="text-sm font-semibold leading-snug text-foreground" data-testid="step-name">Joining {joinContext}</p>
-        <p className="text-xs text-muted-foreground">Part 2 of 2 · Group terms</p>
+        <p className="text-sm font-semibold leading-snug text-foreground" data-testid="step-name"><Trans>Joining {joinContext}</Trans></p>
+        <p className="text-xs text-muted-foreground"><Trans>Part 2 of 2 · Group terms</Trans></p>
       </div>
     ) : (
-      <p className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground" data-testid="step-name">{step === 'join' ? 'Group terms' : 'Feedback'}</p>
+      <p className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground" data-testid="step-name">{step === 'join' ? t`Group terms` : t`Feedback`}</p>
     );
   }
   return (
@@ -97,7 +102,7 @@ function CloseHeaderTitle({ step, joinContext, title, progress }: Pick<CloseHead
         currentChapter={progress.chapter}
         totalChapters={progress.total}
         fraction={progress.fraction}
-        label={`Step ${progress.chapter + 1} of ${progress.total}`}
+        label={t`Step ${progress.chapter + 1} of ${progress.total}`}
       />
     </div>
   );

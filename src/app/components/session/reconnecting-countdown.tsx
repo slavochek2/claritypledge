@@ -4,6 +4,9 @@
  * Gives the partner up to 120s to return (refresh, network blip, app switch)
  * before the session is considered ended.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { plural, t } from '@lingui/core/macro';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Loader2, WifiOff, Check, Copy } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -35,6 +38,7 @@ export function ReconnectingCountdown({
   onExpired,
   sessionCode,
 }: ReconnectingCountdownProps) {
+  useLanguage();
   const [secondsRemaining, setSecondsRemaining] = useState(() => {
     const elapsed = Math.floor((Date.now() - startTime.getTime()) / 1000);
     return Math.max(0, gracePeriodSeconds - elapsed);
@@ -95,7 +99,7 @@ export function ReconnectingCountdown({
 
   useEffect(() => {
     if (expired) {
-      setSrAnnouncement(`Session timed out. ${partnerName} did not return.`);
+      setSrAnnouncement(t`Session timed out. ${partnerName} did not return.`);
       return;
     }
     // Announce at every 30-second boundary
@@ -103,7 +107,10 @@ export function ReconnectingCountdown({
     const lastBucket = Math.floor(lastAnnouncedRef.current / 30);
     if (currentBucket !== lastBucket && secondsRemaining > 0) {
       setSrAnnouncement(
-        `${minutes} minute${minutes !== 1 ? 's' : ''} and ${seconds} seconds remaining for ${partnerName} to reconnect.`
+        plural(minutes, {
+          one: `# minute and ${seconds} seconds remaining for ${partnerName} to reconnect.`,
+          other: `# minutes and ${seconds} seconds remaining for ${partnerName} to reconnect.`,
+        })
       );
     }
     lastAnnouncedRef.current = secondsRemaining;
@@ -113,13 +120,13 @@ export function ReconnectingCountdown({
     return (
       <div className="rounded-lg bg-muted/50 p-4 text-center space-y-3" role="status">
         <p className="text-muted-foreground">
-          Session timed out. Your partner may have lost connection.
+          <Trans>Session timed out. Your partner may have lost connection.</Trans>
         </p>
         <Link
           to="/live"
           className="inline-flex items-center text-sm text-blue-600 hover:text-blue-700 underline"
         >
-          View Session Summary
+          <Trans>View Session Summary</Trans>
         </Link>
         {/* SR announcement */}
         <span className="sr-only" aria-live="assertive">{srAnnouncement}</span>
@@ -131,7 +138,7 @@ export function ReconnectingCountdown({
     <div
       className="rounded-lg bg-muted/50 p-4 space-y-2"
       role="timer"
-      aria-label="Time remaining for partner to reconnect"
+      aria-label={t`Time remaining for partner to reconnect`}
     >
       {/* Main line: spinner + message + countdown */}
       <div className="flex items-center gap-2 text-foreground">
@@ -141,23 +148,23 @@ export function ReconnectingCountdown({
           <Loader2 className="w-4 h-4 text-muted-foreground flex-shrink-0 animate-spin" />
         )}
         <span>
-          Waiting for {partnerName} to return...
+          <Trans>Waiting for {partnerName} to return...</Trans>
         </span>
         <span className={`font-tabular-nums ml-auto ${countdownColor}`}>
-          {timeDisplay} remaining
+          <Trans>{timeDisplay} remaining</Trans>
         </span>
       </div>
 
       {/* Reassurance line */}
       <p className="text-muted-foreground text-sm pl-6">
-        They may be refreshing or switching apps. You can keep reviewing your notes.
+        <Trans>They may be refreshing or switching apps. You can keep reviewing your notes.</Trans>
       </p>
 
       {/* Rejoin link + QR so the remaining user can help their partner return */}
       {sessionCode && (
         <div className="mt-4 pt-4 border-t border-border/50 space-y-3">
           <p className="text-sm text-muted-foreground text-center">
-            Help them rejoin — share this link:
+            <Trans>Help them rejoin — share this link:</Trans>
           </p>
 
           {/* Link row with copy */}
@@ -170,7 +177,7 @@ export function ReconnectingCountdown({
               className="flex-shrink-0 inline-flex items-center gap-1 px-2 py-1 text-xs rounded bg-blue-500 hover:bg-blue-700 text-white transition-colors"
             >
               {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-              {copied ? 'Copied!' : 'Copy'}
+              {copied ? t`Copied!` : t`Copy`}
             </button>
           </div>
 

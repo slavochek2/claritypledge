@@ -5,6 +5,10 @@
  * The typed text lives in canvas-point-edit-store, so a run starting, a re-read that replaces the point, or the panel opening never loses it. A refusal keeps the
  * text and says why. Empty text is stopped here with a sentence, not a dead button.
  */
+import { isSameLine } from '@/i18n/copy';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Info } from 'lucide-react';
 import { toast } from 'sonner';
@@ -19,6 +23,9 @@ import { requestFocus } from './canvas-focus-request';
 import {
   cardEditTestId, claimPanelBox, closePointEdit, getPointEdits, patchPointEdit, pointEditKey, rekeyPointEdit, shownPoints, usePanelBoxes, usePointEdits, type PointEditEntry,
 } from './canvas-point-edit-store';
+import {
+  EMPTY_POINT_TEXT, BUSY_POINT_TEXT, RUN_GOING_TEXT, STALE_POINT_TEXT, FAILED_POINT_TEXT, GONE_POINT_TEXT,
+} from './canvas-point-edit-copy';
 
 /**
  * The draft the page shows, the revision it last read (a save passes it back; stale_view when the draft moved on), and whether the agent is working on it.
@@ -32,15 +39,8 @@ export interface PointEditConfig {
   /** Round 2: a pending page (a Clone, no draft yet) has no draft: its first write makes it through this (canvas-hand-draft). */
   ensure?: EnsureDraft;
 }
-// [FOUNDER COPY: approved] every sentence below is shown to the owner; the founder agreed this wording in the P1614 review ("Your mirror agent").
-export const EMPTY_POINT_TEXT = 'A point needs some words.';
-export const BUSY_POINT_TEXT = 'Your mirror agent is updating this canvas. Save again when it finishes.';
-export const RUN_GOING_TEXT = 'Your mirror agent is updating this canvas. Save is back when it finishes.';
-export const STALE_POINT_TEXT = 'This draft changed while you were editing. Save again to apply your text.';
-export const FAILED_POINT_TEXT = 'Could not save this point. Try again.';
-export const GONE_POINT_TEXT = 'This point changed while you were typing. Your text is kept here to copy.';
 /** Validation and failure read as errors; the rest are states of the canvas and read as a notice. */
-const isError = (problem: string) => problem === EMPTY_POINT_TEXT || problem === FAILED_POINT_TEXT;
+const isError = (problem: string) => isSameLine(problem, EMPTY_POINT_TEXT) || isSameLine(problem, FAILED_POINT_TEXT);
 
 /**
  * The cards of one box, each with its Edit control, plus any open editor whose point is gone. `limit` is how many cards the box shows (the grid's one; the panel
@@ -99,6 +99,7 @@ export function PointEditor({ entry, point, edit, boxIds, onSaved, returnFocusTo
   entry: PointEditEntry; point: PointWithUserPosition | undefined; edit: PointEditConfig; boxIds: string[];
   onSaved?: (newPointId: string) => void; returnFocusTo?: (pointId: string) => string;
 }) {
+  useLanguage();
   const noteId = useId();
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const key = pointEditKey(entry.canvasId, entry.originId);
@@ -149,19 +150,19 @@ export function PointEditor({ entry, point, edit, boxIds, onSaved, returnFocusTo
       {gone && (
         <>
           <Notice id={noteId} testId="canvas-point-editor-notice" text={GONE_POINT_TEXT} />
-          <Button type="button" variant="outline" className="min-h-10 self-end" onClick={() => closePointEdit(key)} data-testid="canvas-point-editor-dismiss">Dismiss</Button>
+          <Button type="button" variant="outline" className="min-h-10 self-end" onClick={() => closePointEdit(key)} data-testid="canvas-point-editor-dismiss"><Trans>Dismiss</Trans></Button>
         </>
       )}
       <Textarea
         ref={areaRef}
         value={entry.text}
-        onChange={e => patchPointEdit(key, { text: e.target.value, watchIds: null, ...(entry.problem === EMPTY_POINT_TEXT ? { problem: null } : {}) })}
+        onChange={e => patchPointEdit(key, { text: e.target.value, watchIds: null, ...(isSameLine(entry.problem, EMPTY_POINT_TEXT) ? { problem: null } : {}) })}
         maxLength={CANVAS_POINT_MAX}
         rows={4}
         autoFocus={!gone}
         // read-only while Save is in flight (nothing typed then can be lost) and when the point is gone (the text can be selected and copied, not saved)
         readOnly={entry.saving || gone}
-        aria-label="Point text"
+        aria-label={t`Point text`}
         aria-describedby={gone || shown ? noteId : undefined}
         // Escape closes the editor, but not while a save is in flight: a save that commits after the editor closed would look like it did nothing.
         onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!entry.saving) close(point?.id); } }}
@@ -173,8 +174,8 @@ export function PointEditor({ entry, point, edit, boxIds, onSaved, returnFocusTo
         : <Notice id={noteId} testId="canvas-point-editor-problem" text={shown} />)}
       {point && (
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button type="button" variant="ghost" className="min-h-10" disabled={entry.saving} onClick={() => close(point.id)} data-testid="canvas-point-editor-cancel">Cancel</Button>
-          <Button type="button" className="min-h-10" disabled={entry.saving || edit.runActive} onClick={() => void save()} aria-busy={entry.saving || undefined} data-testid="canvas-point-editor-save">{entry.saving ? 'Saving' : 'Save'}</Button>
+          <Button type="button" variant="ghost" className="min-h-10" disabled={entry.saving} onClick={() => close(point.id)} data-testid="canvas-point-editor-cancel"><Trans>Cancel</Trans></Button>
+          <Button type="button" className="min-h-10" disabled={entry.saving || edit.runActive} onClick={() => void save()} aria-busy={entry.saving || undefined} data-testid="canvas-point-editor-save">{entry.saving ? t`Saving` : t`Save`}</Button>
         </div>
       )}
     </div>

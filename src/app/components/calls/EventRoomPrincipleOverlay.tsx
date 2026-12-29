@@ -7,6 +7,12 @@
  * UAT round 2: the way back is the call strip (as a minimised call); no status label in a header.
  * UAT round 3: that strip is the call bar's own (timer, Mute, Leave), reused, not a copy.
  */
+import { shownError } from '@/i18n/shown-error';
+import { TranslatedNote } from '@/i18n/translated-note';
+import { useLanguage } from '@/i18n/use-language';
+import { follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
@@ -26,7 +32,7 @@ import { CallReturnBar, CallStrip } from './CallBar';
 import { useFocusTrap } from './use-focus-trap';
 
 const PRINCIPLE_LEVEL: MeetingTermsLevel = 3;
-const PRINCIPLE_TITLE = 'Clarity Meeting Principle';
+let PRINCIPLE_TITLE = follow(() => t`Clarity Meeting Principle`, (words) => { PRINCIPLE_TITLE = words; });
 
 interface Props {
   open: boolean;
@@ -101,6 +107,7 @@ function MoreMembers({ conversationId, roster, setRoster }: {
   roster: EventRoomMember[];
   setRoster: React.Dispatch<React.SetStateAction<EventRoomMember[]>>;
 }) {
+  useLanguage();
   const [lastPageFull, setLastPageFull] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -121,9 +128,9 @@ function MoreMembers({ conversationId, roster, setRoster }: {
   };
   return (
     <div className="space-y-1">
-      {failed && <p role="status" data-testid="principle-roster-more-error" className="text-sm text-muted-foreground">Could not load more people.</p>}
+      {failed && <p role="status" data-testid="principle-roster-more-error" className="text-sm text-muted-foreground"><Trans>Could not load more people.</Trans></p>}
       <Button type="button" variant="outline" size="sm" data-testid="principle-roster-more" disabled={busy} aria-busy={busy || undefined} onClick={() => void loadMore()}>
-        {failed ? 'Try again' : 'Show more'}
+        {failed ? t`Try again` : t`Show more`}
       </Button>
     </div>
   );
@@ -140,8 +147,9 @@ function OverlayBody({
   onClose,
   onSelectChoice,
   onJumpToRequest,
-  optInLabel = 'Opt in',
+  optInLabel = t`Opt in`,
 }: Omit<Props, 'open'>) {
+  useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
   const [returnTo] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
   useFocusTrap(containerRef, returnTo);
@@ -206,7 +214,7 @@ function OverlayBody({
       const ok = await onSelectChoice(optedIn);
       if (!mountedRef.current) return;
       if (!ok) {
-        setError('Could not save your choice. Please try again.');
+        setError(t`Could not save your choice. Please try again.`);
         return;
       }
       // P1772 (founder, 2026-12-04): a choice made, in or out, returns you to the call with a toast saying what happened.
@@ -217,7 +225,7 @@ function OverlayBody({
       onClose();
     } catch (err) {
       if (!mountedRef.current) return;
-      setError(err instanceof Error ? err.message : 'Could not save your choice. Please try again.');
+      setError(shownError(err, t`Could not save your choice. Please try again.`));
     } finally {
       if (mountedRef.current) setSaving(false);
     }
@@ -266,8 +274,8 @@ function OverlayBody({
             <CertificateFrame
               ariaLabel={PRINCIPLE_TITLE}
               title={PRINCIPLE_TITLE}
-              kicker={eventId ? 'Event agreement' : 'Call agreement'}
-              epigraph="We all crave being understood. Let's commit to listen."
+              kicker={eventId ? t`Event agreement` : t`Call agreement`}
+              epigraph={t`We all crave being understood. Let's commit to listen.`}
             >
               <CertificateOathBody sections={sectionsForLevel(PRINCIPLE_LEVEL)} />
             </CertificateFrame>
@@ -277,23 +285,23 @@ function OverlayBody({
             data-testid="in-call-principle-roster"
             className="space-y-5 rounded-xl border border-border bg-card p-5 shadow-sm"
           >
-            <h2 className="text-sm font-semibold text-foreground">Who opted in</h2>
+            <h2 className="text-sm font-semibold text-foreground"><Trans>Who opted in</Trans></h2>
             {loading ? (
               <div className="space-y-2"><Skeleton className="h-5 w-32" /><Skeleton className="h-5 w-24" /></div>
             ) : rosterError && projectedRoster.length === 0 ? (
               <div className="space-y-2" data-testid="principle-roster-error">
-                <p className="text-sm text-muted-foreground">Could not load who opted in.</p>
+                <p className="text-sm text-muted-foreground"><Trans>Could not load who opted in.</Trans></p>
                 <Button type="button" variant="outline" size="sm" onClick={() => void loadRoster(true)}>
-                  Try again
+                  <Trans>Try again</Trans>
                 </Button>
               </div>
             ) : projectedRoster.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No answers recorded yet.</p>
+              <p className="text-sm text-muted-foreground"><Trans>No answers recorded yet.</Trans></p>
             ) : (
               <>
-                <RosterSection title="Opted in" testId="principle-roster-in" members={inMembers} />
-                <RosterSection title="Opted out" testId="principle-roster-out" members={outMembers} />
-                <RosterSection title="Undecided" testId="principle-roster-undecided" members={undecidedMembers} />
+                <RosterSection title={t`Opted in`} testId="principle-roster-in" members={inMembers} />
+                <RosterSection title={t`Opted out`} testId="principle-roster-out" members={outMembers} />
+                <RosterSection title={t`Undecided`} testId="principle-roster-undecided" members={undecidedMembers} />
                 {chatConversationId && <MoreMembers conversationId={chatConversationId} roster={roster} setRoster={setRoster} />}
               </>
             )}
@@ -317,7 +325,7 @@ function OverlayBody({
               size="lg"
               className={cn(PRIMARY_BUTTON_CLASS, 'min-h-12 flex-1')}
             >
-              {saving && !selfOptedIn ? 'Saving…' : selfOptedIn ? 'Opted in ✓' : optInLabel}
+              {saving && !selfOptedIn ? t`Saving…` : selfOptedIn ? t`Opted in ✓` : optInLabel}
             </Button>
             <Button
               type="button"
@@ -328,9 +336,10 @@ function OverlayBody({
               size="lg"
               className="min-h-12 flex-1"
             >
-              {saving && selfOptedIn ? 'Saving…' : 'Opt out'}
+              {saving && selfOptedIn ? t`Saving…` : t`Opt out`}
             </Button>
           </div>
+          <TranslatedNote />
         </div>
       </footer>
     </div>

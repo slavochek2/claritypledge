@@ -4,6 +4,7 @@
  * person did not choose, and the per-person state every session end must clear (P1369, P1421,
  * P1545, P1515). Module-level: none of it reads provider state beyond what the caller passes.
  */
+import { forgetTranslations } from '@/app/data/kept-translations';
 import { analytics } from '@/lib/mixpanel';
 import { clearOfflineReadCache } from '@/lib/offline-read-cache';
 import { clearLinkTokens, clearLinkTokensExceptThisLoad } from '@/lib/canvas-link-token';
@@ -79,6 +80,8 @@ export function clearSessionScopedState(keepThisLoadsLinkToken: boolean): void {
   clearAllNavVerifiedHints();
   // P1545: the chat artifact cards' answers, judged for the person who just left.
   clearArtifactAttachmentCache();
+  // P1945: translations of letters, messages and private stories this device kept for them.
+  forgetTranslations();
   // P1515: the canvas link tokens held in this tab (expiry, a sign-out in another tab and
   // revocation never go through api.signOut, and must not leave them for the next person).
   if (keepThisLoadsLinkToken) clearLinkTokensExceptThisLoad();

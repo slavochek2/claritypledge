@@ -6,6 +6,10 @@
  * round's end-of-round bell is the shared one. Readable from a distance.
  * Every sentence is a draft: [FOUNDER DECISION: copy].
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { type CSSProperties } from 'react';
 import { roundTiming } from '@/lib/round-clock';
 import { Bell, BellOff } from 'lucide-react';
@@ -25,7 +29,7 @@ const MASTERMIND_HEADER = 190;
 
 /** screenLayout counts 2.1 type-heights per seat; a role word under the name makes it about 2.7. */
 /** The small lowercase role word under each name. */
-const SEAT_ROLE_WORD: Record<Seat['role'], string> = { first: 'Clarity Canvas owner', second: 'peer', observer: 'observer' };
+const SEAT_ROLE_WORD: Record<Seat['role'], string> = copyOf(() => ({ first: t`Clarity Canvas owner`, second: t`peer`, observer: t`observer` }));
 
 const SEAT_HEIGHT_WITH_ROLE = 2.7 / 2.1;
 
@@ -39,6 +43,7 @@ export function MastermindScreen({ round, rounds, seats, byId, room, ended, reco
   /** Who is transcribing, from the host state the screen already reads (a mic shows while it is on). */
   recordingOf?: (memberId: string) => RecordingState;
 }) {
+  useLanguage();
   const clock = useClock(round, seats);
   const hasObserver = seats.some(s => s.role === 'observer');
   const timing = round ? roundTiming(round) : null;
@@ -76,7 +81,7 @@ export function MastermindScreen({ round, rounds, seats, byId, room, ended, reco
         onClick={bell.toggle}
         className="absolute right-2 top-2 inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground hover:bg-muted print:hidden"
         aria-pressed={bell.on}
-        aria-label={bell.on ? 'Sound on — tap to mute' : 'Sound off — tap for the bell'}
+        aria-label={bell.on ? t`Sound on — tap to mute` : t`Sound off — tap for the bell`}
         data-testid="screen-bell"
       >
         {bell.on ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
@@ -107,7 +112,7 @@ export function MastermindScreen({ round, rounds, seats, byId, room, ended, reco
                 style={{ fontSize: layout.fontPx, padding: '0.7em 0.8em' }}
                 data-testid="screen-table"
               >
-                <p className="text-[1.1em] font-semibold leading-tight">Table {table.no}</p>
+                <p className="text-[1.1em] font-semibold leading-tight"><Trans>Table {table.no}</Trans></p>
                 <ul className="mt-[0.5em] space-y-[0.45em]">
                   {tableSeats(table).map(s => {
                     const m = byId.get(s.id);
@@ -121,7 +126,7 @@ export function MastermindScreen({ round, rounds, seats, byId, room, ended, reco
                             <span className="flex items-center gap-2 font-medium" style={{ fontSize: '1.75rem' }}>
                               <span className="min-w-0 truncate">{crowded ? shortName(m?.displayName ?? '—') : m?.displayName ?? '—'}</span>
                               {recordingOf && recordingOf(s.id) !== 'off' && (
-                                <WaveBars className="h-[0.7em] shrink-0 text-muted-foreground" aria-label="Transcribing" data-testid="screen-seat-mic" />
+                                <WaveBars className="h-[0.7em] shrink-0 text-muted-foreground" aria-label={t`Transcribing`} data-testid="screen-seat-mic" />
                               )}
                             </span>
                             <span className="block text-foreground/70" style={{ fontSize: '1.25rem' }} data-testid="screen-seat-role">{SEAT_ROLE_WORD[s.role]}</span>
@@ -138,9 +143,9 @@ export function MastermindScreen({ round, rounds, seats, byId, room, ended, reco
       ) : (
         <div className="grid min-h-[80vh] place-items-center text-center">
           <div>
-            <h1 className="text-5xl font-semibold sm:text-7xl">{ended ? 'Evening ended' : `${nextDiscussionRoundLabel(rounds, false)} starts soon`}</h1>
+            <h1 className="text-5xl font-semibold sm:text-7xl">{ended ? t`Evening ended` : t`${nextDiscussionRoundLabel(rounds, false)} starts soon`}</h1>
             {!ended && room.length > 0 && (
-              <ul className="mx-auto mt-10 flex max-w-5xl flex-wrap justify-center gap-4" aria-label="In the room">
+              <ul className="mx-auto mt-10 flex max-w-5xl flex-wrap justify-center gap-4" aria-label={t`In the room`}>
                 {room.map(m => (
                   <li key={m.id} className="flex w-24 flex-col items-center gap-2">
                     <Avatar member={m} className="!h-16 !w-16 !text-xl" />

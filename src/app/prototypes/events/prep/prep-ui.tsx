@@ -4,6 +4,8 @@
  * standalone one (/prepare, P1402): pinned step actions, the clip + transcript, the step title.
  * Moved out of EventPrepPage.tsx unchanged so both pages render the same thing.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { forwardRef, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { FixedBottomBar } from '@/app/components/shared/fixed-bottom-bar';
@@ -129,9 +131,10 @@ function withBold(text: string) {
 }
 
 export function Transcript({ clip }: { clip: ClipKey }) {
+  useLanguage();
   const id = `transcript-${clip}`;
   return (
-    <section data-testid={id} aria-label="The video in writing" className="mt-4 space-y-3">
+    <section data-testid={id} aria-label={t`The video in writing`} className="mt-4 space-y-3">
       <div className="max-w-prose space-y-3 text-base leading-relaxed text-foreground">
         {TRANSCRIPTS[clip].map((block, i) =>
           typeof block === 'string' ? (
@@ -155,6 +158,7 @@ export function Transcript({ clip }: { clip: ClipKey }) {
 export interface ClipMedia { id: string; src: string; poster: string; posterAlt: string; playLabel: string; seconds: number }
 
 export function Clip({ clip, media, pulse = false, onPlay, onError, playRequest = 0, paused = false }: { clip?: ClipKey; media?: ClipMedia; pulse?: boolean; onPlay?: () => void; onError?: () => void; playRequest?: number; paused?: boolean }) {
+  useLanguage();
   const ref = useRef<HTMLDivElement>(null);
   // The bar's "Play the video" bumps playRequest; the poster's own button starts it.
   useEffect(() => {
@@ -189,7 +193,7 @@ export function Clip({ clip, media, pulse = false, onPlay, onError, playRequest 
 
 export interface StatementsCount { answered: number; total: number }
 
-const answerHintText = (total: number) => `Set your position on all ${total} points to continue.`;
+const answerHintText = (total: number) => t`Set your position on all ${total} points to continue.`;
 
 /**
  * Founder UAT (2026-10-04): a statements list is long on every screen, so its progress ("3 of 7
@@ -212,6 +216,7 @@ export const StatementsActions = forwardRef<HTMLDivElement, {
    *  the list's own re-reads, so "not all answered" could be stale. */
   onRecheck?: () => void;
 }>(function StatementsActions({ count, loaded, firstUnansweredId, onContinue, onSkip, hideSkip, onRecheck }, ref) {
+  useLanguage();
   const [answerHint, setAnswerHint] = useState(false);
   // total > 0: a failed read arrives as an empty list, and 0 of 0 must never count as finished (P1549).
   const allSet = loaded && count.total > 0 && count.answered >= count.total;
@@ -229,7 +234,7 @@ export const StatementsActions = forwardRef<HTMLDivElement, {
             totalChapters={1}
             stepCount={Math.max(count.total, 1)}
             committedSteps={count.answered}
-            label={`${count.answered} of ${count.total} answered`}
+            label={t`${count.answered} of ${count.total} answered`}
             tone="subtle"
           />
         </div>
@@ -239,7 +244,7 @@ export const StatementsActions = forwardRef<HTMLDivElement, {
           it, so more people answer. Not `disabled`: a disabled button cannot explain itself. */}
       <div className="w-full max-w-sm" title={allSet ? undefined : answerHintText(count.total)}>
         <LetterPrimaryCta
-          label="Continue"
+          label={t`Continue`}
           onClick={() => {
             if (allSet) return onContinue();
             onRecheck?.();
@@ -258,7 +263,7 @@ export const StatementsActions = forwardRef<HTMLDivElement, {
           {answerHintText(count.total)}
         </p>
       )}
-      {!allSet && !hideSkip && <LetterPrimaryCta label="Skip and proceed" onClick={onSkip} variant="secondary" />}
+      {!allSet && !hideSkip && <LetterPrimaryCta label={t`Skip and proceed`} onClick={onSkip} variant="secondary" />}
     </StepActions>
   );
 });

@@ -3,6 +3,7 @@
  * @description P117: Real Supabase stories service implementation
  */
 
+import { t } from '@lingui/core/macro';
 import { normalizeVideoQuotes } from '@/lib/video';
 import * as Sentry from '@sentry/react';
 import type { StoriesService } from './stories-service.interface';
@@ -103,7 +104,7 @@ export function mapStoryFromDb(row: DbStoryWithAuthor): StoryWithAuthor {
     videoUrl: row.video_url ?? undefined,
     videoQuotes: normalizeVideoQuotes(row.video_quotes),
     // Author info from joined profile
-    authorName: row.author?.name ?? 'Unknown',
+    authorName: row.author?.name ?? t`Unknown`,
     authorSlug: row.author?.slug ?? '',
     authorRole: row.author?.role ?? undefined,
     authorAvatarColor: row.author?.avatar_color ?? '#3B82F6',

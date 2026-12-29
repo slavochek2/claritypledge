@@ -27,35 +27,37 @@
  * (yourRight / myPromise / exception) are read from this registry.
  */
 
+import { copyOf } from "@/i18n/copy";
+import { t } from "@lingui/core/macro";
 import { VERIFIED_UNDERSTANDING_OATH } from "./verified-understanding-oath";
 
-export const AGREEMENT_VERSIONS = {
+export const AGREEMENT_VERSIONS = copyOf(() => ({
   legacy: {
-    title: "Clarity Partner Agreement",
-    subtitle: "A mutual commitment to clarity",
+    title: t`Clarity Partner Agreement`,
+    subtitle: t`A mutual commitment to clarity`,
     commitmentIntro: (creatorName: string, partnerName: string) =>
-      `We, ${creatorName} and ${partnerName}, agree to:`,
+      t`We, ${creatorName} and ${partnerName}, agree to:`,
     yourRight: {
-      heading: "YOUR RIGHT",
-      text: "When we speak, if either of us needs to know the other truly understood them, we can ask to have it mirrored back.",
+      heading: t`YOUR RIGHT`,
+      text: t`When we speak, if either of us needs to know the other truly understood them, we can ask to have it mirrored back.`,
       boldPhrases: [],
     },
     myPromise: {
-      heading: "OUR PROMISE",
-      text: "We will explain back what we think the other meant—withholding judgment or criticism—so they can confirm or correct us. We won’t pretend to understand if we don’t.",
+      heading: t`OUR PROMISE`,
+      text: t`We will explain back what we think the other meant—withholding judgment or criticism—so they can confirm or correct us. We won’t pretend to understand if we don’t.`,
       boldPhrases: [],
     },
     exception: {
-      heading: "THE EXCEPTION",
-      text: "If either of us can’t keep this promise in the moment, we’ll explain why.",
+      heading: t`THE EXCEPTION`,
+      text: t`If either of us can’t keep this promise in the moment, we’ll explain why.`,
       boldPhrases: [],
     },
   },
   4: {
-    title: "Clarity Partner Agreement",
-    subtitle: "A mutual commitment to clarity",
+    title: t`Clarity Partner Agreement`,
+    subtitle: t`A mutual commitment to clarity`,
     commitmentIntro: (creatorName: string, partnerName: string) =>
-      `We, ${creatorName} and ${partnerName}, agree to:`,
+      t`We, ${creatorName} and ${partnerName}, agree to:`,
     // Oath body is the shared, versioned constant (also used by the pledge).
     // Editing VERIFIED_UNDERSTANDING_OATH[4] updates both surfaces at once.
     yourRight: VERIFIED_UNDERSTANDING_OATH[4].yourRight,
@@ -63,16 +65,16 @@ export const AGREEMENT_VERSIONS = {
     exception: VERIFIED_UNDERSTANDING_OATH[4].exception,
   },
   5: {
-    title: "Clarity Partner Agreement",
-    subtitle: "A mutual commitment to clarity",
+    title: t`Clarity Partner Agreement`,
+    subtitle: t`A mutual commitment to clarity`,
     commitmentIntro: (creatorName: string, partnerName: string) =>
-      `We, ${creatorName} and ${partnerName}, agree to:`,
+      t`We, ${creatorName} and ${partnerName}, agree to:`,
     // P928: "intention" → "intended meaning". Shared constant — pledge + agreement converge.
     yourRight: VERIFIED_UNDERSTANDING_OATH[5].yourRight,
     myPromise: VERIFIED_UNDERSTANDING_OATH[5].myPromise,
     exception: VERIFIED_UNDERSTANDING_OATH[5].exception,
   },
-} as const;
+} as const));
 
 export type AgreementVersion = keyof typeof AGREEMENT_VERSIONS;
 

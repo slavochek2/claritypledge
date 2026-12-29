@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Video, ShieldOff, Sparkles } from 'lucide-react';
@@ -34,6 +37,7 @@ export function StartClaritySessionButton({
   senderName,
   deliveryId,
 }: StartClaritySessionButtonProps) {
+  useLanguage();
   const midLetterMode = !!deliveryId;
   const navigate = useNavigate();
   const { activeSessionCode, clearActiveSession } = useLiveSession();
@@ -115,12 +119,12 @@ export function StartClaritySessionButton({
     return (
       <Button
         disabled
-        title="Invite already pending"
-        aria-label="Invite already pending"
+        title={t`Invite already pending`}
+        aria-label={t`Invite already pending`}
         className="w-full"
       >
         <Video className="mr-2 h-4 w-4" />
-        Start Clarity Live now
+        <Trans>Start Clarity Live now</Trans>
       </Button>
     );
   }
@@ -137,10 +141,10 @@ export function StartClaritySessionButton({
             data-testid="return-to-session-btn"
           >
             <Video className="w-4 h-4" />
-            Return to Session
+            <Trans>Return to Session</Trans>
           </Button>
           <span className="text-xs text-muted-foreground">
-            Use the top banner to end this session
+            <Trans>Use the top banner to end this session</Trans>
           </span>
         </div>
       );
@@ -154,18 +158,18 @@ export function StartClaritySessionButton({
           data-testid="return-to-session-btn"
         >
           <Video className="w-4 h-4" />
-          Return to Session
+          <Trans>Return to Session</Trans>
         </Button>
         <Button
           variant="ghost"
           size="sm"
           onClick={() => void handleEnd()}
           disabled={isEnding}
-          aria-label={isEnding ? 'Ending session…' : 'End this session'}
+          aria-label={isEnding ? t`Ending session…` : t`End this session`}
           className="text-destructive hover:text-destructive hover:bg-destructive/10 h-8 px-3"
           data-testid="end-session-btn"
         >
-          {isEnding ? 'Ending…' : 'End Session'}
+          {isEnding ? t`Ending…` : t`End Session`}
         </Button>
       </div>
     );
@@ -182,12 +186,12 @@ export function StartClaritySessionButton({
         {isPrivate ? (
           <>
             <ShieldOff className="w-4 h-4" />
-            <span>Private session (no AI insights)</span>
+            <span><Trans>Private session (no AI insights)</Trans></span>
           </>
         ) : (
           <>
             <Sparkles className="w-4 h-4 text-blue-500" />
-            <span className="text-blue-600">Session transcribed for AI insights</span>
+            <span className="text-blue-600"><Trans>Session transcribed for AI insights</Trans></span>
           </>
         )}
       </button>
@@ -198,7 +202,7 @@ export function StartClaritySessionButton({
         data-testid="start-clarity-session-btn"
       >
         <Video className="w-4 h-4" />
-        {midLetterMode ? 'Start Clarity Live now' : 'Start a clarity session'}
+        {midLetterMode ? t`Start Clarity Live now` : t`Start a clarity session`}
       </Button>
     </div>
   );

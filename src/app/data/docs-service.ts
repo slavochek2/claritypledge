@@ -4,6 +4,7 @@
  * No mock service needed; docs are a new feature with no legacy mock layer.
  */
 
+import { t } from '@lingui/core/macro';
 import { normalizeVideoQuotes } from '@/lib/video';
 import * as Sentry from '@sentry/react';
 import type { DocsService } from './docs-service.interface';
@@ -106,7 +107,7 @@ function mapStoryWithAuthorFromDb(row: DbStoryWithAuthor): StoryWithAuthor {
     tags: [...(row.tags || []), ...((row as { system_tags?: string[] }).system_tags || [])],
     systemTags: (row as { system_tags?: string[] }).system_tags || [],
     bannerUrl: row.banner_url ?? undefined,
-    authorName: row.author?.name ?? 'Unknown',
+    authorName: row.author?.name ?? t`Unknown`,
     authorSlug: row.author?.slug ?? '',
     authorRole: row.author?.role ?? undefined,
     authorAvatarColor: row.author?.avatar_color ?? '#3B82F6',

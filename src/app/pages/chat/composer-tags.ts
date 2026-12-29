@@ -8,7 +8,7 @@
  * reads it), and the distinct boxes, which the server checks against its own list. A damaged token (a mark or a letter of the label gone) is plain text and
  * names no box.
  */
-import { CANVAS_BOXES } from '@/lib/canvas-boxes';
+import { CANVAS_BOXES, type CanvasBoxTag } from '@/lib/canvas-boxes';
 
 export const TAG_MARK = '⁣';
 /** P1621 round 2: a mention of one POINT is the box token followed by the point's exact words between two of these marks (U+2064, invisible). A "key" is the box tag, or `tag + POINT_MARK + words`. */
@@ -16,8 +16,25 @@ export const POINT_MARK = '⁤';
 /** The composer's own cap (Composer's maxLength): a tag that would pass it is refused. */
 export const COMPOSER_MAX = 4000;
 
-const TITLES = new Map<string, string>(CANVAS_BOXES.map(b => [b.tag, b.title]));
-const TAG_BY_TITLE = new Map<string, string>(CANVAS_BOXES.map(b => [b.title, b.tag]));
+/**
+ * The box titles as they are STORED in a message and read by the model and the mirror's replies: English in every language.
+ * What a person reads on screen is `boxLabel` (the translated title from CANVAS_BOXES).
+ */
+const STORED_BOX_TITLES: Record<CanvasBoxTag, string> = {
+  'canvas:segments': 'Customer Segments', // i18n-ignore: stored value
+  'canvas:problem': 'Problem', // i18n-ignore: stored value
+  'canvas:solution': 'Solution', // i18n-ignore: stored value
+  'canvas:channels': 'Go-to-market strategy', // i18n-ignore: stored value
+  'canvas:revenue': 'Offers & Pricing', // i18n-ignore: stored value
+  'canvas:metrics': 'My next milestone', // i18n-ignore: stored value
+  'canvas:love': 'Guiding values', // i18n-ignore: stored value
+  'canvas:good-at': 'My current biggest challenge', // i18n-ignore: stored value
+  'canvas:world-needs': "Hypotheses I've falsified", // i18n-ignore: stored value
+};
+const TITLES = new Map<string, string>(Object.entries(STORED_BOX_TITLES));
+export const TAG_BY_TITLE: ReadonlyMap<string, string> = new Map(Object.entries(STORED_BOX_TITLES).map(([tag, title]) => [title, tag]));
+/** The box title a person reads, in the current language; an unknown tag shows as it is. */
+export const boxLabel = (tag: string): string => CANVAS_BOXES.find(b => b.tag === tag)?.title ?? tag;
 const TOKEN = new RegExp(`${TAG_MARK}\\[([^\\]${TAG_MARK}]*)\\]${TAG_MARK}(?:${POINT_MARK}([^${POINT_MARK}${TAG_MARK}]*)${POINT_MARK})?`, 'g');
 
 /** The point words as stored inside a token: the two delimiter marks and `%` are escaped (`%25`, `%E2`, `%E3`), everything else, whitespace and quotes included, is the owner's text untouched. */
@@ -45,7 +62,7 @@ function tokens(value: string): Tok[] {
 }
 
 /** The box title a key is shown with (the pill's label). */
-export const tagTitle = (key: string): string => TITLES.get(keyBox(key)) ?? keyBox(key);
+export const tagTitle = (key: string): string => boxLabel(keyBox(key));
 
 /**
  * The stored value as pills and words: the distinct boxes its tokens name (first appearance first) and the rest of the text, tokens taken out wherever they sit (an older

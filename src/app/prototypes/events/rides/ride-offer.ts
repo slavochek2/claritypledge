@@ -4,6 +4,8 @@
  * offer a person's answers call for, and the text it starts them with. The server applies the same rules in
  * post_ride_offer (supabase/migrations/20261214161046_p1811_rides_in_the_hike_chat.sql).
  */
+import { copyOf, follow } from '@/i18n/copy';
+import { plural, t } from '@lingui/core/macro';
 import { hikeAsksOf, type HikeHelp, type HikeTransport } from '@/app/data/hike-answer-model';
 import { recipeForEvent } from '../series-recipes';
 
@@ -26,56 +28,56 @@ export function rideOfferKind(a: { transport: HikeTransport | null; freeSeats: n
 export const isDriver = (kind: RideOfferKind): boolean => kind === 'car' || kind === 'motorbike';
 
 /** Founder decision: the card's words. Drivers offer seats; everyone else finds a ride. */
-export const RIDE_OFFER_TITLE: Record<RideOfferKind, string> = {
-  car: 'Offer your free seats',
-  motorbike: 'Offer your free seats',
-  need_ride: 'Find a ride',
-  transport_lead: 'Find a ride',
-};
+export const RIDE_OFFER_TITLE: Record<RideOfferKind, string> = copyOf(() => ({
+  car: t`Offer your free seats`,
+  motorbike: t`Offer your free seats`,
+  need_ride: t`Find a ride`,
+  transport_lead: t`Find a ride`,
+}));
 /** The question above the text box; it stays in view while the person writes. */
-export const RIDE_QUESTION: Record<RideOfferKind, string> = {
-  car: 'Where do you leave from, and when?',
-  motorbike: 'Where do you leave from, and when?',
-  need_ride: 'Where can you be picked up, and when?',
-  transport_lead: 'Where can you be picked up, and when?',
-};
+export const RIDE_QUESTION: Record<RideOfferKind, string> = copyOf(() => ({
+  car: t`Where do you leave from, and when?`,
+  motorbike: t`Where do you leave from, and when?`,
+  need_ride: t`Where can you be picked up, and when?`,
+  transport_lead: t`Where can you be picked up, and when?`,
+}));
 /** P1855 (founder, 2026-12-16): the button says what it does, for drivers and riders alike. */
-export const RIDE_POST_CTA = 'Post in event chat';
+export let RIDE_POST_CTA = follow(() => t`Post in event chat`, (words) => { RIDE_POST_CTA = words; });
 
 const seatsLine = (kind: RideOfferKind, seats: number): string => {
-  if (kind === 'car') return `I'm driving and have ${seats} free seat${seats === 1 ? '' : 's'}.`;
-  if (kind === 'motorbike') return `I'm going by motorbike and can take ${seats} passenger${seats === 1 ? '' : 's'}.`;
-  return kind === 'transport_lead' ? "I need a ride too, and I'm the transport lead for this hike. If you need a ride, reply here." : 'I need a ride.';
+  if (kind === 'car') return plural(seats, { one: "I'm driving and have # free seat.", other: "I'm driving and have # free seats." });
+  if (kind === 'motorbike') return plural(seats, { one: "I'm going by motorbike and can take # passenger.", other: "I'm going by motorbike and can take # passengers." });
+  return kind === 'transport_lead' ? t`I need a ride too, and I'm the transport lead for this hike. If you need a ride, reply here.` : t`I need a ride.`;
 };
 
 /** What the text box starts with: the one fact the form already knows. The person changes it or adds to it as they like, and
  *  exactly what is in the box is posted (P1855, founder, 2026-12-16: never put words in their mouth). */
 export const rideDraft = (kind: RideOfferKind, seats: number): string => `${seatsLine(kind, seats)} `;
 
-export const RIDE_NOT_NOW = 'Not now';
-export const RIDE_POST_FAILED = 'Could not post. Your text is still here, please try again.';
-export const RIDE_TEXT_EMPTY = 'Write where and when first.';
-export const RIDE_DISMISS_FAILED = 'Could not save. Please try again.';
+export let RIDE_NOT_NOW = follow(() => t`Not now`, (words) => { RIDE_NOT_NOW = words; });
+export let RIDE_POST_FAILED = follow(() => t`Could not post. Your text is still here, please try again.`, (words) => { RIDE_POST_FAILED = words; });
+export let RIDE_TEXT_EMPTY = follow(() => t`Write where and when first.`, (words) => { RIDE_TEXT_EMPTY = words; });
+export let RIDE_DISMISS_FAILED = follow(() => t`Could not save. Please try again.`, (words) => { RIDE_DISMISS_FAILED = words; });
 
 /** The line under the WhatsApp link on an event with rides. "event chat" is the link to it. */
-export const RIDES_GROUP_LINE = {
-  before: 'Last-minute news on the day. Rides: in the ',
+export const RIDES_GROUP_LINE = copyOf(() => ({
+  before: t`Last-minute news on the day. Rides: in the `,
   /** No WhatsApp link on screen: only the half that is still true. */
-  beforeAlone: 'Rides: in the ',
-  link: 'event chat',
+  beforeAlone: t`Rides: in the `,
+  link: t`event chat`,
   after: '.',
-} as const;
-export const RIDES_CHAT_FAILED = 'Could not open the event chat. Please try again.';
+} as const));
+export let RIDES_CHAT_FAILED = follow(() => t`Could not open the event chat. Please try again.`, (words) => { RIDES_CHAT_FAILED = words; });
 /** Before registering: the founder's locked line, with its second half replaced by the line above. */
-export const RIDES_LOCKED_LINE =
-  "Register and you'll get an invitation to our private WhatsApp group, right here. Announcements, photos, and last-minute messages on the day. Rides are arranged in the event chat.";
+export let RIDES_LOCKED_LINE =
+  follow(() => t`Register and you'll get an invitation to our private WhatsApp group, right here. Announcements, photos, and last-minute messages on the day. Rides are arranged in the event chat.`, (words) => { RIDES_LOCKED_LINE = words; });
 
 /** P1855: on the confirmation, where a posted ride card was. "event chat" is the link to it. */
-export const RIDE_POSTED = { before: 'Posted in the ', link: 'event chat' } as const;
+export const RIDE_POSTED = copyOf(() => ({ before: t`Posted in the `, link: t`event chat` } as const));
 
 /** P1855 (founder, 2026-12-16): the registration form's lines, for the person who needs a ride and for a driver with free seats. */
-export const RIDE_FORM_NEED_LINE = 'After you register, you can post in the event chat that you need a ride.';
-export const RIDE_FORM_SEATS_LINE = 'After you register, you can post your free seats in the event chat.';
+export let RIDE_FORM_NEED_LINE = follow(() => t`After you register, you can post in the event chat that you need a ride.`, (words) => { RIDE_FORM_NEED_LINE = words; });
+export let RIDE_FORM_SEATS_LINE = follow(() => t`After you register, you can post your free seats in the event chat.`, (words) => { RIDE_FORM_SEATS_LINE = words; });
 
 /** The action block's words (every event has an event chat). */
-export const EVENT_CHAT_LABEL = 'Event chat';
+export let EVENT_CHAT_LABEL = follow(() => t`Event chat`, (words) => { EVENT_CHAT_LABEL = words; });

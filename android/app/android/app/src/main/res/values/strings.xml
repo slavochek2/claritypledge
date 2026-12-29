@@ -20,6 +20,8 @@
     <string name="accept">Accept</string>
     <string name="decline">Decline</string>
     <string name="missed_from">Missed call from %1$s</string>
+    <!-- P1945: in place of the name of a caller who has none. -->
+    <string name="someone">Someone</string>
     <string name="answered_elsewhere">Answered on another device</string>
     <string name="ongoing_call">ClarityPledge call in progress</string>
 </resources>

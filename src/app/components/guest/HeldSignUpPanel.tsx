@@ -4,6 +4,9 @@
  * everything the guest did stays theirs. Never signInWithOtp/signUp/signInWithOAuth: those make a second account. When the
  * Google identity or email already belongs to another account, the person is offered a normal "Sign in" instead.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -25,6 +28,7 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, si
   /** Google answered that the login belongs to another account. */
   taken?: boolean;
 }) {
+  useLanguage();
   const navigate = useNavigate();
   const { signOut } = useAuth();
   const [phase, setPhase] = useState<Phase>(taken ? 'taken' : 'closed');
@@ -40,7 +44,7 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, si
       setTakenEmail(address);
       setPhase('taken');
     } else if (r.kind === 'check_email') setPhase('email-sent');
-    else if (r.kind === 'error') setError("We couldn't do that. Please try again.");
+    else if (r.kind === 'error') setError(t`We couldn't do that. Please try again.`);
   };
 
   const google = async () => {
@@ -54,7 +58,7 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, si
     if (busy) return;
     const value = email.trim();
     if (!/^\S+@\S+\.\S+$/.test(value)) {
-      setError('Enter your email address.');
+      setError(t`Enter your email address.`);
       return;
     }
     setBusy(true);
@@ -86,11 +90,11 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, si
     return (
       <>
         <Button size="lg" variant={secondary ? 'outline' : 'default'} className="w-full" data-testid="held-sign-up" disabled={busy} onClick={() => { setError(null); setPhase('options'); }}>
-          Sign up
+          <Trans>Sign up</Trans>
         </Button>
         {signInFirst && (
           <Button size="lg" variant="outline" className="w-full" data-testid="held-sign-in" disabled={busy} onClick={signIn}>
-            Sign in
+            <Trans>Sign in</Trans>
           </Button>
         )}
         {problem}
@@ -101,7 +105,7 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, si
   if (phase === 'email-sent') {
     return (
       <p className="text-sm text-muted-foreground" role="status" data-testid="held-sign-up-sent">
-        We sent a link to {email.trim()}. Open it to finish signing up. Everything from this meeting stays yours.
+        <Trans>We sent a link to {email.trim()}. Open it to finish signing up. Everything from this meeting stays yours.</Trans>
       </p>
     );
   }
@@ -110,11 +114,13 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, si
     <div className="flex w-full flex-col gap-3" data-testid="held-sign-up-options">
       {phase === 'taken' && (
         <p className="break-words text-sm text-muted-foreground" role="alert" data-testid="held-sign-up-taken">
-          {takenEmail ?? 'That login'} already belongs to an account. Sign in to use it.
+          {takenEmail != null
+            ? <Trans>{takenEmail} already belongs to an account. Sign in to use it.</Trans>
+            : <Trans>That login already belongs to an account. Sign in to use it.</Trans>}
         </p>
       )}
       <Button size="lg" variant={phase === 'taken' || secondary ? 'outline' : 'default'} className="w-full" onClick={google} disabled={busy} data-testid="held-sign-up-google">
-        Continue with Google
+        <Trans>Continue with Google</Trans>
       </Button>
       <form
         className="flex flex-col gap-3"
@@ -128,20 +134,20 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, si
           type="email"
           inputMode="email"
           autoComplete="email"
-          placeholder="Email address"
-          aria-label="Email address"
+          placeholder={t`Email address`}
+          aria-label={t`Email address`}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           className="h-11"
           disabled={busy} data-testid="held-sign-up-email"
         />
         <Button type="submit" size="lg" variant="outline" className="w-full" disabled={busy} data-testid="held-sign-up-send">
-          Email me a link
+          <Trans>Email me a link</Trans>
         </Button>
       </form>
       {problem}
       <Button type="button" size="lg" variant={phase === 'taken' && !secondary ? 'default' : 'outline'} className="w-full" onClick={signIn} disabled={busy} data-testid="held-sign-in">
-        Sign in
+        <Trans>Sign in</Trans>
       </Button>
     </div>
   );

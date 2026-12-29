@@ -35,6 +35,10 @@
  * and the second listener … mark it the right way"): a header with the printed cards' S / L / O,
  * which trades S and L when the speakers swap.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Bell, BellOff, Check, ChevronDown, MapPin, Mic, Minus, Monitor, Plus, Shuffle, Undo2, X } from 'lucide-react';
@@ -86,7 +90,7 @@ import {
   type RoundPhase,
 } from '@/lib/round-clock';
 import type { EventRoomMember } from '@/app/types';
-import { MIC_HINTS, PREPARED_HINT, optInsByProfile, prepMarksByProfile, type PrepMarkState } from '../prep/PrepMarks';
+import { MIC_HINTS, PREPARED_COPY,optInsByProfile, prepMarksByProfile, type PrepMarkState } from '../prep/PrepMarks';
 import { firstName, shortName, useEventRounds, useNow } from './use-event-rounds';
 import { numericPositions, useTagPositions } from './use-tag-positions';
 import { PairBadge, RoleBadge } from './RoleBadge';
@@ -131,17 +135,17 @@ const TRANSCRIBING_POLL_MS = 15_000;
 const MIC_LETTER = { usbc: 'C', lightning: 'L', other: '?' } as const;
 
 /** The name of the part running now, beside the host's clock. */
-const PART_NAME: Record<Exclude<RoundPhase, 'over'>, string> = {
-  seating: 'Finding tables',
+const PART_NAME: Record<Exclude<RoundPhase, 'over'>, string> = copyOf(() => ({
+  seating: t`Finding tables`,
   // Only a round saved before the reading part was dropped can still be in it.
-  reading: 'Reading',
-  first: 'Speaker 1',
-  second: 'Speaker 2',
-  observer: 'Observer',
-};
+  reading: t`Reading`,
+  first: t`Speaker 1`,
+  second: t`Speaker 2`,
+  observer: t`Observer`,
+}));
 
 /** The fixed column names on the host grid; the badge beside each shows who speaks right now. */
-const COLUMN_LABEL = { first: 'Speaker 1', second: 'Speaker 2', observer: 'Observer' } as const;
+const COLUMN_LABEL = copyOf(() => ({ first: t`Speaker 1`, second: t`Speaker 2`, observer: t`Observer` } as const));
 
 interface Settings {
   groupSize: 2 | 3 | 4;
@@ -170,11 +174,11 @@ const DEFAULT_SETTINGS: Settings = {
 
 /** The three time settings, in seconds: what they are called, the range the database accepts, and
  * the step (P1430: finding a table steps in 30 s — a Demo table is found in 30 s). */
-const MINUTE_FIELDS: { key: keyof RoundMinutes; label: string; min: number; max: number; step: number }[] = [
-  { key: 'seatingS', label: 'Tables', min: 0, max: 30 * 60, step: 30 },
-  { key: 'speakerS', label: 'Speaker', min: 60, max: 60 * 60, step: 60 },
-  { key: 'observerS', label: 'Observer', min: 0, max: 60 * 60, step: 60 },
-];
+const MINUTE_FIELDS: { key: keyof RoundMinutes; label: string; min: number; max: number; step: number }[] = copyOf(() => ([
+  { key: 'seatingS', label: t`Tables`, min: 0, max: 30 * 60, step: 30 },
+  { key: 'speakerS', label: t`Speaker`, min: 60, max: 60 * 60, step: 60 },
+  { key: 'observerS', label: t`Observer`, min: 0, max: 60 * 60, step: 60 },
+]));
 
 /** P1430 presets (founder walkthrough 9): one demo table runs short, every table runs standard.
  * Switching "Who plays" sets the minutes; switching back restores the standard ones. */
@@ -187,7 +191,7 @@ const DEMO_TOGGLES: GroupingToggles = { gap: true, recorders: false, unmet: fals
 function formatSeconds(s: number): string {
   if (s < 60) return `${s} s`;
   const m = Math.floor(s / 60);
-  return s % 60 === 0 ? `${m} min` : `${m}½ min`;
+  return s % 60 === 0 ? `${m} min` : t`${m}½ min`;
 }
 
 /** Per-host convenience: survives a reload of the panel, never needed for the evening to run. */
@@ -238,6 +242,7 @@ function ScreenView({
   room: EventRoomMember[];
   ended: boolean;
 }) {
+  useLanguage();
   const clock = useClock(round, seats);
   const bell = useBell();
   useRoundBell(round, clock?.phase, bell);
@@ -273,7 +278,7 @@ function ScreenView({
         onClick={bell.toggle}
         className="absolute right-2 top-2 inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground hover:bg-muted print:hidden"
         aria-pressed={bell.on}
-        aria-label={bell.on ? 'Sound on — tap to mute' : 'Sound off — tap for the bell'}
+        aria-label={bell.on ? t`Sound on — tap to mute` : t`Sound off — tap for the bell`}
         data-testid="screen-bell"
       >
         {bell.on ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
@@ -300,7 +305,7 @@ function ScreenView({
                 style={{ fontSize: layout.fontPx, padding: '0.7em 0.8em' }}
                 data-testid="screen-table"
               >
-                <p className="text-[1.1em] font-semibold leading-tight">Table {table.no}</p>
+                <p className="text-[1.1em] font-semibold leading-tight"><Trans>Table {table.no}</Trans></p>
                 <ul className="mt-[0.5em] space-y-[0.45em]">
                   {tableSeats(table).map(s => {
                     const m = byId.get(s.id);
@@ -330,9 +335,9 @@ function ScreenView({
       ) : (
         <div className="grid min-h-[80vh] place-items-center text-center">
           <div>
-            <h1 className="text-5xl sm:text-7xl font-semibold">{ended ? 'Evening ended' : `${nextRoundLabel(rounds, false)} starts soon`}</h1>
+            <h1 className="text-5xl sm:text-7xl font-semibold">{ended ? t`Evening ended` : t`${nextRoundLabel(rounds, false)} starts soon`}</h1>
             {!ended && room.length > 0 && (
-              <ul className="mx-auto mt-10 flex max-w-5xl flex-wrap justify-center gap-4" aria-label="In the room">
+              <ul className="mx-auto mt-10 flex max-w-5xl flex-wrap justify-center gap-4" aria-label={t`In the room`}>
                 {room.map(m => (
                   <li key={m.id} className="flex w-24 flex-col items-center gap-2">
                     <Avatar member={m} className="!h-16 !w-16 !text-xl" />
@@ -363,14 +368,15 @@ interface PersonMarks {
 
 /** Host-only, never on the screen: prepared · recording volunteer (+ the mic they need) · live transcription. */
 function StatusMarks({ marks, lifted }: { marks?: PersonMarks; lifted: boolean }) {
+  useLanguage();
   const prep = marks?.prep;
   const tone = lifted ? 'text-white' : '';
   return (
     <span className="mt-0.5 flex flex-col items-center gap-0.5">
     <span className="flex h-3.5 items-center justify-center gap-1">
       {prep?.prepared && (
-        <Check className={cn('h-3.5 w-3.5', tone || 'text-green-600')} aria-label={PREPARED_HINT}>
-          <title>{PREPARED_HINT}</title>
+        <Check className={cn('h-3.5 w-3.5', tone || 'text-green-600')} aria-label={PREPARED_COPY.hint}>
+          <title>{PREPARED_COPY.hint}</title>
         </Check>
       )}
       {prep?.mic && (
@@ -384,12 +390,12 @@ function StatusMarks({ marks, lifted }: { marks?: PersonMarks; lifted: boolean }
       )}
       {marks?.recording && <RecordingMark state={marks.recording} lifted={lifted} />}
       {marks?.transcribing && (
-        <span className={cn('h-2 w-2 rounded-full bg-red-500', lifted && 'ring-2 ring-white')} title="Transcribing now" aria-label="Transcribing now" data-testid="mark-transcribing" />
+        <span className={cn('h-2 w-2 rounded-full bg-red-500', lifted && 'ring-2 ring-white')} title={t`Transcribing now`} aria-label={t`Transcribing now`} data-testid="mark-transcribing" />
       )}
     </span>
     {/* On its own line under the name and marks, so neither clips in the narrow cell (320 px). */}
     {marks?.optedOut && (
-      <span className={cn('whitespace-nowrap rounded-full px-1.5 text-[9px] font-semibold leading-3.5', lifted ? 'bg-white/20 text-white' : 'bg-muted text-muted-foreground')} title="Opted out of the Clarity Meeting Principle" data-testid="mm-opted-out">{OPTED_OUT_MARK}</span>
+      <span className={cn('whitespace-nowrap rounded-full px-1.5 text-[9px] font-semibold leading-3.5', lifted ? 'bg-white/20 text-white' : 'bg-muted text-muted-foreground')} title={t`Opted out of the Clarity Meeting Principle`} data-testid="mm-opted-out">{OPTED_OUT_MARK}</span>
     )}
     </span>
   );
@@ -423,6 +429,7 @@ function PersonTile({
   onTap?: () => void;
   testId: string;
 }) {
+  useLanguage();
   const face = (
     <>
       <span className="relative">
@@ -430,7 +437,7 @@ function PersonTile({
         {tappedIn && (
           <MapPin
             className="absolute -bottom-1 -right-1.5 h-4 w-4 rounded-full bg-blue-600 p-0.5 text-white"
-            aria-label="at their table"
+            aria-label={t`at their table`}
           />
         )}
       </span>
@@ -438,9 +445,9 @@ function PersonTile({
     </>
   );
   const sub = out ? (
-    <span className={cn('block text-[11px] lg:text-xs', lifted ? 'text-white/80' : 'text-muted-foreground')}>Out</span>
+    <span className={cn('block text-[11px] lg:text-xs', lifted ? 'text-white/80' : 'text-muted-foreground')}><Trans>Out</Trans></span>
   ) : swapHint ? (
-    <span className="mt-0.5 block h-3.5 text-[11px] font-semibold leading-none text-blue-600 lg:text-xs">Swap</span>
+    <span className="mt-0.5 block h-3.5 text-[11px] font-semibold leading-none text-blue-600 lg:text-xs"><Trans>Swap</Trans></span>
   ) : (
     <StatusMarks marks={marks} lifted={lifted} />
   );
@@ -524,6 +531,7 @@ function TablesGrid({
   /** A line above the grid saying which tables these are (the mastermind labels the current and the proposed ones). */
   title?: string;
 }) {
+  useLanguage();
   const tables = groupByTable(seats);
   const hasObserver = tables.some(t => t.observers.length > 0);
   const cols = hasObserver
@@ -565,7 +573,7 @@ function TablesGrid({
           >
             {labels ? null : pair ? <PairBadge className="h-5 w-5 text-[11px]" /> : <RoleBadge role={role} className="h-5 w-5 text-[11px]" />}
             {/* One line always: in the narrower preview card "Speaker 2" wrapped at 375px. */}
-            <span className={labels ? 'min-w-0 break-words text-center leading-tight' : 'hidden min-w-0 truncate min-[375px]:inline'}>{pair ? 'Pair' : (labels ?? COLUMN_LABEL)[col]}</span>
+            <span className={labels ? 'min-w-0 break-words text-center leading-tight' : 'hidden min-w-0 truncate min-[375px]:inline'}>{pair ? t`Pair` : (labels ?? COLUMN_LABEL)[col]}</span>
           </p>
         );
       })}
@@ -574,7 +582,7 @@ function TablesGrid({
           <div
             className={cn('grid place-items-center rounded-lg bg-muted text-sm lg:text-base font-semibold text-muted-foreground', silentTableNos?.includes(table.no) && 'bg-red-100 text-red-700 ring-2 ring-red-500')}
             data-silent={silentTableNos?.includes(table.no) ? 'true' : undefined}
-            aria-label={`Table ${table.no}`}
+            aria-label={t`Table ${table.no}`}
           >
             {table.no}
           </div>
@@ -680,6 +688,7 @@ function RoundPreview({
   notes?: ReactNode;
   gridTitle?: string;
 }) {
+  useLanguage();
   const [lifted, setLifted] = useState<string | null>(null);
   useEffect(() => setLifted(null), [preview.seats]);
   const onTap = (id: string) => {
@@ -693,12 +702,12 @@ function RoundPreview({
   return (
     <div className="mt-3" data-testid="host-preview" data-demo={preview.demo ? 'true' : undefined}>
       <p className="text-base font-semibold" data-testid="host-preview-title">
-        {label}: these tables?
+        <Trans>{label}: these tables?</Trans>
       </p>
-      <p className="text-sm text-muted-foreground">Tap two names to swap them.</p>
+      <p className="text-sm text-muted-foreground"><Trans>Tap two names to swap them.</Trans></p>
       {preview.changed && (
         <p role="status" className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900" data-testid="host-preview-changed">
-          {preview.changed}. Tables updated.
+          <Trans>{preview.changed}. Tables updated.</Trans>
         </p>
       )}
       <div className="mt-3">
@@ -722,14 +731,14 @@ function RoundPreview({
         disabled={!!busy}
         data-testid="host-preview-start"
       >
-        {busy === 'saving' ? 'Starting…' : 'Start now'}
+        {busy === 'saving' ? t`Starting…` : t`Start now`}
       </Button>
       <div className="mt-2 flex items-center justify-between gap-2">
         <Button type="button" variant="ghost" className="min-h-11" onClick={onBack} disabled={!!busy} data-testid="host-preview-back">
-          Back
+          <Trans>Back</Trans>
         </Button>
         <Button type="button" variant="outline" className="min-h-11 gap-1.5" onClick={onShuffle} disabled={!!busy} data-testid="host-preview-shuffle">
-          <Shuffle className="h-4 w-4" /> Shuffle
+          <Shuffle className="h-4 w-4" /> <Trans>Shuffle</Trans>
         </Button>
       </div>
     </div>
@@ -781,11 +790,11 @@ function Segmented<V extends string>({
 function whoChanged(before: string[], after: string[], names: Map<string, string>): string | null {
   const was = new Set(before);
   const now = new Set(after);
-  const left = before.filter(id => !now.has(id)).map(id => firstName(names.get(id) ?? 'Someone'));
-  const came = after.filter(id => !was.has(id)).map(id => firstName(names.get(id) ?? 'Someone'));
+  const left = before.filter(id => !now.has(id)).map(id => firstName(names.get(id) ?? t`Someone`));
+  const came = after.filter(id => !was.has(id)).map(id => firstName(names.get(id) ?? t`Someone`));
   const parts = [
-    left.length ? `${left.join(', ')} left` : '',
-    came.length ? `${came.join(', ')} arrived` : '',
+    left.length ? t`${left.join(', ')} left` : '',
+    came.length ? t`${came.join(', ')} arrived` : '',
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;
 }
@@ -809,6 +818,7 @@ function useMatchTagOptions(eventTag: string | null | undefined): string[] {
       cancelled = true;
     };
   }, []);
+  // i18n-ignore: tags are stored values, no words are made here
   return useMemo(
     () => [...new Set([eventTag, ...topicTags, ...FIXED_TOPIC_TAGS, ...knownSetTags()].filter((t): t is string => !!t))],
     [eventTag, topicTags],
@@ -816,6 +826,7 @@ function useMatchTagOptions(eventTag: string | null | undefined): string[] {
 }
 
 export function EventHostPage() {
+  useLanguage();
   const { slug, event, loading } = useEventRoomAccess();
   const { user, session, sessionChecked } = useAuth();
   const { flow, choose: chooseFlow } = useHostFlow(event);
@@ -1074,7 +1085,7 @@ export function EventHostPage() {
             return false;
           });
         }
-        if (!saved) setError(seatGuardRefusal(e) ?? extendRefusal(e) ?? 'That didn’t save. Try again.');
+        if (!saved) setError(seatGuardRefusal(e) ?? extendRefusal(e) ?? t`That didn’t save. Try again.`);
       } finally {
         clearTimeout(timer);
         save.abort();
@@ -1104,7 +1115,7 @@ export function EventHostPage() {
     if (state.rounds.length + 1 !== preview.roundNo) {
       const started = state.rounds[state.rounds.length - 1];
       if (!startingRef.current && started && started.roundNo !== pendingRef.current) {
-        setNotice(`${rn.name(state.rounds, started)} was started on another device.`);
+        setNotice(t`${rn.name(state.rounds, started)} was started on another device.`);
       }
       setPreview(null);
       return;
@@ -1114,7 +1125,7 @@ export function EventHostPage() {
     if (!changed || startingRef.current) return;
     if (ids.length < 2) {
       setPreview(null);
-      setError(`${changed}. Fewer than two people to seat.`);
+      setError(t`${changed}. Fewer than two people to seat.`);
       return;
     }
     setPreview({ ...preview, ids, seats: compute(preview.roundNo, preview.demo ? chosen : null, preview.shuffle), changed });
@@ -1132,9 +1143,9 @@ export function EventHostPage() {
   if (!event || !isHost) {
     return (
       <div className="mx-auto max-w-lg px-4 py-10 text-sm" data-testid="host-not-allowed">
-        <p>Only the host can run this event.</p>
+        <p><Trans>Only the host can run this event.</Trans></p>
         <Link to={slug ? `/events/${slug}` : '/events'} className="mt-3 inline-block text-blue-600 underline">
-          Back to the event
+          <Trans>Back to the event</Trans>
         </Link>
       </div>
     );
@@ -1170,7 +1181,7 @@ export function EventHostPage() {
       } catch (e) {
         // A throw here used to leave no trace: the button came back and nothing opened. Say so, and keep the cause for Sentry.
         console.error('[host] building the seating preview failed', e);
-        setError('Could not work out the tables. Try again, or press Shuffle.');
+        setError(t`Could not work out the tables. Try again, or press Shuffle.`);
       } finally {
         setBusy(null);
       }
@@ -1184,7 +1195,7 @@ export function EventHostPage() {
     const roundNo = nextNo;
     const ids = poolIds(roundNo, chosen);
     if (ids.length < 2) {
-      setError(chosen ? 'Choose at least two people to sit.' : 'Waiting for at least two people in the room.');
+      setError(chosen ? t`Choose at least two people to sit.` : t`Waiting for at least two people in the room.`);
       return;
     }
     const stop = chosen ? null : mm.guardOpen();
@@ -1194,7 +1205,7 @@ export function EventHostPage() {
     }
     // One demo table means one table (Codex review): more people than a table seats would split it.
     if (chosen && ids.length > settings.groupSize) {
-      setError(`One demo table seats ${settings.groupSize}. Choose fewer people, or a bigger group.`);
+      setError(t`One demo table seats ${settings.groupSize}. Choose fewer people, or a bigger group.`);
       return;
     }
     group(() => setPreview({ roundNo, demo: !!chosen, seats: compute(roundNo, chosen, 0), ids, shuffle: 0, changed: null }));
@@ -1219,7 +1230,7 @@ export function EventHostPage() {
   const startPreview = async () => {
     if (!preview || busy) return;
     const only = preview.demo ? chosen : null;
-    const label = preview.demo ? 'Demo' : rn.next(state.rounds, false);
+    const label = preview.demo ? t`Demo` : rn.next(state.rounds, false);
     // Re-read who is here at the moment of Start, not as of the last 4-second poll (Codex review):
     // never start an arrangement that seats someone who left, or leaves out someone who arrived.
     setBusy('saving');
@@ -1253,7 +1264,7 @@ export function EventHostPage() {
           afterStart(roundNo, demo);
         } else {
           setPreview(null);
-          setNotice(`${label} was started on another device.`);
+          setNotice(t`${label} was started on another device.`);
         }
         return true;
       }),
@@ -1274,11 +1285,11 @@ export function EventHostPage() {
       }
     }
     if (!best) {
-      setPairHint('No two of them have answered the same statements yet.');
+      setPairHint(t`No two of them have answered the same statements yet.`);
       return;
     }
     setChosen(new Set([best.a, best.b]));
-    setPairHint(`Biggest gap: ${shortName(names.get(best.a) ?? '')} and ${shortName(names.get(best.b) ?? '')}.`);
+    setPairHint(t`Biggest gap: ${shortName(names.get(best.a) ?? '')} and ${shortName(names.get(best.b) ?? '')}.`);
   };
 
   const setWhoPlays = (demo: boolean) => {
@@ -1334,7 +1345,7 @@ export function EventHostPage() {
         await hostSetRoundPresence(event.id, memberId, out, null);
         await refreshPresence();
       } catch {
-        setError('That didn’t save. Try again.');
+        setError(t`That didn’t save. Try again.`);
       }
     })();
 
@@ -1353,7 +1364,7 @@ export function EventHostPage() {
   // A round has ended, the evening has not: what is offered is the next round's tables or the evening's end.
   const mmBetween = mmBefore && state.rounds.length > 0;
   const canEndEvening = !!round || (mm.active && state.rounds.length > 0 && !ended);
-  const roundTitle = ended ? 'Evening ended' : round ? rn.name(state.rounds, round) : mmBetween && lastRound ? `${rn.name(state.rounds, lastRound)} ended` : null;
+  const roundTitle = ended ? t`Evening ended` : round ? rn.name(state.rounds, round) : mmBetween && lastRound ? t`${rn.name(state.rounds, lastRound)} ended` : null;
 
   // After time is up the host may still give more time while the round is open: the server extends the round's last part (observer, else the talking part's end) so one minute remains; the part named here is the same one.
   const extend = () => {
@@ -1384,7 +1395,7 @@ export function EventHostPage() {
         )}
         data-testid="host-mark-left"
       >
-        {isOut(lifted) ? 'Back in' : mm.active ? 'Mark out' : 'Out'}
+        {isOut(lifted) ? t`Back in` : mm.active ? t`Mark out` : t`Out`}
       </button>
       {/* Cancel sits in the tile's corner, away from Out — side by side, ✕ read as a second
           "remove" (visual QA). Tapping the face cancels too. */}
@@ -1392,7 +1403,7 @@ export function EventHostPage() {
         type="button"
         onClick={() => setLifted(null)}
         className="absolute right-0 top-0 grid h-8 w-8 place-items-center rounded-md text-white/80 hover:text-white"
-        aria-label="Cancel"
+        aria-label={t`Cancel`}
         data-testid="host-lift-cancel"
       >
         <X className="h-4 w-4" />
@@ -1404,12 +1415,12 @@ export function EventHostPage() {
   const hasNext = !ended && nextNo <= MAX_ROUNDS;
   // P1430: the next round's name — "Demo" when the host chose who sits, else the next counted round.
   const nextLabel = rn.next(state.rounds, !!chosen);
-  const startLabel = chosen ? 'Start the Demo' : `Start ${nextLabel.toLowerCase()}`;
+  const startLabel = chosen ? t`Start the Demo` : t`Start ${nextLabel.toLowerCase()}`;
   // The mastermind's button says what it does: it opens a proposal, and the running round keeps running until "Start now".
   // ONE primary slot whose label follows the state: End round N while a round runs, then the next round's tables. The cap never hides End round.
   // [FOUNDER DECISION: copy, proposed] With fewer than two canvases shared the button says "Seat tables anyway".
   const seatAnyway = mm.active && mm.ready && mm.canvasCount < 2;
-  const primaryLabel = mm.active ? (round ? `End ${rn.name(state.rounds, round).toLowerCase()}` : seatAnyway ? 'Seat tables anyway' : `Preview ${nextLabel.toLowerCase()} tables`) : round ? 'Next round' : startLabel;
+  const primaryLabel = mm.active ? (round ? t`End ${rn.name(state.rounds, round).toLowerCase()}` : seatAnyway ? t`Seat tables anyway` : t`Preview ${nextLabel.toLowerCase()} tables`) : round ? t`Next round` : startLabel;
   const primary = mm.active && round
     ? { label: primaryLabel, action: () => void run(() => mm.endRound()) }
     : hasNext ? { label: primaryLabel, action: openPreview } : null;
@@ -1426,7 +1437,7 @@ export function EventHostPage() {
         {/* Outline, not filled: the one filled button on this page is Next round (founder asked). */}
         <Button asChild variant="outline" size="sm" className="min-h-11 gap-1.5 border-blue-200 text-blue-700 hover:bg-blue-50 hover:text-blue-800">
           <a href={`/events/${slug}/host?view=screen`} target="_blank" rel="noopener noreferrer" data-testid="host-screen-link">
-            <Monitor className="h-4 w-4" /> Screen
+            <Monitor className="h-4 w-4" /> <Trans>Screen</Trans>
           </a>
         </Button>
       </div>
@@ -1448,7 +1459,7 @@ export function EventHostPage() {
           <p className="text-sm font-medium text-muted-foreground">
             {roundTitle && <span data-testid="host-round-title">{roundTitle}</span>}
             {roundTitle && !ended && ' · '}
-            {!ended && <span data-testid="host-room-count">{here.length} in the room</span>}
+            {!ended && <span data-testid="host-room-count"><Trans>{here.length} in the room</Trans></span>}
           </p>
           {clock && timing && (
             <div className="mt-1 space-y-3">
@@ -1470,7 +1481,7 @@ export function EventHostPage() {
                       disabled={!!busy}
                       data-testid="host-shorten"
                     >
-                      −1 min
+                      <Trans>−1 min</Trans>
                     </Button>
                   )}
                   {(clock.phase !== 'over' || mm.active) && (
@@ -1483,16 +1494,16 @@ export function EventHostPage() {
                       disabled={!!busy}
                       data-testid="host-extend"
                     >
-                      +1 min
+                      <Trans>+1 min</Trans>
                     </Button>
                   )}
                 </div>
               </div>
               {clock.phase !== 'over' && (
                 <p className="text-sm" data-testid="host-part">
-                  <span className="font-medium">{mm.active ? SCREEN_PART_NAME[clock.phase] : clock.phase === 'first' && !timing.split ? 'Talk' : PART_NAME[clock.phase]}</span>
+                  <span className="font-medium">{mm.active ? SCREEN_PART_NAME[clock.phase] : clock.phase === 'first' && !timing.split ? t`Talk` : PART_NAME[clock.phase]}</span>
                   {/* ONE countdown (the big clock above): the mastermind's status line names the part only. */}
-                  {!mm.active && <span className="whitespace-nowrap text-muted-foreground"> · {formatClock(roundLeftMs)} left in round</span>}
+                  {!mm.active && <span className="whitespace-nowrap text-muted-foreground"> · <Trans>{formatClock(roundLeftMs)} left in round</Trans></span>}
                 </p>
               )}
               <PhaseStrip clock={clock} timing={timing} hasObserver={hasObserver} />
@@ -1500,7 +1511,7 @@ export function EventHostPage() {
           )}
           {preview && (
             <RoundPreview
-              label={preview.demo ? 'Demo' : rn.next(state.rounds, false)}
+              label={preview.demo ? t`Demo` : rn.next(state.rounds, false)}
               preview={preview}
               byId={byId}
               marksFor={previewMarksFor}
@@ -1511,14 +1522,14 @@ export function EventHostPage() {
               onBack={() => setPreview(null)}
               labels={mm.active && !preview.demo ? COLUMN_LABELS : undefined}
               gridTitle={mm.active && !preview.demo ? tablesProposedTitle(rn.next(state.rounds, false)) : undefined}
-              notes={mm.active && !preview.demo ? <MastermindPreviewNotes roundNo={preview.roundNo} seats={preview.seats} ids={preview.ids} shuffle={preview.shuffle} host={mm} name={id => shortName(names.get(id) ?? 'Someone')} firstName={id => firstName(names.get(id) ?? 'Someone')} optedOut={isOptedOut} /> : undefined}
+              notes={mm.active && !preview.demo ? <MastermindPreviewNotes roundNo={preview.roundNo} seats={preview.seats} ids={preview.ids} shuffle={preview.shuffle} host={mm} name={id => shortName(names.get(id) ?? t`Someone`)} firstName={id => firstName(names.get(id) ?? t`Someone`)} optedOut={isOptedOut} /> : undefined}
             />
           )}
           {!preview && (<>
           {primary && justStarted && !busy && round && (
             // The start lock: a few seconds with nothing to press, and the button's place says why.
             <p className="mt-4 flex min-h-12 items-center justify-center text-base text-muted-foreground" data-testid="host-just-started">
-              {rn.name(state.rounds, round)} started
+              <Trans>{rn.name(state.rounds, round)} started</Trans>
             </p>
           )}
           {ended && nextNo <= MAX_ROUNDS && (
@@ -1532,7 +1543,7 @@ export function EventHostPage() {
               disabled={!!busy || !loaded || pendingNo !== null}
               data-testid="host-reopen"
             >
-              {busy === 'grouping' ? 'Grouping…' : busy === 'saving' ? 'Saving…' : `Reopen: ${startLabel.charAt(0).toLowerCase()}${startLabel.slice(1)}`}
+              {busy === 'grouping' ? t`Grouping…` : busy === 'saving' ? t`Saving…` : t`Reopen: ${startLabel.charAt(0).toLowerCase()}${startLabel.slice(1)}`}
             </Button>
           )}
           {primary && round && confirmNext && !justStarted && clock && clock.phase !== 'over' && (
@@ -1540,8 +1551,8 @@ export function EventHostPage() {
             <div className="mt-4 rounded-lg border border-border p-3 text-sm" data-testid="host-next-confirm">
               <p>
                 {mm.active
-                  ? `${formatClock(roundLeftMs)} left in this round. End it now? Talk after this is not part of it.`
-                  : `${formatClock(roundLeftMs)} left in this round. Set up the next one now?`}
+                  ? t`${formatClock(roundLeftMs)} left in this round. End it now? Talk after this is not part of it.`
+                  : t`${formatClock(roundLeftMs)} left in this round. Set up the next one now?`}
               </p>
               <div className="mt-2 flex gap-2">
                 <Button
@@ -1551,10 +1562,10 @@ export function EventHostPage() {
                   onClick={() => { setConfirmNext(false); primary.action(); }}
                   data-testid="host-next-yes"
                 >
-                  {mm.active ? primary.label : 'Yes, next round'}
+                  {mm.active ? primary.label : t`Yes, next round`}
                 </Button>
                 <Button type="button" variant="ghost" className="min-h-11" onClick={() => setConfirmNext(false)}>
-                  Keep going
+                  <Trans>Keep going</Trans>
                 </Button>
               </div>
             </div>
@@ -1567,13 +1578,13 @@ export function EventHostPage() {
               disabled={!!busy || !loaded || pendingNo !== null}
               data-testid="host-primary"
             >
-              {busy === 'grouping' ? 'Grouping…' : busy === 'saving' ? 'Saving…' : primary.label}
+              {busy === 'grouping' ? t`Grouping…` : busy === 'saving' ? t`Saving…` : primary.label}
             </Button>
           )}
           </>)}
           {atCap && (
             <p className="mt-4 text-sm text-muted-foreground" data-testid="host-round-cap">
-              {MAX_ROUNDS} rounds is the most one event holds. The Demo and reopened rounds count.
+              <Trans>{MAX_ROUNDS} rounds is the most one event holds. The Demo and reopened rounds count.</Trans>
             </p>
           )}
           {notice && !preview && (
@@ -1592,12 +1603,12 @@ export function EventHostPage() {
               className="mt-2 inline-flex min-h-10 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground disabled:opacity-50"
               data-testid="host-end-evening"
             >
-              End the evening
+              <Trans>End the evening</Trans>
             </button>
           )}
           {canEndEvening && confirmEnd && (
             <div className="mt-2 rounded-lg border border-border p-3 text-left text-sm" data-testid="host-end-confirm">
-              <p>End the evening? Every phone moves to the closing screen.</p>
+              <p><Trans>End the evening? Every phone moves to the closing screen.</Trans></p>
               <div className="mt-2 flex gap-2">
                 <Button
                   type="button"
@@ -1610,10 +1621,10 @@ export function EventHostPage() {
                   }}
                   data-testid="host-end-yes"
                 >
-                  End it
+                  <Trans>End it</Trans>
                 </Button>
                 <Button type="button" variant="ghost" className="min-h-10" onClick={() => setConfirmEnd(false)}>
-                  Keep going
+                  <Trans>Keep going</Trans>
                 </Button>
               </div>
             </div>
@@ -1629,15 +1640,15 @@ export function EventHostPage() {
                 className="mt-2 inline-flex min-h-10 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground disabled:opacity-50"
                 data-testid="host-reset-rounds"
               >
-                Reset rounds
+                <Trans>Reset rounds</Trans>
               </button>
             </div>
           )}
           {(state.rounds.length > 0 || mm.eveningOver) && !preview && confirmReset && (
             <div className="mt-2 rounded-lg border border-border p-3 text-left text-sm" data-testid="host-reset-confirm">
-              <p className="font-semibold">Reset all rounds?</p>
+              <p className="font-semibold"><Trans>Reset all rounds?</Trans></p>
               <p className="mt-1">
-                This deletes every round of this event: the seating, the round chats and the round transcripts. Registrations, the waiting list, feedback, the rest of the event chat and everyone's canvases stay. People go back to the start, and you can start round 1 again. This cannot be undone.
+                <Trans>This deletes every round of this event: the seating, the round chats and the round transcripts. Registrations, the waiting list, feedback, the rest of the event chat and everyone's canvases stay. People go back to the start, and you can start round 1 again. This cannot be undone.</Trans>
               </p>
               <div className="mt-2 flex gap-2">
                 <Button
@@ -1663,10 +1674,10 @@ export function EventHostPage() {
                   }}
                   data-testid="host-reset-yes"
                 >
-                  {busy ? 'Resetting…' : 'Reset rounds'}
+                  {busy ? t`Resetting…` : t`Reset rounds`}
                 </Button>
                 <Button type="button" variant="ghost" className="min-h-10" disabled={!!busy} onClick={() => setConfirmReset(false)}>
-                  Cancel
+                  <Trans>Cancel</Trans>
                 </Button>
               </div>
             </div>
@@ -1681,27 +1692,27 @@ export function EventHostPage() {
           {hasNext && !preview && (
             <details className="group mt-3 rounded-xl border border-border bg-card px-4 py-1 shadow-sm lg:order-3 lg:col-start-2" data-testid="host-settings">
               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm text-muted-foreground [&::-webkit-details-marker]:hidden">
-                Next round settings
+                <Trans>Next round settings</Trans>
                 <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
               </summary>
               {/* P1430 (founder walkthrough 9): three groups — who plays, the format, the matching. */}
               <div className="mt-2 space-y-5 border-t border-border pb-3 pt-3">
                 {!mm.active && (
-                <SettingsGroup title="Who plays">
+                <SettingsGroup title={t`Who plays`}>
                   <Segmented
-                    label="Who plays"
+                    label={t`Who plays`}
                     testId="host-who-plays"
                     value={chosen ? 'demo' : 'all'}
                     options={[
-                      ['all', 'All tables', 'host-who-all'],
-                      ['demo', 'One demo table', 'host-who-demo'],
+                      ['all', t`All tables`, 'host-who-all'],
+                      ['demo', t`One demo table`, 'host-who-demo'],
                     ]}
                     onChange={v => setWhoPlays(v === 'demo')}
                   />
                   {chosen && (
                     <div className="space-y-2" data-testid="host-choose">
                       <p className="text-xs text-muted-foreground" data-testid="host-choose-count">
-                        {chosen.size} of {settings.groupSize} chosen · everyone else watches
+                        <Trans>{chosen.size} of {settings.groupSize} chosen · everyone else watches</Trans>
                       </p>
                       <div className="flex flex-wrap gap-1.5">
                         {/* Volunteers (confirmed recorders) first: they are who the host asks. */}
@@ -1735,7 +1746,7 @@ export function EventHostPage() {
                                 data-testid="host-choose-person"
                                 data-volunteer={volunteer ? 'true' : undefined}
                               >
-                                {volunteer && <Mic className="h-3.5 w-3.5" aria-label="Volunteer" />}
+                                {volunteer && <Mic className="h-3.5 w-3.5" aria-label={t`Volunteer`} />}
                                 {shortName(m.displayName)}
                               </button>
                             );
@@ -1753,7 +1764,7 @@ export function EventHostPage() {
                           }}
                           data-testid="host-choose-recorders"
                         >
-                          Volunteers
+                          <Trans>Volunteers</Trans>
                         </Button>
                         <Button
                           type="button"
@@ -1764,7 +1775,7 @@ export function EventHostPage() {
                           disabled={chosen.size < 2}
                           data-testid="host-suggest-pair"
                         >
-                          Suggest pair (biggest gap)
+                          <Trans>Suggest pair (biggest gap)</Trans>
                         </Button>
                       </div>
                       {pairHint && (
@@ -1777,10 +1788,10 @@ export function EventHostPage() {
                 </SettingsGroup>
                 )}
 
-                <SettingsGroup title="Format">
+                <SettingsGroup title={t`Format`}>
                   {!mm.active && (
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm">Group size</span>
+                    <span className="text-sm"><Trans>Group size</Trans></span>
                     <div className="inline-flex rounded-lg bg-muted p-1">
                       {([2, 3, 4] as const).map(size => (
                         <button
@@ -1802,12 +1813,12 @@ export function EventHostPage() {
                   {/* Walkthrough 7: two named choices instead of a checkbox — the minutes below follow
                       it ("Speaker N min" each, or one "Talk N min"). */}
                   {!mm.active && <Segmented
-                    label="How the pair talk"
+                    label={t`How the pair talk`}
                     testId="host-split-speakers"
                     value={settings.splitSpeakers ? 'split' : 'one'}
                     options={[
-                      ['split', 'Swap at half time', 'host-split-on'],
-                      ['one', 'One talk', 'host-split-off'],
+                      ['split', t`Swap at half time`, 'host-split-on'],
+                      ['one', t`One talk`, 'host-split-off'],
                     ]}
                     onChange={v => {
                       const split = v === 'split';
@@ -1826,18 +1837,18 @@ export function EventHostPage() {
                       const value = (minutes[f.key] ?? 0) * factor;
                       const set = (next: number) =>
                         setMinutes({ ...minutes, [f.key]: Math.min(f.max * factor, Math.max(f.min * factor, next)) / factor });
-                      const unit = f.step < 60 ? `${f.step} seconds` : 'one minute';
+                      const unit = f.step < 60 ? t`${f.step} seconds` : t`one minute`;
                       return (
                         <div key={f.key} className="flex items-center justify-between gap-3">
                           <span className="text-sm">{label}</span>
                           <div className="inline-flex items-center gap-1">
-                            <Button type="button" variant="outline" size="sm" className="h-11 w-11 p-0" onClick={() => set(value - f.step * factor)} disabled={value <= f.min * factor} aria-label={`${label}: ${unit} less`}>
+                            <Button type="button" variant="outline" size="sm" className="h-11 w-11 p-0" onClick={() => set(value - f.step * factor)} disabled={value <= f.min * factor} aria-label={t`${label}: ${unit} less`}>
                               <Minus className="h-4 w-4" />
                             </Button>
                             <span className="w-16 text-center text-sm tabular-nums" data-testid={`host-minutes-${f.key}`}>
                               {formatSeconds(value)}
                             </span>
-                            <Button type="button" variant="outline" size="sm" className="h-11 w-11 p-0" onClick={() => set(value + f.step * factor)} disabled={value >= f.max * factor} aria-label={`${label}: ${unit} more`}>
+                            <Button type="button" variant="outline" size="sm" className="h-11 w-11 p-0" onClick={() => set(value + f.step * factor)} disabled={value >= f.max * factor} aria-label={t`${label}: ${unit} more`}>
                               <Plus className="h-4 w-4" />
                             </Button>
                           </div>
@@ -1850,12 +1861,12 @@ export function EventHostPage() {
                 {/* Matching only means something when the whole room is grouped; a Demo seats the
                     chosen on the event's own set. */}
                 {!chosen && !mm.active && (
-                  <SettingsGroup title="Matching">
+                  <SettingsGroup title={t`Matching`}>
                     {(
                       [
-                        ['recorders', 'Recorders together'],
-                        ['gap', 'Disagreement gap'],
-                        ['unmet', 'Haven’t met yet'],
+                        ['recorders', t`Recorders together`],
+                        ['gap', t`Disagreement gap`],
+                        ['unmet', t`Haven’t met yet`],
                       ] as const
                     ).map(([key, label]) => (
                       <label key={key} className="flex min-h-11 items-center gap-3 text-sm">
@@ -1870,18 +1881,18 @@ export function EventHostPage() {
                     ))}
                     {/* Label above, so the select gets the full width and long set names show whole. */}
                     <label className="block text-sm">
-                      <span className="mb-1 block">Match on</span>
+                      <span className="mb-1 block"><Trans>Match on</Trans></span>
                       <select
                         className="min-h-11 w-full rounded-md border border-border bg-background px-2 text-base md:text-sm"
                         value={settings.matchTag.trim() || event.statementTag || ''}
                         onChange={e => setSettings({ ...settings, matchTag: e.target.value === event.statementTag ? '' : e.target.value })}
                         data-testid="host-match-tag"
                       >
-                        {!event.statementTag && <option value="">Choose a set</option>}
+                        {!event.statementTag && <option value="">{t`Choose a set`}</option>}
                         {/* A tag stored from before the list (or since removed from it) stays selectable. */}
                         {[...new Set([...matchOptions, settings.matchTag.trim()].filter(Boolean))].map(tag => (
                           <option key={tag} value={tag}>
-                            {tag === event.statementTag ? `${eventTopic(event.title)} (this event)` : setLabel(tag)}
+                            {tag === event.statementTag ? t`${eventTopic(event.title)} (this event)` : setLabel(tag)}
                           </option>
                         ))}
                       </select>
@@ -1918,15 +1929,15 @@ export function EventHostPage() {
               )}
               {mm.active && mmBefore && !preview && (
                 <>
-                  <MastermindPeople title="People" members={waiting} host={mm} onMarkOut={id => setOut(id, true)} optedOut={isOptedOut} />
+                  <MastermindPeople title={t`People`} members={waiting} host={mm} onMarkOut={id => setOut(id, true)} optedOut={isOptedOut} />
                   <EventWaitlistList eventId={event.id} isHost excludeProfileId={event.hostId} refreshKey={waitingKey} onAdded={() => void mm.refresh()} />
                 </>
               )}
               {mm.active && round && waiting.length > 0 && (
-                <MastermindPeople title="Not at a table" members={waiting} host={mm} locked={!!preview} connector={false} optedOut={isOptedOut} onMarkOut={id => setOut(id, true)} />
+                <MastermindPeople title={t`Not at a table`} members={waiting} host={mm} locked={!!preview} connector={false} optedOut={isOptedOut} onMarkOut={id => setOut(id, true)} />
               )}
               {!mm.active && <PeopleGroup
-                title={round ? 'Next round' : 'Here'}
+                title={round ? t`Next round` : t`Here`}
                 people={waiting}
                 lifted={lifted}
                 marksFor={marksFor}
@@ -1941,20 +1952,20 @@ export function EventHostPage() {
                       size="sm"
                       className="min-h-10"
                       disabled={!!busy}
-                      onClick={() => commitSeats(seatLate(seats, waiting.map(m => m.id)), 'seat now')}
+                      onClick={() => commitSeats(seatLate(seats, waiting.map(m => m.id)), t`seat now`)}
                       data-testid="host-seat-now"
                     >
-                      Seat now
+                      <Trans>Seat now</Trans>
                     </Button>
                   ) : null
                 }
               />}
-              <PeopleGroup title="Out" people={outside} lifted={lifted} marksFor={marksFor} out actions={liftedActions} onTap={onTap} />
+              <PeopleGroup title={t`Out`} people={outside} lifted={lifted} marksFor={marksFor} out actions={liftedActions} onTap={onTap} />
 
               {!lifted && round && undoStack.length > 0 && (
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <Button type="button" variant="outline" size="sm" className={mm.active ? 'min-h-11' : 'min-h-10'} onClick={undo} disabled={!!busy} data-testid="host-undo">
-                    <Undo2 className="h-3.5 w-3.5" /> Undo {undoStack[undoStack.length - 1]?.label}
+                    <Undo2 className="h-3.5 w-3.5" /> <Trans>Undo {undoStack[undoStack.length - 1]?.label}</Trans>
                   </Button>
                 </div>
               )}
@@ -1965,7 +1976,7 @@ export function EventHostPage() {
             // One line until opened (founder walkthrough 6): the rounds behind are rarely needed.
             <details className="group/past mt-6 rounded-xl border border-border bg-card px-4 py-2" data-testid="host-past-rounds">
               <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 text-sm [&::-webkit-details-marker]:hidden">
-                <span className="font-medium">Past rounds</span>
+                <span className="font-medium"><Trans>Past rounds</Trans></span>
                 <span className="text-muted-foreground tabular-nums">{pastRounds.length}</span>
                 <ChevronDown className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-open/past:rotate-180" />
               </summary>
@@ -1980,7 +1991,7 @@ export function EventHostPage() {
                       {/* The mastermind has no "we're seated" tap, so it would always read "0 of N tapped in". */}
                       {!mm.active && (
                         <span className="text-muted-foreground tabular-nums">
-                          {tapped} of {past.length} tapped in
+                          <Trans>{tapped} of {past.length} tapped in</Trans>
                         </span>
                       )}
                       <ChevronDown className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />

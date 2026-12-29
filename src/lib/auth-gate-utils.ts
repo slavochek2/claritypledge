@@ -12,6 +12,7 @@
  * - toAuthGatePosition/fromAuthGatePosition handle this translation
  */
 
+import { t } from '@lingui/core/macro';
 import { analytics } from '@/lib/mixpanel';
 
 // ---------------------------------------------------------------------------
@@ -208,9 +209,9 @@ export function fromAuthGatePosition(urlPosition: PositionValue): string {
 /** Get the human-readable verb for a position value (for context banner). */
 export function getPositionVerb(position: string): string {
   switch (position) {
-    case 'agree': return 'agree with';
-    case 'disagree': return 'disagree with';
-    case 'neutral': return 'mark as unsure on';
-    default: return 'take a position on';
+    case 'agree': return t`agree with`;
+    case 'disagree': return t`disagree with`;
+    case 'neutral': return t`mark as unsure on`;
+    default: return t`take a position on`;
   }
 }

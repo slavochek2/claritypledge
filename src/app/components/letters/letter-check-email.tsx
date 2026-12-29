@@ -10,6 +10,10 @@
  * holders (P1071). Visual pattern follows agreement-email-confirmation-page.tsx.
  */
 
+import { isStandIn } from '@/i18n/no-name';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { MailIcon, RefreshCwIcon, CheckCircle2Icon } from 'lucide-react';
 
 interface LetterCheckEmailProps {
@@ -22,7 +26,7 @@ interface LetterCheckEmailProps {
 }
 
 export function LetterCheckEmail({ senderName, onResend, isResending, resent, errorMessage }: LetterCheckEmailProps) {
-  const from = senderName && senderName !== 'Someone' ? ` from ${senderName}` : '';
+  useLanguage();
   return (
     <div className="max-w-md mx-auto px-4 py-12 text-center" data-testid="letter-check-email">
       <div className="mb-6 flex justify-center">
@@ -31,23 +35,32 @@ export function LetterCheckEmail({ senderName, onResend, isResending, resent, er
         </div>
       </div>
 
-      <h1 className="text-2xl font-bold text-[#1A1A1A] mb-3">Check your email</h1>
+      <h1 className="text-2xl font-bold text-[#1A1A1A] mb-3"><Trans>Check your email</Trans></h1>
 
       <p className="text-base text-[#1A1A1A]/70 mb-3 leading-relaxed">
-        We sent a sign-in link to the address this letter was sent to. Open it to finish setting
-        up your account and read the letter{from}.
+        {senderName && !isStandIn(senderName, 'Someone') ? (
+          <Trans>
+            We sent a sign-in link to the address this letter was sent to. Open it to finish setting
+            up your account and read the letter from {senderName}.
+          </Trans>
+        ) : (
+          <Trans>
+            We sent a sign-in link to the address this letter was sent to. Open it to finish setting
+            up your account and read the letter.
+          </Trans>
+        )}
       </p>
 
       <p className="text-sm text-[#1A1A1A]/60 mb-8">
-        The link expires in 1 hour. Check your spam folder if you don't see it.
+        <Trans>The link expires in 1 hour. Check your spam folder if you don't see it.</Trans>
       </p>
 
       <div className="p-4 bg-muted/30 rounded-lg border border-border">
-        <p className="text-sm text-muted-foreground mb-3">Didn't receive the email?</p>
+        <p className="text-sm text-muted-foreground mb-3"><Trans>Didn't receive the email?</Trans></p>
         {resent ? (
           <div className="flex min-h-10 items-center justify-center gap-2 text-green-700 dark:text-green-400" role="status">
             <CheckCircle2Icon className="w-4 h-4" aria-hidden="true" />
-            <span className="text-sm font-medium">New link sent. Use the newest email.</span>
+            <span className="text-sm font-medium"><Trans>New link sent. Use the newest email.</Trans></span>
           </div>
         ) : (
           <button
@@ -57,7 +70,7 @@ export function LetterCheckEmail({ senderName, onResend, isResending, resent, er
             className="inline-flex items-center justify-center gap-2 min-h-10 px-3 text-sm font-medium text-blue-600 hover:text-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <RefreshCwIcon className={`w-4 h-4 ${isResending ? 'animate-spin' : ''}`} aria-hidden="true" />
-            {isResending ? 'Sending...' : 'Send the link again'}
+            {isResending ? t`Sending...` :t`Send the link again`}
           </button>
         )}
         {errorMessage && <p className="text-sm text-destructive mt-2">{errorMessage}</p>}

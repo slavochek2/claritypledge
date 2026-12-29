@@ -5,6 +5,10 @@
  * password, not being hidden. The password is checked by the demo-login function; it is not an account
  * password (accounts have none).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
@@ -12,11 +16,12 @@ import { SEO } from '@/app/components/seo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-const UNAVAILABLE = 'Sign-in is not available right now. Try again later.';
+let UNAVAILABLE = follow(() => t`Sign-in is not available right now. Try again later.`, (words) => { UNAVAILABLE = words; });
 
 type State = { kind: 'idle' } | { kind: 'busy' } | { kind: 'error'; message: string };
 
 export function DemoLoginPage() {
+  useLanguage();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -40,8 +45,8 @@ export function DemoLoginPage() {
     if (error || !tokens?.access_token || !tokens.refresh_token) {
       // The function gives one answer for every refusal; a limit or an outage says so.
       const status = (error as { context?: { status?: number } } | null)?.context?.status;
-      const message = status === 429 ? 'Too many tries. Try again later.'
-        : status === 401 ? 'Wrong email or password.' : UNAVAILABLE;
+      const message = status === 429 ? t`Too many tries. Try again later.`
+        : status === 401 ? t`Wrong email or password.` : UNAVAILABLE;
       setState({ kind: 'error', message });
       return;
     }
@@ -55,24 +60,24 @@ export function DemoLoginPage() {
 
   return (
     <div className="container mx-auto px-4 py-8 md:py-12 max-w-lg">
-      <SEO title="Reviewer sign-in" noIndex />
+      <SEO title={t`Reviewer sign-in`} noIndex />
       <form onSubmit={submit} className="bg-card border border-border rounded-lg shadow-sm p-6 md:p-8 space-y-4">
-        <h1 className="text-2xl font-bold text-center">Reviewer sign-in</h1>
+        <h1 className="text-2xl font-bold text-center"><Trans>Reviewer sign-in</Trans></h1>
         <label className="block space-y-1">
-          <span className="text-sm font-medium">Email</span>
+          <span className="text-sm font-medium"><Trans>Email</Trans></span>
           <Input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </label>
         <label className="block space-y-1">
-          <span className="text-sm font-medium">Password</span>
+          <span className="text-sm font-medium"><Trans>Password</Trans></span>
           <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </label>
         {state.kind === 'error' && <p role="alert" className="text-sm text-destructive">{state.message}</p>}
         <Button type="submit" className="w-full min-h-10" disabled={state.kind === 'busy'} aria-busy={state.kind === 'busy'}>
-          {state.kind === 'busy' ? 'Signing in…' : 'Sign in'}
+          {state.kind === 'busy' ? t`Signing in…` : t`Sign in`}
         </Button>
       </form>
       {/* A finger resting on the sign-in heading lands here by accident; the way back is one tap. */}
-      <p className="text-center mt-4"><Link to="/login" className="text-blue-700 underline">Back to sign in</Link></p>
+      <p className="text-center mt-4"><Link to="/login" className="text-blue-700 underline"><Trans>Back to sign in</Trans></Link></p>
     </div>
   );
 }

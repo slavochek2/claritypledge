@@ -5,6 +5,7 @@
  * existing open draft is offered "continue or discard", then the chat opens the thread). Like that menu item it is offered only
  * while canvas drafting is on, and only where the chat is mounted. Same place, style and label rules as "New letter".
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useContext, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -20,6 +21,7 @@ export function NewCanvasButton() {
 }
 
 function NewCanvasAction() {
+  useLanguage();
   const available = useCanvasDraftAvailability() === true;
   const { start, dialog } = useStartCanvas();
   // A second tap while the first is starting must not start twice. The button stays enabled (no dead primary, P955) and says

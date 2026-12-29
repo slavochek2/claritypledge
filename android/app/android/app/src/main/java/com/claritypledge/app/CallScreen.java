@@ -129,7 +129,7 @@ final class CallScreen extends FrameLayout {
         column.addView(dock(64, 16, 14, 12), dock);
         addView(column, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        brand = text(getContext().getString(R.string.call_brand), 14, 20, white(60));
+        brand = text(Words.of(getContext(), R.string.call_brand), 14, 20, white(60));
         LayoutParams top = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         top.topMargin = dp(12);
         addView(brand, top);
@@ -179,10 +179,10 @@ final class CallScreen extends FrameLayout {
         else name.setTypeface(name.getTypeface(), Typeface.BOLD);
         name.setMaxWidth(dp(288));
         name.setMaxLines(2);
-        name.setContentDescription(getContext().getString(R.string.incoming_from, caller));
+        name.setContentDescription(Words.of(getContext(), R.string.incoming_from, caller));
         block.addView(name, wrap());
 
-        TextView status = text(getContext().getString(video ? R.string.incoming_video : R.string.incoming_voice), 14, 20, white(75));
+        TextView status = text(Words.of(getContext(), video ? R.string.incoming_video : R.string.incoming_voice), 14, 20, white(75));
         if (video) {
             Drawable camera = getContext().getDrawable(R.drawable.ic_call_video).mutate();
             camera.setTint(white(75));
@@ -242,10 +242,10 @@ final class CallScreen extends FrameLayout {
         b.setScaleType(ImageView.ScaleType.CENTER);
         b.setPadding(0, 0, 0, 0);
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(white(30)), oval(color), null));
-        b.setContentDescription(getContext().getString(label));
+        b.setContentDescription(Words.of(getContext(), label));
         b.setOnClickListener(v -> onPress.run());
         column.addView(b, new LinearLayout.LayoutParams(dp(circle), dp(circle)));
-        TextView word = text(getContext().getString(label), 12, 16, white(80));
+        TextView word = text(Words.of(getContext(), label), 12, 16, white(80));
         word.setMaxLines(1);
         word.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams wp = wrap();

@@ -11,6 +11,8 @@
  * Pure — every surface (host panel, projector, the observer's phone) reads this with its own
  * Date.now(), so they agree to within the devices' clock skew.
  */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import type { SeatRole } from './round-grouping';
 
 export type RoundPhase = 'seating' | 'reading' | 'first' | 'second' | 'observer' | 'over';
@@ -130,11 +132,11 @@ export type LiveRole = 'speaker' | 'listener' | 'observer';
  * switch"). Before the talking starts and after it ends, a seat reads as what it starts as.
  */
 /** The live role in a person's own words — the room card and the compare page's move bar. */
-export const LIVE_ROLE_LINE: Record<LiveRole, string> = {
-  speaker: 'You speak',
-  listener: 'You listen',
-  observer: 'You observe',
-};
+export const LIVE_ROLE_LINE: Record<LiveRole, string> = copyOf(() => ({
+  speaker: t`You speak`,
+  listener: t`You listen`,
+  observer: t`You observe`,
+}));
 
 export function liveRole(role: SeatRole, phase: RoundPhase): LiveRole {
   if (role === 'observer') return 'observer';

@@ -3,6 +3,8 @@
  * P1819 (founder 2026-12-10: "we don't need [the explainer]... an example of high-stakes meetings, more examples inside
  * that expands"): the description already gives examples, so this is only a small grey link that expands the full list.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { MEETING_KIND_GROUPS, MEETING_KINDS } from '@/app/data/meeting-question-model';
@@ -27,6 +29,7 @@ export function splitAfterWhyList(html: string): { before: string; after: string
 }
 
 export function MeetingKindsBlock() {
+  useLanguage();
   const [expanded, setExpanded] = useState(false);
   if (MEETING_KINDS.length === 0) return null;
   return (
@@ -39,7 +42,7 @@ export function MeetingKindsBlock() {
         className="inline-flex min-h-10 items-center gap-1 p-0 text-left text-sm text-blue-600 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
       >
         {/* [FOUNDER DECISION: link wording, from the founder's note 2026-12-10] */}
-        {expanded ? 'Hide the examples' : 'See examples of high-stakes meetings'}
+        {expanded ? t`Hide the examples` : t`See examples of high-stakes meetings`}
         <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden />
       </button>
       {expanded && (

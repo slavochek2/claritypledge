@@ -9,9 +9,11 @@ import { useAuth } from '@/auth/AuthContext';
 import { onBeforeSignOut, signOutUnsettled } from '@/app/data/before-sign-out';
 import { registerThisPhone } from '@/lib/push-registration';
 import { isHeldSession } from '@/app/data/guest-account';
-import { setAppAccount } from '@/lib/store-app-calls';
+import { setAppAccount, tellAppLanguage } from '@/lib/store-app-calls';
+import { useOwnLanguage } from '@/i18n/use-language';
 
 export function StoreAppPushRegistration() {
+  const language = useOwnLanguage(); // not the English of a signed text someone looks at
   const { session, isLoading } = useAuth();
   // P1809: a held account is not registered for push or ringing: the server refuses it outside its meeting.
   const userId = isHeldSession(session) ? null : (session?.user?.id ?? null);
@@ -32,5 +34,7 @@ export function StoreAppPushRegistration() {
   }, [userId, isLoading]);
   // P1930: told before the network sign-out, so an app closed right after it shows nothing of the person who left.
   useEffect(() => onBeforeSignOut(() => setAppAccount(null, undefined)), []);
+  // P1945: said on every page load too: the app may have been installed again since.
+  useEffect(() => { void tellAppLanguage(language); }, [language]);
   return null;
 }

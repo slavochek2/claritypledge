@@ -2,6 +2,9 @@
  * @file MessageRowLines.tsx
  * @description Lines of a message row: its author and time, where a private ask was made, and the note on a message that failed to send.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { ChatMessage, ChatSummary } from '@/app/data/chat-service';
@@ -43,24 +46,26 @@ export function MessageHeader({ agent, mirrorDisplay, mirrorSubtitle, author, au
 }
 
 export function PrivateLine({ privateHere, askedIn }: { privateHere: boolean; askedIn: ChatSummary | undefined }) {
+  useLanguage();
   if (!privateHere && !askedIn) return null;
   return (
     <p className="flex items-center gap-1 text-xs text-muted-foreground" data-testid="mirror-private">
       <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-      {privateHere ? 'Private: only you see this' : `Asked privately in ${chatTitle(askedIn as ChatSummary)}`}
+      {privateHere ? t`Private: only you see this` : t`Asked privately in ${chatTitle(askedIn as ChatSummary)}`}
     </p>
   );
 }
 
 export function SendFailedNote({ local, actions }: { local: LocalMessage; actions: MessageActions }) {
+  useLanguage();
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-red-700" data-testid="send-failed" role="alert">
-      <span>{local.error ?? 'Not sent.'}</span>
+      <span>{local.error ?? t`Not sent.`}</span>
       <Button variant="ghost" className="min-h-10 text-blue-700 hover:bg-blue-50 hover:text-blue-700" onClick={() => actions.onRetry(local.localId)}>
-        Retry
+        <Trans>Retry</Trans>
       </Button>
       <Button variant="ghost" className="min-h-10 text-muted-foreground" onClick={() => actions.onDiscard(local.localId)}>
-        Discard
+        <Trans>Discard</Trans>
       </Button>
     </div>
   );

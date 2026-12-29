@@ -4,6 +4,8 @@
  * Custom pointer-event-based slider (0-10) with large touch target,
  * debounced live_state writes, and keyboard accessibility.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useCallback, useId, useMemo, useRef, useEffect, useState } from 'react';
 
 interface SliderTrackProps {
@@ -236,7 +238,7 @@ export function SliderTrack({
   debounceMs = 300,
   showValue = true,
   valueInThumb,
-  ariaLabel = 'Understanding rating',
+  ariaLabel = t`Understanding rating`,
   midpointLabel,
   poleLabels,
   muted = false,
@@ -245,6 +247,7 @@ export function SliderTrack({
   others,
   othersLabel,
 }: SliderTrackProps) {
+  useLanguage();
   const trackRef = useRef<HTMLDivElement>(null);
   // P1776: while a finger holds the thumb it covers the number inside it, so the number also shows above.
   const [dragging, setDragging] = useState(false);

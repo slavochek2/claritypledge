@@ -20,6 +20,8 @@
  *    input needs an invisible x12 between their number and the stat's meaning.
  */
 
+import { copyOf } from '@/i18n/copy';
+import { plural, t } from '@lingui/core/macro';
 export interface RiskInputs {
   /** Number of key hires. Your fact — slider, integer snap. */
   hires: number;
@@ -94,8 +96,11 @@ export function formatMultiple(n: number): string {
 
 /** The derivation, legible at rest under the money. Never a hidden formula. */
 export function derivationLine(i: RiskInputs): string {
-  const hires = `${i.hires} key hire${i.hires === 1 ? "" : "s"}`;
-  return `${hires} × ${formatEur(i.salary)} × ${Math.round(i.failureRate * 100)}% fail × ${formatMultiple(i.replacementMultiple)} to replace`;
+  const hires = plural(i.hires, { one: "# key hire", other: "# key hires" });
+  const salary = formatEur(i.salary);
+  const percent = Math.round(i.failureRate * 100);
+  const multiple = formatMultiple(i.replacementMultiple);
+  return t`${hires} × ${salary} × ${percent}% fail × ${multiple} to replace`;
 }
 
 /**
@@ -103,13 +108,13 @@ export function derivationLine(i: RiskInputs): string {
  * ref 2 = Leadership IQ), NOT the standalone prototype's original numbering —
  * both pages must resolve the same footnote number to the same source.
  */
-export const REFS = {
+export const REFS = copyOf(() => ({
   1: {
-    label: "Gallup — This Fixable Problem Costs U.S. Businesses $1 Trillion (replacement cost: ~200% of salary for leaders and managers)",
+    label: t`Gallup — This Fixable Problem Costs U.S. Businesses $1 Trillion (replacement cost: ~200% of salary for leaders and managers)`,
     url: "https://www.gallup.com/workplace/247391/fixable-problem-costs-businesses-trillion.aspx",
   },
   2: {
-    label: "Leadership IQ — Why New Hires Fail (Hiring for Attitude study, 5,247 hiring managers / 20,000+ new hires)",
+    label: t`Leadership IQ — Why New Hires Fail (Hiring for Attitude study, 5,247 hiring managers / 20,000+ new hires)`,
     url: "https://www.leadershipiq.com/blogs/leadershipiq/35354241-why-new-hires-fail-emotional-intelligence-vs-skills",
   },
-} as const;
+} as const));

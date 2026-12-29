@@ -22,6 +22,7 @@
  * Buy Button — a js.stripe.com script, a CSP allowance, and Dashboard-created
  * button objects. Three moving parts in the money path, rejected for a redirect.
  */
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef } from "react";
 import { Navigate, useParams } from "react-router-dom";
 import { isStoreApp } from "@/lib/store-app";
@@ -74,7 +75,7 @@ export function DonatePage() {
     return (
       <div className="flex min-h-screen items-center justify-center px-4">
         <p role="alert" className="max-w-md text-center text-muted-foreground">
-          Donations are temporarily unavailable. Please try again later.
+          <Trans>Donations are temporarily unavailable. Please try again later.</Trans>
         </p>
       </div>
     );
@@ -83,11 +84,11 @@ export function DonatePage() {
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
       <p role="status" className="max-w-md text-center text-muted-foreground">
-        Taking you to Stripe&hellip;{" "}
+        <Trans>Taking you to Stripe&hellip;{" "}
         <a href={href} className="underline hover:text-foreground">
           Continue to checkout
         </a>{" "}
-        if nothing happens.
+        if nothing happens.</Trans>
       </p>
     </div>
   );

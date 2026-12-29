@@ -3,20 +3,22 @@
  * @description P1529: the Canvas tab of a sales mastermind whose canvas is made at the event: its words, where the canvas is made, and
  * whether mine is shared. The tab is open from arrival (no host step). Every sentence is a draft: [FOUNDER DECISION: copy, proposed].
  */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState } from 'react';
 import { getMyEventCanvas } from '@/app/data/event-mastermind-service';
 import { canvasTimingOf } from '@/app/types/event-fields';
 import { whenVisible } from '../when-visible';
 
 /** [FOUNDER DECISION: copy, proposed] */
-export const CANVAS_SETUP_COPY = {
-  title: 'Make your Clarity Canvas',
-  open: 'Open your mirror agent',
-  shared: 'Your Clarity Canvas is shared with this event \u2713',
-  observer: 'Help the people next to you make their canvas',
-  retry: 'Retry',
-  loading: 'Loading\u2026',
-};
+export const CANVAS_SETUP_COPY = copyOf(() => ({
+  title: t`Make your Clarity Canvas`,
+  open: t`Open your mirror agent`,
+  shared: t`Your Clarity Canvas is shared with this event ✓`,
+  observer: t`Help the people next to you make their canvas`,
+  retry: t`Retry`,
+  loading: t`Loading…`,
+}));
 
 /** Where the Clarity Canvas is made, from the event (the canonical reading of the column). */
 export const eventCanvasTiming = (event: { canvasTiming?: string | null } | null | undefined): 'before' | 'at_event' => canvasTimingOf(event?.canvasTiming);

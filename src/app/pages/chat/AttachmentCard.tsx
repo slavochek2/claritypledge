@@ -4,6 +4,8 @@
  * cards. Only the id is stored in the message: the item is fetched through the reader's access,
  * so a reader who cannot see it gets "Not available to you" instead of someone else's copy.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { TodaysStoryPage } from '@/app/pages/chat/clarify-story-start';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { WifiOff } from 'lucide-react';
@@ -26,6 +28,7 @@ import { PointListeningResult } from './call/PointListeningResult';
 import { StoryAsk } from './call/StoryAsk';
 import { ChatContext } from './chat-state';
 import { liveOwnerRow, useLivePoint, useOnScreen, withFresh } from './use-live-point';
+import { couldNotLoadKind } from '@/app/components/shared/kind-labels';
 
 type State = { status: 'loading' } | { status: 'error' } | { status: 'missing' } | { status: 'ready'; item: Shareable };
 
@@ -52,11 +55,9 @@ function useOnline(): boolean {
  * The cards carry authoring chrome (their ⋯ menu, a story's "+ Add a point") that has no place on
  * a card sitting in a conversation: Delete from inside a chat is not what anyone expects there.
  */
-export const HIDE_CARD_CHROME = "[&_[aria-label^='More_actions_for_this']]:hidden [&_[aria-label='Add_a_point_to_this_story']]:hidden";
+export const HIDE_CARD_CHROME = "[&_[data-card-menu]]:hidden [&_[data-add-point]]:hidden";
 /** P1722: a public point card in a chat keeps its ⋯ (Share only, FeedPointCard `shareOnly`); the story invitation stays hidden. */
-const HIDE_CARD_CHROME_KEEP_SHARE = "[&_[aria-label='Add_a_point_to_this_story']]:hidden";
-
-const NOUN: Record<ChatAttachmentKind, string> = { point: 'point', story: 'story', canvas: 'canvas', letter: 'letter', canvas_version: 'canvas' };
+const HIDE_CARD_CHROME_KEEP_SHARE = "[&_[data-add-point]]:hidden";
 
 /** The canvas a ready canvas-version card shows (null: nothing to follow). */
 function shownCanvasId(state: State): string | null {
@@ -102,6 +103,7 @@ function useSharedPointLive(read: PointWithUserPosition, viewerId: string, shown
 
 /** A public point is the feed card; a private one (published from Clarify) is the chat's own card, and is never forwarded. */
 function PointAttachmentBody({ point: read, viewerId, compact, conversationId, messageId, sharedBy }: { point: PointWithUserPosition; viewerId: string; compact: boolean; conversationId?: string; messageId?: string; sharedBy?: string | null }) {
+  useLanguage();
   const isPrivate = read.visibility === 'private';
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const { point, owner, onScreen } = useSharedPointLive(read, viewerId, compact || isPrivate ? null : sharedBy ?? null, !compact, box);
@@ -141,7 +143,7 @@ function PointAttachmentBody({ point: read, viewerId, compact, conversationId, m
 /** A loaded attachment drawn as its card. A public point keeps its ⋯ (Share only, P1722); every other card has its chrome hidden. */
 function ReadyAttachment({ kind, item, viewerId, compact, conversationId, messageId, sharedBy }: { kind: ChatAttachmentKind; item: Shareable; viewerId: string; compact: boolean; conversationId?: string; messageId?: string; sharedBy?: string | null }) {
   const drawable = (item.kind === 'point' && item.point) || (item.kind === 'story' && item.story) || (item.kind === 'canvas_version' && item.canvasVersion);
-  if (!drawable) return <p className={`${NOTE} min-h-10 italic`}>Not available to you</p>;
+  if (!drawable) return <p className={`${NOTE} min-h-10 italic`}><Trans>Not available to you</Trans></p>;
   if (item.kind === 'canvas_version' && item.canvasVersion) return <CanvasVersionCard data={item.canvasVersion} compact={compact} />;
   const shareable = item.kind === 'point' && item.point?.visibility === 'public' && !compact;
   return (
@@ -156,6 +158,7 @@ function ReadyAttachment({ kind, item, viewerId, compact, conversationId, messag
 }
 
 function FeedItemAttachmentCard({ kind, id, viewerId, compact = false, conversationId, messageId, sharedBy }: { kind: ChatAttachmentKind; id: string; viewerId: string; compact?: boolean; conversationId?: string; messageId?: string; sharedBy?: string | null }) {
+  useLanguage();
   const [state, setState] = useState<State>({ status: 'loading' });
   const online = useOnline();
   // One generation per card: every read takes the next number, and only the read holding the current
@@ -215,27 +218,27 @@ function FeedItemAttachmentCard({ kind, id, viewerId, compact = false, conversat
 
   if (state.status === 'ready') return <ReadyAttachment kind={kind} item={state.item} viewerId={viewerId} compact={compact} conversationId={conversationId} messageId={messageId} sharedBy={sharedBy} />;
   if (state.status === 'missing') {
-    return <p className={`${NOTE} min-h-10 italic`}>Not available to you</p>;
+    return <p className={`${NOTE} min-h-10 italic`}><Trans>Not available to you</Trans></p>;
   }
   if (!online) {
     return (
       <p className={`${NOTE} min-h-10`} data-testid="attachment-offline">
         <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-        Available when you&apos;re back online
+        <Trans>Available when you&apos;re back online</Trans>
       </p>
     );
   }
   if (state.status === 'error') {
     return (
       <div className={`${NOTE} py-1`} data-testid="attachment-error">
-        <span className="min-w-0 flex-1">Couldn&apos;t load this {NOUN[kind]}</span>
+        <span className="min-w-0 flex-1">{couldNotLoadKind(kind)}</span>
         {!compact && (
           <Button variant="ghost" className="min-h-10 text-blue-700 hover:bg-blue-50 hover:text-blue-700" onClick={() => void load()}>
-            Retry
+            <Trans>Retry</Trans>
           </Button>
         )}
       </div>
     );
   }
-  return <AttachmentSkeleton kind={NOUN[kind]} card={kind === 'canvas_version'} />;
+  return <AttachmentSkeleton kind={kind} card={kind === 'canvas_version'} />;
 }

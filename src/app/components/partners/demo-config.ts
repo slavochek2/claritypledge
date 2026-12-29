@@ -3,50 +3,52 @@
  * @description Configuration for the 5-level guided demo flow.
  * Each level has a prompt, speaker role, and position requirements.
  */
+import { copyOf, follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import type { DemoLevelConfig, DemoFlowState } from '@/app/types';
 
 /** The 5 demo levels with their configuration */
-export const DEMO_LEVELS: DemoLevelConfig[] = [
+export const DEMO_LEVELS: DemoLevelConfig[] = copyOf(() => ([
   {
     level: 1,
-    title: 'Fact',
-    prompt: 'Share something obviously true.',
+    title: t`Fact`,
+    prompt: t`Share something obviously true.`,
     speakerRole: 'creator',
     positionRequired: true, // Easy warmup - get them used to position buttons
   },
   {
     level: 2,
-    title: 'Disagreeable Fact',
-    prompt: 'Share something true that some people might disagree with.',
+    title: t`Disagreeable Fact`,
+    prompt: t`Share something true that some people might disagree with.`,
     speakerRole: 'joiner',
     positionRequired: true, // Key lesson: understanding ≠ agreement
   },
   {
     level: 3,
-    title: 'Personal',
-    prompt: 'Share something personal or emotional.',
+    title: t`Personal`,
+    prompt: t`Share something personal or emotional.`,
     speakerRole: 'creator',
     positionRequired: false, // Sometimes being understood is enough
   },
   {
     level: 4,
-    title: 'Deep Value',
-    prompt: 'Share a core belief or value that matters to you.',
+    title: t`Deep Value`,
+    prompt: t`Share a core belief or value that matters to you.`,
     speakerRole: 'joiner',
     positionRequired: false, // Speaker decides if position matters
   },
   {
     level: 5,
-    title: 'The Commitment',
+    title: t`The Commitment`,
     prompt: '', // Uses COMMITMENT_TEXT instead
     speakerRole: 'creator', // Doesn't matter - both paraphrase
     positionRequired: false,
     isCommitmentLevel: true,
   },
-];
+]));
 
 /** The commitment text both partners must paraphrase in Level 5 */
-export const LEVEL_5_COMMITMENT_TEXT = `For the next 10 minutes, I commit to genuinely trying to understand your perspective—not to agree with it, but to understand it as you mean it—before sharing my own.`;
+export let LEVEL_5_COMMITMENT_TEXT = follow(() => t`For the next 10 minutes, I commit to genuinely trying to understand your perspective—not to agree with it, but to understand it as you mean it—before sharing my own.`, (words) => { LEVEL_5_COMMITMENT_TEXT = words; });
 
 /** Initial state for a new demo flow */
 export function createInitialDemoState(): DemoFlowState {

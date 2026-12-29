@@ -7,6 +7,8 @@
  * carries this round's result (the card then has the score and its own Open); until then (pending,
  * before the reveal, declined or cancelled, or the point not loaded) the line is the record.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { ChevronRight, Sparkles } from 'lucide-react';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { parseListeningRoundLine, type ListeningCheck, type ListeningRound, type PointListeningSummary } from '@/app/data/call-listening-game';
@@ -54,12 +56,13 @@ function resolveRoundLine(body: string | null, authorId: string | null, authors:
 
 function lineNames(starterId: string | null, partnerId: string | null, authors: Record<string, ChatAuthor>) {
   return {
-    starterName: (starterId && authors[starterId]?.name) || 'Someone',
-    partnerName: (partnerId && authors[partnerId]?.name) || 'a participant',
+    starterName: (starterId && authors[starterId]?.name) || t`Someone`,
+    partnerName: (partnerId && authors[partnerId]?.name) || t`a participant`,
   };
 }
 
 export function ListeningRoundLineRow({ id, body, authorId, authors, createdAt, onOpen }: Props) {
+  useLanguage();
   const game = useListeningGameContext()?.game;
   const summariesByPoint = useContext(PointListeningSummariesContext)?.summariesByPoint;
   const { hidden, starterName, partnerName, badge } = resolveRoundLine(body, authorId, authors, game, summariesByPoint);

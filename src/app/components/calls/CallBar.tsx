@@ -7,6 +7,7 @@
  * Mute returns to the call screen. It keeps D8's place rules: in normal flow inside its slot, never covering the transcript bar. After the timer
  * it says "Transcribing" while the call is transcribed (P1863). It also says how a call ended when that happened while minimised.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { ArrowLeft, Mic, MicOff, PhoneOff } from 'lucide-react';
 import { useContext, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
@@ -35,6 +36,7 @@ const ICON_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-fu
 
 /** Mute and Leave/End/Cancel on the strip. Mute is white while muted: the founder's exception to the no-white-buttons rule (P1863). */
 function StripControls({ ctx, model, ringing }: { ctx: CallContextValue; model: NonNullable<ReturnType<typeof screenModel>>; ringing: boolean }) {
+  useLanguage();
   const { call, direct } = ctx;
   const muted = ringing ? direct.preMuted : call.muted;
   const toggleMute = ringing ? direct.togglePreMute : () => void call.toggleMute();
@@ -63,6 +65,7 @@ function StripControls({ ctx, model, ringing }: { ctx: CallContextValue; model: 
  * and status), on the same line on a desktop and under the words on a phone.
  */
 function ReturnButton({ testId, about = '', onClick, children }: { testId: string; about?: string; onClick: () => void; children?: ReactNode }) {
+  useLanguage();
   return (
     <button
       type="button"
@@ -94,6 +97,7 @@ export function CallReturnBar({ testId, name, onReturn }: { testId: string; name
 /** `onReturn`: what pressing the way back does; the bar returns to the call screen, the principle overlay closes itself.
  *  `fallback`: drawn where the strip has nothing to show (a call that ended), so the overlay keeps a way back. */
 function Strip({ ctx, chats, onReturn, fallback = null }: { ctx: CallContextValue; chats: readonly ChatSummary[]; onReturn?: () => void; fallback?: ReactNode }) {
+  useLanguage();
   const now = useNow(true);
   const model = screenModel(ctx, chats, now);
   const transcribing = useCallBarTranscribing(ctx);
@@ -141,6 +145,7 @@ export function CallStrip({ onReturn, fallback = null }: { onReturn: () => void;
 }
 
 export function CallBar() {
+  useLanguage();
   const ctx = useRoomCall();
   // The bar is on every page, so it renders before the session restores and while signed out, when the chat context
   // is null by design (chat-provider.tsx); read the context and render nothing there.
@@ -177,6 +182,7 @@ export function CallBar() {
 /** P1793 (review round 1, Opus 4, Gemini 2): a one-on-one whose connection was lost while the screen was minimised
  *  offers Rejoin here, as the leave screen does; it opens the screen, which shows the rejoin (or that the call ended). */
 function LostRejoin({ ctx }: { ctx: CallContextValue }) {
+  useLanguage();
   const left = ctx.left;
   if (!left?.lost || left.ended) return null;
   return (

@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro';
 import type {
   AgreementsService,
   AgreementParty,
@@ -58,7 +59,7 @@ interface DbAgreementRow {
 function mapDbRowToAgreementParty(row: DbProfile): AgreementParty {
   return {
     profileId: row.id,
-    name: row.name ?? 'Unknown',
+    name: row.name ?? t`Unknown`,
     slug: row.slug ?? null,
     avatarColor: row.avatar_color ?? '#3B82F6',
     avatarUrl: row.avatar_url ?? null,
@@ -464,7 +465,7 @@ export const realAgreementsService: AgreementsService = {
       is_verified: boolean | null;
     }>).map((row) => ({
       profileId: row.profile_id,
-      name: row.name ?? 'Unknown',
+      name: row.name ?? t`Unknown`,
       slug: row.slug ?? null,
       avatarUrl: row.avatar_url ?? null,
       avatarColor: row.avatar_color ?? '#3B82F6',

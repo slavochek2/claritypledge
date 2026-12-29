@@ -51,6 +51,10 @@
  * SourceTag call sites below are keyed to that numbering, not to the order the
  * factors appear on screen.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { copyOf, follow } from "@/i18n/copy";
+import { Trans } from "@lingui/react/macro";
+import { plural, t } from "@lingui/core/macro";
 import { useEffect, useRef, useState } from "react";
 import { animate, useInView, useReducedMotion } from "framer-motion";
 import { SectionHeader } from "@/app/components/landing/section-header";
@@ -98,13 +102,13 @@ function snap(n: number, b: Bounds): number {
  * adjacent reason (Gallup priced a spend, not forgone income) —
  * docs/decisions.md 2026-06-05, the page's thesis smuggled into a stat.
  */
-const CALC_TITLE = "What is your key-hire risk?";
-const TOTAL_LABEL = "= your key-hire risk, roughly";
+let CALC_TITLE = follow(() => t`What is your key-hire risk?`, (words) => { CALC_TITLE = words; });
+let TOTAL_LABEL = follow(() => t`= your key-hire risk, roughly`, (words) => { TOTAL_LABEL = words; });
 
 /** The published name behind each reference. REFS carries URL + full label; the
  *  prose needs the short name a reader already recognises. Keyed to
  *  program-page.tsx's numbering (1 = Gallup, 2 = Leadership IQ). */
-const SOURCE_NAME = { 1: "Gallup", 2: "Leadership IQ" } as const;
+const SOURCE_NAME = copyOf(() => ({ 1: t`Gallup`, 2: t`Leadership IQ` } as const));
 
 /**
  * A source, named and linked. Never rendered inside a control: a citation is
@@ -112,6 +116,7 @@ const SOURCE_NAME = { 1: "Gallup", 2: "Leadership IQ" } as const;
  * the pill it attributes.
  */
 function Source({ n }: { n: 1 | 2 }) {
+  useLanguage();
   const r = REFS[n];
   return (
     <a
@@ -138,7 +143,7 @@ function Source({ n }: { n: 1 | 2 }) {
  * wearing the source's citation, but the founder's own number wearing it.
  */
 function SourceTag({ live, cited, n }: { live: number; cited: number; n: 1 | 2 }) {
-  if (live !== cited) return <span className="font-normal text-muted-foreground/80"> (yours)</span>;
+  if (live !== cited) return <span className="font-normal text-muted-foreground/80"> <Trans>(yours)</Trans></span>;
   return (
     <>
       {" "}
@@ -374,6 +379,7 @@ function ResearchValue({
  * factors stacked under it, and a ruled total.
  */
 export function KeyHireCalculator() {
+  useLanguage();
   const [inputs, setInputs] = useState<RiskInputs>(DEFAULTS);
   const [failureOpen, setFailureOpen] = useState(false);
   const [replacementOpen, setReplacementOpen] = useState(false);
@@ -381,7 +387,32 @@ export function KeyHireCalculator() {
 
   const money = computeRisk(inputs);
   const failurePct = Math.round(inputs.failureRate * 100);
-  const plural = inputs.hires === 1 ? "" : "s";
+
+  // The two inputs of the first line: each stands inside one whole sentence below.
+  const hiresInput = (
+    <Scrubber
+      value={inputs.hires}
+      bounds={BOUNDS.hires}
+      onChange={(hires) => setInputs((s) => ({ ...s, hires }))}
+      format={(v) => String(v)}
+      label={t`Number of key hires you are making`}
+      valueText={(v) => plural(v, { one: "# key hire", other: "# key hires" })}
+      pxPerStep={28}
+      tone="yours"
+    />
+  );
+  const salaryInput = (
+    <Scrubber
+      value={inputs.salary}
+      bounds={BOUNDS.salary}
+      onChange={(salary) => setInputs((s) => ({ ...s, salary }))}
+      format={formatEur}
+      label={t`Annual salary per key hire`}
+      valueText={(v) => t`${formatEur(v)} per key hire, per year`}
+      pxPerStep={14}
+      tone="yours"
+    />
+  );
 
   // Whose each research figure currently is. One expression drives both the
   // pill's fill and the tag's name — they cannot disagree.
@@ -393,11 +424,15 @@ export function KeyHireCalculator() {
   // sixty times a second; without the region a keyboard user changes a number and
   // never learns what it did to the total.
   useEffect(() => {
-    const t = setTimeout(
-      () => setAnnouncement(`${derivationLine(inputs)} — roughly ${formatEur(money)} to replace the ones who fail`),
+    const timer = setTimeout(
+      () => {
+        const derivation = derivationLine(inputs);
+        const cost = formatEur(money);
+        setAnnouncement(t`${derivation} — roughly ${cost} to replace the ones who fail`);
+      },
       400,
     );
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [inputs, money]);
 
   // border-t + py-20/lg:py-28 match every other top-level section's divider
@@ -432,33 +467,14 @@ export function KeyHireCalculator() {
           <div className="mt-4 grid grid-cols-[1.25rem_1fr] items-start">
           <span aria-hidden="true" className="text-lg leading-[2.75rem] text-muted-foreground sm:text-xl" />
           <p className="text-lg leading-[2.75rem] sm:text-xl">
-            <Scrubber
-              value={inputs.hires}
-              bounds={BOUNDS.hires}
-              onChange={(hires) => setInputs((s) => ({ ...s, hires }))}
-              format={(v) => String(v)}
-              label="Number of key hires you are making"
-              valueText={(v) => `${v} key hire${v === 1 ? "" : "s"}`}
-              pxPerStep={28}
-              tone="yours"
-            />{" "}
-            <span className="font-semibold">key hire{plural}</span> at{" "}
-            <Scrubber
-              value={inputs.salary}
-              bounds={BOUNDS.salary}
-              onChange={(salary) => setInputs((s) => ({ ...s, salary }))}
-              format={formatEur}
-              label="Annual salary per key hire"
-              valueText={(v) => `${formatEur(v)} per key hire, per year`}
-              pxPerStep={14}
-              tone="yours"
-            />{" "}
-            {/* Glued to the salary: a bold "a year." alone on its own line at
-                320px reads as a new sentence, not as the unit of the number
+            {/* "a year." is glued to the salary: bold and alone on its own line at
+                320px it reads as a new sentence, not as the unit of the number
                 above it. */}
-            <span className="whitespace-nowrap font-semibold">
-              a year{inputs.hires === 1 ? "" : " each"}.
-            </span>
+            {inputs.hires === 1 ? (
+              <Trans>{hiresInput} <span className="font-semibold">key hire</span> at {salaryInput} <span className="whitespace-nowrap font-semibold">a year.</span></Trans>
+            ) : (
+              <Trans>{hiresInput} <span className="font-semibold">key hires</span> at {salaryInput} <span className="whitespace-nowrap font-semibold">a year each.</span></Trans>
+            )}
           </p>
 
           {/* Lines 2-3 — the research factors, stacked. The leading × is what
@@ -470,7 +486,7 @@ export function KeyHireCalculator() {
               onUnlock={() => setFailureOpen(true)}
               display={`${failurePct}%`}
               tone={failureTone}
-              lockedLabel={`${failurePct} percent of them fail. Leadership IQ's figure. Press to adjust.`}
+              lockedLabel={t`${failurePct} percent of them fail. Leadership IQ's figure. Press to adjust.`}
               scrubber={
                 <Scrubber
                   autoFocus
@@ -478,8 +494,8 @@ export function KeyHireCalculator() {
                   bounds={BOUNDS.failureRate}
                   onChange={(failureRate) => setInputs((s) => ({ ...s, failureRate }))}
                   format={(v) => `${Math.round(v * 100)}%`}
-                  label="Share of new hires that fail. Leadership IQ's figure is 46 percent"
-                  valueText={(v) => `${Math.round(v * 100)} percent`}
+                  label={t`Share of new hires that fail. Leadership IQ's figure is 46 percent`}
+                  valueText={(v) => t`${Math.round(v * 100)} percent`}
                   pxPerStep={8}
                   tone={failureTone}
                 />
@@ -497,7 +513,7 @@ export function KeyHireCalculator() {
                 mitigation. A citation floating free of its figure is worse than
                 a ragged line: it reads as attributing the row above it. */}
             <span className="whitespace-nowrap">
-              fail
+              <Trans>fail</Trans>
               <SourceTag live={inputs.failureRate} cited={CITED.failureRate} n={2} />
             </span>
           </p>
@@ -509,7 +525,7 @@ export function KeyHireCalculator() {
               onUnlock={() => setReplacementOpen(true)}
               display={formatMultiple(inputs.replacementMultiple)}
               tone={replacementTone}
-              lockedLabel={`${formatMultiple(
+              lockedLabel={t`${formatMultiple(
                 inputs.replacementMultiple,
               )} annual salary to replace one. Gallup's figure. Press to adjust.`}
               scrubber={
@@ -519,7 +535,7 @@ export function KeyHireCalculator() {
                   bounds={BOUNDS.replacementMultiple}
                   onChange={(replacementMultiple) => setInputs((s) => ({ ...s, replacementMultiple }))}
                   format={formatMultiple}
-                  label="Cost to replace, as a multiple of annual salary. Gallup's figure is 2 times"
+                  label={t`Cost to replace, as a multiple of annual salary. Gallup's figure is 2 times`}
                   valueText={formatMultiple}
                   pxPerStep={16}
                   tone={replacementTone}
@@ -537,11 +553,13 @@ export function KeyHireCalculator() {
                 program-page's ref 1 (see ./risk-model REFS doc comment). */}
             {/* Only the last word joins the citation — gluing the whole clause
                 would overflow 320px. "replace (Gallup)" stays together. */}
-            <span>annual salary to </span>
-            <span className="whitespace-nowrap">
-              replace
-              <SourceTag live={inputs.replacementMultiple} cited={CITED.replacementMultiple} n={1} />
-            </span>
+            <Trans>
+              annual salary to{" "}
+              <span className="whitespace-nowrap">
+                replace
+                <SourceTag live={inputs.replacementMultiple} cited={CITED.replacementMultiple} n={1} />
+              </span>
+            </Trans>
           </p>
           </div>
 

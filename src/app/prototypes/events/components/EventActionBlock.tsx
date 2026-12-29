@@ -4,6 +4,8 @@
  * a two-column row of "Add to calendar" and "Event chat" (every event has an event chat), and under it, when the event has a
  * WhatsApp/Telegram/... group, one small text link with the brand mark. Buttons are the blue-bordered outline, 40px high.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { MessagesSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { classifyGroupChat } from '../group-chat-utils';
@@ -15,8 +17,9 @@ import { AddToCalendarMenu, type CalendarEventData } from './AddToCalendarMenu';
 
 /** "WhatsApp group: last-minute news on the day", the provider named the way its own link is labelled. */
 export function groupLinkLabel(url: string): string {
-  const name = classifyGroupChat(url).label.replace(/^Join /, '');
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)}: last-minute news on the day`;
+  const { name } = classifyGroupChat(url);
+  const chatName = name.charAt(0).toUpperCase() + name.slice(1);
+  return t`${chatName}: last-minute news on the day`;
 }
 
 export function EventActionBlock({ eventId, calendar, groupChatUrl, onOpenGroup, className }: {
@@ -27,6 +30,7 @@ export function EventActionBlock({ eventId, calendar, groupChatUrl, onOpenGroup,
   onOpenGroup?: () => void;
   className?: string;
 }) {
+  useLanguage();
   const openChat = useOpenEventChat(eventId);
   const href = groupChatUrl ? safeLinkHref(groupChatUrl) : undefined;
   return (

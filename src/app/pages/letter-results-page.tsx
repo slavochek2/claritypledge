@@ -7,6 +7,9 @@
  * Route: /letter/:id/results
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { ClarityPageLoader } from '@/components/ui/clarity-loader';
@@ -146,6 +149,7 @@ async function loadExplainBacksByStory(
 type PageState = 'loading' | 'not-found' | 'ready';
 
 export function LetterResultsPage() {
+  useLanguage();
   const { id: letterId } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const deliveryId = searchParams.get('delivery') ?? undefined;
@@ -318,7 +322,7 @@ export function LetterResultsPage() {
   if (!sessionChecked || pageState === 'loading') {
     // P1364 UX Notes — loading: the top Back only (no pill until the content renders).
     return (
-      <main aria-label="Letter Results" className="min-h-screen bg-background pt-4">
+      <main aria-label={t`Letter Results`} className="min-h-screen bg-background pt-4">
         <div className="max-w-sm mx-auto px-4">
           <FocusHeader fallback={ARTIFACTS_LETTERS} />
         </div>
@@ -330,12 +334,12 @@ export function LetterResultsPage() {
   if (pageState === 'not-found' || !resultsData) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
-        <h1 className="text-xl font-semibold text-foreground">Letter not found</h1>
+        <h1 className="text-xl font-semibold text-foreground"><Trans>Letter not found</Trans></h1>
         <p className="text-sm text-muted-foreground">
-          This letter doesn&apos;t exist or you don&apos;t have access.
+          <Trans>This letter doesn&apos;t exist or you don&apos;t have access.</Trans>
         </p>
         <Link to={ARTIFACTS_LETTERS} className="text-sm text-blue-600 hover:underline">
-          Back to Letters
+          <Trans>Back to Letters</Trans>
         </Link>
       </div>
     );
@@ -344,9 +348,9 @@ export function LetterResultsPage() {
   if (storyItems.length === 0) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
-        <p className="text-sm text-muted-foreground">No stories found in this letter.</p>
+        <p className="text-sm text-muted-foreground"><Trans>No stories found in this letter.</Trans></p>
         <Link to={ARTIFACTS_LETTERS} className="text-sm text-blue-600 hover:underline">
-          Back to Letters
+          <Trans>Back to Letters</Trans>
         </Link>
       </div>
     );
@@ -359,10 +363,10 @@ export function LetterResultsPage() {
   const otherParty = resultsData.perspective === 'sender'
     ? resultsData.receiverProfile
     : resultsData.senderProfile;
-  const otherLabel = resultsData.perspective === 'sender' ? 'Letter to' : 'Letter from';
+  const otherLabel = resultsData.perspective === 'sender' ? t`Letter to` : t`Letter from`;
 
   return (
-    <main aria-label="Letter Results" className="min-h-screen bg-background pt-4">
+    <main aria-label={t`Letter Results`} className="min-h-screen bg-background pt-4">
       <div className="max-w-sm mx-auto px-4 pb-3">
         {/* P888: persistent exit on every story of the walk — StoryWalk's own
             "Back to Letters" link renders only on the last story. P1364: it pops history
@@ -378,8 +382,8 @@ export function LetterResultsPage() {
             roleLabel={otherLabel}
           />
         ) : (
-          <div className="text-sm text-muted-foreground" aria-label="Public link letter">
-            Public link letter
+          <div className="text-sm text-muted-foreground" aria-label={t`Public link letter`}>
+            <Trans>Public link letter</Trans>
           </div>
         )}
       </div>

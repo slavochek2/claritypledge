@@ -16,6 +16,7 @@
  * In local mode: no RPC calls, state mirrored to localStorage, hydrated on mount.
  */
 
+import { t } from '@lingui/core/macro';
 import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import type { LetterStorySnapshot } from '@/app/types';
@@ -480,7 +481,7 @@ export function useLetterReadingState(
   // Show resume toast if we restored from storage
   useEffect(() => {
     if (resumedRef.current) {
-      toast.info(`Welcome back. You left off at Story ${state.currentStoryIndex + 1}.`);
+      toast.info(t`Welcome back. You left off at Story ${state.currentStoryIndex + 1}.`);
       resumedRef.current = false;
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -554,13 +555,13 @@ export function useLetterReadingState(
             await withTimeout(
               submitPointResponseByToken(token, pointId, position),
               SUBMIT_TIMEOUT_MS,
-              'Submit point position'
+              'Submit point position' // i18n-ignore: names a thrown timeout error that no one sees
             );
           } else if (deliveryId) {
             await withTimeout(
               submitPointResponse(deliveryId, pointId, position),
               SUBMIT_TIMEOUT_MS,
-              'Submit point position'
+              'Submit point position' // i18n-ignore: names a thrown timeout error that no one sees
             );
           }
           if (!mountedRef.current) return;
@@ -621,7 +622,7 @@ export function useLetterReadingState(
           // and leave the phase on point-engage so the retry is available.
           // Retry is safe: the point-response RPCs are idempotent per
           // (delivery, point).
-          toast.error('Could not save your position. Please check your connection and try again.');
+          toast.error(t`Could not save your position. Please check your connection and try again.`);
         }
       } finally {
         if (mountedRef.current) setIsSubmitting(false);
@@ -666,8 +667,8 @@ export function useLetterReadingState(
               .then(() => { hasMarkedInProgress.current = true; })
               .catch(() => {});
           }
-          await withTimeout(submitRatingByToken(token, currentSnapshot.story_id, rating), SUBMIT_TIMEOUT_MS, 'Submit rating');
-          const prediction = await withTimeout(revealPredictionByToken(token, currentSnapshot.story_id), SUBMIT_TIMEOUT_MS, 'Reveal prediction');
+          await withTimeout(submitRatingByToken(token, currentSnapshot.story_id, rating), SUBMIT_TIMEOUT_MS, 'Submit rating'); // i18n-ignore: names a thrown timeout error that no one sees
+          const prediction = await withTimeout(revealPredictionByToken(token, currentSnapshot.story_id), SUBMIT_TIMEOUT_MS, 'Reveal prediction'); // i18n-ignore: names a thrown timeout error that no one sees
           if (!mountedRef.current) return;
           updateCurrentStory((prev) => ({
             ...prev,
@@ -681,8 +682,8 @@ export function useLetterReadingState(
               .then(() => { hasMarkedInProgress.current = true; })
               .catch(() => {});
           }
-          await withTimeout(submitRating(deliveryId, currentSnapshot.story_id, rating, senderId, currentSnapshot.version_id), SUBMIT_TIMEOUT_MS, 'Submit rating');
-          const prediction = await withTimeout(revealPrediction(deliveryId, currentSnapshot.story_id), SUBMIT_TIMEOUT_MS, 'Reveal prediction');
+          await withTimeout(submitRating(deliveryId, currentSnapshot.story_id, rating, senderId, currentSnapshot.version_id), SUBMIT_TIMEOUT_MS, 'Submit rating'); // i18n-ignore: names a thrown timeout error that no one sees
+          const prediction = await withTimeout(revealPrediction(deliveryId, currentSnapshot.story_id), SUBMIT_TIMEOUT_MS, 'Reveal prediction'); // i18n-ignore: names a thrown timeout error that no one sees
           if (!mountedRef.current) return;
           updateCurrentStory((prev) => ({
             ...prev,
@@ -698,7 +699,7 @@ export function useLetterReadingState(
         // safe: submit_rating(_by_token) inserts ON CONFLICT DO NOTHING, so a
         // timeout-after-server-save followed by a retry is idempotent.
         if (mountedRef.current) {
-          toast.error('Could not save your rating. Please check your connection and try again.');
+          toast.error(t`Could not save your rating. Please check your connection and try again.`);
         }
       } finally {
         if (mountedRef.current) setIsSubmitting(false);

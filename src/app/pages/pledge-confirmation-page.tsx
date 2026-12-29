@@ -3,13 +3,18 @@
  * @description Confirmation page shown after user submits the pledge form.
  * Displays email verification instructions. Accessed via redirect from sign-pledge.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { FocusHeader } from "@/app/components/layout/focus-header";
-import { MailIcon, RefreshCwIcon, CheckCircle2Icon } from "lucide-react";
+import { MailIcon } from "lucide-react";
+import { ResendLinkSection } from "@/app/components/shared/resend-link-section";
 import { signInWithEmail } from "@/app/data/api";
 
 export function PledgeConfirmationPage() {
+  useLanguage();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   // P1364: back to where the reader came from; a cold arrival goes home, never off-site.
@@ -28,12 +33,12 @@ export function PledgeConfirmationPage() {
     try {
       const { error } = await signInWithEmail(email);
       if (error) {
-        setResendError("Failed to send. Please try again.");
+        setResendError(t`Failed to send. Please try again.`);
       } else {
         setResendSuccess(true);
       }
     } catch {
-      setResendError("An error occurred. Please try again.");
+      setResendError(t`An error occurred. Please try again.`);
     } finally {
       setIsResending(false);
     }
@@ -71,52 +76,31 @@ export function PledgeConfirmationPage() {
         </div>
       </div>
 
-      <h1 className="text-3xl md:text-4xl font-bold mb-6">Almost Done!</h1>
+      <h1 className="text-3xl md:text-4xl font-bold mb-6"><Trans>Almost Done!</Trans></h1>
 
       <div className="bg-muted/50 p-6 rounded-lg mb-8 border border-border">
-        <p className="text-xl mb-4">We've sent a verification link to:</p>
+        <p className="text-xl mb-4"><Trans>We've sent a verification link to:</Trans></p>
         <p className="text-2xl font-bold text-primary break-all">{email}</p>
       </div>
 
       <p className="text-lg text-muted-foreground mb-4 leading-relaxed">
-        Click the link in your email to <strong>complete your pledge</strong>{" "}
-        and make your profile public.
+        <Trans>Click the link in your email to <strong>complete your pledge</strong>{" "}
+        and make your profile public.</Trans>
       </p>
 
-      <p className="text-sm text-muted-foreground mb-8">
-        The link expires in <strong>1 hour</strong>. Check your spam folder if you don't see it.
-      </p>
-
-      {/* Resend link section */}
-      <div className="mb-8 p-4 bg-muted/30 rounded-lg border border-border">
-        <p className="text-sm text-muted-foreground mb-3">
-          Didn't receive the email?
-        </p>
-        {resendSuccess ? (
-          <div className="flex items-center justify-center gap-2 text-green-600 dark:text-green-400">
-            <CheckCircle2Icon className="w-4 h-4" />
-            <span className="text-sm font-medium">New link sent!</span>
-          </div>
-        ) : (
-          <button
-            onClick={handleResendLink}
-            disabled={isResending}
-            className="inline-flex items-center justify-center gap-2 text-sm font-medium text-primary hover:text-primary/80 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <RefreshCwIcon className={`w-4 h-4 ${isResending ? 'animate-spin' : ''}`} />
-            {isResending ? 'Sending...' : 'Resend verification link'}
-          </button>
-        )}
-        {resendError && (
-          <p className="text-sm text-destructive mt-2">{resendError}</p>
-        )}
-      </div>
+      <ResendLinkSection
+        resendSuccess={resendSuccess}
+        isResending={isResending}
+        resendError={resendError}
+        onResend={handleResendLink}
+        resendLabel={t`Resend verification link`}
+      />
 
       <button
         onClick={() => navigate("/sign-pledge")}
         className="text-sm text-muted-foreground hover:text-primary hover:underline"
       >
-        Use different email
+        <Trans>Use different email</Trans>
       </button>
       </div>
     </div>

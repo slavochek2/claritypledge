@@ -10,6 +10,9 @@
  * Nothing here is a filled button — the page's one primary action stays the header CTA (P955).
  * Any failure degrades to a short line; the feed never waits on, or breaks because of, this.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -100,8 +103,8 @@ function useHomeHighlights() {
 function EventsList({ events, row = false }: { events: Loaded<EventWithHost>; row?: boolean }) {
   const { user } = useAuth();
   if (events === null) return <Skeleton className="h-[400px] w-full max-w-sm rounded-xl" />;
-  if (events === "error") return <p className="text-sm text-muted-foreground">Couldn't load events.</p>;
-  if (events.length === 0) return <p className="text-sm text-muted-foreground">No events scheduled yet.</p>;
+  if (events === "error") return <p className="text-sm text-muted-foreground"><Trans>Couldn't load events.</Trans></p>;
+  if (events.length === 0) return <p className="text-sm text-muted-foreground"><Trans>No events scheduled yet.</Trans></p>;
   const cards = events.map((e) => (
     <div key={e.id} className={row && events.length > 1 ? "flex w-[85%] max-w-sm shrink-0 snap-start [&>a]:w-full" : row ? "max-w-sm" : ""}>
       <EventCard event={e} isLoggedIn={!!user} userId={user?.id} bannerLoading="eager" />
@@ -164,7 +167,7 @@ function MoreLink({ to, children }: { to: string; children: React.ReactNode }) {
 
 /** "Next event" for one, "Next events" otherwise (founder: desktop showed one under a plural). */
 function nextEventsLabel(events: Loaded<EventWithHost>): string {
-  return Array.isArray(events) && events.length === 1 ? "Next event" : "Next events";
+  return Array.isArray(events) && events.length === 1 ? t`Next event` : t`Next events`;
 }
 
 /** Desktop: the right column beside the feed. */
@@ -174,21 +177,22 @@ export function HomeSideRail() {
 }
 
 function RailContent() {
+  useLanguage();
   const { events, groups } = useHomeHighlights();
   return (
-    <aside className="w-72 shrink-0 space-y-4" aria-label="Events and groups" data-testid="home-side-rail">
+    <aside className="w-72 shrink-0 space-y-4" aria-label={t`Events and groups`} data-testid="home-side-rail">
       <section className="space-y-3">
         <SectionTitle icon={CalendarDaysIcon}>{nextEventsLabel(events)}</SectionTitle>
         <EventsList events={events} />
-        <MoreLink to={EVENTS_LIST_TO}>All events</MoreLink>
+        <MoreLink to={EVENTS_LIST_TO}><Trans>All events</Trans></MoreLink>
       </section>
       {/* P1415 review: no group to name (missing, renamed, private, or the read failed) → no
           section at all, rather than a lonely heading over "All groups". Loading keeps it. */}
       {(groups === null || (Array.isArray(groups) && groups.length > 0)) && (
         <section className="space-y-3">
-          <SectionTitle icon={LandmarkIcon}>Groups</SectionTitle>
+          <SectionTitle icon={LandmarkIcon}><Trans>Groups</Trans></SectionTitle>
           <GroupLinks groups={groups} />
-          <MoreLink to={EVENTS_NAV_TO}>All groups</MoreLink>
+          <MoreLink to={EVENTS_NAV_TO}><Trans>All groups</Trans></MoreLink>
         </section>
       )}
     </aside>
@@ -202,14 +206,15 @@ export function HomeTopBlock() {
 }
 
 function TopContent() {
+  useLanguage();
   const { events } = useHomeHighlights();
   // Nothing to point at: no block at all, rather than an empty band above search.
   if ((Array.isArray(events) && events.length === 0) || events === "error") return null;
   return (
-    <section aria-label="Next events" data-testid="home-top-block" className="mb-6 space-y-2">
+    <section aria-label={t`Next events`} data-testid="home-top-block" className="mb-6 space-y-2">
       <div className="flex items-center justify-between">
         <SectionTitle icon={CalendarDaysIcon}>{nextEventsLabel(events)}</SectionTitle>
-        <MoreLink to={EVENTS_LIST_TO}>All events</MoreLink>
+        <MoreLink to={EVENTS_LIST_TO}><Trans>All events</Trans></MoreLink>
       </div>
       <EventsList events={events} row />
     </section>

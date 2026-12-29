@@ -5,6 +5,8 @@
 // head tag with data-rh as its own and removes it at its next commit, which would delete the
 // canonical on a page whose SEO settles before Helmet does.
 
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 export const BASE_URL = "https://claritypledge.com";
 
 function canonicalTags(): HTMLLinkElement[] {
@@ -82,19 +84,24 @@ export function addJsonLd(json: string): () => void {
 export const FILLED_ATTR = "data-filled";
 
 /** What index.html itself ships (a test checks both against the file). */
-export const INDEX_HTML_TITLE = "ClarityPledge: Verify understanding before you agree or disagree";
-export const INDEX_HTML_DESCRIPTION =
-  "Verify shared understanding before you agree or disagree on high-stakes matters.";
+export let INDEX_HTML_TITLE = follow(() => t`ClarityPledge: Verify understanding before you agree or disagree`, (words) => {
+  // A page without a title of its own shows this one: it changes with the language there too.
+  if (document.title === INDEX_HTML_TITLE) document.title = words; // i18n-ignore: what this put there before
+  INDEX_HTML_TITLE = words;
+});
+export let INDEX_HTML_DESCRIPTION =
+  follow(() => t`Verify shared understanding before you agree or disagree on high-stakes matters.`, (words) => { INDEX_HTML_DESCRIPTION = words; });
 
-const PLAIN_META_DEFAULTS: Record<string, string> = {
+const plainMetaDefaults = (): Record<string, string> => ({
   title: INDEX_HTML_TITLE,
   description: INDEX_HTML_DESCRIPTION,
-};
+});
 
 /** Puts a meta tag index.html ships (title, description) back to its plain content, or does
  *  nothing for any other key. */
 export function resetPlainMeta(name: string) {
-  const content = Object.hasOwn(PLAIN_META_DEFAULTS, name) ? PLAIN_META_DEFAULTS[name] : undefined;
+  const defaults = plainMetaDefaults();
+  const content = Object.hasOwn(defaults, name) ? defaults[name] : undefined;
   const el = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
   if (content !== undefined && el) el.setAttribute("content", content);
 }
@@ -110,7 +117,7 @@ export function clearFilledHead() {
     const name = el.getAttribute("name");
     if (el.tagName === "TITLE") {
       el.removeAttribute(FILLED_ATTR);
-    } else if (el.tagName === "META" && name !== null && Object.hasOwn(PLAIN_META_DEFAULTS, name)) {
+    } else if (el.tagName === "META" && name !== null && Object.hasOwn(plainMetaDefaults(), name)) {
       resetPlainMeta(name);
       el.removeAttribute(FILLED_ATTR);
     } else if (el.tagName === "LINK" && el.getAttribute("rel") === "canonical") {

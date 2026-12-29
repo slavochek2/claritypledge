@@ -4,6 +4,9 @@
  * there is nothing to send, and the recorder bar that replaces the row while a note is being made:
  * red dot, timer, bin and send. State lives in `useVoiceNote`; this file only draws it.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef } from 'react';
 import { Loader2, Mic, SendHorizontal, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -15,12 +18,13 @@ import type { ComposerDictation } from './use-composer-dictation';
 import { formatClock } from './voice-view';
 
 export function VoiceMic({ onClick, disabled }: { onClick: () => void; disabled: boolean }) {
+  useLanguage();
   return (
     <button
       type="button"
       data-composer-send
-      aria-label="Record a voice message"
-      title="Record a voice message"
+      aria-label={t`Record a voice message`}
+      title={t`Record a voice message`}
       disabled={disabled}
       onClick={onClick}
       className={cn(ROUND, 'bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50', FOCUS_RING)}
@@ -32,16 +36,18 @@ export function VoiceMic({ onClick, disabled }: { onClick: () => void; disabled:
 
 /** Failure in the bar's place: the plain sentence in the error colour, Retry when the same clip could still go, and Discard. */
 function VoiceFailed({ voice }: { voice: VoiceNote }) {
+  useLanguage();
   return (
     <ErrorNotice testId="voice-failed" message={voice.errorText}>
-      {voice.canRetry && <NoticeButton label="Retry" primary onClick={() => void voice.retry()}>Retry</NoticeButton>}
-      <NoticeButton label="Discard voice message" destructive onClick={voice.discard}>Discard</NoticeButton>
+      {voice.canRetry && <NoticeButton label={t`Retry`} primary onClick={() => void voice.retry()}><Trans>Retry</Trans></NoticeButton>}
+      <NoticeButton label={t`Discard voice message`} destructive onClick={voice.discard}><Trans>Discard</Trans></NoticeButton>
     </ErrorNotice>
   );
 }
 
 /** Takes the row while recording, sending or holding a clip at the limit. */
 export function VoiceBar({ voice }: { voice: VoiceNote }) {
+  useLanguage();
   const sendButton = useRef<HTMLButtonElement>(null);
   const live = voice.phase === 'recording' || voice.phase === 'ready';
   const dismissible = live || voice.phase === 'error';
@@ -68,19 +74,19 @@ export function VoiceBar({ voice }: { voice: VoiceNote }) {
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 px-3">
         <span data-testid="voice-dot" aria-hidden="true" className={cn('h-2.5 w-2.5 shrink-0 rounded-full bg-red-600', recording && 'animate-pulse motion-reduce:animate-none')} />
         <span data-testid="voice-timer" className="text-base tabular-nums text-foreground md:text-[15px]">{formatClock(voice.elapsedMs)}</span>
-        {voice.phase === 'ready' && <span role="status" className="min-w-0 text-sm text-gray-600">2-min limit reached</span>}
+        {voice.phase === 'ready' && <span role="status" className="min-w-0 text-sm text-gray-600"><Trans>2-min limit reached</Trans></span>}
       </div>
       {live && (
-        <button type="button" aria-label="Discard voice message" title="Discard" onClick={() => void voice.cancel()} className={cn(ROUND, 'text-muted-foreground', HOVER, FOCUS_RING)}>
+        <button type="button" aria-label={t`Discard voice message`} title={t`Discard`} onClick={() => void voice.cancel()} className={cn(ROUND, 'text-muted-foreground', HOVER, FOCUS_RING)}>
           <Trash2 className="h-5 w-5" aria-hidden="true" />
         </button>
       )}
       {live ? (
-        <button ref={sendButton} type="button" aria-label="Send voice message" title="Send" onClick={() => void voice.submit()} className={cn(ROUND, 'bg-blue-600 text-white hover:bg-blue-700', FOCUS_RING)}>
+        <button ref={sendButton} type="button" aria-label={t`Send voice message`} title={t`Send`} onClick={() => void voice.submit()} className={cn(ROUND, 'bg-blue-600 text-white hover:bg-blue-700', FOCUS_RING)}>
           <SendHorizontal className="h-[18px] w-[18px]" aria-hidden="true" />
         </button>
       ) : (
-        <button type="button" aria-label="Sending" disabled className={cn(ROUND, 'bg-blue-600 text-white opacity-70')}>
+        <button type="button" aria-label={t`Sending`} disabled className={cn(ROUND, 'bg-blue-600 text-white opacity-70')}>
           <Loader2 className="h-[18px] w-[18px] animate-spin" aria-hidden="true" />
         </button>
       )}

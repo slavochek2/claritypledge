@@ -5,6 +5,8 @@
  * draft, it works as on the canvas card: a NEW private story bound to this point (point_chat_add_story), readable by exactly the people who can read this card (migration 20261113110000). No Copy link (the chat card chrome is hidden by the caller), and the position buttons write through the ordinary upsert,
  * which the database allows for the people the point is shared with.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useContext, useState } from 'react';
 import { useAuth } from '@/auth';
 import { FeedPointCard } from '@/app/components/feed/feed-point-card';
@@ -19,9 +21,6 @@ import { CHAT_VISIBILITY } from '@/app/data/story-visibility-options';
 import { TodaysStoryPage } from './clarify-story-start';
 import { pointPress } from './story-press';
 import { useStartStory } from './use-start-story';
-
-/** [FOUNDER DECISION: wording] Who reads a story written on a shared card (also the "This chat" badge's description, decision 33). */
-const STORY_AUDIENCE_NOTE = CHAT_VISIBILITY.description;
 
 /** The other person of a 1:1; null for any other chat. */
 function useOtherId(conversationId: string | undefined): string | null {
@@ -41,6 +40,7 @@ export function PrivatePointAttachment(props: Props) {
 
 /** `active`: the card is on screen, so its other person's position is kept live (P1772). */
 function PrivatePointCard({ point, conversationId, messageId, onPositionSaved, onPositionChange, viewerId = '', active = true }: Props) {
+  useLanguage();
   // P1631: the 1:1's other person, only when they hold a position (no "No position" row on a private card). P1772: live.
   const otherId = useOtherId(conversationId);
   const owner = liveOwnerRow(useLivePoint(otherId ? point.id : null, viewerId, otherId, active), undefined, true);
@@ -68,11 +68,12 @@ function PrivatePointCard({ point, conversationId, messageId, onPositionSaved, o
         onAddStory={canAdd && stories ? addStory : undefined}
       />
       {/* a failed read: neither a story row nor "Add a story" (the card gets no linkedStories), and a way to read again. Copy: the chat's existing load-failure line. */}
-      {canRead && failed && <InlineError what="the stories" onRetry={reload} compact />}
+      {canRead && failed && <InlineError message={t`Could not load the stories. Try again.`} onRetry={reload} compact />}
       {canAdd && messageId && (
         <CanvasAddStoryDialog
           state={dialog}
-          audienceNote={STORY_AUDIENCE_NOTE}
+          // [FOUNDER DECISION: wording] Who reads a story written on a shared card (also the "This chat" badge's description, decision 33).
+          audienceNote={CHAT_VISIBILITY.description}
           onSave={(pointId, content) => addChatPointStory(pointId, messageId, content).then(() => undefined)}
           onClose={() => setDialog(null)}
           onSaved={() => { setDialog(null); reload(); }}

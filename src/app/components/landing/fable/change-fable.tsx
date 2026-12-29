@@ -7,6 +7,9 @@
  * The stat stays in IBM's own words: never reword it toward "understanding" (decisions.md, "the
  * page's thesis smuggled into a stat"). The builders twin is builders-fable.tsx.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { MotionConfig } from "framer-motion";
 import { FlagIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -20,25 +23,26 @@ import { FableTrackingProvider, type FableTracking } from "./fable-tracking";
 
 /** The change-managers page. `seo` and `tracking` are the caller's: /change-managers passes its live ones, /tree none. */
 export function ChangeFable({ seo, tracking = {} }: { seo: ReactNode; tracking?: FableTracking }) {
+  useLanguage();
   return (
     <FableTrackingProvider value={tracking}>
     <MotionConfig reducedMotion="user">
       <div className="bg-background text-foreground">
         {seo}
         <FableHero
-          eyebrow="For change managers"
+          eyebrow={t`For change managers`}
           EyebrowIcon={FlagIcon}
           title={
             <>
-              <span className="block">Everyone agreed.</span>{" "}
-              <span className="block text-blue-600">Then nothing changed.</span>
+              <span className="block"><Trans>Everyone agreed.</Trans></span>{" "}
+              <span className="block text-blue-600"><Trans>Then nothing changed.</Trans></span>
             </>
           }
-          sub="AI rollouts, new processes, reorganisations. People say yes in the meeting and mean different things."
+          sub={t`AI rollouts, new processes, reorganisations. People say yes in the meeting and mean different things.`}
           example={AGREED_CHANGE}
           nextId="stakes"
           demo="change-managers"
-          nextLabel="Why it matters"
+          nextLabel={t`Why it matters`}
         />
 
         <StakesBand
@@ -50,7 +54,7 @@ export function ChangeFable({ seo, tracking = {} }: { seo: ReactNode; tracking?:
             </div>
           }
         >
-          of change projects missed at least one objective or failed entirely. The top obstacle was changing mindsets and attitudes, not technology.
+          <Trans>of change projects missed at least one objective or failed entirely. The top obstacle was changing mindsets and attitudes, not technology.</Trans>
           <RefSup n={1} label={CHANGE_REFERENCES[0]?.label} tone="dark" />
         </StakesBand>
         <HowItWorksDemoSection location="change-managers" />
@@ -58,23 +62,23 @@ export function ChangeFable({ seo, tracking = {} }: { seo: ReactNode; tracking?:
         <section id="what-nobody-said" className="scroll-mt-16 border-t border-border bg-muted/40 px-4 py-16 lg:py-28">
           <HardTruthChat
             variant="they-withheld"
-            heading="What your team didn't say in the rollout meeting."
-            contact="Marco"
-            subtitle="on your team"
-            received="From Monday we all use the AI assistant for weekly reports. Any questions?"
-            honest={`"I don't see how it fits my reports. If I ask now, it sounds like I'm resisting."`}
-            sent="Sounds good 👍"
-            consequence="3 weeks later · the rollout stalled · nobody said why"
-            thoughtTitle="Why didn't Marco ask?"
-            thoughtBody={`"Everyone else nodded."`}
+            heading={t`What your team didn't say in the rollout meeting.`}
+            contact={t`Marco`}
+            subtitle={t`on your team`}
+            received={t`From Monday we all use the AI assistant for weekly reports. Any questions?`}
+            honest={t`"I don't see how it fits my reports. If I ask now, it sounds like I'm resisting."`}
+            sent={t`Sounds good 👍`}
+            consequence={t`3 weeks later · the rollout stalled · nobody said why`}
+            thoughtTitle={t`Why didn't Marco ask?`}
+            thoughtBody={t`"Everyone else nodded."`}
           />
         </section>
 
         <ReasonsSection index="01" reasons={CHANGE_REASONS} references={CHANGE_REFERENCES} />
-        <PromiseSection index="02" title={<>Make it <span className="text-blue-400">normal</span> to ask how well we understand each other</>} />
+        <PromiseSection index="02" title={<><Trans>Make it <span className="text-blue-400">normal</span> to ask how well we understand each other</Trans></>} />
         <NormSection index="03" />
         <FounderCredibility />
-        <CloseSection title="Reveal gaps in understanding before your rollout stalls" />
+        <CloseSection title={t`Reveal gaps in understanding before your rollout stalls`} />
         <ReferencesSection references={CHANGE_REFERENCES} />
       </div>
     </MotionConfig>

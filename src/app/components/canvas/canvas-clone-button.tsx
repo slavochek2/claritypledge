@@ -9,6 +9,9 @@
  * exact space is reserved by an invisible, aria-hidden placeholder that is not a button (nothing to focus, tap or hear), so Share does not move when the
  * answer is yes; on no, the space is simply given back.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Copy } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCanvasDraftAvailability } from '@/app/pages/chat/use-canvas-availability';
@@ -25,6 +28,7 @@ function cloneApplies(ready: CanvasReady, active: boolean): boolean {
 }
 
 export function CloneButton({ ready }: { ready: CanvasReady }) {
+  useLanguage();
   const { clone, active, cloneUnknown } = useCanvasWorkspace();
   const available = useCanvasDraftAvailability(true);
   if (available === false || (!clone && !cloneUnknown) || !cloneApplies(ready, active)) return null;
@@ -32,14 +36,14 @@ export function CloneButton({ ready }: { ready: CanvasReady }) {
     return (
       <span aria-hidden="true" className={cn(CANVAS_SECONDARY_PILL, MOBILE_TIGHT, 'invisible')} data-testid="canvas-clone-reserve">
         <Copy className="h-4 w-4" aria-hidden />
-        <span className="max-sm:sr-only">Clone</span>
+        <span className="max-sm:sr-only"><Trans>Clone</Trans></span>
       </span>
     );
   }
   return (
-    <button type="button" className={cn(CANVAS_SECONDARY_PILL, MOBILE_TIGHT)} onClick={clone} aria-label="Clone" data-testid="canvas-clone">
+    <button type="button" className={cn(CANVAS_SECONDARY_PILL, MOBILE_TIGHT)} onClick={clone} aria-label={t`Clone`} data-testid="canvas-clone">
       <Copy className="h-4 w-4" aria-hidden />
-      <span className="max-sm:sr-only">Clone</span>
+      <span className="max-sm:sr-only"><Trans>Clone</Trans></span>
     </button>
   );
 }

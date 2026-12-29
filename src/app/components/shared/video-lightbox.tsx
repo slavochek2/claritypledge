@@ -6,6 +6,7 @@
  * pointer-events-none so a backdrop tap lands on the Overlay (Radix treats it as outside); the video
  * and the X opt back in, so releasing a scrubber drag off the video can never close it.
  */
+import { Trans } from '@lingui/react/macro';
 import { useRef } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
@@ -69,7 +70,7 @@ export function VideoLightbox({ src, poster, alt, open, onOpenChange }: VideoLig
           </div>
           <DialogPrimitive.Close className="pointer-events-auto fixed right-4 top-4 rounded-full bg-black/50 p-2 text-white hover:bg-black/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black/50">
             <X className="h-5 w-5" />
-            <span className="sr-only">Close</span>
+            <span className="sr-only"><Trans>Close</Trans></span>
           </DialogPrimitive.Close>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

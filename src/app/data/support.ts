@@ -2,6 +2,7 @@
  * P1555: ClarityPledge Support's client calls. The database decides who sees Support, the limits and who may
  * read what (supabase/migrations/*_p1555_support_agent.sql); nothing here is a gate.
  */
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { isStoreApp } from '@/lib/store-app';
 import { speaksOfPlans, STORE_APP_PLAN_LINE } from '../../../supabase/functions/_shared/support-store-app.ts';
@@ -106,7 +107,7 @@ export async function listAdminSupportChats(): Promise<AdminSupportChat[] | null
   const { data, error } = await supabase.rpc('admin_support_chats');
   if (error) return null;
   return ((data ?? []) as Array<{ owner_id: string; name: string | null; questions: number; unanswered: number; asked_team: number; last_at: string }>)
-    .map((r) => ({ ownerId: r.owner_id, name: r.name || 'No name', questions: r.questions, unanswered: r.unanswered, askedTeam: r.asked_team, lastAt: r.last_at }));
+    .map((r) => ({ ownerId: r.owner_id, name: r.name || t`No name`, questions: r.questions, unanswered: r.unanswered, askedTeam: r.asked_team, lastAt: r.last_at }));
 }
 
 /** Opens one chat. The database records who opened it in the same step. */

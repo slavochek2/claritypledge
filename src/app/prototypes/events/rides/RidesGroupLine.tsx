@@ -5,6 +5,7 @@
  * an event chat reaches the Inbox only with a message written after the person joined, so this is how someone who registered
  * later finds the rides already posted.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { cn } from '@/lib/utils';
 import { RIDES_GROUP_LINE } from './ride-offer';
 import { useOpenEventChat } from './use-open-event-chat';
@@ -15,6 +16,7 @@ export function RidesGroupLine({ eventId, withGroup, className }: {
   withGroup: boolean;
   className?: string;
 }) {
+  useLanguage();
   const open = useOpenEventChat(eventId);
   return (
     <p className={cn('text-xs text-muted-foreground', className)} data-testid="rides-group-line">

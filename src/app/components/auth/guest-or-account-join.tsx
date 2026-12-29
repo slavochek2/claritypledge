@@ -10,6 +10,9 @@
  * This is moved wording, not new wording, so it is exempt from the
  * `[FOUNDER DECISION]` placeholder rule that governs new room copy.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { SignupTermsLine } from "@/app/components/legal/signup-terms-line";
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -64,6 +67,7 @@ export function GuestOrAccountJoin({
   redirect,
   loginHref,
 }: GuestOrAccountJoinProps) {
+  useLanguage();
   return (
     <div className="space-y-6">
       <div className="space-y-3">
@@ -74,7 +78,7 @@ export function GuestOrAccountJoin({
             to={loginHref}
             className="text-sm text-blue-600 hover:text-blue-700 underline underline-offset-2"
           >
-            Log in with email
+            <Trans>Log in with email</Trans>
           </Link>
         </div>
       </div>
@@ -84,15 +88,15 @@ export function GuestOrAccountJoin({
           <span className="w-full border-t border-border" />
         </div>
         <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-background px-2 text-muted-foreground">or join as guest</span>
+          <span className="bg-background px-2 text-muted-foreground"><Trans>or join as guest</Trans></span>
         </div>
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="guest-name">What should we call you?</Label>
+        <Label htmlFor="guest-name"><Trans>What should we call you?</Trans></Label>
         <Input
           id="guest-name"
-          placeholder="Enter your name"
+          placeholder={t`Enter your name`}
           value={name}
           onChange={(e) => onNameChange(e.target.value)}
           autoFocus
@@ -107,7 +111,7 @@ export function GuestOrAccountJoin({
         className="w-full"
         size="lg"
       >
-        {submitting ? 'Joining...' : 'Join as Guest'}
+        {submitting ? t`Joining...` : t`Join as Guest`}
       </Button>
     </div>
   );

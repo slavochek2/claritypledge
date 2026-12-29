@@ -155,7 +155,7 @@ function useGameOfCall(
     chatGame: isGameCall && !isEventCall,
     inCall: isGameCall && ctx.call.status !== 'leaving',
     userId: userId || null,
-    userName: (userId && authorNames[userId]) || 'Participant',
+    userName: (userId && authorNames[userId]) || 'Participant', // i18n-ignore: saved as the name
     authorNames,
     onOpenThread: panel.openRoundPanel,
     onOpenDraftPanel: panel.openDraftPanel,
@@ -184,8 +184,8 @@ function useAuthorNames(authors: Record<string, ChatAuthor> | undefined, tiles: 
     if (authors) {
       for (const [id, a] of Object.entries(authors)) map[id] = a.name;
     }
-    for (const t of tiles) {
-      if (!map[t.identity]) map[t.identity] = t.name;
+    for (const tile of tiles) {
+      if (!map[tile.identity]) map[tile.identity] = tile.name;
     }
     return map;
   }, [authors, tiles]);

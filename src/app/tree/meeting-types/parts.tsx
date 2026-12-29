@@ -1,4 +1,6 @@
 /** Shared controls for the /meeting-types prototype. */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
 import type { ReactNode, RefObject } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -26,6 +28,7 @@ const segment = (filled: boolean, unset = false) =>
  * (arrow keys, one tab stop, "3 of 5"), so it starts unset: nothing is pre-set, and no Clear is needed.
  */
 export function LevelBar({ dim, value, onChange, error }: { dim: Dimension; value: Level | null; onChange: (l: Level) => void; error?: string }) {
+  useLanguage();
   const hint = `${dim.key}-hint`;
   return (
     // A radiogroup, not a plain group: aria-invalid is supported on radiogroup (WAI-ARIA 1.2), and named by the legend.
@@ -38,14 +41,14 @@ export function LevelBar({ dim, value, onChange, error }: { dim: Dimension; valu
           // The label is the 44px touch target; the focus ring sits on the visible segment.
           <label key={l} className="flex min-h-11 cursor-pointer items-center hover:opacity-80">
             <input type="radio" name={dim.key} checked={value === l} onChange={() => onChange(l)} className="peer sr-only" />
-            <span className="sr-only">{l} of 5{l === 1 ? ", low" : l === 5 ? ", high" : ""}</span>
+            <span className="sr-only">{l === 1 ? <Trans>{l} of 5, low</Trans> : l === 5 ? <Trans>{l} of 5, high</Trans> : <Trans>{l} of 5</Trans>}</span>
             <span aria-hidden="true" className={cn(segment(value !== null && l <= value, value === null), "peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600 forced-colors:peer-focus-visible:outline-[color:Highlight]")} />
           </label>
         ))}
       </div>
       <div aria-hidden="true" className="mt-1 flex justify-between text-xs text-muted-foreground">
-        <span>Low</span>
-        <span>High</span>
+        <span><Trans>Low</Trans></span>
+        <span><Trans>High</Trans></span>
       </div>
     </fieldset>
   );
@@ -53,6 +56,7 @@ export function LevelBar({ dim, value, onChange, error }: { dim: Dimension; valu
 
 /** The five bars as set, read-only, for the impact step. */
 export function Bars({ levels }: { levels: Levels }) {
+  useLanguage();
   return (
     <ul className="grid gap-3">
       {DIMENSIONS.map((d) => {
@@ -61,7 +65,7 @@ export function Bars({ levels }: { levels: Levels }) {
           <li key={d.key} data-level={l} className="grid gap-1 sm:grid-cols-[12rem_1fr] sm:items-center sm:gap-3">
             <span className="text-sm font-medium">
               {d.name}
-              <span className="sr-only">: {l} of 5</span>
+              <span className="sr-only">: <Trans>{l} of 5</Trans></span>
             </span>
             <span aria-hidden="true" className="grid grid-cols-5 gap-1">
               {LEVELS.map((s) => (
@@ -107,7 +111,7 @@ export function StepFrame({ title, intro, headingRef, children, back, next }: { 
             ))}
           {back && (
             <Button type="button" variant="ghost" size="lg" onClick={back} className="min-h-11 w-full">
-              Back
+              <Trans>Back</Trans>
             </Button>
           )}
         </div>

@@ -2,6 +2,7 @@
  * P1810: the set of chats whose email alerts this person muted, shared by the chat list rows and the open conversation's header.
  * A module-level store (no provider needed): loaded once per signed-in person, updated optimistically, reverted with a toast on failure.
  */
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import { fetchMyAlertMutes, setChatAlertsMuted } from '@/app/data/message-alerts';
@@ -82,7 +83,7 @@ export function useChatAlertMutes() {
       if (next) reverted.delete(conversationId);
       else reverted.add(conversationId);
       emit(reverted);
-      toast.error(next ? 'Could not mute alerts.' : 'Could not unmute alerts.');
+      toast.error(next ? t`Could not mute alerts.` : t`Could not unmute alerts.`);
     }
   }, []);
   return { muted: set, setMuted };

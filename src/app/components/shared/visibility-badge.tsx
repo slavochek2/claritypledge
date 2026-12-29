@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { Globe, Lock } from 'lucide-react';
 import { MobileTooltip } from './mobile-tooltip';
 import type { StoryVisibility } from '@/app/types';
@@ -20,12 +23,13 @@ const config: Record<StoryVisibility, {
   tooltip: string;
   labelClassName: string;
   colorClassName: string;
-}> = {
-  public: { icon: Globe, label: 'Public', description: 'Anyone can view this.', tooltip: 'Visible to everyone', labelClassName: 'text-muted-foreground bg-muted', colorClassName: 'text-muted-foreground' },
-  private: { icon: Lock, label: 'Private', description: 'Only people you share with can see this.', tooltip: 'Only people you share with can see this.', labelClassName: 'text-muted-foreground bg-muted', colorClassName: 'text-muted-foreground' },
-};
+}> = copyOf(() => ({
+  public: { icon: Globe, label: t`Public`, description: t`Anyone can view this.`, tooltip: t`Visible to everyone`, labelClassName: 'text-muted-foreground bg-muted', colorClassName: 'text-muted-foreground' },
+  private: { icon: Lock, label: t`Private`, description: t`Only people you share with can see this.`, tooltip: t`Only people you share with can see this.`, labelClassName: 'text-muted-foreground bg-muted', colorClassName: 'text-muted-foreground' },
+}));
 
 export function VisibilityBadge({ visibility, showLabel = false, size = 12, chat = false }: VisibilityBadgeProps) {
+  useLanguage();
   const { icon: Icon, labelClassName, ...words } = config[visibility];
   const { label, description } = chat && visibility === 'private' ? CHAT_VISIBILITY : words;
 
@@ -63,6 +67,7 @@ export function VisibilityBadge({ visibility, showLabel = false, size = 12, chat
  * NOTE: Currently unused — kept as export for potential future use.
  */
 export function CardVisibilityCornerBadge({ visibility }: { visibility?: StoryVisibility }) {
+  useLanguage();
   const v = visibility ?? 'public';
   const { icon: Icon, tooltip, colorClassName } = config[v];
 
@@ -86,6 +91,7 @@ export function CardVisibilityCornerBadge({ visibility }: { visibility?: StoryVi
  * Renders a small globe (public, gray) or lock (private, gray) with tooltip.
  */
 export function InlineVisibilityIcon({ visibility, chat = false }: { visibility?: StoryVisibility; chat?: boolean }) {
+  useLanguage();
   const v = visibility ?? 'public';
   const { icon: Icon, colorClassName, ...words } = config[v];
   const tooltip = chat && v === 'private' ? CHAT_VISIBILITY.description : words.tooltip; // P1632 decision 33

@@ -5,6 +5,9 @@
  * transcript is a line under it that says Transcribing…, Transcript unavailable, or offers Show transcript.
  * Audio the 30-day retention removed reads "Audio expired" and keeps its transcript.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState } from 'react';
 import { Loader2, MicOff, Pause, Play } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -12,6 +15,7 @@ import type { ChatAudio, ChatMessage } from '@/app/data/chat-mappers';
 import { useVoicePlayer, type VoicePlayer } from '@/hooks/use-voice-player';
 import { FOCUS_RING, ROUND } from './chat-kit';
 import { ChatWords } from './ChatLinks';
+import { Translatable } from '@/app/components/shared/Translatable';
 import { VoiceWaveform } from './VoiceWaveform';
 import { formatClock, formatDuration, transcriptView, TRANSCRIPT_STALE_MS } from './voice-view';
 
@@ -28,9 +32,10 @@ function useStaleCheck(pending: boolean, createdAt: string) {
 }
 
 function PlayButton({ player }: { player: VoicePlayer }) {
+  useLanguage();
   const loading = player.state === 'loading';
   const playing = player.state === 'playing';
-  const label = loading ? 'Stop loading voice message' : playing ? 'Pause voice message' : 'Play voice message';
+  const label = loading ? t`Stop loading voice message` : playing ? t`Pause voice message` : t`Play voice message`;
   const Icon = loading ? Loader2 : playing ? Pause : Play;
   return (
     <button type="button" aria-label={label} aria-busy={loading || undefined} onClick={() => void player.toggle()} className={cn(ROUND, 'bg-blue-600 text-white hover:bg-blue-700', FOCUS_RING)}>
@@ -39,7 +44,8 @@ function PlayButton({ player }: { player: VoicePlayer }) {
   );
 }
 
-function Transcript({ audio, createdAt }: { audio: ChatAudio; createdAt: string }) {
+function Transcript({ audio, createdAt, messageId }: { audio: ChatAudio; createdAt: string; /** Set where the transcript may be translated. */ messageId: string | null }) {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const view = transcriptView(audio, createdAt);
   useStaleCheck(view.kind === 'transcribing', createdAt);
@@ -47,18 +53,22 @@ function Transcript({ audio, createdAt }: { audio: ChatAudio; createdAt: string 
     return (
       <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
         <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-        Transcribing…
+        <Trans>Transcribing…</Trans>
       </p>
     );
   }
-  if (view.kind === 'unavailable') return <p className="mt-1 text-sm text-muted-foreground">Transcript unavailable</p>;
-  if (view.kind === 'silent') return <p className="mt-1 text-sm text-muted-foreground">No speech in this voice message</p>;
+  if (view.kind === 'unavailable') return <p className="mt-1 text-sm text-muted-foreground"><Trans>Transcript unavailable</Trans></p>;
+  if (view.kind === 'silent') return <p className="mt-1 text-sm text-muted-foreground"><Trans>No speech in this voice message</Trans></p>;
   return (
     <div className="mt-1">
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cn('min-h-10 rounded-lg text-sm font-semibold text-blue-700', FOCUS_RING)}>
-        {open ? 'Hide transcript' : 'Show transcript'}
+        {open ? t`Hide transcript` : t`Show transcript`}
       </button>
-      {open && <p className="whitespace-pre-wrap break-words text-[15px] leading-[22px] text-foreground" data-testid="voice-transcript"><ChatWords text={view.text} spoken /></p>}
+      {open && (
+        <Translatable of={messageId ? { kind: 'message', id: messageId } : null} text={view.text}>{(words) => (
+          <p className="whitespace-pre-wrap break-words text-[15px] leading-[22px] text-foreground" data-testid="voice-transcript"><ChatWords text={words} spoken /></p>
+        )}</Translatable>
+      )}
     </div>
   );
 }
@@ -68,13 +78,14 @@ function ExpiredRow({ durationMs }: { durationMs: number }) {
   return (
     <div className="flex items-center gap-2 text-sm text-muted-foreground">
       <MicOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span>Audio expired</span>
+      <span><Trans>Audio expired</Trans></span>
       <span data-testid="voice-duration" className="ml-auto shrink-0 tabular-nums">{formatDuration(durationMs)}</span>
     </div>
   );
 }
 
-export function VoiceBubble({ msg }: { msg: ChatMessage }) {
+export function VoiceBubble({ msg, translatable = false }: { msg: ChatMessage; translatable?: boolean }) {
+  useLanguage();
   const audio = msg.audio as ChatAudio;
   const player = useVoicePlayer(msg.id, audio.hasAudio);
   const expired = !audio.hasAudio || player.state === 'expired';
@@ -96,8 +107,9 @@ export function VoiceBubble({ msg }: { msg: ChatMessage }) {
           </div>
         </div>
       )}
-      {player.state === 'error' && <p className="mt-1 text-sm text-muted-foreground">Couldn't play. Tap play to try again.</p>}
-      <Transcript audio={audio} createdAt={msg.createdAt} />
+      {player.state === 'error' && <p className="mt-1 text-sm text-muted-foreground"><Trans>Couldn't play. Tap play to try again.</Trans></p>}
+      {/* A voice note with words of its own is translated from those: the server reads the body first. */}
+      <Transcript audio={audio} createdAt={msg.createdAt} messageId={translatable && !msg.body ? msg.id : null} />
     </div>
   );
 }

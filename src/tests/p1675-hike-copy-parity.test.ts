@@ -4,10 +4,9 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import * as client from '@/app/prototypes/events/components/hike-copy';
 
-const read = (p: string) => readFileSync(p, 'utf8');
-const server = read('supabase/functions/_shared/hike-copy.ts');
-const client = read('src/app/prototypes/events/components/hike-copy.ts');
+const server = readFileSync('supabase/functions/_shared/hike-copy.ts', 'utf8');
 
 /** name -> evaluated string value of every `export const NAME = '...' | "..."`. */
 function constants(src: string): Record<string, string> {
@@ -39,7 +38,8 @@ const EMAIL_ONLY = ['HIKE_CHAT_FREE_SEATS_LINE', 'HIKE_CHAT_NEED_RIDE_LINE'];
 
 describe('P1675 hike copy parity', () => {
   const s = constants(server);
-  const c = constants(client);
+  // The app's lines are translated (P1945): what they say in English is compared, not how the file writes them.
+  const c = client as unknown as Record<string, string>;
   it.each(NAMES)('%s is identical on both sides and non-empty', (name) => {
     expect(s[name]).toBeTruthy();
     expect(c[name]).toBe(s[name]);

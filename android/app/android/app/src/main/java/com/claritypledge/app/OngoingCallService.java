@@ -75,7 +75,7 @@ public class OngoingCallService extends Service {
         PendingIntent back = PendingIntent.getActivity(this, 0x1738, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new NotificationCompat.Builder(this, CallRing.CHANNEL_ONGOING)
             .setSmallIcon(R.drawable.ic_call)
-            .setContentTitle(getString(R.string.ongoing_call))
+            .setContentTitle(Words.of(this, R.string.ongoing_call))
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setContentIntent(back)

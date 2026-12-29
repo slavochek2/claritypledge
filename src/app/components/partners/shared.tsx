@@ -4,6 +4,8 @@
  * Note: Constants and utilities moved to separate files for Fast Refresh compatibility.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { RATING_OPTIONS } from './constants';
 
 // Re-export for backward compatibility
@@ -32,10 +34,11 @@ interface RatingButtonsProps {
 }
 
 export function RatingButtons({ selectedValue, onSelect, disabled, fullWidth, wrap = false }: RatingButtonsProps) {
+  useLanguage();
   return (
     <div
       role="group"
-      aria-label="Rating scale from 0 to 10"
+      aria-label={t`Rating scale from 0 to 10`}
       data-wrap={wrap ? '' : undefined}
       className={wrap
         ? `grid grid-cols-12 gap-1 w-full min-[520px]:flex${fullWidth ? '' : ' max-w-sm'}`
@@ -47,7 +50,7 @@ export function RatingButtons({ selectedValue, onSelect, disabled, fullWidth, wr
           key={option.value}
           onClick={() => !disabled && onSelect(option.value)}
           disabled={disabled}
-          aria-label={`Rate ${option.value}`}
+          aria-label={t`Rate ${option.value}`}
           aria-pressed={selectedValue === option.value ? 'true' : 'false'}
           aria-disabled={disabled ? 'true' : undefined}
           tabIndex={disabled ? -1 : undefined}

@@ -8,6 +8,8 @@
  * The title keeps to one line (ellipsis); the meta line may wrap. At most one dot per row, before the title, with the
  * title bold while something is new.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Link } from 'react-router-dom';
 import { InlineVisibilityIcon } from '@/app/components/shared/visibility-badge';
 import { CanvasDraftTag } from '@/app/components/canvas/canvas-draft-tag';
@@ -25,6 +27,7 @@ interface Props {
 }
 
 export function ArtifactListRow({ row, place, userSlug, onOpen, onChanged }: Props) {
+  useLanguage();
   const isNew = row.unread || row.hasNew;
   // The title is the strongest text on the row; bolder still while something is new, with the dot before it.
   const titleWeight = isNew ? 'font-semibold' : 'font-medium';
@@ -41,7 +44,7 @@ export function ArtifactListRow({ row, place, userSlug, onOpen, onChanged }: Pro
     >
       <div className="flex items-center gap-2">
         {isNew && (
-          <span data-testid="artifact-unread-dot" className="h-2.5 w-2.5 shrink-0 rounded-full bg-blue-600" role="img" aria-label={row.unread ? 'Unread' : 'New'} />
+          <span data-testid="artifact-unread-dot" className="h-2.5 w-2.5 shrink-0 rounded-full bg-blue-600" role="img" aria-label={row.unread ? t`Unread` : t`New`} />
         )}
         <h3 className={`min-w-0 flex-1 ${titleWeight}`}>
           {row.href ? (

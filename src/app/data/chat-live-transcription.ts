@@ -3,6 +3,7 @@
  * @description P1604: is anyone transcribing in this chat right now? One read, member-scoped on the server
  * (get_chat_live_transcription returns nothing for a chat the caller cannot read, and the mirror has none).
  */
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { seatInChatQuery } from './chat-seat-query';
 
@@ -55,7 +56,7 @@ export async function getChatLiveTranscription(
   return {
     roomId: row.room_id,
     roomCode: row.room_code,
-    starterName: row.starter_name?.trim() || 'Someone',
+    starterName: row.starter_name?.trim() || t`Someone`,
     recordingCount: row.recording_count ?? 1,
     iAmRecording: row.i_am_recording === true,
     recordingIds: row.recording_ids ?? [],

@@ -26,42 +26,44 @@
  * intact: existing signers' certificates render their stored version unchanged.
  */
 
-export const VERIFIED_UNDERSTANDING_OATH = {
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
+export const VERIFIED_UNDERSTANDING_OATH = copyOf(() => ({
   4: {
     yourRight: {
-      heading: "YOUR RIGHT",
-      text: "When we speak, please feel free to ask how well I assume I cognitively understand the intention behind what you say.",
-      boldPhrases: ["how well I assume I cognitively understand"],
+      heading: t`YOUR RIGHT`,
+      text: t`When we speak, please feel free to ask how well I assume I cognitively understand the intention behind what you say.`,
+      boldPhrases: [t`how well I assume I cognitively understand`],
     },
     myPromise: {
-      heading: "MY PROMISE",
-      text: "I'll give you an honest number, from 0 (not at all) to 10 (I assume I fully understand you). At any time you can give me your own number, for how much you assume I cognitively understand you.\n\nIf I explain back what I understood, without judging or criticizing, you can tell me what I missed, and ask me to explain it back again.\n\nI'll accept the lower of our two numbers as my verified understanding of your intention.",
-      boldPhrases: ["honest number", "without judging or criticizing", "the lower of our two numbers"],
+      heading: t`MY PROMISE`,
+      text: t`I'll give you an honest number, from 0 (not at all) to 10 (I assume I fully understand you). At any time you can give me your own number, for how much you assume I cognitively understand you.\n\nIf I explain back what I understood, without judging or criticizing, you can tell me what I missed, and ask me to explain it back again.\n\nI'll accept the lower of our two numbers as my verified understanding of your intention.`,
+      boldPhrases: [t`honest number`, t`without judging or criticizing`, t`the lower of our two numbers`],
     },
     exception: {
-      heading: "THE EXCEPTION",
-      text: "If I can't give you an honest number in the moment, I'll explain why.",
+      heading: t`THE EXCEPTION`,
+      text: t`If I can't give you an honest number in the moment, I'll explain why.`,
       boldPhrases: [],
     },
   },
   5: {
     yourRight: {
-      heading: "YOUR RIGHT",
-      text: "When we speak, please feel free to ask how well I assume I cognitively understand the intended meaning behind what you say.",
-      boldPhrases: ["how well I assume I cognitively understand"],
+      heading: t`YOUR RIGHT`,
+      text: t`When we speak, please feel free to ask how well I assume I cognitively understand the intended meaning behind what you say.`,
+      boldPhrases: [t`how well I assume I cognitively understand`],
     },
     myPromise: {
-      heading: "MY PROMISE",
-      text: "I'll give you an honest number, from 0 (not at all) to 10 (I assume I fully understand you). At any time you can give me your own number, for how much you assume I cognitively understand you.\n\nIf I explain back what I understood, without judging or criticizing, you can tell me what I missed, and ask me to explain it back again.\n\nI'll accept the lower of our two numbers as my verified understanding of your intended meaning.",
-      boldPhrases: ["honest number", "without judging or criticizing", "the lower of our two numbers"],
+      heading: t`MY PROMISE`,
+      text: t`I'll give you an honest number, from 0 (not at all) to 10 (I assume I fully understand you). At any time you can give me your own number, for how much you assume I cognitively understand you.\n\nIf I explain back what I understood, without judging or criticizing, you can tell me what I missed, and ask me to explain it back again.\n\nI'll accept the lower of our two numbers as my verified understanding of your intended meaning.`,
+      boldPhrases: [t`honest number`, t`without judging or criticizing`, t`the lower of our two numbers`],
     },
     exception: {
-      heading: "THE EXCEPTION",
-      text: "If I can't give you an honest number in the moment, I'll explain why.",
+      heading: t`THE EXCEPTION`,
+      text: t`If I can't give you an honest number in the moment, I'll explain why.`,
       boldPhrases: [],
     },
   },
-} as const;
+} as const));
 
 export type VerifiedUnderstandingOathVersion =
   keyof typeof VERIFIED_UNDERSTANDING_OATH;

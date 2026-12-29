@@ -3,6 +3,7 @@
  * @description P398: Round summary view — renders journey data for a completed session round.
  * Used in /live (inline, standalone) and /sessions (full-page stack, hideBack=true).
  */
+import { Trans } from '@lingui/react/macro';
 import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { JourneyToUnderstanding } from './live-mode-view';
@@ -105,7 +106,7 @@ export function RoundSummaryScreen({ item, onBack, storyData, onPositionSelect, 
 
       {!hideBack && (
         <Button variant="outline" className="w-full" onClick={onBack}>
-          Back
+          <Trans>Back</Trans>
         </Button>
       )}
     </div>

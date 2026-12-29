@@ -4,10 +4,18 @@
  * Refactored from prototype to accept explicit props instead of using mock data
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import { countStories } from '@/app/components/shared/count-labels';
 import { StartStorySlot } from '@/app/pages/chat/StartStoryControls';
 import { pointPress } from '@/app/pages/chat/story-press';
 import { AgentByline } from '@/app/components/shared/agent-byline';
 import { useState, useMemo, useEffect, useId } from 'react';
+import { TranslateLine } from '@/app/components/shared/TranslateLine';
+import { useTranslated } from '@/app/components/shared/use-translated';
+import { storyRef } from '@/app/components/shared/translate-ref';
+import { CardText } from './card-text';
 import { getAnonPosition, setAnonPosition as setAnonPositionStorage } from '@/app/hooks/useAnonPosition';
 import { useEmbedNavigation } from '@/app/hooks/useEmbedNavigation';
 import { AnonPositionCTA } from '@/app/components/shared/anon-position-cta';
@@ -53,6 +61,8 @@ import { parseVideoUrl } from '@/lib/video';
 import { stripHashtags, stripAgentPrefix, profilePath } from '@/lib/utils';
 import { storyTextForDisplay } from '@/lib/story-quotes';
 import { useReturnState } from '@/app/hooks/use-return-state';
+import { linkedStoryCountLabel, storiesToggleLabel, storyByLine, storyCountLabel } from './point-card-story-labels';
+import { StoriesToggleRow } from './stories-toggle-row';
 import { PointSpreadRow } from '@/app/components/shared/position-spread';
 
 import type { PointProfileOwner, StoryAuthor } from './point-card-types';
@@ -134,15 +144,9 @@ export function PointCardWithLinks({
   onClear,
   shareSurface,
 }: PointCardWithLinksProps) {
+  useLanguage();
   const { isEmbed, isExpanded, embedNavigate } = useEmbedNavigation();
-  const rawText = stripHashtags(point.text, tags);
-  const fullText = rawText;
-  // Truncate long point text in embeds to keep iframe compact
-  const EMBED_TRUNCATE = 750;
-  const displayText = isEmbed && fullText.length > EMBED_TRUNCATE
-    ? fullText.slice(0, EMBED_TRUNCATE).trimEnd() + '...'
-    : fullText;
-  const isTextTruncated = isEmbed && fullText.length > EMBED_TRUNCATE;
+  const translated = useTranslated({ kind: 'point', id: point.id }, point.text);
   const isOwnProfile = !!(currentUserId && profileOwner?.id && currentUserId === profileOwner.id);
   /**
    * P1296 — the shared list footer applies only where this card sits in a LIST, which is exactly
@@ -286,8 +290,8 @@ export function PointCardWithLinks({
      above already names them, and a name-built label needed a truncation and an empty-name
      fallback); `Your story` on one's own. */
   const listStoryLabel = profileOwner
-    ? (isOwnProfile ? 'Your story' : 'Their story')
-    : `${filteredStories.length} ${filteredStories.length === 1 ? 'story' : 'stories'}`;
+    ? (isOwnProfile ? t`Your story` : t`Their story`)
+    : countStories(filteredStories.length);
   const listFooterActions = inListFooter ? (
     <CardFooterActions type="point" onDetails={() => embedNavigate(`/point/${point.id}`)} describedBy={cardId}>
       {filteredStories.length > 0 && (
@@ -301,7 +305,7 @@ export function PointCardWithLinks({
       )}
       {/* On a profile the count is the owner's, so `0 stories` would read as the point's total
           (the same contradiction the labelled expander fixes): there, zero shows nothing. */}
-      {filteredStories.length === 0 && !listSlot && !profileOwner && <CardCountText>0 stories</CardCountText>}
+      {filteredStories.length === 0 && !listSlot && !profileOwner && <CardCountText><Trans>0 stories</Trans></CardCountText>}
     </CardFooterActions>
   ) : null;
   /* P1366 — the `⋯` joins the card's top row: the owner's quote row, or on one's own profile the
@@ -317,6 +321,17 @@ export function PointCardWithLinks({
     />
   ) : null;
 
+  // The card is one control where it opens on a tap: Translate then goes under it, never inside.
+  const statement = (
+    <>
+    <CardText
+      text={stripHashtags(translated.words, tags)} lang={translated.lang} compact={compact} isEmbed={isEmbed}
+      onShowMore={() => embedNavigate(`/point/${point.id}`)} icon={<InlineVisibilityIcon visibility={point.visibility} />}
+    />
+    <TranslateLine by={translated} here={!cardNavigates} />
+    </>
+  );
+
   return (
     <>
     <CardRoot
@@ -325,7 +340,7 @@ export function PointCardWithLinks({
       className={`${cardClassName}${isOwnerAgent ? ' agent-card-drained' : ''}`}
       /* P1415: a list card is an article named like the feed's ("Point: …"), and that name
          describes its `Details →`. Elsewhere the root stays unnamed, as before. */
-      {...(inListFooter ? { 'aria-label': `Point: ${point.text}` } : {})}
+      {...(inListFooter ? { 'aria-label': t`Point: ${point.text}` } : {})}
       {...(isOwnerAgent ? { 'data-agent-row': 'true' } : {})}
       /* P1364: a stable per-card handle for the Back-position e2e (first card fully in view). */
       data-testid={`point-card-with-links-${point.id}`}
@@ -345,7 +360,7 @@ export function PointCardWithLinks({
       } : undefined}
     >
       {/* P1415: the list card's name, referenced by `Details →` (aria-describedby); `hidden`. */}
-      {inListFooter && <span id={cardId} hidden>{`Point: ${point.text}`}</span>}
+      {inListFooter && <span id={cardId} hidden>{t`Point: ${point.text}`}</span>}
       {/* Main content */}
       <div className="p-4">
         {showQuotePattern && profileOwner && profileOwner.position ? (
@@ -364,20 +379,7 @@ export function PointCardWithLinks({
 
             {/* Quoted Point box — P1449: presentational/quoted-point-card.tsx (the Day board renders it too) */}
             <QuotedPointBox
-              statement={
-                    <p className={`text-gray-900 break-words ${compact ? 'text-sm' : 'text-base'}`}>
-                      <InlineVisibilityIcon visibility={point.visibility} />{' '}
-                      {linkifyText(displayText)}
-                      {isTextTruncated && (
-                        <button
-                          onClick={(e) => { e.stopPropagation(); embedNavigate(`/point/${point.id}`); }}
-                          className="ml-1 text-blue-600 hover:text-blue-700 text-sm"
-                        >
-                          show more
-                        </button>
-                      )}
-                    </p>
-              }
+              statement={statement}
               footer={<>
               {/* Footer - inside quoted box, pl-[44px] aligns with content column (32px icon + 12px gap).
                   Non-list only (an embed of someone's point): main's footer. In a LIST the footer
@@ -391,23 +393,11 @@ export function PointCardWithLinks({
                 {/* Collapsible trigger (if has linked stories) or 0-stories CTA */}
                 {(() => {
                   if (isDetailView) return <span />;
-                  const storyLabel = `${filteredStories.length} ${filteredStories.length === 1 ? 'story' : 'stories'}`;
+                  const storyLabel = storyCountLabel(filteredStories);
 
                   if (filteredStories.length > 0) {
                     // Expand chevron button always rendered when stories exist
-                    return (
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <button
-                          onClick={handleStoriesToggle}
-                          className="flex items-center gap-2 text-sm text-gray-600 hover:text-blue-600 transition-colors"
-                          aria-expanded={storiesExpanded}
-                          aria-label={`${storiesExpanded ? 'Collapse' : 'Expand'} linked stories`}
-                        >
-                          {storiesExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                          <span>{storyLabel}</span>
-                        </button>
-                      </div>
-                    );
+                    return <StoriesToggleRow expanded={storiesExpanded} label={storyLabel} onToggle={handleStoriesToggle} />;
                   }
 
                   // Embed: always show story count as a link (even 0) — opens full point page
@@ -438,11 +428,11 @@ export function PointCardWithLinks({
                       />
                     )}
                     {(isEmbed || (!isDetailView && !disableNavigation)) && (
-                      <MobileTooltip content="Open point">
+                      <MobileTooltip content={t`Open point`}>
                         <button
                           onClick={() => embedNavigate(`/point/${point.id}`)}
                           className="min-w-11 min-h-11 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors"
-                          aria-label="Open point"
+                          aria-label={t`Open point`}
                         >
                           <ExternalLink className="w-4 h-4" />
                         </button>
@@ -500,18 +490,7 @@ export function PointCardWithLinks({
               <PointOwnHeader owner={profileOwner} inList={!!inListFooter} menu={listMenu} />
 
               {/* Point text with inline visibility icon */}
-              <p className={`text-gray-900 break-words ${compact ? 'text-sm' : 'text-base'}`}>
-                <InlineVisibilityIcon visibility={point.visibility} />{' '}
-                {linkifyText(displayText)}
-                {isTextTruncated && (
-                  <button
-                    onClick={(e) => { e.stopPropagation(); embedNavigate(`/point/${point.id}`); }}
-                    className="ml-1 text-blue-600 hover:text-blue-700 text-sm"
-                  >
-                    show more
-                  </button>
-                )}
-              </p>
+              {statement}
 
               {/* P491: Tag pills — after text, before position buttons */}
               {tags && tags.length > 0 && (
@@ -583,34 +562,22 @@ export function PointCardWithLinks({
                   onClick={handleStoriesToggle}
                   className="flex items-center gap-2 text-sm text-gray-600 hover:text-blue-600 transition-colors"
                   aria-expanded={storiesExpanded}
-                  aria-label={`${storiesExpanded ? 'Collapse' : 'Expand'} linked stories`}
+                  aria-label={storiesToggleLabel(storiesExpanded)}
                 >
                   {storiesExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                  <span>{allLinkedStories.length} {allLinkedStories.length === 1 ? 'story' : 'stories'}</span>
+                  <span>{storyCountLabel(allLinkedStories)}</span>
                 </button>
               );
             }
-            const storyLabel = `${filteredStories.length} ${filteredStories.length === 1 ? 'story' : 'stories'}`;
+            const storyLabel = storyCountLabel(filteredStories);
 
             if (filteredStories.length > 0) {
-              return (
-                <div className="flex items-center gap-2 flex-wrap">
-                  <button
-                    onClick={handleStoriesToggle}
-                    className="flex items-center gap-2 text-sm text-gray-600 hover:text-blue-600 transition-colors"
-                    aria-expanded={storiesExpanded}
-                    aria-label={`${storiesExpanded ? 'Collapse' : 'Expand'} linked stories`}
-                  >
-                    {storiesExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                    <span>{storyLabel}</span>
-                  </button>
-                </div>
-              );
+              return <StoriesToggleRow expanded={storiesExpanded} label={storyLabel} onToggle={handleStoriesToggle} />;
             }
 
             // Embed: always show story count as a link (even 0) — opens full point page
             if (isEmbed) {
-              const storyLabel = `${filteredStories.length} ${filteredStories.length === 1 ? 'story' : 'stories'} linked`;
+              const storyLabel = linkedStoryCountLabel(filteredStories);
               return (
                 <button
                   onClick={() => embedNavigate(`/point/${point.id}`)}
@@ -635,11 +602,11 @@ export function PointCardWithLinks({
               )}
               {/* External link - only in feed (redundant in detail view) */}
               {!isDetailView && !disableNavigation && (
-                <MobileTooltip content="Open point">
+                <MobileTooltip content={t`Open point`}>
                   <button
                     onClick={() => embedNavigate(`/point/${point.id}`)}
                     className="min-w-11 min-h-11 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors"
-                    aria-label="Open point"
+                    aria-label={t`Open point`}
                   >
                     <ExternalLink className="w-4 h-4" />
                   </button>
@@ -695,6 +662,8 @@ export function PointCardWithLinks({
                         }}
                         getStoryAuthor={getStoryAuthor}
                         openViaDetails={inListFooter}
+                        // The navigating card root is one control: nothing inside it offers Translate.
+                        noTranslate={cardNavigates}
                       />
                     </ThreadLineItem>
                   ))}
@@ -707,7 +676,7 @@ export function PointCardWithLinks({
                         }}
                         className="text-xs text-blue-600 hover:underline"
                       >
-                        +{totalStories - 3} more stories
+                        +<Trans>{totalStories - 3} more stories</Trans>
                       </button>
                     </ThreadLineItem>
                   )}
@@ -717,6 +686,7 @@ export function PointCardWithLinks({
           </div>
         )}
     </CardRoot>
+    <TranslateLine by={translated} here={cardNavigates} />
     {/* storyCTAOverride: custom node for the story CTA slot when a position is taken.
         (P803, 2026-09-02: the only caller, StoryGuideChat, was removed as dead code —
         no current caller passes this prop; flagged as follow-up collateral, not deleted here.) */}
@@ -737,7 +707,10 @@ export function QuotedStory({
   authorPosition,
   openViaDetails = false,
   noDetails = false,
+  noTranslate,
 }: {
+  /** No "Translate": the quote sits inside something that is one control, or is inert. */
+  noTranslate?: boolean;
   story: Story;
   /** P1364: the point this quote sits under, so the same story under two points keeps separate open state. */
   scopeId?: string;
@@ -770,10 +743,12 @@ export function QuotedStory({
    *  readable on the canvas only). Used with `openViaDetails`. */
   noDetails?: boolean;
 }) {
+  useLanguage();
   const author = getStoryAuthor?.(story.authorId);
   const textId = useId(); // P1424: describes the nested `Details →` by this story
   const { isAgentAccountId, isLoading: identityPending } = useAgentAccountIds();
   const isAgent = isAgentAccountId(story.authorId);
+  const translated = useTranslated(storyRef(story.id, noTranslate), story.text);
   // P1364 §5: remembered per visit — Back reopens what the reader had open (use-return-state.ts).
   // Keyed per point AND story; a different story in this slot re-reads its own state (the hook
   // re-reads on an id change, which replaces the old reset-on-story.id effect).
@@ -790,7 +765,8 @@ export function QuotedStory({
      on the page. See the note beside `authorPositionOnPoint` in stories-service-real.ts. */
 
   return (
-    /* P1270 §5 — THE BYLINE SITS ABOVE THE BOX, matching `QuotedPointCard`.
+    <>
+    {/* P1270 §5 — THE BYLINE SITS ABOVE THE BOX, matching `QuotedPointCard`.
        Founder, on the feed screenshot: "dont you think this should be outside for
        consistency purpsose? like why we reinvient the wheel?"
 
@@ -799,7 +775,7 @@ export function QuotedStory({
        `QuotedPointCard` renders `<div class="w-full text-left">` with the attribution row
        first and the bordered box second; this one nested the attribution INSIDE the box.
        Same shape now, so the remaining difference is props rather than structure, which is
-       what unblocks merging them later (deferred in the spec's risk table). */
+       what unblocks merging them later (deferred in the spec's risk table). */}
     <QuotedStoryShell
       isAgent={isAgent}
       authorPosition={authorPosition}
@@ -978,7 +954,7 @@ export function QuotedStory({
             className="mb-2"
             imageProps={story.imageUrl ? {
               src: story.imageUrl,
-              authorName: stripAgentPrefix(author?.name) || 'Author',
+              authorName: stripAgentPrefix(author?.name) || t`Author`,
               className: 'mb-2',
             } : undefined}
           />
@@ -987,7 +963,7 @@ export function QuotedStory({
         <div className="mb-2">
           <StoryImage
             src={story.imageUrl}
-            authorName={stripAgentPrefix(author?.name) || 'Author'}
+            authorName={stripAgentPrefix(author?.name) || t`Author`}
           />
         </div>
       ) : null}
@@ -1003,12 +979,12 @@ export function QuotedStory({
         // `stripHashtags(story.text, story.tags ?? [])` resolved to at runtime. Read
         // through a widening cast rather than changing the shape: callers that DO
         // spread a production object still get their hashtags stripped.
-        const cleanText = storyTextForDisplay(story.text, (story as { tags?: string[] }).tags);
+        const cleanText = storyTextForDisplay(translated.words, (story as { tags?: string[] }).tags);
         /* P1259 change 5 — 3x the old 200. Founder: "i think we can allow in all app more
            chars before we cut of maybe 3x more?" Filed agent story bodies run 545-858
            characters, so 200 cut every one of them before the argument arrived. */
         return !textExpanded && cleanText.length > 600 ? (
-          <p className="text-sm text-gray-800 break-words">
+          <p lang={translated.lang} className="text-sm text-gray-800 break-words">
             {linkifyText(cleanText.slice(0, 600))}
             <span
               data-testid="more-link"
@@ -1017,12 +993,13 @@ export function QuotedStory({
               className="text-blue-600 font-medium cursor-pointer"
               onClick={(e) => { e.stopPropagation(); setTextExpanded(true); }}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setTextExpanded(true); } }}
-            > ...more</span>
+            > <Trans>...more</Trans></span>
           </p>
         ) : (
-          <p className="text-sm text-gray-800 break-words">{linkifyText(cleanText)}</p>
+          <p lang={translated.lang} className="text-sm text-gray-800 break-words">{linkifyText(cleanText)}</p>
         );
       })()}
+      <TranslateLine by={translated} here={openViaDetails} />
       {/* P1212 §4, on the eighth surface. The text above has had the quote LABEL stripped
           by §1, so without this block the reader gets the claim and none of the evidence —
           and this card is the one §5 newly put on the feed. Same component and same
@@ -1047,10 +1024,13 @@ export function QuotedStory({
           {/* P1424 review: the button is described by the story's NAME, as P1415 describes the
               card's own `Details →` ("Story by …"), never by the text <p> — a media-only story has
               empty text, and a long one ends in " ...more". `hidden`: read only via the reference. */}
-          <span id={textId} hidden>{`Story by ${stripAgentPrefix(author?.name) || 'an author'}`}</span>
+          <span id={textId} hidden>{storyByLine(stripAgentPrefix(author?.name) || '')}</span>
           <NestedDetailsButton type="story" onOpen={(e) => onClick(e)} describedBy={textId} />
         </>
       )}
     </QuotedStoryShell>
+    {/* Without `openViaDetails` the box opens the story on a tap: Translate then goes under the whole quote. */}
+    <TranslateLine by={translated} here={!openViaDetails} />
+    </>
   );
 }

@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
@@ -5,8 +7,9 @@ import { Skeleton } from '@/components/ui/skeleton';
  * (a dot, a title line, a meta line). The tabs and search stay drawn above it.
  */
 export function ArtifactListSkeleton() {
+  useLanguage();
   return (
-    <div role="status" aria-label="Loading" data-testid="artifact-list-skeleton" data-page-skeleton className="flex flex-col divide-y divide-border">
+    <div role="status" aria-label={t`Loading`} data-testid="artifact-list-skeleton" data-page-skeleton className="flex flex-col divide-y divide-border">
       {[0, 1, 2, 3].map((i) => (
         <div key={i} className="flex items-center gap-2 px-2 py-2.5">
           <Skeleton className="h-2.5 w-2.5 shrink-0 rounded-full" />

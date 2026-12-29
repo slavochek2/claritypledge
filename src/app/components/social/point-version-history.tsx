@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { uiLocale } from '@/i18n/format';
+import { Trans } from '@lingui/react/macro';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronDown, ChevronRight } from 'lucide-react';
@@ -12,7 +15,7 @@ interface PointVersionHistoryProps {
 
 function formatDate(isoString?: string): string {
   if (!isoString) return '';
-  return new Date(isoString).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  return new Date(isoString).toLocaleDateString(uiLocale('device'), { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 /**
@@ -21,6 +24,7 @@ function formatDate(isoString?: string): string {
  * Only rendered when the chain has more than one entry.
  */
 export function PointVersionHistory({ pointId }: PointVersionHistoryProps) {
+  useLanguage();
   const navigate = useNavigate();
   const [chain, setChain] = useState<ChainPoint[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,7 +54,7 @@ export function PointVersionHistory({ pointId }: PointVersionHistoryProps) {
         aria-expanded={expanded}
         className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-foreground hover:bg-muted/50 transition-colors"
       >
-        <span>Version history ({chain.length} versions)</span>
+        <span><Trans>Version history ({chain.length} versions)</Trans></span>
         {expanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
       </button>
 
@@ -77,14 +81,14 @@ export function PointVersionHistory({ pointId }: PointVersionHistoryProps) {
                         <span className="text-xs text-muted-foreground">{formatDate(entry.created_at)}</span>
                       )}
                       {isCurrent && (
-                        <span className="text-xs font-medium text-blue-600 dark:text-blue-400">(viewing)</span>
+                        <span className="text-xs font-medium text-blue-600 dark:text-blue-400"><Trans>(viewing)</Trans></span>
                       )}
                       {isHead && !isCurrent && (
                         <button
                           onClick={() => navigate(`/point/${entry.id}`)}
                           className="text-xs font-medium text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-200 underline underline-offset-2"
                         >
-                          View current →
+                          <Trans>View current →</Trans>
                         </button>
                       )}
                     </div>

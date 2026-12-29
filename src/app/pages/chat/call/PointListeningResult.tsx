@@ -4,6 +4,8 @@
  * (persists after the call). UAT round 2: one compact line, "Listening round · {n}/10" and Open,
  * plus "Request to listen" under it when in a call (P1857 round 7, D90: RequestToListenUnder).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import type { PointListeningSummary } from '@/app/data/call-listening-game';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 import { RequestToListenUnder } from './RequestToListenUnder';
@@ -23,6 +25,7 @@ export function PointListeningResult({
   onStartRound,
   onOpenRoundThread,
 }: Props) {
+  useLanguage();
   if (summaries.length === 0 && !canStartRound) return null;
 
   return (
@@ -54,7 +57,7 @@ export function PointListeningResult({
                 onClick={() => onOpenRoundThread(rootId)}
                 className="min-h-8 px-1 text-[11px] font-medium text-blue-700 underline-offset-2 hover:underline"
               >
-                Open
+                <Trans>Open</Trans>
               </button>
             )}
           </div>

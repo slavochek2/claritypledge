@@ -3,6 +3,7 @@
  * @description P660/P1545: every sealed letter a person sent, with its source doc title; lenient and strict forms.
  * Re-exported from letters-service.ts, which is the path callers import and tests mock.
  */
+import { t } from '@lingui/core/macro';
 import type { PostgrestError } from '@supabase/supabase-js';
 import type { ClarityLetter } from '@/app/types';
 import { supabase } from '@/lib/supabase';
@@ -53,7 +54,7 @@ export async function fetchSentLetters(senderId: string): Promise<Array<ClarityL
 
   return (data ?? []).map((row: Record<string, unknown>) => ({
     ...row,
-    doc_title: (row.clarity_docs as { title: string })?.title ?? 'Untitled',
+    doc_title: (row.clarity_docs as { title: string })?.title ?? t`Untitled`,
     clarity_docs: undefined,
   })) as Array<ClarityLetter & { doc_title: string }>;
 }

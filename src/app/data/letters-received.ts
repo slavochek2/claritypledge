@@ -3,6 +3,7 @@
  * @description P1545: letters delivered TO the person: the paged full list for Shared with you, its unread count, and the inbox row mapper getInboxItems shares.
  * Re-exported from letters-service.ts, which is the path callers import and tests mock.
  */
+import { t } from '@lingui/core/macro';
 import type { InboxItem } from '@/app/types';
 import { supabase } from '@/lib/supabase';
 import { logDbError, throwDbError } from './db-error-logger';
@@ -14,8 +15,8 @@ export function mapInboxRow(row: Record<string, unknown>): InboxItem {
     type: row['type'] as InboxItem['type'],
     delivery_id: row['delivery_id'] as string,
     letter_id: row['letter_id'] as string,
-    title: (row['title'] as string) ?? 'Untitled',
-    actor_name: (row['actor_name'] as string) ?? 'Someone',
+    title: (row['title'] as string) ?? t`Untitled`,
+    actor_name: (row['actor_name'] as string) ?? t`Someone`,
     actor_slug: (row['actor_slug'] as string | null) ?? null,
     timestamp: row['timestamp'] as string,
     read_at: (row['read_at'] as string | null) ?? null,

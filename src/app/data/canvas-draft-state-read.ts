@@ -10,6 +10,7 @@
  * in-flight dedupe could hand a read that started before a write to a caller that asked after it). The only thing shared is the moment of asking; nothing is cached.
  * Cost: Undo plus the offer rows cost ONE `get_canvas_draft_state` per signal (a draft's revision or newest run changing, a thread opening, the tab coming back), as Undo alone did.
  */
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { clearListReturnCache } from '@/lib/list-return-cache';
 import { failRpc, type Row } from './canvas-draft-calls';
@@ -22,7 +23,7 @@ const waiting = new Map<string, Asker[]>();
 async function request(canvasId: string): Promise<Row> {
   try {
     const { data, error } = await supabase.rpc('get_canvas_draft_state', { p_canvas: canvasId });
-    if (error || !data) failRpc('readCanvasDraftState', error, 'Could not read this draft');
+    if (error || !data) failRpc('readCanvasDraftState', error, t`Could not read this draft`);
     return data as Row;
   } finally {
     clearListReturnCache(); // the server's expire step can fail a run: a write the cached lists never show

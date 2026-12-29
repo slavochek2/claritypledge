@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { Pencil, RefreshCw, Trash2, Search, Share2 } from 'lucide-react';
 import {
@@ -93,6 +96,7 @@ function PillBannerControls({
   searchError,
   defaultKeywords,
 }: PillControlsProps) {
+  useLanguage();
   const [keywords, setKeywords] = useState('');
 
   const handleKeyDown = useCallback(
@@ -117,21 +121,21 @@ function PillBannerControls({
           onClick={onRegenerate}
           disabled={isLoading}
           className={pillClass}
-          aria-label="Generate new banner"
+          aria-label={t`Generate new banner`}
           aria-busy={isLoading}
         >
           <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
-          New banner
+          <Trans>New banner</Trans>
         </button>
         {hasBanner && (
           <button
             onClick={onRemove}
             disabled={isLoading}
             className={pillClass}
-            aria-label="Remove banner image"
+            aria-label={t`Remove banner image`}
           >
             <Trash2 className="w-3 h-3" />
-            Remove banner
+            <Trans>Remove banner</Trans>
           </button>
         )}
       </div>
@@ -140,8 +144,8 @@ function PillBannerControls({
           <div className="flex gap-1">
             <input
               type="text"
-              aria-label="Describe your banner"
-              placeholder={defaultKeywords || 'Describe your banner'}
+              aria-label={t`Describe your banner`}
+              placeholder={defaultKeywords || t`Describe your banner`}
               value={keywords}
               onChange={(e) => setKeywords(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -156,9 +160,9 @@ function PillBannerControls({
               onClick={() => onSearch(keywords)}
               disabled={isLoading || !keywords.trim()}
               className={pillClass}
-              aria-label="Generate banner from description"
+              aria-label={t`Generate banner from description`}
             >
-              Search
+              <Trans>Search</Trans>
             </button>
           </div>
           {searchError && (
@@ -198,6 +202,7 @@ function MinimalBannerControls({
   defaultKeywords,
   onShare,
 }: MinimalControlsProps) {
+  useLanguage();
   const [showSearchInput, setShowSearchInput] = useState(false);
   const [keywords, setKeywords] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -257,7 +262,7 @@ function MinimalBannerControls({
           /* Loading state: spinning RefreshCw replaces pencil */
           <div
             className={`p-2 ${pillClass} cursor-default`}
-            aria-label="Generating banner"
+            aria-label={t`Generating banner`}
           >
             <RefreshCw className="w-4 h-4 animate-spin" />
           </div>
@@ -268,7 +273,7 @@ function MinimalBannerControls({
               <button
                 ref={pencilRef}
                 className={`p-2 ${pillClass}`}
-                aria-label="Banner options"
+                aria-label={t`Banner options`}
               >
                 <Pencil className="w-4 h-4" />
               </button>
@@ -276,18 +281,18 @@ function MinimalBannerControls({
             <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuItem onClick={handleNewBanner}>
                 <RefreshCw className="w-4 h-4 mr-2" />
-                New banner
+                <Trans>New banner</Trans>
               </DropdownMenuItem>
               <DropdownMenuItem onClick={handleDescribeClick}>
                 <Search className="w-4 h-4 mr-2" />
-                Describe your banner...
+                <Trans>Describe your banner...</Trans>
               </DropdownMenuItem>
               {hasBanner && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={handleRemove}>
                     <Trash2 className="w-4 h-4 mr-2" />
-                    Remove banner
+                    <Trans>Remove banner</Trans>
                   </DropdownMenuItem>
                 </>
               )}
@@ -298,7 +303,7 @@ function MinimalBannerControls({
           <button
             onClick={onShare}
             className={`p-2 ${pillClass}`}
-            aria-label="Share profile"
+            aria-label={t`Share profile`}
           >
             <Share2 className="w-4 h-4" />
           </button>
@@ -312,8 +317,8 @@ function MinimalBannerControls({
             <input
               ref={searchInputRef}
               type="text"
-              aria-label="Describe your banner"
-              placeholder={defaultKeywords || 'Describe your banner'}
+              aria-label={t`Describe your banner`}
+              placeholder={defaultKeywords || t`Describe your banner`}
               value={keywords}
               onChange={(e) => setKeywords(e.target.value)}
               onKeyDown={handleSearchKeyDown}
@@ -328,7 +333,7 @@ function MinimalBannerControls({
               }}
               disabled={isLoading || !keywords.trim()}
               className={`p-2 ${pillClass} disabled:opacity-50`}
-              aria-label="Generate banner from description"
+              aria-label={t`Generate banner from description`}
             >
               <Search className="w-4 h-4" />
             </button>

@@ -81,6 +81,35 @@
       })();
     </script>
     <!-- P1913-END -->
+    <!-- P1945-BEGIN: the page's language before anything is drawn, by the rule of src/i18n/language-store.ts (which this
+         script cannot import): the language chosen on this device, else the first of the browser's languages we have, else
+         English. LANGUAGE_WORDS is filled at build from the catalogs (scripts/i18n/vite-plugin.ts): the words of the loading
+         screen below and the page's title, for a wait the app's own code cannot translate because it has not arrived.
+         src/tests/p1945-i18n-index-html.test.ts runs this script and holds it to the store's answers. -->
+    <script>
+      (function () {
+        try {
+          var LANGUAGES_LIVE = false;
+          if (!LANGUAGES_LIVE && window.localStorage.getItem('cp_languages_preview') !== '1') return;
+          var words = /*LANGUAGE_WORDS*/ {} /*END*/;
+          var has = function (tag) { return Object.prototype.hasOwnProperty.call(words, tag); };
+          var kept = JSON.parse(window.localStorage.getItem('cp_language') || 'null');
+          var tag = kept && kept.chosen === true && has(kept.tag) ? kept.tag : null;
+          var other = { in: 'id', tl: 'fil', zh: 'zh-Hans', pt: 'pt-BR' };
+          var asked = window.navigator.languages || [window.navigator.language];
+          for (var i = 0; !tag && i < asked.length; i++) {
+            var raw = asked[i] || '';
+            var base = raw.toLowerCase().split(/[-_]/)[0];
+            var mapped = Object.prototype.hasOwnProperty.call(other, base) ? other[base] : base;
+            tag = has(raw) ? raw : has(mapped) ? mapped : null;
+          }
+          if (!tag || tag === 'en') return;
+          document.documentElement.lang = tag;
+          window.__loaderWords = words[tag];
+        } catch (e) { /* storage blocked: English until the app is here */ }
+      })();
+    </script>
+    <!-- P1945-END -->
     <!-- P1587: the installed app opens /?pwa=1 (the manifest start_url) so the service worker answers with the installed
          version at once. Take the parameter out before anything else reads the address (first-address capture,
          analytics, a copied link), and record that this page is an installed launch (src/lib/installed-launch.ts). -->
@@ -534,6 +563,17 @@
         <button type="button" onclick="location.reload()">Reload</button>
       </div>
     </div>
+    <script>
+      // P1945: the loading screen in the reader's language (the script in <head> picked it).
+      (function () {
+        var words = window.__loaderWords;
+        if (!words || !words.length) return;
+        document.getElementById('app-shell-loader').setAttribute('aria-label', words[0]);
+        document.querySelector('#app-shell-slow p').textContent = words[1];
+        document.querySelector('#app-shell-slow button').textContent = words[2];
+        if (!document.querySelector('title[data-filled]')) document.title = words[3];
+      })();
+    </script>
     <script>
       // P1587: if the app's main file has not arrived after 15 s (the page loader's own deadline, P1586), say so
       // and offer Reload, instead of a loading screen with no limit (P1848: no wait without a limit). Never

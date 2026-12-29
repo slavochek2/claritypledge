@@ -13,6 +13,7 @@ import android.net.http.SslError;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+import android.widget.TextView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -98,12 +99,20 @@ public class MainActivity extends BridgeActivity {
             String pending = savedInstanceState.getString(STATE_FAILED_URL);
             if (pending != null && StoreShellPlugin.isTrustedOrigin(pending) && unreachable != null) {
                 failedUrl = pending;
-                unreachable.setVisibility(View.VISIBLE);
+                sayUnreachable();
             }
         }
         // Handled or refused, the link does not stay on the activity: a sign-in link is single-use,
         // and nothing reading getIntent() later (a re-creation, a plugin) should see it.
         if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction())) setIntent(new Intent(Intent.ACTION_MAIN));
+    }
+
+    /** The Retry screen, in the language the page showed last (it can have changed since the screen was made). */
+    private void sayUnreachable() {
+        ((TextView) unreachable.findViewById(R.id.unreachable_title)).setText(Words.of(this, R.string.unreachable_title));
+        ((TextView) unreachable.findViewById(R.id.unreachable_body)).setText(Words.of(this, R.string.unreachable_body));
+        ((TextView) unreachable.findViewById(R.id.retry)).setText(Words.of(this, R.string.retry));
+        unreachable.setVisibility(View.VISIBLE);
     }
 
     /** Same host, path and query (the query carries the sign-in code; the fragment is ignored), or nothing pending. */
@@ -351,7 +360,7 @@ public class MainActivity extends BridgeActivity {
                 if (failedUrl == null || !isHome) failedUrl = url;
                 callView.forget();
                 openChat = null;
-                unreachable.setVisibility(View.VISIBLE);
+                sayUnreachable();
             }
 
             @Override
@@ -375,7 +384,7 @@ public class MainActivity extends BridgeActivity {
         if (failedUrl == null || !isHome) failedUrl = StoreShellPlugin.isTrustedOrigin(url) ? url : failedUrl;
         callView.forget();
         openChat = null;
-        unreachable.setVisibility(View.VISIBLE);
+        sayUnreachable();
     }
 
     private void loadAppLink(Intent intent) {

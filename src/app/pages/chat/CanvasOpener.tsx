@@ -7,6 +7,9 @@
  * "Copied" for about two seconds after. When the clipboard refuses, the same text opens
  * in a dialog to copy by hand.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, type ReactNode } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -28,24 +31,25 @@ import {
 import { useCopyPrompt } from './use-copy-prompt';
 
 function PromptDialog({ onClose }: { onClose: () => void }) {
+  useLanguage();
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="w-[calc(100vw-2rem)] rounded-lg sm:max-w-lg">
         <DialogHeader className="text-left">
-          <DialogTitle>Copy this prompt</DialogTitle>
-          <DialogDescription>Your browser did not let me copy it. Select all, copy, and paste it into your own AI.</DialogDescription>
+          <DialogTitle><Trans>Copy this prompt</Trans></DialogTitle>
+          <DialogDescription><Trans>Your browser did not let me copy it. Select all, copy, and paste it into your own AI.</Trans></DialogDescription>
         </DialogHeader>
         <textarea
           readOnly
           autoFocus
-          aria-label="Prompt"
+          aria-label={t`Prompt`}
           value={CANVAS_OWN_AI_PROMPT}
           onFocus={(e) => e.currentTarget.select()}
           className="h-64 w-full resize-none rounded-md border bg-background p-2 text-base md:text-sm"
           data-testid="canvas-prompt-text"
         />
         <Button type="button" variant="outline" className="min-h-11" onClick={onClose}>
-          Done
+          <Trans>Done</Trans>
         </Button>
       </DialogContent>
     </Dialog>
@@ -54,6 +58,7 @@ function PromptDialog({ onClose }: { onClose: () => void }) {
 
 /** The mirror's name and role on one line, as a message row shows them. */
 function Sender({ title }: { title: string | null | undefined }) {
+  useLanguage();
   return (
     <div className="flex min-w-0 items-baseline text-[15px] leading-6">
       <span className="min-w-0 truncate font-semibold text-foreground">{title ?? mirrorRole()}</span>
@@ -63,6 +68,7 @@ function Sender({ title }: { title: string | null | undefined }) {
 }
 
 function CopyLabel({ copied }: { copied: boolean }) {
+  useLanguage();
   return copied ? (
     <>
       <Check aria-hidden="true" />
@@ -95,6 +101,7 @@ function Step({ n, children }: { n: number; children: ReactNode }) {
 
 /** "What gets copied": the prompt itself, one tap away, so nothing is copied blind. */
 function PromptPreview() {
+  useLanguage();
   const [open, setOpen] = useState(false);
   return (
     <div className="mt-2">
@@ -120,6 +127,7 @@ function PromptPreview() {
  * The opener always draws in full, whatever the owner has sent.
  */
 export function CanvasThreadOpener({ title }: { title: string | null | undefined }) {
+  useLanguage();
   const { copy, copied, showText, setShowText } = useCopyPrompt();
   const dialog = showText && <PromptDialog onClose={() => setShowText(false)} />;
   return (

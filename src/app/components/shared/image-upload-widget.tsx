@@ -9,6 +9,9 @@
  * State machine: idle → processing → done → (error resets to idle)
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ImagePlus, Loader2 } from 'lucide-react';
@@ -16,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import {
   validateImageFormat,
   validateImageSize,
+  imageProblem,
   processImageForUpload,
 } from '@/lib/image-upload';
 
@@ -47,6 +51,7 @@ export function ImageUploadWidget({
   onImageRemoved,
   disabled = false,
 }: ImageUploadWidgetProps) {
+  useLanguage();
   const [state, setState] = useState<WidgetState>(
     imageUrl ? 'done' : 'idle'
   );
@@ -79,14 +84,14 @@ export function ImageUploadWidget({
       // Validate format
       const formatResult = validateImageFormat(file);
       if (!formatResult.valid) {
-        toast.error('Please use JPEG, PNG, or WebP format (max 5MB)');
+        toast.error(t`Please use JPEG, PNG, or WebP format (max 5MB)`);
         return;
       }
 
       // Validate size
       const sizeResult = validateImageSize(file);
       if (!sizeResult.valid) {
-        toast.error('Please use JPEG, PNG, or WebP format (max 5MB)');
+        toast.error(t`Please use JPEG, PNG, or WebP format (max 5MB)`);
         return;
       }
 
@@ -113,16 +118,14 @@ export function ImageUploadWidget({
         setPreviewUrl(null);
         setState('idle');
 
-        const message =
-          err instanceof Error ? err.message : 'Upload failed. Please try again.';
-
         // Map known processing errors to UI contract strings
-        if (message.includes('Could not process')) {
-          toast.error('Could not process this image. Try a different file.');
-        } else if (message.includes('JPEG, PNG, or WebP')) {
-          toast.error('Please use JPEG, PNG, or WebP format (max 5MB)');
+        const problem = imageProblem(err);
+        if (problem === 'unreadable') {
+          toast.error(t`Could not process this image. Try a different file.`);
+        } else if (problem === 'format') {
+          toast.error(t`Please use JPEG, PNG, or WebP format (max 5MB)`);
         } else {
-          toast.error('Upload failed. Please try again.');
+          toast.error(t`Upload failed. Please try again.`);
         }
       }
     },
@@ -155,13 +158,13 @@ export function ImageUploadWidget({
           variant="ghost"
           onClick={openFilePicker}
           disabled={disabled}
-          aria-label="Add a supporting image to your story"
+          aria-label={t`Add a supporting image to your story`}
           className="flex items-center gap-2 text-muted-foreground"
         >
           <ImagePlus size={18} aria-hidden="true" />
           <span>
-            Add image{' '}
-            <span className="text-xs text-muted-foreground/70">(optional)</span>
+            <Trans>Add image{' '}
+            <span className="text-xs text-muted-foreground/70">(optional)</span></Trans>
           </span>
         </Button>
       </div>
@@ -186,7 +189,7 @@ export function ImageUploadWidget({
           {previewUrl && (
             <img
               src={previewUrl}
-              alt="Upload preview — processing"
+              alt={t`Upload preview — processing`}
               className="w-full max-h-[300px] rounded-lg object-contain opacity-60"
             />
           )}
@@ -199,7 +202,7 @@ export function ImageUploadWidget({
           </div>
         </div>
         <div aria-live="polite" className="sr-only">
-          Processing image...
+          <Trans>Processing image...</Trans>
         </div>
       </div>
     );
@@ -221,7 +224,7 @@ export function ImageUploadWidget({
       {previewUrl && (
         <img
           src={previewUrl}
-          alt="Story upload preview"
+          alt={t`Story upload preview`}
           className="w-full max-h-[300px] rounded-lg object-contain"
         />
       )}
@@ -232,7 +235,7 @@ export function ImageUploadWidget({
           disabled={disabled}
           className="text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
         >
-          Change image
+          <Trans>Change image</Trans>
         </button>
         <button
           type="button"
@@ -240,11 +243,11 @@ export function ImageUploadWidget({
           disabled={disabled}
           className="text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
         >
-          Remove
+          <Trans>Remove</Trans>
         </button>
       </div>
       <div aria-live="polite" className="sr-only">
-        Image uploaded
+        <Trans>Image uploaded</Trans>
       </div>
     </div>
   );

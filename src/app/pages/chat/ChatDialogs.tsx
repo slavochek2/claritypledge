@@ -3,6 +3,9 @@
  * @description P1512: the chat's dialogs — confirm, forward, attach and rename the mirror. All are
  * shadcn Dialogs: focus is trapped, Escape closes, and focus returns to the control that opened them.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ShareableCard } from './ShareableCard';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -12,7 +15,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { cn } from '@/lib/utils';
 import { forwardMessage, renameMirror, type ChatMessage, type ChatSummary } from '@/app/data/chat-service';
 import { filterShareables, loadMyShareables, type Shareable } from '@/app/data/chat-ui-helpers';
-import { ChannelMark, ChatRowTitle, FOCUS_RING, HOVER, InlineError, MirrorMark, PRIMARY_CLASS, PersonMark } from './chat-kit';
+import { ChatRowTitle, FOCUS_RING, HOVER, InlineError, PRIMARY_CLASS } from './chat-kit';
+import { ChatMark } from './ChatMark';
 import { chatErrorText, chatTitle, messageSummary } from './chat-view-model';
 import { ATTACH_SEARCH, ATTACH_TABS, ATTACH_TAB_LABEL, attachEmptyText, loadAttachableCanvasShareables, type AttachTab } from './attach-canvases';
 
@@ -37,6 +41,7 @@ export function ConfirmDialog({
   onConfirm: () => Promise<void> | void;
   onClose: () => void;
 }) {
+  useLanguage();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Synchronous guard: a second click before the re-render must not run the action again. */
@@ -72,7 +77,7 @@ export function ConfirmDialog({
         )}
         <DialogFooter className="gap-2 sm:gap-0">
           <Button variant="ghost" className="min-h-10 text-muted-foreground" onClick={onClose} disabled={busy}>
-            Cancel
+            <Trans>Cancel</Trans>
           </Button>
           <Button variant="destructive" className="min-h-10" onClick={() => void run()} disabled={busy} aria-busy={busy}>
             {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
@@ -87,12 +92,6 @@ export function ConfirmDialog({
 // ---------------------------------------------------------------------------
 // Forward
 // ---------------------------------------------------------------------------
-function ChatMark({ chat }: { chat: ChatSummary }) {
-  if (chat.kind === 'mirror') return <MirrorMark size="sm" />;
-  if (chat.kind === 'dm') return <PersonMark person={chat.other ?? { name: 'Deleted user', deleted: true }} size="sm" />;
-  return <ChannelMark kind={chat.kind} size="sm" />;
-}
-
 export function ForwardDialog({
   source,
   authorName,
@@ -110,6 +109,7 @@ export function ForwardDialog({
   onClose: () => void;
   onForwarded: (target: ChatSummary) => void;
 }) {
+  useLanguage();
   const [target, setTarget] = useState<ChatSummary | null>(null);
   // One key per target for the life of the dialog: pressing Send again after a lost reply replays the same
   // forward, also after going to another chat and back.
@@ -121,6 +121,7 @@ export function ForwardDialog({
 
   const q = query.trim().toLowerCase();
   const shown = chats.filter((c) => !q || chatTitle(c).toLowerCase().includes(q));
+  const forwardedFrom = source.forwardSnapshot?.authorName ?? authorName;
 
   const send = async () => {
     if (!target) return;
@@ -130,7 +131,7 @@ export function ForwardDialog({
       const fresh = await revalidate();
       const now = fresh?.find((c) => c.conversationId === target.conversationId);
       if (fresh && (!now || !now.canSend)) {
-        setError('You can no longer send messages in that chat.');
+        setError(t`You can no longer send messages in that chat.`);
         setBusy(false);
         return;
       }
@@ -143,7 +144,7 @@ export function ForwardDialog({
       onForwarded(target);
       onClose();
     } catch (e) {
-      setError(chatErrorText(e, 'Could not forward. Try again.'));
+      setError(chatErrorText(e, t`Could not forward. Try again.`));
       setBusy(false);
     }
   };
@@ -154,20 +155,19 @@ export function ForwardDialog({
         <DialogHeader className={SHEET_HEAD}>
           <DialogTitle className="flex items-center gap-2 text-base">
             {target && (
-              <button type="button" aria-label="Back to chats" onClick={() => setTarget(null)} className={cn('-ml-2 flex h-10 w-10 items-center justify-center rounded-full', HOVER, FOCUS_RING)}>
+              <button type="button" aria-label={t`Back to chats`} onClick={() => setTarget(null)} className={cn('-ml-2 flex h-10 w-10 items-center justify-center rounded-full', HOVER, FOCUS_RING)}>
                 <ArrowLeft className="h-5 w-5" aria-hidden="true" />
               </button>
             )}
             {target ? (
               <span className="flex min-w-0 flex-1">
-                <span className="shrink-0 whitespace-pre">Forward to </span>
-                <ChatRowTitle chat={target} />
+                <Trans><span className="shrink-0 whitespace-pre">Forward to </span><ChatRowTitle chat={target} /></Trans>
               </span>
             ) : (
-              <span className="min-w-0 truncate">Forward to</span>
+              <span className="min-w-0 truncate"><Trans>Forward to</Trans></span>
             )}
           </DialogTitle>
-          <DialogDescription className="sr-only">Choose a chat to forward this message to.</DialogDescription>
+          <DialogDescription className="sr-only"><Trans>Choose a chat to forward this message to.</Trans></DialogDescription>
         </DialogHeader>
         {target ? (
           <>
@@ -175,9 +175,9 @@ export function ForwardDialog({
               <div className="rounded-xl border bg-muted/40 p-3">
                 <p className="text-xs font-medium text-muted-foreground">
                   {source.systemKind || source.forwardSnapshot?.systemKind ? (
-                    'Forwarded'
+                    t`Forwarded`
                   ) : (
-                    <>Forwarded from <span className="font-semibold text-foreground">{source.forwardSnapshot?.authorName ?? authorName}</span></>
+                    <Trans>Forwarded from <span className="font-semibold text-foreground">{forwardedFrom}</span></Trans>
                   )}
                 </p>
                 <p className="mt-1 line-clamp-4 whitespace-pre-wrap break-words text-sm text-foreground">
@@ -185,7 +185,7 @@ export function ForwardDialog({
                 </p>
               </div>
               <label className="mt-3 block text-sm text-foreground">
-                Add a note (optional)
+                <Trans>Add a note (optional)</Trans>
                 <input
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
@@ -202,7 +202,7 @@ export function ForwardDialog({
             <div className="shrink-0 border-t p-3">
               <Button className={`${PRIMARY_CLASS} min-h-11 w-full`} disabled={busy} onClick={() => void send()}>
                 <Forward className="h-4 w-4" aria-hidden="true" />
-                Send
+                <Trans>Send</Trans>
               </Button>
             </div>
           </>
@@ -212,8 +212,8 @@ export function ForwardDialog({
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search chats"
-                aria-label="Search chats"
+                placeholder={t`Search chats`}
+                aria-label={t`Search chats`}
                 className="min-h-11 w-full rounded-full bg-muted px-4 text-base outline-none md:text-sm"
               />
             </div>
@@ -226,7 +226,7 @@ export function ForwardDialog({
                   </button>
                 </li>
               ))}
-              {shown.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted-foreground">No chat matches.</li>}
+              {shown.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted-foreground"><Trans>No chat matches.</Trans></li>}
             </ul>
           </>
         )}
@@ -244,6 +244,7 @@ export function ForwardDialog({
  * Attaching never shares: a canvas not listed has to be shared first.
  */
 export function AttachDialog({ viewerId, conversationId, onPick, onClose }: { viewerId: string; conversationId?: string; onPick: (s: Shareable) => void; onClose: () => void }) {
+  useLanguage();
   const [state, setState] = useState<{ status: 'loading' } | { status: 'error' } | { status: 'ready'; items: Shareable[]; canvasesFailed: boolean }>({ status: 'loading' });
   const [kind, setKind] = useState<AttachTab>('point');
   const [query, setQuery] = useState('');
@@ -269,11 +270,11 @@ export function AttachDialog({ viewerId, conversationId, onPick, onClose }: { vi
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className={cn(SHEET, 'sm:max-w-lg')}>
         <DialogHeader className={SHEET_HEAD}>
-          <DialogTitle className="text-base">Attach</DialogTitle>
-          <DialogDescription className="sr-only">Pick one of your own points, stories or canvases to send.</DialogDescription>
+          <DialogTitle className="text-base"><Trans>Attach</Trans></DialogTitle>
+          <DialogDescription className="sr-only"><Trans>Pick one of your own points, stories or canvases to send.</Trans></DialogDescription>
         </DialogHeader>
         <div className="shrink-0 space-y-2 px-3 pt-3">
-          <div role="tablist" aria-label="Kind" className="flex gap-1 border-b">
+          <div role="tablist" aria-label={t`Kind`} className="flex gap-1 border-b">
             {tabs.map((k) => (
               <button
                 key={k}
@@ -300,13 +301,13 @@ export function AttachDialog({ viewerId, conversationId, onPick, onClose }: { vi
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {state.status === 'loading' && (
-            <div role="status" aria-busy="true" aria-label="Loading your points and stories" className="space-y-2 p-3">
+            <div role="status" aria-busy="true" aria-label={t`Loading your points and stories`} className="space-y-2 p-3">
               {[0, 1, 2].map((i) => (
                 <Skeleton key={i} className="h-16 rounded-xl" />
               ))}
             </div>
           )}
-          {state.status === 'error' && <InlineError what="your points and stories" onRetry={() => setAttempt((a) => a + 1)} />}
+          {state.status === 'error' && <InlineError message={t`Could not load your points and stories. Try again.`} onRetry={() => setAttempt((a) => a + 1)} />}
           {state.status === 'ready' && (
             <ul className="space-y-2 p-3" data-testid="attach-results">
               {items.map((s) => (
@@ -317,7 +318,7 @@ export function AttachDialog({ viewerId, conversationId, onPick, onClose }: { vi
                   <button
                     type="button"
                     onClick={() => onPick(s)}
-                    aria-label={`Attach ${s.title}`}
+                    aria-label={t`Attach ${s.title}`}
                     className={cn('absolute inset-0 rounded-xl [@media(hover:hover)]:hover:bg-accent/30', FOCUS_RING)}
                   />
                 </li>
@@ -339,6 +340,7 @@ export function AttachDialog({ viewerId, conversationId, onPick, onClose }: { vi
 // Rename the mirror
 // ---------------------------------------------------------------------------
 export function RenameMirrorDialog({ initial, role, onClose, onSaved }: { initial: string; /** The role as it is shown next to the name, e.g. "Mia's mirror". */ role: string; onClose: () => void; onSaved: () => void }) {
+  useLanguage();
   const [name, setName] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -353,7 +355,7 @@ export function RenameMirrorDialog({ initial, role, onClose, onSaved }: { initia
       onSaved();
       onClose();
     } catch (e) {
-      setError(chatErrorText(e, 'Could not rename. Try again.'));
+      setError(chatErrorText(e, t`Could not rename. Try again.`));
       setBusy(false);
     }
   };
@@ -368,11 +370,11 @@ export function RenameMirrorDialog({ initial, role, onClose, onSaved }: { initia
           }}
         >
           <DialogHeader className="text-left">
-            <DialogTitle>Rename your mirror agent</DialogTitle>
-            <DialogDescription>Its role, “{role}”, always stays next to the name.</DialogDescription>
+            <DialogTitle><Trans>Rename your mirror agent</Trans></DialogTitle>
+            <DialogDescription><Trans>Its role, “{role}”, always stays next to the name.</Trans></DialogDescription>
           </DialogHeader>
           <label className="block text-sm text-foreground">
-            Name
+            <Trans>Name</Trans>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -380,7 +382,7 @@ export function RenameMirrorDialog({ initial, role, onClose, onSaved }: { initia
               autoFocus
               className="mt-1 block min-h-11 w-full rounded-lg border bg-background px-3 text-base outline-none focus:border-gray-500 md:text-sm"
             />
-            <span className="mt-1 block text-xs text-muted-foreground">1 to 60 characters</span>
+            <span className="mt-1 block text-xs text-muted-foreground"><Trans>1 to 60 characters</Trans></span>
           </label>
           {error && (
             <p role="alert" className="text-sm text-red-700">
@@ -389,10 +391,10 @@ export function RenameMirrorDialog({ initial, role, onClose, onSaved }: { initia
           )}
           <DialogFooter className="gap-2 sm:gap-0">
             <Button type="button" variant="ghost" className="min-h-10 text-muted-foreground" onClick={onClose}>
-              Cancel
+              <Trans>Cancel</Trans>
             </Button>
             <Button type="submit" className={PRIMARY_CLASS} disabled={!valid || busy}>
-              Save
+              <Trans>Save</Trans>
             </Button>
           </DialogFooter>
         </form>

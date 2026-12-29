@@ -26,6 +26,10 @@
  * silently routes elsewhere, which would be a checkout that looks like it worked but lost
  * the sale invisibly (P954).
  */
+import { useLanguage } from "@/i18n/use-language";
+import { copyOf } from "@/i18n/copy";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import * as Sentry from "@sentry/react";
@@ -90,12 +94,12 @@ const PARTNERSHIP_IS_SET = isStripeLink(STRIPE_PARTNERSHIP_URL);
  * curriculum shape): "who cares about that? That's not really that important. We need to
  * stay high level." [FOUNDER DECISION: wording]
  */
-const MEMBERSHIP_BULLETS = [
-  "Learn the practice by doing it weekly with a small batch of peers",
-  "Carry it into your own organization with help, instead of alone",
-  "Keep growing with people on the same path, long after month three",
-  "Clarity Badges you can show — proof of the situations you have practised",
-];
+const MEMBERSHIP_BULLETS = copyOf(() => ([
+  t`Learn the practice by doing it weekly with a small batch of peers`,
+  t`Carry it into your own organization with help, instead of alone`,
+  t`Keep growing with people on the same path, long after month three`,
+  t`Clarity Badges you can show — proof of the situations you have practised`,
+]));
 
 /**
  * De-risking ONE named relationship, framed as the founder described it: "making sure you
@@ -106,26 +110,26 @@ const MEMBERSHIP_BULLETS = [
  * delivered — this page does not own that offer and must not invent its deliverables (an
  * earlier "four 1:1 sessions" bullet appeared nowhere on the source).
  */
-const PARTNERSHIP_BULLETS: React.ReactNode[] = [
-  "Make one working relationship safe before it costs you",
-  "Both of you know that you both know — you find the gaps, then close them",
-  "More trust, fewer avoidable mistakes, disagreements that stay productive",
+const PARTNERSHIP_BULLETS: React.ReactNode[] = copyOf(() => ([
+  t`Make one working relationship safe before it costs you`,
+  t`Both of you know that you both know — you find the gaps, then close them`,
+  t`More trust, fewer avoidable mistakes, disagreements that stay productive`,
   // The outcome bullet links to the live template (UAT round 6). /partner-template is an
   // existing PUBLIC static page rendering a read-only AgreementCertificate — the actual
   // artifact you end up holding, not a description of it. Internal route, so <Link>: no
   // new page, no off-site hop, and the reader can check the deliverable before paying
   // €1,450 for it.
   <>
-    A signed{" "}
+    <Trans>A signed{" "}
     <Link
       to="/partner-template"
       className="font-medium text-blue-600 underline underline-offset-2 hover:text-blue-700"
     >
       Clarity Partnership Agreement
     </Link>{" "}
-    you both own, with a public Clarity Badge
+    you both own, with a public Clarity Badge</Trans>
   </>,
-];
+]));
 
 /**
  * The problem-first rung: this is work done INSIDE someone's organization on a symptom they
@@ -133,11 +137,11 @@ const PARTNERSHIP_BULLETS: React.ReactNode[] = [
  * symptom — the method is what they are hiring, not what they are shopping for. The
  * "retainer available" bullet was cut at UAT as delivery mechanics.
  */
-const CUSTOM_BULLETS = [
-  "For a problem you already feel: rework, turnover, decisions that keep reopening",
-  "Disagreements that go nowhere, or people who stopped saying what they think",
-  "Coaching, training and consulting shaped around your situation",
-];
+const CUSTOM_BULLETS = copyOf(() => ([
+  t`For a problem you already feel: rework, turnover, decisions that keep reopening`,
+  t`Disagreements that go nowhere, or people who stopped saying what they think`,
+  t`Coaching, training and consulting shaped around your situation`,
+]));
 
 /** Renders an internal `<Link>` for in-app paths and an external `<a>` otherwise. */
 function CtaLink({
@@ -208,7 +212,7 @@ function PaidCta({
         aria-disabled="true"
         className={`inline-flex ${brokenClassName} cursor-not-allowed items-center justify-center gap-2 rounded-md border border-border bg-muted px-6 text-sm font-semibold text-muted-foreground`}
       >
-        Checkout temporarily unavailable
+        <Trans>Checkout temporarily unavailable</Trans>
       </span>
     );
   }
@@ -226,7 +230,7 @@ const TESTIMONIALS: {
   photoUrl?: string;
   linkedinUrl: string;
   role: string;
-}[] = [
+}[] = copyOf(() => ([
   {
     quote:
       // Trimmed at founder UAT (round 4) from the full LinkedIn recommendation — five
@@ -234,39 +238,40 @@ const TESTIMONIALS: {
       // the imbalance read as one weak testimonial rather than two good ones. Cut only
       // whole sentences, verbatim and in order: nothing was reworded, so it remains an
       // accurate excerpt of what Nitzan wrote. Full text: the LinkedIn recommendation.
-      "Slava introduced us to a practical, structured framework where we parsed real business scenarios, actively reflecting and scoring our understanding of each other’s points. It was an incredibly effective calibration exercise that sharpened our daily communication.",
-    name: "Nitzan Mantel",
+      t`Slava introduced us to a practical, structured framework where we parsed real business scenarios, actively reflecting and scoring our understanding of each other’s points. It was an incredibly effective calibration exercise that sharpened our daily communication.`,
+    name: t`Nitzan Mantel`,
     linkedinUrl: "https://www.linkedin.com/in/nitzan-mantel-564a381bb/",
-    role: "CCO at Stealth Startup",
+    role: t`CCO at Stealth Startup`,
   },
   {
     quote:
-      "Real substance, not surface-level coaching. He opened up new perspectives around communication I hadn’t fully seen before.",
-    name: "Jan Barbarič",
+      t`Real substance, not surface-level coaching. He opened up new perspectives around communication I hadn’t fully seen before.`,
+    name: t`Jan Barbarič`,
     photoUrl: "/jan-barbaric.png",
     linkedinUrl: "https://www.linkedin.com/in/janbarbari%C4%8D/",
-    role: "Co-Founder, Website Gorillas",
+    role: t`Co-Founder, Website Gorillas`,
   },
-];
+]));
 
 export function Testimonials() {
+  useLanguage();
   return (
     <div className="container mx-auto grid max-w-5xl grid-cols-1 items-start gap-6 sm:grid-cols-2">
-      {TESTIMONIALS.map((t) => (
+      {TESTIMONIALS.map(({ name, quote, photoUrl, linkedinUrl, role }) => (
         <figure
-          key={t.name}
+          key={name}
           className="flex flex-col rounded-2xl border bg-card p-6 text-left shadow-sm sm:p-8"
         >
           <blockquote className="text-pretty text-base font-medium leading-relaxed text-foreground sm:text-lg">
             <span className="text-blue-500">&ldquo;</span>
-            {t.quote}
+            {quote}
             <span className="text-blue-500">&rdquo;</span>
           </blockquote>
           <figcaption className="mt-6 flex items-center gap-3 text-sm">
-            {t.photoUrl ? (
+            {photoUrl ? (
               <img
-                src={t.photoUrl}
-                alt={t.name}
+                src={photoUrl}
+                alt={name}
                 width={44}
                 height={44}
                 loading="lazy"
@@ -282,18 +287,18 @@ export function Testimonials() {
             )}
             <span>
               <span className="flex items-center gap-1.5 font-semibold text-foreground">
-                {t.name}
+                {name}
                 <a
-                  href={t.linkedinUrl}
+                  href={linkedinUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex text-blue-600 transition-opacity hover:opacity-70"
-                  aria-label={`${t.name} on LinkedIn (opens in a new tab)`}
+                  aria-label={t`${name} on LinkedIn (opens in a new tab)`}
                 >
                   <LinkedinIcon className="h-4 w-4 shrink-0" />
                 </a>
               </span>
-              <span className="block text-muted-foreground">{t.role}</span>
+              <span className="block text-muted-foreground">{role}</span>
             </span>
           </figcaption>
         </figure>
@@ -321,12 +326,13 @@ const PRIMARY_CTA_BASE =
  * repeat of the same offer.
  */
 export function ChampionsCloseCta() {
+  useLanguage();
   const broken = !MEMBERSHIP_IS_SET;
   return (
     <PaidCta
       broken={broken}
       href={STRIPE_MEMBERSHIP_URL}
-      label="Start at €295/month"
+      label={t`Start at €295/month`}
       className={`${PRIMARY_CTA_BASE} h-12 w-auto`}
       brokenClassName="h-12 w-auto"
       onClick={() =>
@@ -357,6 +363,7 @@ function CardBullets({ items }: { items: readonly React.ReactNode[] }) {
 }
 
 export function OffersSection({ className = "" }: { className?: string }) {
+  useLanguage();
   const membershipHref = STRIPE_MEMBERSHIP_URL;
   const membershipBroken = !MEMBERSHIP_IS_SET;
 
@@ -415,26 +422,26 @@ export function OffersSection({ className = "" }: { className?: string }) {
             benefit-led bullets say who each one is for without a paragraph on top. */}
         <div className="mx-auto max-w-2xl text-center">
           <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700">
-            Pricing
+            <Trans>Pricing</Trans>
           </h2>
         </div>
 
         <div className="mt-8 grid grid-cols-1 items-stretch gap-5 md:grid-cols-3 sm:gap-6">
           {/* ── Selected offer: the self-serve membership ── */}
           <div className={`${cardBase} border-2 border-blue-500 shadow-lg shadow-blue-500/25`}>
-            <h3 className={cardHeading}>Clarity Champions Program</h3>
+            <h3 className={cardHeading}><Trans>Clarity Champions Program</Trans></h3>
             <p className="mt-4 flex items-baseline gap-1.5">
               <span className="text-4xl font-bold tracking-tight text-foreground">
                 €295<sup className="text-lg font-medium text-muted-foreground">*</sup>
               </span>
-              <span className="text-base font-semibold text-muted-foreground">/ month</span>
+              <span className="text-base font-semibold text-muted-foreground"><Trans>/ month</Trans></span>
             </p>
             <CardBullets items={MEMBERSHIP_BULLETS} />
             <div className="mt-auto pt-8">
               <PaidCta
                 broken={membershipBroken}
                 href={membershipHref}
-                label="Start at €295/month"
+                label={t`Start at €295/month`}
                 className={primaryCta}
                 onClick={() =>
                   analytics.track("offers_cta_clicked", {
@@ -448,12 +455,12 @@ export function OffersSection({ className = "" }: { className?: string }) {
 
           {/* ── Partnership Clarity Package — personally delivered, on ladischenski.com ── */}
           <div className={cardBase}>
-            <h3 className={cardHeading}>Partnership Clarity Package</h3>
+            <h3 className={cardHeading}><Trans>Partnership Clarity Package</Trans></h3>
             <p className="mt-4 flex items-baseline gap-1.5">
               <span className="text-4xl font-bold tracking-tight text-foreground">
                 €1,450<sup className="text-lg font-medium text-muted-foreground">*</sup>
               </span>
-              <span className="text-base font-semibold text-muted-foreground">one-off</span>
+              <span className="text-base font-semibold text-muted-foreground"><Trans>one-off</Trans></span>
             </p>
             <CardBullets items={PARTNERSHIP_BULLETS} />
             <div className="mt-auto pt-8">
@@ -464,7 +471,7 @@ export function OffersSection({ className = "" }: { className?: string }) {
               <PaidCta
                 broken={!PARTNERSHIP_IS_SET}
                 href={STRIPE_PARTNERSHIP_URL}
-                label="Buy for €1,450"
+                label={t`Buy for €1,450`}
                 className={secondaryCta}
                 onClick={() =>
                   analytics.track("offers_cta_clicked", {
@@ -482,12 +489,12 @@ export function OffersSection({ className = "" }: { className?: string }) {
                 "Custom" price said the same word twice and said nothing (founder UAT).
                 Renaming it also removes the last "Offers" from the page, so the section
                 has exactly one label for itself: Pricing. */}
-            <h3 className={cardHeading}>Coaching, Training &amp; Consulting</h3>
+            <h3 className={cardHeading}><Trans>Coaching, Training &amp; Consulting</Trans></h3>
             {/* Same 4xl slot as the two real prices so the three price rows share a
                 baseline — but muted, because a word that carries no number should not be
                 the heaviest thing in the pricing grid. */}
             <p className="mt-4 flex items-baseline gap-1.5">
-              <span className="text-4xl font-bold tracking-tight text-muted-foreground">Custom</span>
+              <span className="text-4xl font-bold tracking-tight text-muted-foreground"><Trans>Custom</Trans></span>
             </p>
             <CardBullets items={CUSTOM_BULLETS} />
             <div className="mt-auto pt-8">
@@ -498,7 +505,7 @@ export function OffersSection({ className = "" }: { className?: string }) {
                   analytics.track("offers_cta_clicked", { tier: "custom", destination: "intro" })
                 }
               >
-                Book a 15-min call
+                <Trans>Book a 15-min call</Trans>
                 <ArrowRightIcon className="h-4 w-4 shrink-0" />
               </CtaLink>
             </div>
@@ -518,13 +525,13 @@ export function OffersSection({ className = "" }: { className?: string }) {
                 the two-session trial or the month-one refund. Still names the offer,
                 because the other two rungs do not carry it. */}
             <p className="text-sm font-semibold text-foreground">
-              Clarity Champions Program: try the first two sessions. Not for you? Full
-              refund on month one.
+              <Trans>Clarity Champions Program: try the first two sessions. Not for you? Full
+              refund on month one.</Trans>
             </p>
           </div>
           <p className="mt-3 text-center text-xs text-muted-foreground/80">
-            * Prices exclude VAT. VAT is calculated at checkout based on your location;
-            EU businesses can enter a VAT ID for reverse charge.
+            <Trans>* Prices exclude VAT. VAT is calculated at checkout based on your location;
+            EU businesses can enter a VAT ID for reverse charge.</Trans>
           </p>
         </div>
       </div>

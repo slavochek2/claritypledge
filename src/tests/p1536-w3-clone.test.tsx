@@ -463,7 +463,7 @@ describe('S4.6: "New version" is gone', () => {
   /** Source with comments removed, so only strings and JSX text are left (comments are not user-facing). */
   const withoutComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
   // The PWA's "a newer build of the app is live" prompt is about the app, not a canvas version: out of S4.6's scope.
-  const NOT_CANVAS = ['src/app/components/pwa/app-update-prompt.tsx'];
+  const NOT_CANVAS = ['src/app/components/pwa/app-update-prompt.tsx', 'src/app/components/pwa/app-update-copy.ts'];
 
   it('no rendered string in src/app says "new version" (the app-update prompt aside)', () => {
     const hits = walk(join(process.cwd(), 'src/app'))
@@ -473,7 +473,7 @@ describe('S4.6: "New version" is gone', () => {
   });
 
   it('CONTROL: the scan does see a string (the app-update prompt is the one hit it is told to skip)', () => {
-    const f = join(process.cwd(), 'src/app/components/pwa/app-update-prompt.tsx');
+    const f = join(process.cwd(), 'src/app/components/pwa/app-update-copy.ts');
     expect(withoutComments(readFileSync(f, 'utf8'))).toMatch(/new version/i);
   });
 

@@ -4,6 +4,10 @@
  * Users who just want to try /live or explore the platform can create an account here.
  * This creates a profile with has_pledged=false.
  */
+import { shownError } from '@/i18n/shown-error';
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { SignupTermsLine } from "@/app/components/legal/signup-terms-line";
 import { useState, useEffect } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
@@ -14,7 +18,6 @@ import { CheckCircle2Icon, InfoIcon, RefreshCwIcon } from "lucide-react";
 import { signInWithEmail } from "@/app/data/api";
 import { rememberSignupTick } from "@/app/data/signup-tick";
 import { analytics } from "@/lib/mixpanel";
-import { getPositionVerb } from "@/lib/auth-gate-utils";
 import { GoogleAuthButton } from "@/app/components/auth/google-auth-button";
 import { useAuth } from "@/auth";
 import { isSafeReturnPath } from "@/auth/redirect-allowlist";
@@ -32,6 +35,31 @@ function readAuthGateParams(searchParams: URLSearchParams) {
   return found;
 }
 
+/** What the person was doing when the position gate sent them here: one whole sentence per position. */
+function PendingPosition({ position, title }: { position: string; title: string }) {
+  useLanguage();
+  switch (position) {
+    case 'agree': return <Trans>You were about to agree with: <strong>{title}</strong>. Create an account to save your position.</Trans>;
+    case 'disagree': return <Trans>You were about to disagree with: <strong>{title}</strong>. Create an account to save your position.</Trans>;
+    case 'neutral': return <Trans>You were about to mark as unsure on: <strong>{title}</strong>. Create an account to save your position.</Trans>;
+    default: return <Trans>You were about to take a position on: <strong>{title}</strong>. Create an account to save your position.</Trans>;
+  }
+}
+
+/** Under the title when the account is being made to send a letter reply. */
+function LetterReplyNote({ senderParam }: { senderParam: string | null }) {
+  useLanguage();
+  return (
+    <p className="text-sm text-muted-foreground text-center mb-6">
+      {senderParam ? (
+        <Trans>One last step so <strong className="text-foreground">{senderParam}</strong> can see your responses.</Trans>
+      ) : (
+        t`One last step so the sender can see your responses.`
+      )}
+    </p>
+  );
+}
+
 function buildSignupLinkOptions(redirect: string | null, action: string | null, name: string, extraParams: Record<string, string>) {
   return {
     redirect: redirect || undefined,
@@ -44,10 +72,10 @@ function buildSignupLinkOptions(redirect: string | null, action: string | null, 
 // P955 (P1229 D8): the submit button is always enabled, so every incomplete state has
 // to name itself here — a bare `return` would look like a dead button.
 function findSignupProblem(name: string, email: string): string | null {
-  if (!name) return "Please enter your name";
-  if (!email) return "Please enter your email address";
-  if (name.length < 2) return "Please enter your name";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Please enter a valid email address";
+  if (!name) return t`Please enter your name`;
+  if (!email) return t`Please enter your email address`;
+  if (name.length < 2) return t`Please enter your name`;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return t`Please enter a valid email address`;
   return null;
 }
 
@@ -87,6 +115,7 @@ function useSignedInExit() {
 }
 
 export function SignupPage() {
+  useLanguage();
   const location = useLocation();
   const { user, sessionChecked, isLoading } = useAuth();
   const [name, setName] = useState("");
@@ -153,7 +182,7 @@ export function SignupPage() {
           analytics.track('signup_magic_link_error', {
             error_type: error.message.includes('rate') ? 'rate_limited' : 'unknown',
           });
-          setError(error.message);
+          setError(shownError(error, t`An unexpected error occurred. Please try again.`));
         } else {
           noteLinkSent(email, 'signup_magic_link_sent');
           setIsSubmitted(true);
@@ -161,7 +190,7 @@ export function SignupPage() {
       }
     } catch (err: unknown) {
       analytics.track('signup_magic_link_error', { error_type: 'network_error' });
-      setError(err instanceof Error ? err.message : "An unexpected error occurred. Please try again.");
+      setError(shownError(err, t`An unexpected error occurred. Please try again.`));
     } finally {
       setIsSubmitting(false);
     }
@@ -175,13 +204,13 @@ export function SignupPage() {
     try {
       const { error } = await resendSignupLink(searchParams, name, email, signupLinkOptions());
       if (error) {
-        setResendError("Failed to send. Please try again.");
+        setResendError(t`Failed to send. Please try again.`);
       } else {
         noteLinkSent(email, 'signup_magic_link_resent');
         setResendSuccess(true);
       }
     } catch {
-      setResendError("An error occurred. Please try again.");
+      setResendError(t`An error occurred. Please try again.`);
     } finally {
       setIsResending(false);
     }
@@ -203,20 +232,20 @@ export function SignupPage() {
               <CheckCircle2Icon className="w-16 h-16 text-green-600" />
             </div>
             <div className="space-y-2">
-              <h3 className="text-xl font-semibold">Check Your Email</h3>
+              <h3 className="text-xl font-semibold"><Trans>Check Your Email</Trans></h3>
               <p className="text-sm text-muted-foreground">
-                We've sent a verification link to <strong>{email}</strong>
+                <Trans>We've sent a verification link to <strong>{email}</strong></Trans>
               </p>
               <p className="text-sm text-muted-foreground">
-                Click the link in your email to create your account.
+                <Trans>Click the link in your email to create your account.</Trans>
               </p>
             </div>
             <div className="bg-muted/30 rounded-lg border border-border p-4 space-y-3">
-              <p className="text-sm text-muted-foreground">Didn't receive the email?</p>
+              <p className="text-sm text-muted-foreground"><Trans>Didn't receive the email?</Trans></p>
               {resendSuccess ? (
                 <div className="flex items-center justify-center gap-2">
                   <CheckCircle2Icon className="w-4 h-4 text-green-600" />
-                  <span className="text-sm text-green-600">New link sent!</span>
+                  <span className="text-sm text-green-600"><Trans>New link sent!</Trans></span>
                 </div>
               ) : (
                 <Button
@@ -226,7 +255,7 @@ export function SignupPage() {
                   className="w-full"
                 >
                   <RefreshCwIcon className={`w-4 h-4 mr-2 ${isResending ? "animate-spin" : ""}`} />
-                  {isResending ? "Sending..." : "Resend Link"}
+                  {isResending ? t`Sending...` : t`Resend Link`}
                 </Button>
               )}
               {resendError && (
@@ -242,7 +271,7 @@ export function SignupPage() {
               }}
               className="w-full"
             >
-              Use Different Email
+              <Trans>Use Different Email</Trans>
             </Button>
           </div>
         </div>
@@ -254,24 +283,16 @@ export function SignupPage() {
     <div className="container mx-auto px-4 py-8 md:py-12 max-w-lg">
       <div className="bg-card border border-border rounded-lg shadow-sm p-6 md:p-8">
         <h1 className="text-2xl md:text-3xl font-bold text-center mb-2">
-          {searchParams.get('source') === 'letter-response' ? 'Save your responses' : 'Create Account'}
+          {searchParams.get('source') === 'letter-response' ? t`Save your responses` : t`Create Account`}
         </h1>
-        {searchParams.get('source') === 'letter-response' && (
-          <p className="text-sm text-muted-foreground text-center mb-6">
-            {searchParams.get('senderName') ? (
-              <>One last step so <strong className="text-foreground">{searchParams.get('senderName')}</strong> can see your responses.</>
-            ) : (
-              'One last step so the sender can see your responses.'
-            )}
-          </p>
-        )}
+        {searchParams.get('source') === 'letter-response' && <LetterReplyNote senderParam={searchParams.get('senderName')} />}
 
         {/* P64: Show message if redirected from login */}
         {message === 'no-account' && (
           <div className="flex items-start gap-2 p-3 mb-6 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg">
             <InfoIcon className="w-5 h-5 text-blue-600 dark:text-blue-400 mt-0.5 flex-shrink-0" />
             <p className="text-sm text-blue-800 dark:text-blue-200">
-              No account found with that email. Create one below.
+              <Trans>No account found with that email. Create one below.</Trans>
             </p>
           </div>
         )}
@@ -281,7 +302,7 @@ export function SignupPage() {
           <div role="alert" className="flex items-start gap-2 p-3 mb-6 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg">
             <InfoIcon className="w-5 h-5 text-blue-600 dark:text-blue-400 mt-0.5 flex-shrink-0" />
             <p className="text-sm text-blue-800 dark:text-blue-200">
-              You were about to {getPositionVerb(searchParams.get('position') || '')}: <strong>{searchParams.get('pointTitle') || 'a point'}</strong>. Create an account to save your position.
+              <PendingPosition position={searchParams.get('position') || ''} title={searchParams.get('pointTitle') || t`a point`} />
             </p>
           </div>
         )}
@@ -291,7 +312,7 @@ export function SignupPage() {
           <div role="alert" className="flex items-start gap-2 p-3 mb-6 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg">
             <InfoIcon className="w-5 h-5 text-blue-600 dark:text-blue-400 mt-0.5 flex-shrink-0" />
             <p className="text-sm text-blue-800 dark:text-blue-200">
-              Create an account to share your story.
+              <Trans>Create an account to share your story.</Trans>
             </p>
           </div>
         )}
@@ -313,7 +334,7 @@ export function SignupPage() {
               <span className="w-full border-t border-border" />
             </div>
             <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-card px-2 text-muted-foreground">or use email</span>
+              <span className="bg-card px-2 text-muted-foreground"><Trans>or use email</Trans></span>
             </div>
           </div>
 
@@ -328,12 +349,12 @@ export function SignupPage() {
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="signup-name" className="text-sm font-medium">
-                  Full Name
+                  <Trans>Full Name</Trans>
                 </Label>
                 <Input
                   id="signup-name"
                   type="text"
-                  placeholder="John Smith"
+                  placeholder={t`John Smith`}
                   value={name}
                   onChange={(e) => {
                     setName(e.target.value);
@@ -346,7 +367,7 @@ export function SignupPage() {
 
               <div className="space-y-2">
                 <Label htmlFor="signup-email" className="text-sm font-medium">
-                  Email Address
+                  <Trans>Email Address</Trans>
                 </Label>
                 <Input
                   id="signup-email"
@@ -375,7 +396,7 @@ export function SignupPage() {
               size="lg"
               disabled={isSubmitting}
             >
-              {isSubmitting ? "Sending..." : searchParams.get('source') === 'letter-response' ? "Save my responses" : "Create Account"}
+              {isSubmitting ? t`Sending...` : searchParams.get('source') === 'letter-response' ? t`Save my responses` : t`Create Account`}
             </Button>
 
             <div className="text-center">
@@ -383,7 +404,7 @@ export function SignupPage() {
                 to={`/login${location.search}`}
                 className="text-sm text-muted-foreground hover:text-foreground underline"
               >
-                Already have an account? Log in
+                <Trans>Already have an account? Log in</Trans>
               </Link>
             </div>
           </form>

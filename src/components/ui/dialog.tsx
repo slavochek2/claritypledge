@@ -1,5 +1,6 @@
 "use client"
 
+import { Trans } from "@lingui/react/macro";
 import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
@@ -52,7 +53,7 @@ const DialogContent = React.forwardRef<
       {!hideCloseButton && (
         <DialogPrimitive.Close className="absolute right-4 top-4 flex items-center justify-center min-h-10 min-w-10 rounded-sm opacity-70 ring-offset-background transition-opacity duration-150 ease-out motion-reduce:transition-none hover:opacity-100 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none">
           <X className="h-4 w-4" />
-          <span className="sr-only">Close</span>
+          <span className="sr-only"><Trans>Close</Trans></span>
         </DialogPrimitive.Close>
       )}
     </DialogPrimitive.Content>

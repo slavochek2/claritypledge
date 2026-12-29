@@ -58,6 +58,7 @@ export function CelebrationDialog({
             partnerName={partnerName}
             partnerSignedAt={agreement.partnerSignedAt}
             termsText={agreement.termsText}
+            translate={{ kind: 'agreement', id: agreement.id }}
             creatorProfileUrl={agreement.creator?.slug ? profilePath(agreement.creator.slug) : null}
             partnerProfileUrl={agreement.partner?.slug ? profilePath(agreement.partner.slug) : null}
           />

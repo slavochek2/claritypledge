@@ -9,10 +9,8 @@ vi.mock('@/app/data/canvas-draft-service', () => ({ editCanvasDraftPoint: (...a:
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 
 import { cardEditTestId, resetPointEdits, openPointEdit, closePointEdit, getPointEdits, pointEditKey, useClearPointEditsOnAuthChange } from '@/app/components/canvas/canvas-point-edit-store';
-import {
-  BoxEdits, EMPTY_POINT_TEXT, BUSY_POINT_TEXT, STALE_POINT_TEXT, RUN_GOING_TEXT, GONE_POINT_TEXT,
-  type PointEditConfig,
-} from '@/app/components/canvas/canvas-point-edit';
+import { BoxEdits, type PointEditConfig } from '@/app/components/canvas/canvas-point-edit';
+import { EMPTY_POINT_TEXT, BUSY_POINT_TEXT, STALE_POINT_TEXT, RUN_GOING_TEXT, GONE_POINT_TEXT } from '@/app/components/canvas/canvas-point-edit-copy';
 import { useCanvasDraftSync } from '@/app/pages/canvas/use-canvas-draft-sync';
 import { CanvasGrid } from '@/app/components/canvas/canvas-grid';
 import { CanvasCard } from '@/app/components/canvas/canvas-card';

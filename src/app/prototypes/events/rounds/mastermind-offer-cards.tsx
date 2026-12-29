@@ -3,6 +3,7 @@
  * @description P1529: the owner's next-version card (and the "could not read it" card) that the round card shows between rounds, built
  * from the round state apart from the round poll. The card lives in the Table tab, before and after the evening ends (UAT 2026-11-13 (d), H3); Feedback only links to it. Wording is a draft: [FOUNDER DECISION: copy].
  */
+import { Trans } from '@lingui/react/macro';
 import { Button } from '@/components/ui/button';
 import type { EventRoundsState } from '@/app/data/event-rounds-service';
 import { canvasPageHref } from '@/app/pages/chat/canvas-links';
@@ -59,8 +60,8 @@ export function offerCards({ owner, ownCanvas, state, roster, self, live, over =
   // A failed read of the offer is said, with Try again; what was shown before (if anything) may be out of date.
   const readFailedCard = !live && owner.readFailed && (
     <section className="rounded-xl border border-border bg-card p-4 text-sm shadow-sm" role="alert" data-testid="mastermind-offer-failed">
-      <p>Could not read your next version.</p>
-      <Button type="button" variant="outline" size="sm" className="mt-2 min-h-11" onClick={() => void owner.reread()} data-testid="mastermind-offer-retry">Try again</Button>
+      <p><Trans>Could not read your next version.</Trans></p>
+      <Button type="button" variant="outline" size="sm" className="mt-2 min-h-11" onClick={() => void owner.reread()} data-testid="mastermind-offer-retry"><Trans>Try again</Trans></Button>
     </section>
   );
   return { task: taskCard, readFailedCard, myCanvasHref };

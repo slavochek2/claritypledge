@@ -4,6 +4,9 @@
  * Split out of canvas-share-control.tsx. Rows wrap their text to at most two lines, so a long title never runs into the
  * next row at 320px. Keyboard use stays on the combobox input (ArrowUp/ArrowDown/Enter), which owns focus.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { CalendarDays, Loader2, Users, type LucideIcon } from 'lucide-react';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { SECTION_HEADING, sectionsOf, type Option } from './canvas-share-options';
@@ -38,6 +41,7 @@ interface Props {
 }
 
 export function CanvasShareList({ options, listId, optionId, activeIndex, busy, pending, isSearching, emptyText, onPick }: Props) {
+  useLanguage();
   return (
     // A dropdown over the sections below, never pushing them: closing it (the field loses focus on a pointer
     // press elsewhere) must not shift what the press was aimed at.
@@ -52,7 +56,7 @@ export function CanvasShareList({ options, listId, optionId, activeIndex, busy, 
         id={listId}
         role="listbox"
         className="flex max-h-56 flex-col overflow-y-auto p-1"
-        aria-label="People, events and groups you can add"
+        aria-label={t`People, events and groups you can add`}
         data-testid="canvas-share-options"
       >
         {sectionsOf(options).map(({ kind, items }) => (
@@ -87,7 +91,7 @@ export function CanvasShareList({ options, listId, optionId, activeIndex, busy, 
           </li>
         ))}
       </ul>
-      {isSearching && <p className="px-3 py-2 text-sm text-muted-foreground" data-testid="canvas-share-searching">Searching…</p>}
+      {isSearching && <p className="px-3 py-2 text-sm text-muted-foreground" data-testid="canvas-share-searching"><Trans>Searching…</Trans></p>}
       {options.length === 0 && !isSearching && emptyText !== null && (
         <p className="px-3 py-2 text-sm text-muted-foreground" data-testid="canvas-share-nothing-to-add">{emptyText}</p>
       )}

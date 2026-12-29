@@ -3,6 +3,7 @@
  * @description P1536: the owner asked to start a draft from a version, but that canvas already has an open draft in
  * another thread. Nothing is silent: continue there, or discard that draft and start from the version picked.
  */
+import { Trans } from '@lingui/react/macro';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -40,9 +41,13 @@ export function OpenDraftDialog({
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="w-[calc(100vw-2rem)] rounded-lg sm:max-w-sm">
         <DialogHeader className="text-left">
-          <DialogTitle>You have an open draft</DialogTitle>
+          <DialogTitle><Trans>You have an open draft</Trans></DialogTitle>
           <DialogDescription>
-            You have an open draft{fromSeq ? ` (from v${fromSeq})` : ''} in another thread. Continue it there, or discard it and start from the version you picked?
+            {fromSeq ? (
+              <Trans>You have an open draft (from v{fromSeq}) in another thread. Continue it there, or discard it and start from the version you picked?</Trans>
+            ) : (
+              <Trans>You have an open draft in another thread. Continue it there, or discard it and start from the version you picked?</Trans>
+            )}
           </DialogDescription>
         </DialogHeader>
         {error && (
@@ -52,10 +57,10 @@ export function OpenDraftDialog({
         )}
         <DialogFooter className="gap-2 sm:gap-2">
           <Button type="button" variant="ghost" className="min-h-11 text-red-600 hover:bg-red-50 hover:text-red-700" aria-busy={busy} onClick={() => void discard()}>
-            Discard it and start here
+            <Trans>Discard it and start here</Trans>
           </Button>
           <Button type="button" className="min-h-11" onClick={onContinue}>
-            Continue it there
+            <Trans>Continue it there</Trans>
           </Button>
         </DialogFooter>
       </DialogContent>

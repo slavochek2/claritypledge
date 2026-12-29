@@ -8,5 +8,6 @@ import { isStoreApp } from '@/lib/store-app';
 import { STORE_APP_PLAN_LINE } from '../../../../supabase/functions/_shared/store-app-plan-line.ts';
 
 export function StoreAppPlanLine({ className, announce = false }: { className?: string; announce?: boolean }) {
+  // i18n-ignore: the wording agreed for the store app stays English (P1945)
   return isStoreApp() ? <p role={announce ? 'status' : undefined} className={className} data-testid="store-app-plan-line">{STORE_APP_PLAN_LINE}</p> : null;
 }

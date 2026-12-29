@@ -5,6 +5,7 @@
  * call's notices at the top (P1857 D72; use-waiting-popup.ts). Each renders nothing for any other call, and nothing for
  * a member who is not the host.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef, useState } from 'react';
 import { Info, UserPlus } from 'lucide-react';
 import { callBusy, useRoomCall } from '@/app/contexts/call-context';
@@ -47,6 +48,7 @@ export function MeetingCallExtras({ conversationId, chat, active = true, knockin
 
 /** P1820 §5: "Add people" at the top of the call's People panel, for the meeting's host only. */
 export function MeetingPeopleAction({ conversationId, chat }: { conversationId: string | null; chat: ChatKind }) {
+  useLanguage();
   const meeting = chat?.kind === 'circle' ? conversationId : null;
   const { info } = useMeetingInfo(meeting);
   const [adding, setAdding] = useState(false);
@@ -65,6 +67,7 @@ export function MeetingPeopleAction({ conversationId, chat }: { conversationId: 
 /** For a meeting's host, an (i) in the top bar that brings back the closed "Your meeting's ready" card
  *  (founder UAT 2026-12-10: like Meet's meeting-details icon; the card itself, not a side panel). */
 export function MeetingDetailsButton({ conversationId, chat }: { conversationId: string | null; chat: ChatKind }) {
+  useLanguage();
   const meeting = chat?.kind === 'circle' ? conversationId : null;
   const { info } = useMeetingInfo(meeting);
   const shown = useMeetingReady(meeting);

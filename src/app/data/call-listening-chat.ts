@@ -3,6 +3,7 @@
  * @description P1776: the Listening Game outside events. A person's yes belongs to one dm, group or meeting (circle) chat
  * (`chat_listening_optins`), written only by them through `lg_set_chat_optin`.
  */
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -73,7 +74,7 @@ export async function getChatOptinsPage(conversationId: string, after: string | 
   }[]).map((r) => ({
     userId: r.user_id,
     optedIn: r.opted_in,
-    name: r.name || 'Member',
+    name: r.name || t`Member`,
     slug: r.slug ?? '',
     avatarUrl: r.avatar_url,
     avatarColor: r.avatar_color,

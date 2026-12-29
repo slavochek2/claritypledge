@@ -6,6 +6,10 @@
  * GroupChatBlock's glyphs and line, EventCard's AttendeeAvatarStack, LetterPrimaryCta)
  * — none of those is copied or restyled here.
  */
+import { uiLocale } from '@/i18n/format';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { plural, t } from '@lingui/core/macro';
 import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { FixedBottomBar } from '@/app/components/shared/fixed-bottom-bar';
@@ -34,17 +38,18 @@ export const eventPageUrl = (slug: string) => `${window.location.origin}/events/
 
 /** "Clarity Nights" for that series; any other preparation event reads "our events". */
 export const seriesLabel = (event: Pick<EventWithHost, 'title'>) =>
-  /clarity night/i.test(event.title) ? 'Clarity Nights' : 'our events';
+  /clarity night/i.test(event.title) ? t`Clarity Nights` : 'our events'; // i18n-ignore: a value socialProofLine compares, never shown
 
 /** Where the event meets: a hike's "Meet at <point>" (P1403), else the location's display label. */
 export function placeLabel(event: EventWithHost): string {
   const location = classifyLocation(event.location);
   const meet = isHikeLayout(event) ? parseHikeDetails(event.hikeDetails)?.meetName : null;
-  return meet ? `Meet at ${meet}` : getLocationDisplayLabel(location, event.location);
+  return meet ? t`Meet at ${meet}` : getLocationDisplayLabel(location, event.location);
 }
 
 /** RsvpConfirm's event details block. */
 export function EventDetails({ event }: { event: EventWithHost }) {
+  useLanguage();
   const start = new Date(event.datetime);
   const end = new Date(start.getTime() + event.durationMinutes * 60 * 1000);
   const location = classifyLocation(event.location);
@@ -74,6 +79,7 @@ export function EventDetails({ event }: { event: EventWithHost }) {
 }
 
 export function GroupChatButton({ url }: { url: string }) {
+  useLanguage();
   const href = safeLinkHref(url);
   if (!href) return null;
   const { label, provider } = classifyGroupChat(url);
@@ -100,6 +106,7 @@ export function GroupChatButton({ url }: { url: string }) {
 
 /** The group chat's brand glyph, WhatsApp's own green (the one recognisable mark, never a filled button). */
 export function ChatGlyph({ url }: { url: string }) {
+  useLanguage();
   const { provider } = classifyGroupChat(url);
   const glyph = provider === 'whatsapp' ? WHATSAPP_GLYPH : provider === 'telegram' ? TELEGRAM_GLYPH : null;
   return glyph ? (
@@ -150,9 +157,10 @@ export function GroupChatOffer({ url, caption, onOpen, captionTestId, testId }: 
   captionTestId?: string;
   testId?: string;
 }) {
+  useLanguage();
   return (
     <div className="flex flex-col items-center" data-testid={testId}>
-      <GroupChatQuietLink url={url} label={classifyGroupChat(url).label.replace(/^Join /, '')} onOpen={onOpen} />
+      <GroupChatQuietLink url={url} label={classifyGroupChat(url).name} onOpen={onOpen} />
       <p className="whitespace-pre-line text-xs text-muted-foreground [text-wrap:balance]" data-testid={captionTestId}>{caption}</p>
     </div>
   );
@@ -174,19 +182,20 @@ export function JoinOffer({ community, learned, started, minutes, onJoin, testId
   onJoin: () => void;
   testId?: string;
 }) {
+  useLanguage();
   const line = learned
     ? null
     : started
       ? minutes !== null
-        ? `About ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left of the introduction.`
-        : 'Part of the introduction is left.'
+        ? plural(minutes, { one: 'About # minute left of the introduction.', other: 'About # minutes left of the introduction.' })
+        : t`Part of the introduction is left.`
       : minutes !== null
-        ? `Starts with a ${minutes}-minute introduction to how we meet.`
-        : 'Starts with a short introduction to how we meet.';
+        ? t`Starts with a ${minutes}-minute introduction to how we meet.`
+        : t`Starts with a short introduction to how we meet.`;
   return (
     <div className="flex w-full flex-col items-center gap-2" data-testid={testId}>
       <LetterPrimaryCta
-        label={`Join ${community}`}
+        label={t`Join ${community}`}
         onClick={onJoin}
         className="h-auto whitespace-normal px-6 py-3 text-center leading-tight [text-wrap:balance]"
       />
@@ -221,13 +230,14 @@ export function RegisteredBlock({ event, viewerId, detailed = false, children }:
   event: EventWithHost;
   viewerId: string | null;
 }) {
+  useLanguage();
   const arrival = useMyRegistrationArrival(event, viewerId);
   const start = new Date(event.datetime);
-  const date = start.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const date = start.toLocaleDateString(uiLocale('en-GB'), { weekday: 'short', day: 'numeric', month: 'short' });
   return (
     <section className="flex flex-col items-center gap-2 text-center" data-testid="registered-card">
       <Check className="h-8 w-8 text-green-600" aria-hidden="true" data-testid="registered-check" />
-      <h1 className="text-2xl font-bold leading-tight text-foreground [text-wrap:balance]">You&apos;re registered</h1>
+      <h1 className="text-2xl font-bold leading-tight text-foreground [text-wrap:balance]"><Trans>You&apos;re registered</Trans></h1>
       {detailed ? <div className="mt-2 w-full max-w-sm"><EventDetails event={event} /></div> : (
       <p className="text-sm text-muted-foreground [text-wrap:balance]" data-testid="registered-when">
         {/* Round 6c: the place keeps together. On a phone it takes its own line (no separator left at a line's start or
@@ -248,20 +258,22 @@ const beforeStart = (event: EventWithHost) => Date.now() < new Date(event.dateti
 
 /** P1855: the last thing on the confirmation, once no step is left: the event page's row of share icons. A hike's goes at the start. */
 export function RegisteredShare({ event }: { event: EventWithHost }) {
+  useLanguage();
   const hike = recipeForEvent(event).registration === 'hike';
   if (hike && !beforeStart(event)) return null;
-  return <EventShareRow title={event.title} url={eventPageUrl(event.slug)} label={hike ? 'Share this hike:' : 'Share this event:'} testId="registered-share-row" className="mt-8" />;
+  return <EventShareRow title={event.title} url={eventPageUrl(event.slug)} label={hike ? t`Share this hike:` : t`Share this event:`} testId="registered-share-row" className="mt-8" />;
 }
 
 /** GroupChatBlock's own line (founder-authored; P1387, 2026-10-02: one line). Shared by the event box and
  *  the hike feedback thank-you (P1542 round 3), so the coordination words are said one way. */
 export function GroupChatLine({ url, plain = false }: { url: string; plain?: boolean }) {
+  useLanguage();
   const isWhatsApp = classifyGroupChat(url).provider === 'whatsapp';
   return (
     <p className="text-xs text-muted-foreground" data-testid="group-chat-line">
       {/* P1542 VQA round 5: `plain` (a hike, whose button right above already says "Join WhatsApp group") drops
           the repeated name and keeps only the purpose. Clarity Night keeps its founder-authored line. */}
-      {plain ? 'Last-minute changes, questions, lifts.' : `${isWhatsApp ? 'WhatsApp group' : 'Group chat'}: last-minute changes, questions, lifts.`}
+      {plain ? t`Last-minute changes, questions, lifts.` : isWhatsApp ? t`WhatsApp group: last-minute changes, questions, lifts.` : t`Group chat: last-minute changes, questions, lifts.`}
     </p>
   );
 }
@@ -291,6 +303,7 @@ export function EventBox({
    *  calendar and group chat stacked below 640px instead of wrapping to three lines side by side. */
   plainChatLine?: boolean;
 }) {
+  useLanguage();
   const pageUrl = eventPageUrl(event.slug);
   const arrival = useMyRegistrationArrival(event, viewerId);
   const calendarEvent = prepCalendarEvent(event, !!arrival?.atDoors);
@@ -325,13 +338,33 @@ export function EventBox({
  * "opted in at".
  */
 export function socialProofLine(verb: 'prepared for' | 'opted in at', previous: number, thisOne: number, label: string): string | null {
-  const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
-  const forThisEvent = verb === 'prepared for' ? 'prepared for this event' : 'opted in for this event';
-  const earlier = label === 'our events' ? 'our previous events' : `previous ${label}`;
+  const prepared = verb === 'prepared for';
+  // 'our events' is the value seriesLabel gives for a series with no name of its own.
+  const ours = label === 'our events';
   if (previous <= 0 && thisOne <= 0) return null;
-  if (previous <= 0) return `${people(thisOne)} ${forThisEvent}`;
-  if (thisOne <= 0) return `${people(previous)} ${verb} ${earlier}`;
-  return `${people(previous)} ${verb} ${earlier}, and ${thisOne} for this event`;
+  if (previous <= 0) {
+    return prepared
+      ? plural(thisOne, { one: '# person prepared for this event', other: '# people prepared for this event' })
+      : plural(thisOne, { one: '# person opted in for this event', other: '# people opted in for this event' });
+  }
+  if (thisOne <= 0) {
+    if (ours) {
+      return prepared
+        ? plural(previous, { one: '# person prepared for our previous events', other: '# people prepared for our previous events' })
+        : plural(previous, { one: '# person opted in at our previous events', other: '# people opted in at our previous events' });
+    }
+    return prepared
+      ? plural(previous, { one: `# person prepared for previous ${label}`, other: `# people prepared for previous ${label}` })
+      : plural(previous, { one: `# person opted in at previous ${label}`, other: `# people opted in at previous ${label}` });
+  }
+  if (ours) {
+    return prepared
+      ? plural(previous, { one: `# person prepared for our previous events, and ${thisOne} for this event`, other: `# people prepared for our previous events, and ${thisOne} for this event` })
+      : plural(previous, { one: `# person opted in at our previous events, and ${thisOne} for this event`, other: `# people opted in at our previous events, and ${thisOne} for this event` });
+  }
+  return prepared
+    ? plural(previous, { one: `# person prepared for previous ${label}, and ${thisOne} for this event`, other: `# people prepared for previous ${label}, and ${thisOne} for this event` })
+    : plural(previous, { one: `# person opted in at previous ${label}, and ${thisOne} for this event`, other: `# people opted in at previous ${label}, and ${thisOne} for this event` });
 }
 
 export function SocialProof({
@@ -366,21 +399,21 @@ export function PrepStatus({ progress, started }: { progress: Progress; started:
   if (progress.complete) {
     return (
       <span className="text-sm font-medium text-muted-foreground" data-testid="prep-status">
-        Prepared <span className="text-green-600 dark:text-green-400">✓</span>
+        <Trans>Prepared</Trans> <span className="text-green-600 dark:text-green-400">✓</span>
       </span>
     );
   }
   if (!started || progress.done === 0) return null;
   return (
     <span className="text-sm font-medium text-muted-foreground" data-testid="prep-status">
-      {progress.done} of {progress.total} steps
+      <Trans>{progress.done} of {progress.total} steps</Trans>
     </span>
   );
 }
 
 /** P1855: the required ask. The number is kept whole, as at 320px the line would break inside "15-minute"; unknown, it is left out. */
 const requiredAsk = (minutes: number | null) =>
-  minutes === null ? 'Do your preparation' : <>Do your <span className="whitespace-nowrap">{minutes}-minute</span> preparation</>;
+  minutes === null ? t`Do your preparation` : <><Trans>Do your <span className="whitespace-nowrap">{minutes}-minute</span> preparation</Trans></>;
 
 /**
  * The confirmation's prep block (variant D, round E). The why line always shows. 0 done: the
@@ -417,9 +450,10 @@ export function PrepBlock({
   onPrepare: () => void;
   onRemind: () => void;
 }) {
+  useLanguage();
   if (progress.complete) return null;
   const notStarted = progress.done === 0;
-  const prepareLabel = notStarted ? 'Prepare now' : 'Continue your preparation';
+  const prepareLabel = notStarted ? t`Prepare now` : t`Continue your preparation`;
   // P1387: pinned on a phone. Below another main button (P1855) it stays in the page.
   const ActionsPlace = secondary ? 'div' : FixedBottomBar;
   const actions = (
@@ -436,10 +470,10 @@ export function PrepBlock({
               className="flex min-h-11 items-center py-1 text-center text-sm font-medium text-green-600"
               data-testid="reminder-confirmation"
             >
-              ✓ We&apos;ll email you a reminder
+              <Trans>✓ We&apos;ll email you a reminder</Trans>
             </p>
           ) : (
-            <LetterPrimaryCta label="Remind me by email" onClick={onRemind} variant="secondary" />
+            <LetterPrimaryCta label={t`Remind me by email`} onClick={onRemind} variant="secondary" />
           ))}
       </div>
   );
@@ -453,7 +487,7 @@ export function PrepBlock({
             <h2 className="text-xl font-bold leading-tight text-foreground [text-wrap:balance]" data-testid="prep-question" data-ready={minutes !== null}>
               {required || mark === 'required'
                 ? requiredAsk(minutes ?? (required ? 15 : pendingMinutes))
-                : `Do you have ${minutes ?? pendingMinutes ?? 10} minutes to prepare for the event?`}
+                : t`Do you have ${minutes ?? pendingMinutes ?? 10} minutes to prepare for the event?`}
             </h2>
           </>
         ) : required || mark === 'required' ? (
@@ -462,18 +496,18 @@ export function PrepBlock({
             <h2 className="text-xl font-bold leading-tight text-foreground [text-wrap:balance]">
               {requiredAsk(minutes)}
             </h2>
-            <p className="text-base font-medium text-foreground" data-testid="prep-progress">{progress.done} of {progress.total} steps done</p>
+            <p className="text-base font-medium text-foreground" data-testid="prep-progress"><Trans>{progress.done} of {progress.total} steps done</Trans></p>
           </>
         ) : (
           <h2 className="text-xl font-bold leading-tight text-foreground" data-testid="prep-progress">
-            {progress.done} of {progress.total} steps done
+            <Trans>{progress.done} of {progress.total} steps done</Trans>
           </h2>
         )}
         {/* The why is always shown (P1336), in both states. */}
         <p className="text-base leading-relaxed text-muted-foreground" data-testid="prep-why">
           {required
-            ? 'Preparation is required: at home before the event, or 15 minutes early at the venue. We make your Clarity Canvas together at the event.'
-            : 'Our events have a special structure. A short preparation makes the discussions more meaningful.'}
+            ? t`Preparation is required: at home before the event, or 15 minutes early at the venue. We make your Clarity Canvas together at the event.`
+            : t`Our events have a special structure. A short preparation makes the discussions more meaningful.`}
         </p>
       </section>
       {/* On a phone the decision is pinned with its social proof (as the opt-in step does), and

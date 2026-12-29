@@ -10,6 +10,9 @@
  *
  * Access: signed-in viewers only. Reached from "Compare with me" on a profile's Points tab.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronRight, Pin } from 'lucide-react';
@@ -54,6 +57,7 @@ function toPerson(profile: Profile, name = profile.name): Person {
 
 /** A statement only the other person answered: the statement and their position, no "You" column. */
 function TheirRow({ pointId, statement, them, position }: { pointId: string; statement: string; them: Person; position: PositionKey }) {
+  useLanguage();
   return (
     <li className="bg-white rounded-xl border border-border">
       <a
@@ -128,6 +132,7 @@ interface BaseResult {
 }
 
 export function ComparePage() {
+  useLanguage();
   const { slug } = useParams<{ slug: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, isLoading: authLoading } = useAuth();
@@ -181,7 +186,9 @@ export function ComparePage() {
     return [...tags, { tag: activeTag, count: 0 }];
   }, [baseReady, activeTag]);
 
-  const me = useMemo(() => (user ? toPerson(user, 'You') : null), [user]);
+  const language = useLanguage();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the words made inside follow it
+  const me = useMemo(() => (user ? toPerson(user, t`You`) : null), [user, language]);
   const them = useMemo(() => (person ? toPerson(person) : null), [person]);
 
   // P1586: nothing of the page is drawn yet, so the one page loader (the grey Shell comes with the content).
@@ -192,7 +199,7 @@ export function ComparePage() {
     return (
       <Shell>
         <Link to={`/login?redirect=${encodeURIComponent(here)}`} className="text-sm font-medium text-blue-700 underline">
-          Sign in to compare
+          <Trans>Sign in to compare</Trans>
         </Link>
       </Shell>
     );
@@ -201,10 +208,10 @@ export function ComparePage() {
   if (person && person.id === viewerId) return <Navigate to={profilePath(person.slug ?? person.id)} replace />;
 
   if (!baseReady) return <ClarityPageLoader />;
-  if (baseReady.error) return <Shell><Muted>Could not load the comparison.</Muted></Shell>;
-  if (!person || !me || !them) return <Shell><Muted>We could not find that person.</Muted></Shell>;
+  if (baseReady.error) return <Shell><Muted><Trans>Could not load the comparison.</Trans></Muted></Shell>;
+  if (!person || !me || !them) return <Shell><Muted><Trans>We could not find that person.</Trans></Muted></Shell>;
 
-  const firstName = person.name.split(' ')[0];
+  const firstName = String(person.name.split(' ')[0]); // split always returns a first part
 
   // A button, not a small link: it is this page's only way forward when you haven't answered (visual QA).
   // P1337: offered on a profile visit; opened from a round, the table talks, it does not fill in.
@@ -214,17 +221,17 @@ export function ComparePage() {
       className="inline-flex min-h-10 shrink-0 items-center rounded-lg bg-blue-500 px-4 text-sm font-medium text-white hover:bg-blue-700"
       data-testid="compare-add-yours"
     >
-      Add yours
+      <Trans>Add yours</Trans>
     </Link>
   );
 
   let body: ReactNode;
   if (!activeTag) {
-    body = <Muted>{firstName} hasn&rsquo;t answered any statements yet.</Muted>;
+    body = <Muted><Trans>{firstName} hasn&rsquo;t answered any statements yet.</Trans></Muted>;
   } else if (!rowsReady) {
     body = <SectionWait key={activeTag} onRetry={retryRows}><CompareRowsSkeleton /></SectionWait>;
   } else if (rowsReady.error) {
-    body = <Muted>Could not load the comparison.</Muted>;
+    body = <Muted><Trans>Could not load the comparison.</Trans></Muted>;
   } else {
     const { rows, theirsOnly, mineOnlyCount } = rowsReady;
     body = (
@@ -244,7 +251,7 @@ export function ComparePage() {
         {theirsOnly.length > 0 && (
           <section data-testid="compare-theirs-only">
             <div className="mb-2 flex items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold text-[#1A1A1A]">Only {firstName} answered</h2>
+              <h2 className="text-sm font-semibold text-[#1A1A1A]"><Trans>Only {firstName} answered</Trans></h2>
               {addYours}
             </div>
             <ul className="space-y-3">
@@ -256,10 +263,10 @@ export function ComparePage() {
         )}
         {rows.length === 0 && theirsOnly.length === 0 && (
           mineOnlyCount > 0
-            ? <Muted>{firstName} hasn&rsquo;t answered {setLabel(activeTag, stateLabels)} yet.</Muted>
+            ? <Muted><Trans>{firstName} hasn&rsquo;t answered {setLabel(activeTag, stateLabels)} yet.</Trans></Muted>
             : (
               <div className="flex items-center justify-between gap-3">
-                <Muted>Nothing on {setLabel(activeTag, stateLabels)} answered yet.</Muted>
+                <Muted><Trans>Nothing on {setLabel(activeTag, stateLabels)} answered yet.</Trans></Muted>
                 {addYours}
               </div>
             )
@@ -270,12 +277,12 @@ export function ComparePage() {
 
   return (
     <Shell>
-      <SEO title={`You and ${firstName}`} noIndex />
+      <SEO title={t`You and ${firstName}`} noIndex />
       {backTo && <FocusHeader fallback={backTo} />}
       <header className="mb-4">
-        <p className="text-xs uppercase tracking-wide text-[#1A1A1A]/50">Where you each stand</p>
+        <p className="text-xs uppercase tracking-wide text-[#1A1A1A]/50"><Trans>Where you each stand</Trans></p>
         <h1 className="mt-1 text-xl font-semibold text-[#1A1A1A] leading-tight break-words">
-          You and {firstName}
+          <Trans>You and {firstName}</Trans>
         </h1>
       </header>
 
@@ -286,18 +293,18 @@ export function ComparePage() {
           data-testid="compare-moved"
         >
           <span>
-            Now table {seatNow.table} · {seatNow.line}
+            <Trans>Now table {seatNow.table} · {seatNow.line}</Trans>
           </span>
           {seatNow.slug && (
             <Link to={`/events/${seatNow.slug}/meet`} className="inline-flex min-h-10 items-center font-medium text-blue-700">
-              Go
+              <Trans>Go</Trans>
             </Link>
           )}
         </div>
       )}
 
       {chips.length > 0 && (
-        <div className="mb-4 flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Statement set">
+        <div className="mb-4 flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label={t`Statement set`}>
           {chips.map(({ tag }) => (
             <button
               key={tag}

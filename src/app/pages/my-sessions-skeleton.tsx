@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
@@ -5,8 +7,9 @@ import { Skeleton } from '@/components/ui/skeleton';
  * couple of text lines per turn.
  */
 export function TranscriptSkeleton() {
+  useLanguage();
   return (
-    <div role="status" aria-label="Loading transcript" data-testid="transcript-skeleton" className="space-y-5 py-4">
+    <div role="status" aria-label={t`Loading transcript`} data-testid="transcript-skeleton" className="space-y-5 py-4">
       {[0, 1, 2].map((i) => (
         <div key={i} className="space-y-2">
           <Skeleton className="h-3 w-20" />

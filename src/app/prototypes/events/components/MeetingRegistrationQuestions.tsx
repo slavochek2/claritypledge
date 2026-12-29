@@ -6,6 +6,10 @@
  * A try with answers missing marks each question itself and focuses the first; there is no disabled submit. A refusal from the
  * server marks the question it names (`serverInvalid`).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf, follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Check, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -18,24 +22,24 @@ import {
 import { NAME_SHOWN_LINE, SIGN_IN_LINE, WAITLIST_SIGN_IN_LINE, questionsFormWords } from './registration-copy';
 
 /** The page button's own words, as on a hike's form. */
-const FORM_TITLE = 'Reserve a seat';
+let FORM_TITLE = follow(() => t`Reserve a seat`, (words) => { FORM_TITLE = words; });
 
 /** Questions, order and the two closing lines: founder, 2026-12-16 (P1858). [FOUNDER DECISION: the `missing` lines, proposed at /dev.] */
-export const MEETING_COPY = {
-  frequencyQuestion: 'How often do you lead high-stakes meetings?',
-  kindsQuestion: 'Which of your meetings are high-stakes?',
-  kindsHint: 'Pick all that apply.',
-  addOwn: 'Add your own',
-  linkedinLabel: 'Your LinkedIn profile',
+export const MEETING_COPY = copyOf(() => ({
+  frequencyQuestion: t`How often do you lead high-stakes meetings?`,
+  kindsQuestion: t`Which of your meetings are high-stakes?`,
+  kindsHint: t`Pick all that apply.`,
+  addOwn: t`Add your own`,
+  linkedinLabel: t`Your LinkedIn profile`,
   linkedinPlaceholder: 'linkedin.com/in/your-name',
   /** Only when the field is hidden: the profile's own link goes to the host without the person typing it here. */
-  linkedinOnFile: 'The host also sees the LinkedIn link on your profile.',
+  linkedinOnFile: t`The host also sees the LinkedIn link on your profile.`,
   missing: {
-    frequency: 'Choose how often.',
-    kinds: 'Choose at least one, or add your own.',
-    linkedin: 'Enter your LinkedIn profile link, like linkedin.com/in/your-name.',
+    frequency: t`Choose how often.`,
+    kinds: t`Choose at least one, or add your own.`,
+    linkedin: t`Enter your LinkedIn profile link, like linkedin.com/in/your-name.`,
   } satisfies Record<MeetingQuestionKey, string>,
-} as const;
+} as const));
 
 /**
  * The two questions look different before anyone taps (founder, 2026-12-16): one answer is a joined bar, several are separate
@@ -78,6 +82,7 @@ export function MeetingRegistrationQuestions({
   /** The server refused this question's answer; it is marked as missing. */
   serverInvalid?: MeetingQuestionKey | null;
 }) {
+  useLanguage();
   const id = useId();
   const [linkedinText, setLinkedinText] = useState('');
   const [frequency, setFrequency] = useState<HighStakesFrequency | null>(null);
@@ -231,7 +236,7 @@ export function MeetingRegistrationQuestions({
                       onChange={(e) => setOwnText(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); addOwn(); } }}
                     />
-                    <Button type="button" variant="outline" className="h-10" onClick={addOwn} data-testid="meeting-own-add">Add</Button>
+                    <Button type="button" variant="outline" className="h-10" onClick={addOwn} data-testid="meeting-own-add"><Trans>Add</Trans></Button>
                   </div>
                 )}
               </div>

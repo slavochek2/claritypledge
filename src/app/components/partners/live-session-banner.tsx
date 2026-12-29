@@ -10,6 +10,8 @@
  *      Added missing menu items: View My Profile, Take the Pledge, Settings
  * V18: P67 - Avatar replaces hamburger for verified users (re-adds conditional trigger)
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { MenuIcon, Volume2, VolumeX, LogOut } from 'lucide-react';
@@ -33,6 +35,7 @@ interface LiveSessionBannerProps {
 }
 
 export function LiveSessionBanner({ partnerName: _partnerName, onExit, isLiveMeeting = true }: LiveSessionBannerProps) {
+  useLanguage();
   const navigate = useNavigate();
   const [soundEnabled, setSoundEnabled] = useSoundEnabled();
   const [isEnding, setIsEnding] = useState(false);
@@ -76,12 +79,12 @@ export function LiveSessionBanner({ partnerName: _partnerName, onExit, isLiveMee
               onClick={handleExit}
               disabled={isEnding}
               aria-busy={isEnding}
-              aria-label={isEnding ? 'Ending session, please wait' : 'End Session'}
+              aria-label={isEnding ? t`Ending session, please wait` : t`End Session`}
               className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/5 focus-visible:text-destructive focus-visible:bg-destructive/5 rounded-lg px-3 h-9 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               data-testid="leave-meeting"
             >
               <LogOut className="h-4 w-4" />
-              <span>{isEnding ? 'Ending…' : 'End Session'}</span>
+              <span>{isEnding ? t`Ending…` : t`End Session`}</span>
             </button>
           )}
 
@@ -97,7 +100,7 @@ export function LiveSessionBanner({ partnerName: _partnerName, onExit, isLiveMee
         <DropdownMenuTrigger asChild>
           <button
             className="flex items-center justify-center hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-md p-2"
-            aria-label="Menu"
+            aria-label={t`Menu`}
             data-testid="menu-trigger"
           >
             {showUserMenu && user ? (
@@ -124,7 +127,7 @@ export function LiveSessionBanner({ partnerName: _partnerName, onExit, isLiveMee
             ) : (
               <VolumeX className="h-4 w-4 mr-2" />
             )}
-            Sound: {soundEnabled ? 'On' : 'Off'}
+            {soundEnabled ? t`Sound: On` : t`Sound: Off`}
           </DropdownMenuItem>
 
           {/* === AUTH MENU ITEMS - P50 Phase 2: Use shared component === */}

@@ -5,6 +5,8 @@
  */
 
 /** A location that is an http(s) URL is an online event: no arrival question. */
+import { uiLocale } from '@/i18n/format';
+import { t } from '@lingui/core/macro';
 export function isOnlineLocation(location: string | null | undefined): boolean {
   if (!location) return false;
   try {
@@ -27,12 +29,12 @@ export function venueName(location: string | null | undefined): string | null {
 
 export function arrivalQuestion(location: string | null | undefined): string {
   const venue = venueName(location);
-  return venue ? `Have you arrived at ${venue}?` : 'Have you arrived?';
+  return venue ? t`Have you arrived at ${venue}?` : t`Have you arrived?`;
 }
 
 function formatTime(d: Date, tz: string | undefined): string {
   try {
-    return d.toLocaleTimeString('en-GB', { ...(tz ? { timeZone: tz } : {}), hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleTimeString(uiLocale('en-GB'), { ...(tz ? { timeZone: tz } : {}), hour: '2-digit', minute: '2-digit' });
   } catch {
     return d.toISOString().slice(11, 16);
   }
@@ -46,7 +48,7 @@ function formatTime(d: Date, tz: string | undefined): string {
  */
 export function onTimeLine(datetime: string, timeZone?: string): string {
   // Founder, 2026-10-02: one short line, no doors time, no rounds.
-  return `We start at ${formatTime(new Date(datetime), timeZone)} sharp.`;
+  return t`We start at ${formatTime(new Date(datetime), timeZone)} sharp.`;
 }
 
 /**
@@ -55,7 +57,7 @@ export function onTimeLine(datetime: string, timeZone?: string): string {
  */
 export function meetLine(datetime: string, place: string | null | undefined, timeZone?: string): string {
   const time = formatTime(new Date(datetime), timeZone);
-  return place ? `We meet at ${time} at ${place}.` : `We meet at ${time}.`;
+  return place ? t`We meet at ${time} at ${place}.` : t`We meet at ${time}.`;
 }
 
 /** The room asks "Have you arrived?" from an hour before the start until the event ends. */
@@ -76,8 +78,9 @@ export function mapsUrl(location: string): string {
 /** P1380: "Arrived 18:22" in the viewer's zone (the host's marks). */
 export function arrivedLabel(arrivedAt: string, timeZone?: string): string {
   try {
-    return `Arrived ${new Date(arrivedAt).toLocaleTimeString('en-GB', { ...(timeZone ? { timeZone } : {}), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`;
+    const time = new Date(arrivedAt).toLocaleTimeString(uiLocale('en-GB'), { ...(timeZone ? { timeZone } : {}), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    return t`Arrived ${time}`;
   } catch {
-    return 'Arrived';
+    return t`Arrived`;
   }
 }

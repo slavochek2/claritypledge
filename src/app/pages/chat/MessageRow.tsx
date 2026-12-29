@@ -8,8 +8,11 @@
  * what the toolbar does not (Edit, Delete: your own messages), so nothing is offered twice. Mark as
  * unread is not here: it marks the whole chat, so it lives on the chat (list row, header menu).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { UnlinkedAuthorMark } from './MessageRowPlaceholders';
-import { ForwardedBody, MessageNote, QuoteBlock, TranscriptionMark } from './MessageParts';
+import { ForwardedBody, QuoteBlock, TranscriptionMark } from './MessageParts';
 import { MessageToolbar } from './MessageToolbar';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -24,6 +27,7 @@ import { RepliesLink } from './RepliesLink';
 import { TranscriptRootContent } from './TranscriptRootContent';
 import { MessageHeader, PrivateLine, SendFailedNote } from './MessageRowLines';
 import { VoiceBubble } from './VoiceBubble';
+import { MessageWords } from './MessageWords';
 import { EditableContent } from './MessageContent';
 import { FOCUS_RING, PersonMark, PopMenu, MirrorMark } from './chat-kit';
 import { OpenSupport } from '@/app/components/support/open-support';
@@ -51,7 +55,7 @@ function transcriptRootOf(server: ChatMessage | null, inThread: boolean, draft: 
 
 const rowTime = (local: LocalMessage | null, createdAt: string): string => {
   if (!local) return messageTime(createdAt);
-  return local.failed ? '' : 'Sending…';
+  return local.failed ? '' : t`Sending…`;
 };
 
 export interface MessageActions {
@@ -113,6 +117,7 @@ function clearThen(setError: (e: null) => void, setDraft: (b: string) => void, s
 }
 
 export function MessageRow({ msg, mine, viewerId, author, authors, compact, prevMessageId, continuesTranscription, highlight, stat, actions, inThread = false, privateHere = false }: Props) {
+  useLanguage();
   const local = isLocal(msg) ? msg : null;
   const server: ChatMessage | null = local ? null : msg;
   const live = !!server && !server.isDeleted;
@@ -190,7 +195,7 @@ export function MessageRow({ msg, mine, viewerId, author, authors, compact, prev
       await actions.onEdit(server.id, editToSend(next, !!server.mentions?.length, undefined, allMarkable(server.body ?? '', server.mentions)));
       setDraft(null);
     } catch (e) {
-      setEditError(e instanceof Error && /empty/.test(e.message) ? 'A message cannot be empty.' : 'Could not save. Try again.');
+      setEditError(e instanceof Error && /empty/.test(e.message) ? t`A message cannot be empty.` : t`Could not save. Try again.`);
     } finally {
       setSaving(false);
     }
@@ -221,7 +226,7 @@ export function MessageRow({ msg, mine, viewerId, author, authors, compact, prev
   const authorPending = !!authorId && !author && !missingAuthors.has(authorId);
   const time = rowTime(local, msg.createdAt);
 
-  const noteEl = msg.body && <MessageNote body={msg.body} editedAt={server?.editedAt ?? null} system={system} boxRefs={msg.boxRefs} mentions={msg.mentions} agent={agent} spoken={!!server?.isTranscription} />;
+  const noteEl = msg.body && <MessageWords msg={msg} server={server} live={live} mine={mine} system={system} agent={agent} />;
   return (
     <li ref={row} data-msg={msg.id} data-testid="message">
       {/* Right-click and long press are pointer shortcuts only: every item they offer is also reachable by keyboard, on the toolbar or in its ⋯ menu. */}
@@ -289,7 +294,7 @@ export function MessageRow({ msg, mine, viewerId, author, authors, compact, prev
           {showHeader && agent && <MirrorMark size="md" />}
           {showHeader && !agent &&
             (authorId && author?.slug ? (
-              <Link to={profilePath(author.slug)} aria-label={`Open ${author.name}'s profile`} className={cn('relative block rounded-full after:absolute after:-inset-1 after:content-[""]', FOCUS_RING)}>
+              <Link to={profilePath(author.slug)} aria-label={t`Open ${author.name}'s profile`} className={cn('relative block rounded-full after:absolute after:-inset-1 after:content-[""]', FOCUS_RING)}>
                 <PersonMark person={author} size="md" />
               </Link>
             ) : (
@@ -319,16 +324,16 @@ export function MessageRow({ msg, mine, viewerId, author, authors, compact, prev
           <PrivateLine privateHere={privateHere} askedIn={askedIn} />
           {/* No header line in a grouped message: the pill then sits on a line of its own above the words. */}
           {!showHeader && <TranscriptionMark msg={server} continues={continuesTranscription} grouped />}
-          {compact && local && !local.failed && <span className="sr-only">Sending</span>}
+          {compact && local && !local.failed && <span className="sr-only"><Trans>Sending</Trans></span>}
 
           {server?.isDeleted ? (
-            <p className="text-[15px] italic leading-[22px] text-muted-foreground">Message deleted</p>
+            <p className="text-[15px] italic leading-[22px] text-muted-foreground"><Trans>Message deleted</Trans></p>
           ) : (
             <>
               {server?.replyToId && !(agent && server.replyToId === prevMessageId) && <QuoteBlock replyToId={server.replyToId} actions={actions} authors={authors} />}
               {local?.replyToId && <QuoteBlock replyToId={local.replyToId} actions={actions} authors={authors} />}
               <EditableContent server={server} note={noteEl} draft={draft} saving={saving} error={editError} onChange={setDraft} onSave={() => void save()} onCancel={() => setDraft(null)} />
-              {voiceNote && <VoiceBubble msg={voiceNote} />}
+              {voiceNote && <VoiceBubble msg={voiceNote} translatable={!mine} />}
               {server && (server.kind === 'forward' || server.kind === 'clarify') && <ForwardedBody msg={server} viewerId={viewerId} />}
               {/* A Clarify's own note sits under its quote; a forward's note sits above it. */}
               {draft === null && server?.kind === 'clarify' && noteEl}
@@ -346,7 +351,7 @@ export function MessageRow({ msg, mine, viewerId, author, authors, compact, prev
         </div>
         {!selected && toolbar}
       </div>
-      {menuAt && <PopMenu at={menuAt} items={items} reactions={menuReactions} label="Message menu" onClose={() => setMenuAt(null)} />}
+      {menuAt && <PopMenu at={menuAt} items={items} reactions={menuReactions} label={t`Message menu`} onClose={() => setMenuAt(null)} />}
     </li>
   );
 }

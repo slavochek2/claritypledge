@@ -6,6 +6,8 @@
  * Matches P490 live session hint style: text-xs text-gray-500, mt-1.5 spacing.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { useEffect } from 'react';
 import { buildAuthGateUrl, toAuthGatePosition } from '@/lib/auth-gate-utils';
 import { analytics } from '@/lib/mixpanel';
@@ -17,6 +19,7 @@ interface AnonPositionCTAProps {
 }
 
 export function AnonPositionCTA({ pointId, position, isEmbed }: AnonPositionCTAProps) {
+  useLanguage();
   const authGatePosition = toAuthGatePosition(position);
 
   useEffect(() => {
@@ -44,29 +47,28 @@ export function AnonPositionCTA({ pointId, position, isEmbed }: AnonPositionCTAP
   const target = isEmbed ? '_blank' : undefined;
   const rel = isEmbed ? 'noopener noreferrer' : undefined;
 
+  const signup = {
+    href: signupUrl,
+    className: linkClass,
+    target,
+    rel,
+    onClick: () => analytics.track('anon_position_cta_clicked', { story_id: undefined, point_id: pointId, action: 'signup' }),
+  };
+  const login = {
+    href: loginUrl,
+    className: linkClass,
+    target,
+    rel,
+    onClick: () => analytics.track('anon_position_cta_clicked', { story_id: undefined, point_id: pointId, action: 'login' }),
+  };
+
   return (
     <p className="mt-1.5 text-xs text-gray-500">
-      {isEmbed && 'Join ClarityPledge \u2014 '}
-      <a
-        href={signupUrl}
-        className={linkClass}
-        target={target}
-        rel={rel}
-        onClick={() => analytics.track('anon_position_cta_clicked', { story_id: undefined, point_id: pointId, action: 'signup' })}
-      >
-        Sign up
-      </a>
-      {' or '}
-      <a
-        href={loginUrl}
-        className={linkClass}
-        target={target}
-        rel={rel}
-        onClick={() => analytics.track('anon_position_cta_clicked', { story_id: undefined, point_id: pointId, action: 'login' })}
-      >
-        log in
-      </a>
-      {' to save your position'}
+      {isEmbed ? (
+        <Trans>Join ClarityPledge — <a {...signup}>Sign up</a> or <a {...login}>log in</a> to save your position</Trans>
+      ) : (
+        <Trans><a {...signup}>Sign up</a> or <a {...login}>log in</a> to save your position</Trans>
+      )}
     </p>
   );
 }

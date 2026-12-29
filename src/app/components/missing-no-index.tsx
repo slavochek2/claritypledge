@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/use-language";
 import { useEffect, useState } from "react";
 import { confirmMissing, type MissingKind } from "@/app/data/confirm-missing";
 import { NoIndex } from "./no-index";
@@ -5,6 +6,7 @@ import { NoIndex } from "./no-index";
 /** Rendered inside a "not found" view. Asks the database once and marks the page noindex only
  *  when it confirms the thing does not exist; an error or an offline answer marks nothing. */
 export function MissingNoIndex({ kind, id }: { kind: MissingKind; id: string | undefined }) {
+  useLanguage();
   const key = id ? `${kind}:${id}` : null;
   const [confirmed, setConfirmed] = useState<string | null>(null);
 

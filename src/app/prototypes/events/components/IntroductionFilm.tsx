@@ -5,6 +5,9 @@
  * would push the form's questions off a phone. A wide tile read as two videos side by side (founder, 2026-12-22).
  * Two cuts of one take: 'event' (says "before this event") for the registration form, 'general' (no event wording) for /prepare.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf, follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { PlayIcon } from 'lucide-react';
 import { useSeenOnce } from '@/app/components/shared/use-seen-once';
@@ -16,12 +19,12 @@ import { cn } from '@/lib/utils';
 
 const mediaUrl = (file: string) => publicMediaUrl(`introduction/${file}`);
 
-const CUTS = {
-  event: { file: 'why-introduction-event-v1.mp4', seconds: 47, link: 'Watch why I ask for this' },
-  general: { file: 'why-introduction-general-v1.mp4', seconds: 39, link: 'Watch why this matters' },
-} as const;
+const CUTS = copyOf(() => ({
+  event: { file: 'why-introduction-event-v1.mp4', seconds: 47, link: t`Watch why I ask for this` },
+  general: { file: 'why-introduction-general-v1.mp4', seconds: 39, link: t`Watch why this matters` },
+} as const));
 const POSTER = 'why-introduction-v2-poster.jpg';
-const FILM_NAME = 'Slava on why the introduction matters';
+let FILM_NAME = follow(() => t`Slava on why the introduction matters`, (words) => { FILM_NAME = words; });
 
 export function IntroductionFilm({ cut, location, className, children }: {
   cut: keyof typeof CUTS;
@@ -31,6 +34,7 @@ export function IntroductionFilm({ cut, location, className, children }: {
   /** The short line for people who do not play it. */
   children: ReactNode;
 }) {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   const played = useRef(false);
@@ -48,7 +52,7 @@ export function IntroductionFilm({ cut, location, className, children }: {
         ref={ref}
         type="button"
         onClick={play}
-        aria-label={`Play video: ${FILM_NAME}`}
+        aria-label={t`Play video: ${FILM_NAME}`}
         data-testid="introduction-film"
         className="group relative block aspect-[3/4] w-28 shrink-0 overflow-hidden rounded-lg bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >

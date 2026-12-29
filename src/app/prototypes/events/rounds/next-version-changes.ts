@@ -4,25 +4,27 @@
  * text added and removed (exact text match: a reworded point reads as one removed and one added). A draft with no base shows every point as added.
  * The room card shows this list before its Publish (decisions.md 2026-11-13 [product]: never publish blind).
  */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { CANVAS_BOXES, CANVAS_LAYERS } from '@/lib/canvas-boxes';
 
 // [FOUNDER DECISION: copy] every string below, proposed.
-export const CHANGES_COPY = {
-  heading: 'What changes in your next version',
-  added: 'Added',
-  removed: 'Removed',
-  publish: 'Publish',
-  publishing: 'Publishing…',
-  openFull: 'Open full draft',
-  loading: 'Reading your changes…',
-  unreadable: 'Could not read your changes.',
-  retry: 'Try again',
-  none: 'Your draft has no changes to the points.',
-  busy: 'Your mirror is still working on this draft. Here is the latest.',
-  moved: 'Your draft changed. Here are the new changes.',
-  failed: 'Could not publish. Try again.',
-  sameWords: 'Changed, with the same words',
-};
+export const CHANGES_COPY = copyOf(() => ({
+  heading: t`What changes in your next version`,
+  added: t`Added`,
+  removed: t`Removed`,
+  publish: t`Publish`,
+  publishing: t`Publishing…`,
+  openFull: t`Open full draft`,
+  loading: t`Reading your changes…`,
+  unreadable: t`Could not read your changes.`,
+  retry: t`Try again`,
+  none: t`Your draft has no changes to the points.`,
+  busy: t`Your mirror is still working on this draft. Here is the latest.`,
+  moved: t`Your draft changed. Here are the new changes.`,
+  failed: t`Could not publish. Try again.`,
+  sameWords: t`Changed, with the same words`,
+}));
 
 /** A point as `get_canvas` maps it: its text is `statement`. */
 export interface PointLike { statement: string; systemTags?: string[] }

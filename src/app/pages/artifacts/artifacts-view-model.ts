@@ -17,7 +17,9 @@
  *    Sent while any sent letter has something new, a tab when one of its lists has a dot.
  *  - Rows carry their own buttons (the row body is not a link); every dot reads `unread` (received) or `hasNew` (sent).
  */
-import { formatTimeAgo } from '@/app/utils/format-time';
+import { plural, t } from '@lingui/core/macro';
+import { agoPhrase, capitalAgoPhrase } from './artifacts-age-phrase';
+export { agoPhrase } from './artifacts-age-phrase';
 import { hasNewSenderProgress, newCountForDelivery } from '@/app/utils/letter-new-activity';
 import { canvasDisplayTitle, canvasPath } from '@/lib/canvas-boxes';
 import type { CanvasSharedWithMe, MyCanvasRow } from '@/app/data/canvas-service';
@@ -103,25 +105,16 @@ export type ArtifactsModel = Record<ArtifactList, ArtifactRow[]>;
 // Meta line
 // ---------------------------------------------------------------------------------------------
 
-/** "2h ago", "just now", or the short date the app already shows past a week ("Oct 3" reads as "on Oct 3"). */
-export function agoPhrase(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const t = formatTimeAgo(iso);
-  if (t === 'Just now') return 'just now';
-  if (/^\d+[mhd]$/.test(t)) return `${t} ago`;
-  return `on ${t}`;
-}
-
-function capitalize(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
 /** A person in the meta line: the full display name, "you" for the viewer, "someone" when there is no usable name. */
 export function personName(name: string | null | undefined, isViewer = false): string {
-  return isViewer ? 'you' : name?.trim() || 'someone';
+  return isViewer ? t`you` : name?.trim() || t`someone`;
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+function fromLine(name: string | null | undefined, isViewer: boolean): string {
+  if (isViewer) return t`From you`;
+  const person = name?.trim();
+  return person ? t`From ${person}` : t`From someone`;
+}
 
 /** `[state] · [fact] · [time]`: empty parts are dropped. */
 function joinMeta(parts: (string | null | undefined | false)[]): string {
@@ -133,8 +126,9 @@ function joinMeta(parts: (string | null | undefined | false)[]): string {
  * "3 stories, 5 points · used for 2 letters · 2h ago". Always ends with the time.
  */
 export function draftMeta(opts: { updatedAt: string; stories: number; points: number; sentCount?: number }): string {
-  const counts = `${plural(opts.stories, 'story', 'stories')}, ${plural(opts.points, 'point', 'points')}`;
-  const used = opts.sentCount && opts.sentCount > 0 ? `used for ${plural(opts.sentCount, 'letter', 'letters')}` : null;
+  const { stories, points, sentCount } = opts;
+  const counts = t`${plural(stories, { one: '# story', other: '# stories' })}, ${plural(points, { one: '# point', other: '# points' })}`;
+  const used = sentCount && sentCount > 0 ? t`used for ${plural(sentCount, { one: '# letter', other: '# letters' })}` : null;
   return joinMeta([counts, used, agoPhrase(opts.updatedAt)]);
 }
 
@@ -157,50 +151,48 @@ export function sentMeta(opts: {
 }): string {
   const names = opts.recipientNames;
   const state = opts.isPublic
-    ? 'Public link'
+    ? t`Public link`
     : names.length === 0
-      ? 'No recipients yet'
+      ? t`No recipients yet`
       : names.length <= 2
-        ? `To ${names.join(', ')}`
-        : `To ${names[0]} + ${names.length - 1} others`;
+        ? t`To ${names.join(', ')}`
+        : t`To ${String(names[0])} + ${names.length - 1} others`; // this branch has three names or more
   let fact: string | null = null;
   if (opts.newCount && opts.newCount > 0) {
     const who = opts.newFrom ?? [];
+    const newCount = opts.newCount;
+    const [from] = who;
     // One recipient: the state already names them, so "To Tom · 1 new", never "To Tom · 1 new from Tom".
-    fact = opts.isPublic || who.length === 0 || names.length === 1 ? `${opts.newCount} new` : `${opts.newCount} new from ${who.length === 1 ? who[0] : `${who.length} people`}`;
+    if (opts.isPublic || from === undefined || names.length === 1) fact = t`${newCount} new`;
+    else if (who.length === 1) fact = t`${newCount} new from ${from}`;
+    else fact = t`${newCount} new from ${plural(who.length, { one: '# people', other: '# people' })}`;
   } else if (opts.isPublic) {
-    fact = `${opts.doneCount} finished`;
+    fact = t`${opts.doneCount} finished`;
   } else if (names.length > 0) {
-    fact = `${Math.min(opts.doneCount, names.length)} of ${names.length} finished`;
+    fact = t`${Math.min(opts.doneCount, names.length)} of ${names.length} finished`;
   }
   return joinMeta([state, fact, agoPhrase(opts.sealedAt)]);
 }
 
 /** "From Tom · 2 of 5 steps · 4d ago"; finished: "From Anna · Finished · 1w ago"; your own letter: "From you · …". */
 export function receivedLetterMeta(item: InboxItem, fromViewer = false): string {
-  const from = `From ${personName(item.actor_name, fromViewer)}`;
+  const from = fromLine(item.actor_name, fromViewer);
   let fact: string | null = null;
-  if (item.completed_at) fact = 'Finished';
-  else if (item.total_steps !== undefined) fact = `${Math.min(item.steps_completed ?? 0, item.total_steps)} of ${item.total_steps} steps`;
+  if (item.completed_at) fact = t`Finished`;
+  else if (item.total_steps !== undefined) fact = t`${Math.min(item.steps_completed ?? 0, item.total_steps)} of ${item.total_steps} steps`;
   return joinMeta([from, fact, agoPhrase(item.timestamp)]);
 }
 
 /** "Edited 3d ago"; a canvas with no known edit just says "Canvas". */
 export function canvasMeta(lastEdit: string | null): string {
   const ago = agoPhrase(lastEdit);
-  return ago ? `Edited ${ago}` : 'Canvas';
+  return ago ? t`Edited ${ago}` : t`Canvas`;
 }
 
 /** "From Mara · 1h ago". */
 export function sharedMeta(fromName: string | null | undefined, at: string, fromViewer = false): string {
-  const ago = agoPhrase(at);
-  const from = `From ${personName(fromName, fromViewer)}`;
-  return ago ? `${from} · ${capitalizeAgo(ago)}` : from;
-}
-
-function capitalizeAgo(s: string): string {
-  // "1h ago" stays as is; "just now" / "on Oct 3" read fine lower-case after the dot, except "just now".
-  return s === 'just now' ? 'Just now' : s.startsWith('on ') ? capitalize(s) : s;
+  const from = fromLine(fromName, fromViewer);
+  return at ? `${from} · ${capitalAgoPhrase(at)}` : from;
 }
 
 // ---------------------------------------------------------------------------------------------

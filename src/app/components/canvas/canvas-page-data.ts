@@ -6,6 +6,7 @@
  * VERSIONS ARE NAMED BY NUMBER (P1536): a person sees "v{seq} · {date}", or "v{next} · Draft" for the owner's open draft
  * (the number it gets when published). The internal name that keys `?v=` (and the `canvas_<name>` tag) is never shown.
  */
+import { t } from '@lingui/core/macro';
 import type { Person } from '@/app/components/compare/statement-row';
 import type {
   AudienceEntry, CanvasGeneralAccess, CanvasOwnerDraft, CanvasVersion, CanvasView, CanvasVia, CanvasVisibility,
@@ -19,7 +20,10 @@ import { contestScore, levelCounts } from '@/lib/position-spread';
 import { CANVAS_BOXES, type CanvasBoxTag } from '@/lib/canvas-boxes';
 import type { PointPositionWithUser, PointWithUserPosition, StoryWithAuthor } from '@/app/types';
 
-export const BOX_TITLES = new Map<CanvasBoxTag, string>(CANVAS_BOXES.map(b => [b.tag, b.title]));
+/** A box's title, read when asked: the titles follow the language. */
+export const BOX_TITLES = {
+  get: (tag: CanvasBoxTag): string | undefined => CANVAS_BOXES.find(b => b.tag === tag)?.title,
+};
 
 /** What is on screen once the canvas is read. */
 export interface CanvasReady {
@@ -188,6 +192,7 @@ export function openVersionLabel(ready: Pick<CanvasReady, 'version' | 'versions'
 /** The page's and the tab's title: the canvas, and which version of it. */
 export function canvasSeoTitle(ready: Pick<CanvasReady, 'ownerName' | 'version' | 'versions'>, projectTag: string | null): string {
   const label = openVersionLabel(ready);
+  // i18n-ignore: a name, a tag, the version label (already translated) and the product name: no words to translate
   return `${ready.ownerName} · #${projectTag ?? ''}${label ? ` · ${label}` : ''} — ClarityPledge`;
 }
 
@@ -260,7 +265,7 @@ export function compareSetup(
     others,
     withPerson: others.find(p => p.id === requestedWith) ?? null,
     // The viewer's own column reads "You", as on the compare page.
-    basePerson: viewerId ? { ...(baseKnown ?? { hasPledged: false }), name: 'You' } : baseKnown,
+    basePerson: viewerId ? { ...(baseKnown ?? { hasPledged: false }), name: t`You` } : baseKnown,
   };
 }
 

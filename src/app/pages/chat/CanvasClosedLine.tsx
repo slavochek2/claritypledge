@@ -9,6 +9,7 @@
  * S5 (J10): a PUBLISHED draft's live offer rows ("Start a canvas", an Open for a started one, ×) sit above the line, so a closed panel shows them without a new surface. They are the
  * server's offers read once when the thread opens (use-canvas-offers), independent of the card read: neither waits on the other.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { CANVAS_SECONDARY_PILL } from '@/app/components/canvas/canvas-pill-styles';
@@ -49,6 +50,7 @@ export function CanvasClosedLine({ rootId, versionId, viewerId, draftState, canv
   /** The thread's own canvas and draft: with them a published thread reads and draws its offer rows. Without them it draws only the line. */
   canvasId?: string; draftId?: string;
 }) {
+  useLanguage();
   const { pathname, search } = useLocation();
   const published = draftState === 'published';
   const { read, retry } = usePublishedCard({ rootId, versionId, viewerId, enabled: published });

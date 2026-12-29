@@ -10,6 +10,10 @@
  * The gate is server-side (every RPC calls assert_admin()). Any load error renders the
  * ordinary not-found page, same as /admin/users (P1381).
  */
+import { uiLocale } from '@/i18n/format';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { plural, t } from '@lingui/core/macro';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/auth';
@@ -46,6 +50,7 @@ interface Draft {
 const EMPTY_DRAFT: Draft = { id: null, title: '', why: '', videoUrl: '', thinkerName: '', sortOrder: 0 };
 
 export function AdminTopicsPage() {
+  useLanguage();
   const { user, isLoading: authLoading } = useAuth();
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -72,9 +77,9 @@ export function AdminTopicsPage() {
   if (state.kind === 'loading') return <ClarityPageLoader />;
   if (state.kind === 'denied') return <NotFoundPage />;
 
-  const togglePublished = async (t: AdminTopic) => {
+  const togglePublished = async (topic: AdminTopic) => {
     setError(null);
-    if (!(await setAdminTopicPublished(t.id, !t.isPublished))) setError('Could not change publish state.');
+    if (!(await setAdminTopicPublished(topic.id, !topic.isPublished))) setError(t`Could not change publish state.`);
     await load();
   };
 
@@ -83,28 +88,36 @@ export function AdminTopicsPage() {
     if (!draft) return;
     setError(null);
     if (draft.videoUrl.trim() && !getThumbnailUrl(draft.videoUrl)) {
-      setError('Video link must be a YouTube link starting with https://');
+      setError(t`Video link must be a YouTube link starting with https://`);
       return;
     }
     const id = await saveAdminTopic(draft);
     if (!id) {
-      setError('Could not save. Check every field is filled and short enough.');
+      setError(t`Could not save. Check every field is filled and short enough.`);
       return;
     }
     setDraft(null);
     await load();
   };
 
-  const published = state.topics.filter((t) => t.isPublished).length;
+  const published = state.topics.filter((topic) => topic.isPublished).length;
+
+  const authorLine = (author: string | null) => (author != null ? t`Added by ${author}` : t`Added by an attendee`);
+  const ratingLine = (topic: AdminTopic) => {
+    const score = topic.score.toFixed(2);
+    const average = `${topic.ratingAvg?.toFixed(1)}`;
+    const keen = Math.round((topic.keenShare ?? 0) * 100);
+    return t`Score ${score} · avg ${average} · ${keen}% gave 3+ · ${plural(topic.ratingCount, { one: '# device', other: '# devices' })}`;
+  };
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pb-24 pt-6">
-      <h1 className="text-2xl font-semibold text-foreground">Topics</h1>
+      <h1 className="text-2xl font-semibold text-foreground"><Trans>Topics</Trans></h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        {published} open for rating · score = average × share who gave 3+ ·{' '}
+        <Trans>{published} open for rating · score = average × share who gave 3+ ·{' '}
         <Link to="/topics" className="text-blue-700 underline underline-offset-2">
           see the public page
-        </Link>
+        </Link></Trans>
       </p>
 
       {error && (
@@ -118,27 +131,25 @@ export function AdminTopicsPage() {
           <TopicForm draft={draft} onChange={setDraft} onSubmit={save} onCancel={() => setDraft(null)} />
         ) : (
           <Button type="button" className="min-h-11" onClick={() => setDraft(EMPTY_DRAFT)}>
-            Add a topic
+            <Trans>Add a topic</Trans>
           </Button>
         )}
       </div>
 
       <ul className="mt-6 flex flex-col divide-y divide-border rounded-xl border border-border" data-testid="admin-topic-list">
-        {state.topics.length === 0 && <li className="p-4 text-sm text-muted-foreground">No topics yet.</li>}
-        {state.topics.map((t) => (
-          <li key={t.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-start">
+        {state.topics.length === 0 && <li className="p-4 text-sm text-muted-foreground"><Trans>No topics yet.</Trans></li>}
+        {state.topics.map((topic) => (
+          <li key={topic.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-start">
             <div className="min-w-0 flex-1">
-              <p className="font-semibold text-foreground">{t.title}</p>
+              <p className="font-semibold text-foreground">{topic.title}</p>
               <p className="text-sm text-muted-foreground">
-                {t.source === 'community' ? `Added by ${t.authorName ?? 'an attendee'}` : 'Host topic'}
-                {t.thinkerName && ` · ${t.thinkerName}`}
-                {t.why && ` · ${t.why}`}
+                {topic.source === 'community' ? authorLine(topic.authorName) : t`Host topic`}
+                {topic.thinkerName && ` · ${topic.thinkerName}`}
+                {topic.why && ` · ${topic.why}`}
               </p>
               <p className="mt-1 text-sm text-foreground">
-                {t.ratingCount === 0
-                  ? 'No ratings yet'
-                  : `Score ${t.score.toFixed(2)} · avg ${t.ratingAvg?.toFixed(1)} · ${Math.round((t.keenShare ?? 0) * 100)}% gave 3+ · ${t.ratingCount} ${t.ratingCount === 1 ? 'device' : 'devices'}`}
-                {t.suggestionCount > 0 && ` · ${t.suggestionCount} suggestions`}
+                {topic.ratingCount === 0 ? t`No ratings yet` : ratingLine(topic)}
+                {topic.suggestionCount > 0 && t` · ${plural(topic.suggestionCount, { one: '# suggestions', other: '# suggestions' })}`}
               </p>
             </div>
             <div className="flex shrink-0 gap-2">
@@ -147,41 +158,41 @@ export function AdminTopicsPage() {
                 variant="outline"
                 className="min-h-10"
                 onClick={() =>
-                  setDraft({ id: t.id, title: t.title, why: t.why ?? '', videoUrl: t.videoUrl ?? '', thinkerName: t.thinkerName ?? '', sortOrder: t.sortOrder })
+                  setDraft({ id: topic.id, title: topic.title, why: topic.why ?? '', videoUrl: topic.videoUrl ?? '', thinkerName: topic.thinkerName ?? '', sortOrder: topic.sortOrder })
                 }
               >
-                Edit
+                <Trans>Edit</Trans>
               </Button>
               <Button
                 type="button"
-                variant={t.isPublished ? 'outline' : 'default'}
+                variant={topic.isPublished ? 'outline' : 'default'}
                 className="min-h-10"
-                onClick={() => togglePublished(t)}
+                onClick={() => togglePublished(topic)}
               >
-                {t.isPublished ? 'Unpublish' : 'Publish'}
+                {topic.isPublished ? <Trans>Unpublish</Trans> : <Trans>Publish</Trans>}
               </Button>
             </div>
           </li>
         ))}
       </ul>
 
-      <h2 className="mt-10 text-xl font-semibold text-foreground">Suggestions</h2>
+      <h2 className="mt-10 text-xl font-semibold text-foreground"><Trans>Suggestions</Trans></h2>
       <ul className="mt-3 flex flex-col divide-y divide-border rounded-xl border border-border">
-        {state.suggestions.length === 0 && <li className="p-4 text-sm text-muted-foreground">No suggestions yet.</li>}
+        {state.suggestions.length === 0 && <li className="p-4 text-sm text-muted-foreground"><Trans>No suggestions yet.</Trans></li>}
         {state.suggestions.map((s) => {
           const href = s.link ? safeLinkHref(s.link) : undefined;
           return (
             <li key={s.id} className="p-4">
               <p className="text-xs text-muted-foreground">
-                {s.topicTitle ? `On “${s.topicTitle}”` : 'New topic or thinker'} ·{' '}
+                {s.topicTitle ? t`On “${s.topicTitle}”` : t`New topic or thinker`} ·{' '}
                 {s.authorSlug ? (
                   <Link to={profilePath(s.authorSlug)} className="underline underline-offset-2">
                     {s.authorName ?? s.authorSlug}
                   </Link>
                 ) : (
-                  s.authorName ?? 'Unknown'
+                  s.authorName ?? t`Unknown`
                 )}
-                {s.email && ` · ${s.email}`} · {new Date(s.createdAt).toLocaleDateString()}
+                {s.email && ` · ${s.email}`} · {new Date(s.createdAt).toLocaleDateString(uiLocale('device'))}
               </p>
               {/* User text rendered as text, never HTML. */}
               <p className="mt-1 whitespace-pre-wrap text-base text-foreground">{s.body}</p>
@@ -209,30 +220,31 @@ function TopicForm({
   onSubmit: (e: React.FormEvent) => void;
   onCancel: () => void;
 }) {
+  useLanguage();
   const field = 'w-full rounded-lg border border-border bg-background px-3 py-2 text-base';
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-3 rounded-xl border border-border p-4">
       <p className="text-sm text-muted-foreground">
-        Only the topic title is shown on /topics. The other fields are for you (optional).
+        <Trans>Only the topic title is shown on /topics. The other fields are for you (optional).</Trans>
       </p>
       <label className="text-sm font-medium">
-        Topic
+        <Trans>Topic</Trans>
         <input className={field} maxLength={140} required value={draft.title} onChange={(e) => onChange({ ...draft, title: e.target.value })} />
       </label>
       <label className="text-sm font-medium">
-        Why it's contested (one line) (optional)
+        <Trans>Why it's contested (one line) (optional)</Trans>
         <input className={field} maxLength={240} value={draft.why} onChange={(e) => onChange({ ...draft, why: e.target.value })} />
       </label>
       <label className="text-sm font-medium">
-        Thinker (optional)
+        <Trans>Thinker (optional)</Trans>
         <input className={field} maxLength={80} value={draft.thinkerName} onChange={(e) => onChange({ ...draft, thinkerName: e.target.value })} />
       </label>
       <label className="text-sm font-medium">
-        Video link (YouTube) (optional)
+        <Trans>Video link (YouTube) (optional)</Trans>
         <input className={field} type="url" maxLength={500} value={draft.videoUrl} onChange={(e) => onChange({ ...draft, videoUrl: e.target.value })} />
       </label>
       <label className="text-sm font-medium">
-        Order on the page (lower first)
+        <Trans>Order on the page (lower first)</Trans>
         <input
           className={field}
           type="number"
@@ -242,10 +254,10 @@ function TopicForm({
       </label>
       <div className="flex gap-2">
         <Button type="submit" className="min-h-11">
-          {draft.id ? 'Save' : 'Add'}
+          {draft.id ? t`Save` : t`Add`}
         </Button>
         <Button type="button" variant="outline" className="min-h-11" onClick={onCancel}>
-          Cancel
+          <Trans>Cancel</Trans>
         </Button>
       </div>
     </form>

@@ -3,6 +3,8 @@
  * @description P1536 W8, 3c X4: the route's owner bar (canvas-owner-bar) with what only the route can give it: Discard (rule 5, behind its confirm and its navigation), Cancel for a
  * pending Clone (rule 3) and the way to the open draft. The table that decides which of them draw is canvas-header-model; this only supplies the pieces.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { CanvasOwnerBar } from '@/app/components/canvas/canvas-owner-bar';
 import type { CanvasReady } from '@/app/components/canvas/canvas-page-data';
 import { CANVAS_SECONDARY_PILL } from '@/app/components/canvas/canvas-pill-styles';
@@ -31,6 +33,7 @@ export function WorkspaceOwnerBar(props: {
   /** shows the open draft's version (the Canvas tab) */
   onGoToDraft: (versionName: string) => void;
 }) {
+  useLanguage();
   const { user } = useAuth();
   const { ready, projectTag, rename, spot, onCancelClone, onGoToDraft, ...rest } = props;
   const draft = ready?.draft ?? null;
@@ -56,7 +59,7 @@ export function WorkspaceOwnerBar(props: {
       onPublish={spot.onPublish}
       discard={ready && draft && user?.slug && projectTag ? <DiscardDraftButton ready={ready} ownerSlug={user.slug} canvasName={projectTag} /> : null}
       compare={{ base: ready ? basePerson : null, others, withPerson, onCompare }}
-      cancel={<button type="button" className={CANVAS_SECONDARY_PILL} onClick={onCancelClone} data-testid="canvas-cancel-clone">Cancel</button>}
+      cancel={<button type="button" className={CANVAS_SECONDARY_PILL} onClick={onCancelClone} data-testid="canvas-cancel-clone"><Trans>Cancel</Trans></button>}
       onGoToDraft={draft ? () => onGoToDraft(draft.version) : undefined}
     />
   );

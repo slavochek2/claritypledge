@@ -7,17 +7,19 @@
  * whose empty question asks for the core fact and the owner's ranking together. The other three keep their shortened `gap` questions.
  * [FOUNDER DECISION: pending, the wording of the nine questions.]
  */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { emptyQuestionFor } from '../../supabase/functions/_shared/canvas-box-definitions.ts';
 import type { CanvasBoxTag } from './canvas-boxes';
 
-export const FIXED_BOX_QUESTIONS: Record<CanvasBoxTag, string> = {
+export const FIXED_BOX_QUESTIONS: Record<CanvasBoxTag, string> = copyOf(() => ({
   'canvas:segments': emptyQuestionFor('canvas:segments') ?? '',
   'canvas:problem': emptyQuestionFor('canvas:problem') ?? '',
   'canvas:solution': emptyQuestionFor('canvas:solution') ?? '',
   'canvas:channels': emptyQuestionFor('canvas:channels') ?? '',
   'canvas:revenue': emptyQuestionFor('canvas:revenue') ?? '',
   'canvas:metrics': emptyQuestionFor('canvas:metrics') ?? '',
-  'canvas:love': 'What does your business choose over something else it cares about, even when it costs you?',
+  'canvas:love': t`What does your business choose over something else it cares about, even when it costs you?`,
   'canvas:good-at': emptyQuestionFor('canvas:good-at') ?? '',
-  'canvas:world-needs': 'Which expectation was proved wrong, and what showed it?',
-};
+  'canvas:world-needs': t`Which expectation was proved wrong, and what showed it?`,
+}));

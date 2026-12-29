@@ -4,6 +4,7 @@
  * shape as PrepSettingsFields. [FOUNDER DECISION: label "Hidden event"; helper "Only people with the link can see it.
  * It won't appear in event lists." Proposed in the spec, not yet confirmed.]
  */
+import { Trans } from '@lingui/react/macro';
 import { EyeOff } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -21,10 +22,10 @@ export function HiddenEventField({ checked, onCheckedChange }: { checked: boolea
       <div>
         <Label htmlFor="isHidden" className="flex items-center gap-2">
           <EyeOff className="w-4 h-4" />
-          Hidden event
+          <Trans>Hidden event</Trans>
         </Label>
         <p className="text-xs text-muted-foreground mt-1">
-          Only people with the link can see it. It won't appear in event lists.
+          <Trans>Only people with the link can see it. It won't appear in event lists.</Trans>
         </p>
       </div>
     </div>

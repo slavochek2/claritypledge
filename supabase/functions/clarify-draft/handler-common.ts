@@ -4,6 +4,7 @@
  * Logging: fixed codes only, never a row, a statement, a label, a story or a key.
  */
 
+import type { LanguageNote } from '../_shared/answer-language.ts';
 import type { ClarifyCaller } from './clarify-model.ts';
 import { jsonbSafe } from './clarify-parse.ts';
 
@@ -24,6 +25,8 @@ export interface ClarifyDeps {
   /** The service-role worker functions. */
   rpc(name: string, args: Record<string, unknown>): Promise<RpcResult>;
   callModel: ClarifyCaller;
+  /** P1945: what the model is told about the owner's language; absent or null: nothing. */
+  languageNote?: LanguageNote;
   /** Waits between begin attempts that met lock contention (tests pass a spy; the default is a real timer). */
   sleep?: (ms: number) => Promise<void>;
   /** Jitter source for the begin backoff, in [0, 1) (tests pass a fixed value; the default is Math.random). */

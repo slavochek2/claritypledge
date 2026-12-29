@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { copyOf } from '@/i18n/copy';
 import { whenVisible } from '@/lib/visible-poll';
 import { hostAct, readHostView, type HostAction, type HostView } from '@/lib/calls/host-controls';
 import { HOST_COPY } from './host-people-copy';
@@ -19,12 +20,12 @@ export interface HostPeople {
   act: (action: HostAction, target?: string, name?: string) => Promise<void>;
 }
 
-const FAILED: Record<HostAction, (name: string) => string> = {
+const FAILED = copyOf((): Record<HostAction, (name: string) => string> => ({
   mute: HOST_COPY.muteFailed,
   mute_all: () => HOST_COPY.muteAllFailed,
   remove: HOST_COPY.removeFailed,
   let_in: HOST_COPY.letInFailed,
-};
+}));
 
 function said(action: HostAction, name: string): string | null {
   if (action === 'mute') return HOST_COPY.muted(name);

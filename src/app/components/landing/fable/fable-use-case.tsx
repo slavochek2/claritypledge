@@ -3,6 +3,9 @@
  * the page frame, a chat exhibit band, the "Everybody assumes" dots, the illusion section, the
  * partner-agreement specimen, the FAQ and the testimonials. Copy is always the caller's.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import type { ReactNode } from "react";
 import { motion, MotionConfig } from "framer-motion";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -44,7 +47,7 @@ export function AssumedSection({ index, stats, references, muted = false }: { in
     <section className={`border-t border-border px-4 py-16 lg:py-28 ${muted ? "bg-muted/40" : ""}`}>
       <div className={SHELL}>
         <Reveal>
-          <SectionHeading index={index} title={<>Everybody <span className="text-blue-600">assumes</span> they understand</>} />
+          <SectionHeading index={index} title={<><Trans>Everybody <span className="text-blue-600">assumes</span> they understand</Trans></>} />
         </Reveal>
         <Indented>
           <motion.ul variants={STAGGER} initial="hidden" whileInView="show" viewport={VIEWPORT_ONCE} className="border-b border-foreground/15">
@@ -67,7 +70,7 @@ export function IllusionSection({ index, kicker, muted = false, children }: { in
     <section className={`border-t border-border px-4 py-16 lg:py-28 ${muted ? "bg-muted/40" : ""}`}>
       <div className={SHELL}>
         <Reveal>
-          <SectionHeading index={index} kicker={kicker} title={<>The illusion of <span className="text-blue-600">shared understanding</span></>} />
+          <SectionHeading index={index} kicker={kicker} title={<><Trans>The illusion of <span className="text-blue-600">shared understanding</span></Trans></>} />
         </Reveal>
         <Reveal className="mx-auto max-w-4xl text-center">{children}</Reveal>
       </div>
@@ -77,7 +80,8 @@ export function IllusionSection({ index, kicker, muted = false, children }: { in
 
 /** The partner agreement as an unsigned specimen (two famous names), for the promise band. */
 export function PartnerAgreementSpecimen() {
-  return <AgreementCertificate variant="pending" agreementVersion={CURRENT_AGREEMENT_VERSION} creatorName="Albert Einstein" partnerName="Mother Teresa" />;
+  useLanguage();
+  return <AgreementCertificate variant="pending" agreementVersion={CURRENT_AGREEMENT_VERSION} creatorName={t`Albert Einstein`} partnerName={t`Mother Teresa`} />;
 }
 
 /** The FAQ, left-aligned in the content column. */

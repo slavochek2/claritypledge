@@ -7,6 +7,8 @@
  * gets the user's name from their Google profile. This is intentional -
  * Google users get their Google name, while magic link users can customize.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { getStoreAppInfo } from '@/lib/store-app';
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -73,6 +75,7 @@ function GoogleLogo({ className = "" }: { className?: string }) {
 }
 
 export function GoogleAuthButton({ context, source, redirect, action, extraParams, className = "", disabled = false }: GoogleAuthButtonProps) {
+  useLanguage();
   const [isLoading, setIsLoading] = useState(false);
   // P1738: in the store app, Google's sign-in opens Chrome and this page stays; reset the button when the person comes back.
   useEffect(() => {
@@ -96,7 +99,7 @@ export function GoogleAuthButton({ context, source, redirect, action, extraParam
       forgetSignupTick();
       console.error('Google auth error:', authError);
       analytics.track('google_auth_error', { context, error: authError.message });
-      setError('Unable to connect to Google. Please try again.');
+      setError(t`Unable to connect to Google. Please try again.`);
       setIsLoading(false);
     }
     // If successful, user will be redirected to Google OAuth
@@ -113,7 +116,7 @@ export function GoogleAuthButton({ context, source, redirect, action, extraParam
         className={`w-full h-11 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 dark:bg-gray-800 dark:hover:bg-gray-700 dark:text-gray-100 dark:border-gray-600 font-medium ${className}`}
       >
         <GoogleLogo className="mr-3" />
-        {isLoading ? "Redirecting..." : "Continue with Google"}
+        {isLoading ? t`Redirecting...` : t`Continue with Google`}
       </Button>
       {error && (
         <p className="text-sm text-destructive text-center">{error}</p>

@@ -2,6 +2,7 @@
  * @file canvas-box-model.ts
  * @description P1621: what one box is, decided from its inputs and drawn by canvas-box. Pure functions, so the rules sit in one place and the component only draws.
  */
+import { t } from '@lingui/core/macro';
 import { CANVAS_BOX_CARD_LIMIT } from '@/lib/canvas-boxes';
 import type { PointWithUserPosition } from '@/app/types';
 import type { BoxToggle } from './canvas-box-footer';
@@ -43,7 +44,7 @@ export function editorShown(f: BoxFlags, s: { selected: boolean; loaded: boolean
 
 /** The box's See all N / Show less. The owner's draft expands in place; everyone else opens the side panel. Null: nothing more to show. */
 export function boxToggle(f: BoxFlags, o: { expanded: boolean; hidden: number; onMore: () => void; expand: () => void; collapse: () => void }): BoxToggle | null {
-  const label = o.expanded ? 'Show less' : `See all ${f.count}`;
+  const label = o.expanded ? t`Show less` : t`See all ${f.count}`;
   if (!f.ownerDraft) return o.hidden > 0 ? { label, expanded: false, inPlace: false, onClick: o.onMore } : null;
   const more = o.expanded ? f.count > 1 : o.hidden > 0;
   return more ? { label, expanded: o.expanded, inPlace: true, onClick: o.expanded ? o.collapse : o.expand } : null;

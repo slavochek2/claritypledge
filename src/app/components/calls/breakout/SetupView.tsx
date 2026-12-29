@@ -1,4 +1,5 @@
 /** @file SetupView.tsx @description P1908: the host's plan being made, before the rooms open and in Edit rooms. */
+import { useLanguage } from '@/i18n/use-language';
 import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,6 +14,7 @@ import type { RoomPerson } from './use-breakout-people';
 const Count = ({ n }: { n: number }) => <span className="shrink-0 text-sm tabular-nums text-muted-foreground">({n})</span>;
 
 function RoomHeading({ room, n, count, plan, onPlan }: { room: PlanRoom; n: number; count: number; plan: Plan; onPlan: (plan: Plan) => void }) {
+  useLanguage();
   const label = COPY.deleteRoom(room.name);
   return (
     <div className="flex items-center gap-2">
@@ -36,6 +38,7 @@ export function SetupView({ plan, onPlan, people, host, copy, left }: {
   copy: Breakout | null;
   left: number | null;
 }) {
+  useLanguage();
   const ids = people.map((p) => p.id);
   const inPlace = (key: string | null) => people.filter((p) => placeIn(plan, p.id, copy) === key);
   const notIn = (key: string | null) => people.filter((p) => placeIn(plan, p.id, copy) !== key);

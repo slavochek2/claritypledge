@@ -1,3 +1,5 @@
+import { useLanguage } from "@/i18n/use-language";
+import { t } from "@lingui/core/macro";
 import { useState } from "react";
 import { getInitials, stripAgentPrefix } from "@/lib/utils";
 import { Check, Shield } from "lucide-react";
@@ -102,6 +104,7 @@ export function GravatarAvatar({
   isAgent = false,
   identityPending = false,
 }: GravatarAvatarProps) {
+  useLanguage();
   const [imageError, setImageError] = useState(false);
 
   // Show photo if we have a URL and it hasn't errored
@@ -129,7 +132,7 @@ export function GravatarAvatar({
         {showImage ? (
           <img
             src={photoUrl}
-            alt={isAgent ? `Avatar for ${name}, a machine-generated reading` : `${name}'s avatar`}
+            alt={isAgent ? t`Avatar for ${name}, a machine-generated reading` : t`${name}'s avatar`}
             className="w-full h-full object-cover block"
             onError={() => setImageError(true)}
             referrerPolicy="no-referrer"
@@ -142,7 +145,7 @@ export function GravatarAvatar({
         <div
           role="img"
           className={`absolute ${badgeClasses[size]} bg-blue-500 rounded-full flex items-center justify-center border-2 border-white`}
-          aria-label="Verified pledger"
+          aria-label={t`Verified pledger`}
         >
           <Check aria-hidden="true" className={`${badgeIconClasses[size]} text-white`} />
         </div>
@@ -151,7 +154,7 @@ export function GravatarAvatar({
         <div
           role="img"
           className={`absolute ${clarityBadgeClasses[size]} bg-white rounded-full flex items-center justify-center border-2 border-white`}
-          aria-label={`Has Clarity Badge — ${badgeCount ?? 0} of 9 points verified`}
+          aria-label={t`Has Clarity Badge — ${badgeCount ?? 0} of 9 points verified`}
         >
           <Shield aria-hidden="true" className={`${badgeIconClasses[size]} text-amber-500`} />
         </div>

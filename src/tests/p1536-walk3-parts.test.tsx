@@ -85,7 +85,7 @@ describe('14: the opener says what J1 says, without the "Clarity Canvas" label W
   it('the copy file keeps its [FOUNDER DECISION] marker over the opener text (F1: all copy is proposed)', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync('src/app/pages/chat/canvas-thread-copy.ts', 'utf8');
-    const at = src.indexOf('export const CANVAS_OPENER_ASK');
+    const at = src.indexOf('export let CANVAS_OPENER_ASK');
     expect(at).toBeGreaterThan(0);
     expect(src.slice(Math.max(0, at - 900), at)).toContain('[FOUNDER DECISION');
   });

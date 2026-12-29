@@ -4,6 +4,9 @@
  * filter by change, and the people, each opening into their own graph and verifications. The page mounts a new
  * view for every filter choice, so a filter by change never outlives its people.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { PointMovementRows } from '@/app/data/movement-service';
@@ -16,10 +19,11 @@ type TabDef = { id: Direction; name: string; count: number; face: ReactNode };
 
 /** The "Filter by position" tabs, by change instead. A word over its number; a second click shows everyone again. */
 function ChangeTabs({ tabs, active, onChange }: { tabs: TabDef[]; active: Direction | 'all'; onChange: (next: Direction | 'all') => void }) {
+  useLanguage();
   return (
     <div>
-      <p className="px-4 pb-1 pt-3 text-xs text-gray-500">Filter by change:</p>
-      <div className="flex border-b border-border" role="group" aria-label="Filter by change">
+      <p className="px-4 pb-1 pt-3 text-xs text-gray-500"><Trans>Filter by change:</Trans></p>
+      <div className="flex border-b border-border" role="group" aria-label={t`Filter by change`}>
         {tabs.map(tab => (
           <button
             key={tab.id}
@@ -40,6 +44,7 @@ function ChangeTabs({ tabs, active, onChange }: { tabs: TabDef[]; active: Direct
 }
 
 export function PointChangesView({ data, scope }: { data: PointMovementRows; scope: MovementScope }) {
+  useLanguage();
   const [filter, setFilter] = useState<Direction | 'all'>('all');
   const chosen = chosenPeople(scope, data.events, data.groups);
   const readings = readingsOf(data.history, data.current, data.agentIds, { from: scope.from, to: scope.to })
@@ -52,7 +57,7 @@ export function PointChangesView({ data, scope }: { data: PointMovementRows; sco
       <div className="space-y-3 p-4">
         {/* The button says only "Filter", so a filter that is on is spelled out here. */}
         {!isEveryone(scope) && <p className="break-words text-sm text-muted-foreground" data-testid="scope-summary">{describeScope(scope, data)}</p>}
-        <BeforeAfterChart readings={changes} dated={hasDates(scope)} label="Where everyone counted stood, first and latest" />
+        <BeforeAfterChart readings={changes} dated={hasDates(scope)} label={t`Where everyone counted stood, first and latest`} />
       </div>
       {/* Nobody to list: the chart's one sentence says so; no tabs of zeros, no second "nobody". */}
       {readings.length > 0 && <ChangesList filter={filter} onFilter={setFilter} arrows={arrows} listed={listed} data={data} range={{ from: scope.from, to: scope.to }} />}
@@ -68,15 +73,16 @@ function ChangesList({ filter, onFilter, arrows, listed, data, range }: {
   data: PointMovementRows;
   range: DayRange;
 }) {
+  useLanguage();
   return (
     <>
       <ChangeTabs
         active={filter}
         onChange={onFilter}
         tabs={[
-          { id: 'left', name: 'Moved toward disagree', count: arrows.left, face: <><ArrowLeft size={14} aria-hidden />Disagree</> },
-          { id: 'same', name: 'Same position', count: arrows.same, face: 'Same' },
-          { id: 'right', name: 'Moved toward agree', count: arrows.right, face: <>Agree<ArrowRight size={14} aria-hidden /></> },
+          { id: 'left', name: t`Moved toward disagree`, count: arrows.left, face: <><ArrowLeft size={14} aria-hidden /><Trans>Disagree</Trans></> },
+          { id: 'same', name: t`Same position`, count: arrows.same, face: t`Same` },
+          { id: 'right', name: t`Moved toward agree`, count: arrows.right, face: <><Trans>Agree</Trans><ArrowRight size={14} aria-hidden /></> },
         ]}
       />
       <div className="space-y-3 p-4">

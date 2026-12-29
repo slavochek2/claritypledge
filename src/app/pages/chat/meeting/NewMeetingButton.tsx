@@ -3,6 +3,7 @@
  * @description P1852 D1: the labelled Meeting button, last in the Chats header. It only asks for the dialog; ChatList owns
  * the one NewMeetingDialog that this button and the empty screen's New meeting both open.
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { Ref } from 'react';
 import { cn } from '@/lib/utils';
 import { buttonVariants } from '@/components/ui/button';
@@ -15,6 +16,7 @@ const SHAPE = 'inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rou
 
 /** `outlined`: the empty screen's New meeting is the one filled button there (P955). */
 export function NewMeetingButton({ ref, outlined, onClick }: { ref?: Ref<HTMLButtonElement>; outlined: boolean; onClick: () => void }) {
+  useLanguage();
   return (
     <button
       ref={ref}

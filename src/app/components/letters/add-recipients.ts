@@ -4,6 +4,8 @@
  * kept apart from the rest. P1650: also collects the recipients whose letter card was not posted to chat (the letter was
  * added and sent regardless), so the confirmation can name them.
  */
+import { shownError } from '@/i18n/shown-error';
+import { t } from '@lingui/core/macro';
 import { addRecipientToSealed } from '@/app/data/letters-service';
 
 export interface BuiltRecipient { email: string; name: string; profileId?: string }
@@ -18,13 +20,13 @@ export async function sendAddRecipients(
   const sendResults = await Promise.all(
     rows.map(async (row, i): Promise<SendResult> => {
       const b = built[i];
-      if (!b) return { id: row.id, email: '', success: false, error: 'Failed to send' };
+      if (!b) return { id: row.id, email: '', success: false, error: t`Failed to send` };
       try {
         const added = await addRecipientToSealed(letterId, b.profileId ? null : b.email, b.name, b.profileId);
         notInChat.push(...added.skipped);
         return { id: row.id, email: b.email || b.name, success: true };
       } catch (err) {
-        return { id: row.id, email: b.email, success: false, error: err instanceof Error ? err.message : 'Failed to send' };
+        return { id: row.id, email: b.email, success: false, error: shownError(err, t`Failed to send`) };
       }
     }),
   );

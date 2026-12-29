@@ -5,6 +5,7 @@
  * which never ends or withdraws anything; in every other state × closes it. No Back: the Chat button leads to the chat.
  * Round 7, D99: `action` stands next to the name ("Remind roles" while the round runs).
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { ReactNode } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -24,6 +25,7 @@ export function ListeningPanelHeader({ onClose, closeLabel, onHide, hideAway, ti
   title?: string;
   action?: ReactNode;
 }) {
+  useLanguage();
   // 41 px held sideways, and on a phone 600 px high or less (round 9, D115): the border takes 1 px, so a 40 px button (Remind
   // roles) fits without standing off the screen's top.
   return (

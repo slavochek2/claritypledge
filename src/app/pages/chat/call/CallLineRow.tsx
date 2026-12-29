@@ -6,8 +6,10 @@
  * It is its own row, not a MessageRow: a call line has no avatar, toolbar, menu, swipe or reactions.
  */
 import { useState, type ReactNode } from 'react';
+import { useLanguage } from '@/i18n/use-language';
 import { Phone, Video } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { isDeletedUserName } from '@/app/data/chat-snapshot';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { ConfirmDialog } from '@/app/components/shared/confirm-dialog';
 import { isIOSDevice } from '@/lib/device/is-ios';
@@ -41,6 +43,7 @@ const firstWord = (name: string) => name.trim().split(/\s+/)[0];
 function CallBackButton({ text, video, name = CALL_LINE_COPY.someone, className, onCall, children }: {
   text: string; video: boolean; name?: string; className: string; onCall: () => void; children: ReactNode;
 }) {
+  useLanguage();
   const [asking, setAsking] = useState(false);
   return (
     <>
@@ -57,7 +60,7 @@ function CallBackButton({ text, video, name = CALL_LINE_COPY.someone, className,
         open={asking}
         onOpenChange={setAsking}
         // A deleted account's placeholder stays whole: its "first name" would be "Deleted".
-        title={CALL_LINE_COPY.confirmTitle(name === 'Deleted user' ? name : firstWord(name), video)}
+        title={CALL_LINE_COPY.confirmTitle(isDeletedUserName(name) ? name : firstWord(name), video)}
         confirmLabel={CALL_LINE_COPY.confirmCall}
         cancelLabel={CALL_LINE_COPY.confirmCancel}
         variant="default"
@@ -71,6 +74,7 @@ function CallBackButton({ text, video, name = CALL_LINE_COPY.someone, className,
 }
 
 export function CallLineRow({ id, conversationId, body, authorId, authorName, createdAt, viewerId, direct, nameOf = () => null, chatName, endedCalls }: Props) {
+  useLanguage();
   const ctx = useRoomCall();
   const line = parseCallLine(body);
   const viewerIsAuthor = !!authorId && authorId === viewerId;

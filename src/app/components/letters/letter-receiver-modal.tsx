@@ -18,8 +18,13 @@
  * batches addRecipientToSealed calls with per-row partial-failure handling.
  */
 
+import { isStandIn } from '@/i18n/no-name';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { Mail, Link2, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { LetterModeSelector } from './letter-mode-selector';
 import {
   Dialog,
   DialogContent,
@@ -42,7 +47,7 @@ import type { LetterMode } from '@/app/types';
 
 function isExistingUserWithName(party: { name: string }): boolean {
   const name = party.name?.trim();
-  return !!name && name !== 'Unknown';
+  return !!name && !isStandIn(name, 'Unknown');
 }
 
 export interface ReceiverSetupResult {
@@ -105,6 +110,7 @@ function RecipientRow({
   showValidationErrors,
   autoFocus,
 }: RecipientRowProps) {
+  useLanguage();
   const debounceRef = useUnmountClearedTimer();
   // P878: the picker owns its input — focus the row's input through the wrapper.
   const pickerWrapRef = useRef<HTMLDivElement>(null);
@@ -132,7 +138,7 @@ function RecipientRow({
       // Self-send check (immediate, before lookup)
       if (currentUserEmail && trimmed.toLowerCase() === currentUserEmail.toLowerCase()) {
         onUpdate(recipient.id, {
-          emailError: "You can't send a letter to yourself",
+          emailError: t`You can't send a letter to yourself`,
           isLookingUp: false,
         });
         return;
@@ -145,7 +151,7 @@ function RecipientRow({
       );
       if (isDuplicate) {
         onUpdate(recipient.id, {
-          emailError: 'Already added',
+          emailError: t`Already added`,
           isLookingUp: false,
         });
         return;
@@ -214,20 +220,20 @@ function RecipientRow({
   if (recipient.emailError) {
     hintText = { text: recipient.emailError, className: 'text-sm text-red-500' };
   } else if (recipient.isNameLocked) {
-    hintText = { text: 'Using their registered name', className: 'text-xs text-muted-foreground' };
+    hintText = { text: t`Using their registered name`, className: 'text-xs text-muted-foreground' };
   } else if (recipient.lookupResult === 'not-found') {
-    hintText = { text: "No account \u2014 they\u2019ll be invited to join", className: 'text-xs text-muted-foreground' };
+    hintText = { text: t`No account — they’ll be invited to join`, className: 'text-xs text-muted-foreground' };
   } else if (emailEmpty) {
-    hintText = { text: 'Email is required', className: 'text-sm text-red-500' };
+    hintText = { text: t`Email is required`, className: 'text-sm text-red-500' };
   } else if (emailInvalid) {
-    hintText = { text: 'Invalid email format', className: 'text-sm text-red-500' };
+    hintText = { text: t`Invalid email format`, className: 'text-sm text-red-500' };
   }
 
   return (
     <div
       className="relative rounded-lg border border-border p-3 space-y-2 sm:space-y-0 sm:grid sm:grid-cols-2 sm:gap-3 sm:items-start"
       role="group"
-      aria-label={`Recipient ${index + 1}`}
+      aria-label={t`Recipient ${index + 1}`}
     >
       {/* Remove button — top-right, hidden if isOnly */}
       {!isOnly && (
@@ -235,7 +241,7 @@ function RecipientRow({
           variant="ghost"
           size="icon"
           className="absolute -top-2 -right-2 min-w-11 min-h-11 z-10"
-          aria-label={`Remove recipient ${index + 1}`}
+          aria-label={t`Remove recipient ${index + 1}`}
           onClick={() => onRemove(recipient.id)}
           type="button"
         >
@@ -250,8 +256,8 @@ function RecipientRow({
           onValueChange={handleEmailChange}
           selected={recipient.selected}
           onSelect={handlePickerSelect}
-          placeholder="Name or email address"
-          ariaLabel={`Name or email for recipient ${index + 1}`}
+          placeholder={t`Name or email address`}
+          ariaLabel={t`Name or email for recipient ${index + 1}`}
           hasError={hasEmailError}
           isBusy={recipient.isLookingUp}
         />
@@ -266,15 +272,15 @@ function RecipientRow({
       <div className="space-y-1">
         <Input
           type="text"
-          placeholder="Full name"
+          placeholder={t`Full name`}
           value={recipient.name}
           onChange={(e) => onUpdate(recipient.id, { name: e.target.value })}
           readOnly={recipient.isNameLocked}
           className={`${recipient.isNameLocked ? 'bg-muted text-muted-foreground' : ''} ${nameEmpty ? 'border-red-500' : ''}`}
-          aria-label={`Full name for recipient ${index + 1}`}
+          aria-label={t`Full name for recipient ${index + 1}`}
         />
         {nameEmpty && (
-          <p className="text-sm text-red-500" role="alert">Name is required</p>
+          <p className="text-sm text-red-500" role="alert"><Trans>Name is required</Trans></p>
         )}
       </div>
     </div>
@@ -312,6 +318,7 @@ interface AddRecipientModalProps {
 type LetterReceiverModalProps = ComposeModalProps | AddRecipientModalProps;
 
 export function LetterReceiverModal(props: LetterReceiverModalProps) {
+  useLanguage();
   const { open, onOpenChange } = props;
   const isAddRecipientMode = props.mode === 'add-recipient';
   const isPrivateDoc = !isAddRecipientMode && props.isPrivateDoc;
@@ -461,8 +468,9 @@ export function LetterReceiverModal(props: LetterReceiverModalProps) {
       if (failed.length === 0) {
         // All succeeded
         const count = succeeded.length;
+        const firstEmail = succeeded[0]?.email;
         toast.success(
-          withNotInChat(count === 1 ? `Invitation sent to ${succeeded[0]?.email}` : `Invitations sent to ${count} people`, notInChat)
+          withNotInChat(count === 1 && firstEmail !== undefined ? t`Invitation sent to ${firstEmail}` : t`Invitations sent to ${count} people`, notInChat)
         );
         resetForm();
         onOpenChange(false);
@@ -474,10 +482,10 @@ export function LetterReceiverModal(props: LetterReceiverModalProps) {
           prev.map((r) => {
             if (!failedIds.has(r.id)) return r;
             const result = failed.find((f) => f.id === r.id);
-            return { ...r, emailError: result?.error ?? 'Failed to send' };
+            return { ...r, emailError: result?.error ?? t`Failed to send` };
           })
         );
-        toast.error('No invitations sent');
+        toast.error(t`No invitations sent`);
       } else {
         // Partial success — remove succeeded rows, mark failed rows
         const succeededIds = new Set(succeeded.map((s) => s.id));
@@ -488,11 +496,11 @@ export function LetterReceiverModal(props: LetterReceiverModalProps) {
             .map((r) => {
               if (!failedIds.has(r.id)) return r;
               const result = failed.find((f) => f.id === r.id);
-              return { ...r, emailError: result?.error ?? 'Failed to send' };
+              return { ...r, emailError: result?.error ?? t`Failed to send` };
             })
         );
         toast.warning(
-          withNotInChat(`Sent ${succeeded.length} of ${filledRows.length} invitations. Fix the rows marked in red and try again.`, notInChat)
+          withNotInChat(t`Sent ${succeeded.length} of ${filledRows.length} invitations. Fix the rows marked in red and try again.`, notInChat)
         );
       }
       return;
@@ -516,12 +524,12 @@ export function LetterReceiverModal(props: LetterReceiverModalProps) {
 
   const filledEmailCount = recipients.filter((r) => r.selected !== null || r.email.trim()).length;
   const submitLabel = !isAddRecipientMode
-    ? 'Continue'
+    ? t`Continue`
     : submitting
-      ? 'Sending\u2026'
+      ? t`Sending…`
       : filledEmailCount >= 2
-        ? `Send ${filledEmailCount} Invitations`
-        : 'Send Invitation';
+        ? t`Send ${filledEmailCount} Invitations`
+        : t`Send Invitation`;
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -531,47 +539,13 @@ export function LetterReceiverModal(props: LetterReceiverModalProps) {
         onInteractOutside={(e) => e.preventDefault()}
       >
         <DialogHeader>
-          <DialogTitle>{isAddRecipientMode ? 'Add recipient(s)' : 'Who is your letter for?'}</DialogTitle>
+          <DialogTitle>{isAddRecipientMode ? 'Add recipient(s)' : t`Who is your letter for?`}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 pt-2">
           {/* Mode selector — only in compose mode for PUBLIC docs */}
           {!isAddRecipientMode && !isPrivateDoc && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {/* 1-to-1 card */}
-              <button
-                type="button"
-                onClick={() => setSelectedMode('one-to-one')}
-                className={`text-left p-5 rounded-xl border-2 transition-all ${
-                  selectedMode === 'one-to-one'
-                    ? 'border-blue-500 bg-blue-50/50 ring-1 ring-blue-200'
-                    : 'border-border hover:border-gray-300 bg-white'
-                }`}
-              >
-                <Mail className={`h-8 w-8 mb-3 ${selectedMode === 'one-to-one' ? 'text-blue-500' : 'text-gray-400'}`} />
-                <div className="font-medium text-foreground">Specific people</div>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Send by email with a personal invitation link.
-                </p>
-              </button>
-
-              {/* 1-to-many card */}
-              <button
-                type="button"
-                onClick={() => setSelectedMode('one-to-many')}
-                className={`text-left p-5 rounded-xl border-2 transition-all ${
-                  selectedMode === 'one-to-many'
-                    ? 'border-blue-500 bg-blue-50/50 ring-1 ring-blue-200'
-                    : 'border-border hover:border-gray-300 bg-white'
-                }`}
-              >
-                <Link2 className={`h-8 w-8 mb-3 ${selectedMode === 'one-to-many' ? 'text-blue-500' : 'text-gray-400'}`} />
-                <div className="font-medium text-foreground">Anyone with a link</div>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Share a link &mdash; anyone can read and respond.
-                </p>
-              </button>
-            </div>
+            <LetterModeSelector selectedMode={selectedMode} onSelect={setSelectedMode} />
           )}
 
           {/* ── RecipientRow form (add-recipient, private doc compose, public one-to-one) ── */}
@@ -600,7 +574,7 @@ export function LetterReceiverModal(props: LetterReceiverModalProps) {
                   onClick={handleAddRecipient}
                   type="button"
                 >
-                  + Add another person
+                  <Trans>+ Add another person</Trans>
                 </Button>
               )}
             </>
@@ -610,7 +584,7 @@ export function LetterReceiverModal(props: LetterReceiverModalProps) {
           {!isAddRecipientMode && !isPrivateDoc && selectedMode === 'one-to-many' && (
             <div className="p-4 bg-blue-50 rounded-lg border border-blue-100">
               <p className="text-sm text-blue-800">
-                You&apos;ll get a shareable link after sealing.
+                <Trans>You&apos;ll get a shareable link after sealing.</Trans>
               </p>
             </div>
           )}
@@ -633,7 +607,7 @@ export function LetterReceiverModal(props: LetterReceiverModalProps) {
           {/* Footer hint — add-recipient mode and private doc compose */}
           {(isAddRecipientMode || isPrivateDoc) && (
             <p className="text-xs text-muted-foreground text-center">
-              Each person receives their own personal invitation.
+              <Trans>Each person receives their own personal invitation.</Trans>
             </p>
           )}
         </div>

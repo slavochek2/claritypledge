@@ -9,6 +9,7 @@
  *  - buttons are the canvas page's one secondary pill (never filled: the send slot is the only main action here), the × is ghost, 44px.
  * `focused` and `dismissed` offers draw nothing.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { X } from 'lucide-react';
 import { CANVAS_CANCEL_TEXT, CANVAS_SECONDARY_PILL } from '@/app/components/canvas/canvas-pill-styles';
 import type { CanvasOffer, CanvasOffersRead } from '@/app/data/canvas-draft-offers';
@@ -44,6 +45,7 @@ function Status({ children }: { children: string }) {
 }
 
 function Controls(p: CanvasOfferRowsProps & { offer: CanvasOffer }) {
+  useLanguage();
   const { offer, read, status, pending } = p;
   // D15: while an action is out, EVERY row's controls give way to a status (its own words on the row it is about), so no button can fire a second time and none is disabled.
   if (pending?.id === offer.id && pending.action === 'switch') return <Status>{OFFER_SWITCHING_LABEL}</Status>;
@@ -65,6 +67,7 @@ function Controls(p: CanvasOfferRowsProps & { offer: CanvasOffer }) {
 
 /** Nothing at all when there is nothing to say: no rows and no failed read. */
 export function CanvasOfferRows(p: CanvasOfferRowsProps) {
+  useLanguage();
   const offers = liveOffers(p.read);
   if (!offers.length && !p.failed) return null;
   return (

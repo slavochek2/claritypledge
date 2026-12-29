@@ -6,6 +6,8 @@
  * Every parser here is defensive: the columns are jsonb written by a skill, so a malformed
  * value must make its section hide, never throw inside EventDetail.
  */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import type { Event } from '@/app/types';
 
 /** The series key the hike layout is selected by. Never the title prefix (Resolved Decision 1). */
@@ -15,27 +17,27 @@ export const SOCIAL_HIKE_SERIES = 'social-hike';
  * Section labels in one place.
  * [FOUNDER DECISION pending: section labels] — defaults until decided.
  */
-export const HIKE_LABELS = {
-  photos: 'Photos from past hikes',
-  reviews: 'What hikers say',
-  reviewsPrevious: 'Previous reviews',
-  reviewsNext: 'More reviews',
-  route: 'Route',
-  openMap: 'Open map',
-  organizedBy: 'Organized by',
-  osmAttribution: '© OpenStreetMap contributors',
-  mapStart: 'Start',
-  mapMeet: 'Cafe',
+export const HIKE_LABELS = copyOf(() => ({
+  photos: t`Photos from past hikes`,
+  reviews: t`What hikers say`,
+  reviewsPrevious: t`Previous reviews`,
+  reviewsNext: t`More reviews`,
+  route: t`Route`,
+  openMap: t`Open map`,
+  organizedBy: t`Organized by`,
+  osmAttribution: t`© OpenStreetMap contributors`,
+  mapStart: t`Start`,
+  mapMeet: t`Cafe`,
   stats: {
-    distance: 'Distance',
-    elevation: 'Climb',
-    routeType: 'Route',
-    walkTime: 'Walking',
-    difficulty: 'Level',
+    distance: t`Distance`,
+    elevation: t`Climb`,
+    routeType: t`Route`,
+    walkTime: t`Walking`,
+    difficulty: t`Level`,
     /** P1740: joins a short/long distance pair, "9 or 14 km". */
     or: 'or',
   },
-} as const;
+} as const));
 
 export function isHikeLayout(event: Pick<Event, 'seriesSlug'> | null | undefined): boolean {
   return event?.seriesSlug === SOCIAL_HIKE_SERIES;

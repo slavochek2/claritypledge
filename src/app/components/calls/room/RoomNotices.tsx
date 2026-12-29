@@ -6,6 +6,7 @@
  * picture, tray or panel moves for them. Two others' round is not here: it has the line under the top bar (RoundLine.tsx,
  * D99).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { cn } from '@/lib/utils';
 import { useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
 import type { UseCall } from '@/lib/calls/use-call';
@@ -44,6 +45,7 @@ export function RoomNotices({ step, game, userId, knock, isDesktop, panelOpen, c
   onChat: () => void;
   onThread: (rootId: string) => void;
 }) {
+  useLanguage();
   const breakouts = useRoomCall()?.breakouts;
   useReminderNotice(game, userId);
   useNotNowNotice(game.listening.rounds, userId, game.authorNames);

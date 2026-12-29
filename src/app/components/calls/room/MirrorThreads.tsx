@@ -4,6 +4,7 @@
  * the older ones folded under one line, "Earlier (n)". Nothing is written here (D31, D71: a message belongs to one Clarify);
  * pressing one, or Reply, opens it in this tab. `intro` explains Clarify while this call has none.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -78,6 +79,7 @@ function useClarifyList(conv: ConversationApi, since: string, earlierOpen: boole
 }
 
 function EarlierLine({ count, open, onToggle }: { count: number | null; open: boolean; onToggle: () => void }) {
+  useLanguage();
   return (
     <button type="button" data-testid="mirror-earlier" aria-expanded={open} onClick={onToggle} className="flex min-h-10 shrink-0 items-center gap-1 border-b px-4 text-left text-sm font-medium text-blue-700 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
       {LISTENING_GAME_UI.earlierClarifies(count)}<ChevronDown className={cn('h-4 w-4', open && 'rotate-180')} aria-hidden="true" />
@@ -97,6 +99,7 @@ export function MirrorThreads({ summary, mirror, visible, intro, above, top }: {
   /** D129: the first thing in the list, scrolling with it. */
   top: ReactNode;
 }) {
+  useLanguage();
   const { userId, authors } = useChat();
   const { conversationId } = summary;
   const { since, earlierOpen, setEarlierOpen, open: onOpen } = mirror;

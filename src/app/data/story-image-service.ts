@@ -6,6 +6,7 @@
  * Uses the Supabase edge function `generate-story-image-url` for signed URLs.
  */
 
+import { t } from '@lingui/core/macro';
 import { processImageForUpload } from '@/lib/image-upload';
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -57,7 +58,7 @@ export async function uploadStoryImage(
     });
 
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Unknown error' }));
+      const error = await response.json().catch(() => ({ error: t`Unknown error` }));
       throw new Error(`Failed to get signed upload URL: ${error.error || response.statusText}`);
     }
 

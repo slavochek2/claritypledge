@@ -3,6 +3,7 @@
  * @description P1652: one message row's reactions. `enabled` is decided by the row from the message's ACTUAL chat (never the mirror, never a
  * private mirror row, never a deleted or unsent message); the server refuses the same cases. Nothing is read or watched while it is false.
  */
+import { t } from '@lingui/core/macro';
 import { useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import type { ChatReaction } from '@/app/data/chat-reactions-service';
@@ -43,7 +44,7 @@ export function useMessageReactions(messageId: string | undefined, enabled: bool
     (emoji: string) => {
       if (!live || !messageId) return;
       const on = !reactions.some((r) => r.profileId === viewerId && r.emoji === emoji);
-      setReaction(messageId, emoji, on, viewerId).catch(() => toast.error('Could not update your reaction. Try again.'));
+      setReaction(messageId, emoji, on, viewerId).catch(() => toast.error(t`Could not update your reaction. Try again.`));
     },
     [live, messageId, reactions, viewerId],
   );

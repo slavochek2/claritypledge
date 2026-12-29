@@ -3,6 +3,7 @@
  * @description P1862: whose connection is weak. `ConnectionBars` is three small bars for one person, from the call engine's
  * own rating; `WeakConnectionNotice` is the one line that says it in words once it has lasted.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import type { CallTile } from '@/lib/calls/use-call';
@@ -15,6 +16,7 @@ const HEIGHTS = ['h-1', 'h-2', 'h-3'];
 
 /** Draws nothing until the engine has rated the connection (`onlyWhenWeak`: nor while it is not weak). */
 export function ConnectionBars({ quality, className, onlyWhenWeak = false }: { quality: CallTile['quality']; className?: string; onlyWhenWeak?: boolean }) {
+  useLanguage();
   if (!quality || quality === 'unknown') return null;
   const weak = isWeak(quality);
   // D87: on a phone during a round the bars say something only when the connection is weak.
@@ -58,6 +60,7 @@ function useWeakPerson(tiles: CallTile[]): CallTile | null {
 
 /** Not while the call reconnects: the screen already says that. */
 export function WeakConnectionNotice({ tiles, connected }: { tiles: CallTile[]; connected: boolean }) {
+  useLanguage();
   const weak = useWeakPerson(tiles);
   const person = connected ? weak : null;
   useBringsControlsBack(person ? [person.identity] : []);

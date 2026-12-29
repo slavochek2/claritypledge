@@ -3,6 +3,10 @@
  * @description Protected settings page where authenticated users can edit their profile.
  * Redirects unauthenticated users to /sign-pledge.
  */
+import { LanguageRow } from "@/i18n/language-select";
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { AppVersionLine } from "@/app/components/settings/app-version-line";
@@ -24,10 +28,10 @@ import { ProfilePhotoField } from "@/app/components/profile/profile-photo-field"
 function NoPledgeNote() {
   return (
     <div className="mt-12 pt-8 border-t border-border text-sm">
-      <h2 className="font-medium mb-3 text-muted-foreground">Pledge</h2>
-      <span className="text-muted-foreground">You don&apos;t have an active pledge. </span>
+      <h2 className="font-medium mb-3 text-muted-foreground"><Trans>Pledge</Trans></h2>
+      <span className="text-muted-foreground"><Trans>You don&apos;t have an active pledge.</Trans> </span>
       <Link to="/sign-pledge" className="text-primary hover:underline">
-        Take the Clarity Pledge
+        <Trans>Take the Clarity Pledge</Trans>
       </Link>
     </div>
   );
@@ -35,6 +39,7 @@ function NoPledgeNote() {
 
 /** P524 withdraw, shown in the Danger zone beside deletion (P1815 UAT). */
 function WithdrawPledge({ slug, refreshProfile }: { slug: string; refreshProfile: () => Promise<void> }) {
+  useLanguage();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const withdraw = async () => {
@@ -44,16 +49,16 @@ function WithdrawPledge({ slug, refreshProfile }: { slug: string; refreshProfile
       // set_my_pledge(false) (a false transition always succeeds for the owner).
       const { error } = await setMyPledge(false);
       if (error) {
-        toast.error("Failed to withdraw pledge. Please try again.");
+        toast.error(t`Failed to withdraw pledge. Please try again.`);
         return;
       }
       analytics.track("pledge_withdrawn", { profile_slug: slug });
-      toast.success("Pledge withdrawn.");
+      toast.success(t`Pledge withdrawn.`);
       setConfirming(false);
       // The withdrawal already landed: a failed refresh only delays the page catching up.
       await refreshProfile().catch(() => {});
     } catch {
-      toast.error("Failed to withdraw pledge. Please try again.");
+      toast.error(t`Failed to withdraw pledge. Please try again.`);
     } finally {
       setBusy(false);
     }
@@ -64,26 +69,26 @@ function WithdrawPledge({ slug, refreshProfile }: { slug: string; refreshProfile
         onClick={() => setConfirming(true)}
         className="min-h-10 flex w-fit items-center gap-2 text-sm text-red-600 hover:text-red-700 transition-colors"
       >
-        Withdraw my pledge
+        <Trans>Withdraw my pledge</Trans>
       </button>
     );
   }
   return (
     <div className="mb-4 rounded-lg border border-border p-4 space-y-3">
       <p className="text-sm">
-        Your pledge will be removed and you won&apos;t appear on the pledgers page.
-        Your account and all your content stay. You can re-take the pledge anytime.
+        <Trans>Your pledge will be removed and you won&apos;t appear on the pledgers page.
+        Your account and all your content stay. You can re-take the pledge anytime.</Trans>
       </p>
       <div className="flex gap-3">
         <Button variant="destructive" size="sm" className="min-h-10" disabled={busy} onClick={withdraw}>
           {busy ? (
-            <><Loader2Icon className="w-3 h-3 animate-spin" /> Withdrawing...</>
+            <><Loader2Icon className="w-3 h-3 animate-spin" /> <Trans>Withdrawing...</Trans></>
           ) : (
-            <><ShieldOffIcon className="w-3 h-3" /> Withdraw pledge</>
+            <><ShieldOffIcon className="w-3 h-3" /> <Trans>Withdraw pledge</Trans></>
           )}
         </Button>
         <Button variant="ghost" size="sm" className="min-h-10" onClick={() => setConfirming(false)} disabled={busy}>
-          Cancel
+          <Trans>Cancel</Trans>
         </Button>
       </div>
     </div>
@@ -127,15 +132,26 @@ function OwnSections({ user }: { user: { id: string } | null }) {
 }
 
 function DangerZoneHeading() {
+  useLanguage();
   return (
     <>
-      <h2 className="text-sm font-semibold mb-1 text-destructive">Danger zone</h2>
-      <p className="text-xs text-muted-foreground mb-3">Deleting your account can&apos;t be undone.</p>
+      <h2 className="text-sm font-semibold mb-1 text-destructive"><Trans>Danger zone</Trans></h2>
+      <p className="text-xs text-muted-foreground mb-3"><Trans>Deleting your account can&apos;t be undone.</Trans></p>
+    </>
+  );
+}
+
+function PledgeAndLanguage({ hasPledged }: { hasPledged: boolean }) {
+  return (
+    <>
+      {!hasPledged && <NoPledgeNote />}
+      <LanguageRow place="settings" className="mt-12 border-t border-border pt-6" />
     </>
   );
 }
 
 export function SettingsPage() {
+  useLanguage();
   const navigate = useNavigate();
   const { user, session, isLoading: authLoading, refreshProfile, signOut } = useAuth();
 
@@ -207,12 +223,12 @@ export function SettingsPage() {
     const newErrors: { name?: string; linkedinUrl?: string } = {};
 
     if (!name.trim()) {
-      newErrors.name = "Name is required";
+      newErrors.name = t`Name is required`;
     } else {
       // Validate full name format (first and last, each 2+ chars) - consistent with pledge form
       const nameParts = name.trim().split(/\s+/);
       if (nameParts.length < 2 || nameParts.some(part => part.length < 2)) {
-        newErrors.name = "Please enter your full name (first and last, each at least 2 characters)";
+        newErrors.name = t`Please enter your full name (first and last, each at least 2 characters)`;
       }
     }
 
@@ -229,11 +245,11 @@ export function SettingsPage() {
 
         if (!isValidLinkedIn) {
           newErrors.linkedinUrl =
-            "Please enter a valid LinkedIn URL (e.g., https://linkedin.com/in/yourprofile)";
+            t`Please enter a valid LinkedIn URL (e.g., https://linkedin.com/in/yourprofile)`;
         }
       } catch {
         newErrors.linkedinUrl =
-          "Please enter a valid LinkedIn URL (e.g., https://linkedin.com/in/yourprofile)";
+          t`Please enter a valid LinkedIn URL (e.g., https://linkedin.com/in/yourprofile)`;
       }
     }
 
@@ -260,7 +276,7 @@ export function SettingsPage() {
       analytics.track('profile_update_error', {
         profile_slug: user?.slug,
       });
-      toast.error("Failed to save changes. Please try again.");
+      toast.error(t`Failed to save changes. Please try again.`);
       setIsSaving(false);
       return;
     }
@@ -277,7 +293,7 @@ export function SettingsPage() {
         reason.trim() !== (user?.reason || '') && 'reason',
       ].filter(Boolean),
     });
-    toast.success("Profile updated successfully!");
+    toast.success(t`Profile updated successfully!`);
     setHasChanges(false);
     setIsSaving(false);
   };
@@ -288,7 +304,7 @@ export function SettingsPage() {
   const handleDeleteAccount = async () => {
     if (!user) return;
     if (deleteConfirmName.trim() !== user.name.trim()) {
-      setDeleteError("Type your name exactly as shown to confirm.");
+      setDeleteError(t`Type your name exactly as shown to confirm.`);
       return;
     }
     setDeleteError(null);
@@ -297,7 +313,7 @@ export function SettingsPage() {
     const { error } = await eraseMyAccount();
     if (error) {
       // The RPC is one transaction: an error means nothing was erased.
-      toast.error("Couldn't delete your account — nothing was changed. Please try again.");
+      toast.error(t`Couldn't delete your account — nothing was changed. Please try again.`);
       setIsDeleting(false);
       return;
     }
@@ -306,7 +322,7 @@ export function SettingsPage() {
     await recordingSegmentStore().removeUser(user.id).catch(() => 0);
     analytics.track('account_deleted');
     await signOut({ scope: 'local' });
-    toast.success("Your account has been deleted.");
+    toast.success(t`Your account has been deleted.`);
     navigate("/");
   };
 
@@ -321,7 +337,7 @@ export function SettingsPage() {
   return (
     <PageFrame size="reading">
       {/* P1512: Settings is a menu destination with the shell beside it, so no Back above the title. */}
-      <PageHeader title="Settings" description="Update your public profile information" />
+      <PageHeader title={t`Settings`} description={t`Update your public profile information`} />
 
       {/* Form */}
       <form onSubmit={handleSubmit} className="space-y-6">
@@ -349,7 +365,7 @@ export function SettingsPage() {
             htmlFor="name"
             className="block text-sm font-medium mb-2"
           >
-            Name <span className="text-red-500">*</span>
+            <Trans>Name</Trans> <span className="text-red-500">*</span>
           </label>
           <input
             id="name"
@@ -361,7 +377,7 @@ export function SettingsPage() {
             className={`w-full px-4 py-3 rounded-lg border bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               errors.name ? "border-red-500" : "border-input"
             }`}
-            placeholder="Your full name"
+            placeholder={t`Your full name`}
           />
           {errors.name && (
             <p id="name-error" className="text-sm text-red-500 mt-1" role="alert">{errors.name}</p>
@@ -374,7 +390,7 @@ export function SettingsPage() {
             htmlFor="role"
             className="block text-sm font-medium mb-2"
           >
-            Role / Position
+            <Trans>Role / Position</Trans>
           </label>
           <input
             id="role"
@@ -382,14 +398,14 @@ export function SettingsPage() {
             value={role}
             onChange={(e) => setRole(e.target.value)}
             className="w-full px-4 py-3 rounded-lg border border-input bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            placeholder="e.g., Product Manager at Acme Inc"
+            placeholder={t`e.g., Product Manager at Acme Inc`}
           />
         </div>
 
         {/* Bio */}
         <div>
           <label htmlFor="bio" className="block text-sm font-medium mb-2">
-            Bio
+            <Trans>Bio</Trans>
           </label>
           <textarea
             id="bio"
@@ -398,11 +414,11 @@ export function SettingsPage() {
             maxLength={160}
             rows={3}
             className="w-full px-4 py-3 rounded-lg border border-input bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-none text-base md:text-sm"
-            placeholder="A short description about you..."
+            placeholder={t`A short description about you...`}
             aria-describedby="bio-counter"
           />
           <div className="flex justify-between mt-1">
-            <span className="text-xs text-muted-foreground">Paste URLs or write <code className="text-xs bg-muted px-1 py-0.5 rounded">[click here](https://...)</code> for named links</span>
+            <span className="text-xs text-muted-foreground"><Trans>Paste URLs or write <code className="text-xs bg-muted px-1 py-0.5 rounded">[click here](https://...)</code> for named links</Trans></span>
             <span
               id="bio-counter"
               aria-live="polite"
@@ -419,7 +435,7 @@ export function SettingsPage() {
             htmlFor="linkedin"
             className="block text-sm font-medium mb-2"
           >
-            LinkedIn URL
+            <Trans>LinkedIn URL</Trans>
           </label>
           <input
             id="linkedin"
@@ -444,7 +460,7 @@ export function SettingsPage() {
             htmlFor="reason"
             className="block text-sm font-medium mb-2"
           >
-            What inspired me to take the pledge?
+            <Trans>What inspired me to take the pledge?</Trans>
           </label>
           <textarea
             id="reason"
@@ -456,7 +472,7 @@ export function SettingsPage() {
             maxLength={280}
             rows={4}
             className="w-full px-4 py-3 rounded-lg border border-input bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-none"
-            placeholder="Share why clear communication matters to you..."
+            placeholder={t`Share why clear communication matters to you...`}
           />
           <div className="flex justify-end mt-1">
             <span className={`text-sm ${reason.length >= 280 ? 'text-red-500' : 'text-muted-foreground'}`}>
@@ -474,24 +490,24 @@ export function SettingsPage() {
             {isSaving ? (
               <>
                 <Loader2Icon className="w-4 h-4 animate-spin" />
-                Saving...
+                <Trans>Saving...</Trans>
               </>
             ) : (
               <>
                 <CheckIcon className="w-4 h-4" />
-                Save Changes
+                <Trans>Save Changes</Trans>
               </>
             )}
           </Button>
           {!hasChanges && !isSaving && (
             <span className="ml-4 text-sm text-muted-foreground">
-              No changes to save
+              <Trans>No changes to save</Trans>
             </span>
           )}
         </div>
       </form>
 
-      {!user?.hasPledged && <NoPledgeNote />}
+      <PledgeAndLanguage hasPledged={!!user?.hasPledged} />
 
       {/* P1815 emails, then P1763 the reporter's own reports and decisions */}
       <OwnSections user={user} />
@@ -505,31 +521,31 @@ export function SettingsPage() {
             onClick={() => setShowDeleteConfirm(true)}
             className="min-h-10 flex w-fit items-center gap-2 text-sm text-red-600 hover:text-red-700 transition-colors"
           >
-            Delete my account
+            <Trans>Delete my account</Trans>
           </button>
         ) : (
           <div className="space-y-4">
-            <p className="text-sm font-medium">Delete your account?</p>
+            <p className="text-sm font-medium"><Trans>Delete your account?</Trans></p>
             <div className="text-sm text-muted-foreground space-y-2">
-              <p>This happens immediately and can&apos;t be undone.</p>
+              <p><Trans>This happens immediately and can&apos;t be undone.</Trans></p>
               <p>
-                <span className="font-medium text-foreground">Erased:</span> your profile, your
+                <Trans><span className="font-medium text-foreground">Erased:</span> your profile, your
                 stories and positions, endorsements you received, event registrations, letters
                 you sent, your call recordings, and your login. Your name is removed from sessions and agreements you
-                shared with others.
+                shared with others.</Trans>
               </p>
               <p>
-                <span className="font-medium text-foreground">Kept, without your name:</span> points
+                <Trans><span className="font-medium text-foreground">Kept, without your name:</span> points
                 you created and events you hosted stay for the people who use them, shown as
-                &ldquo;Deleted user&rdquo;.
+                &ldquo;Deleted user&rdquo;.</Trans>
               </p>
-              <p>You can sign up again later with the same email.</p>
+              <p><Trans>You can sign up again later with the same email.</Trans></p>
             </div>
 
             <div>
               <label htmlFor="delete-confirm-name" className="block text-sm font-medium mb-2">
-                Type your name to confirm:{" "}
-                <span className="font-normal text-muted-foreground">{user?.name}</span>
+                <Trans>Type your name to confirm:{" "}
+                <span className="font-normal text-muted-foreground">{user?.name}</span></Trans>
               </label>
               <input
                 id="delete-confirm-name"
@@ -562,9 +578,9 @@ export function SettingsPage() {
                 onClick={handleDeleteAccount}
               >
                 {isDeleting ? (
-                  <><Loader2Icon className="w-4 h-4 animate-spin" /> Deleting...</>
+                  <><Loader2Icon className="w-4 h-4 animate-spin" /> <Trans>Deleting...</Trans></>
                 ) : (
-                  <><Trash2Icon className="w-4 h-4" /> Delete my account</>
+                  <><Trash2Icon className="w-4 h-4" /> <Trans>Delete my account</Trans></>
                 )}
               </Button>
               <Button
@@ -577,7 +593,7 @@ export function SettingsPage() {
                 }}
                 disabled={isDeleting}
               >
-                Cancel
+                <Trans>Cancel</Trans>
               </Button>
             </div>
           </div>

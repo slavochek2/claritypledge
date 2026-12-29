@@ -7,6 +7,9 @@
  * A member is created only after the accept action here; the membership row IS the
  * acceptance record. About stays what About should be: a description of the org.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { SEO } from "@/app/components/seo";
 import { ClarityPageLoader } from "@/components/ui/clarity-loader";
@@ -43,6 +46,7 @@ function startTarget(allLearned: boolean, orgPath: string, carried: URLSearchPar
 }
 
 export function OrgJoinPage() {
+  useLanguage();
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -65,12 +69,12 @@ export function OrgJoinPage() {
   if (notFound || !org) {
     return (
       <div className="min-h-screen px-4 py-20 text-center">
-        <SEO title="Group not found" description="This Clarity Group does not exist." />
+        <SEO title={t`Group not found`} description={t`This Clarity Group does not exist.`} />
         {/* The join page hides the phone bottom bar, so even the dead end keeps a way out (the flow that sent
             the person here, else the groups list: there is no group page to go back to). */}
         <div className="text-left"><FocusHeader fallback={returnPath ?? "/groups"} /></div>
-        <h1 className="text-2xl font-bold">Group not found</h1>
-        <p className="mt-3 text-muted-foreground">Check the link and try again.</p>
+        <h1 className="text-2xl font-bold"><Trans>Group not found</Trans></h1>
+        <p className="mt-3 text-muted-foreground"><Trans>Check the link and try again.</Trans></p>
       </div>
     );
   }

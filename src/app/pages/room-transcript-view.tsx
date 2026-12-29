@@ -4,6 +4,9 @@
  * on the same row, the state note, and speaker blocks that look like the chat's: the person's mark (ring for a pledger) and a name
  * linking to their profile. A round session is headed block by block in time order. Split out of my-sessions-page.tsx (its size limit).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FocusHeader } from '@/app/components/layout/focus-header';
@@ -49,6 +52,7 @@ function useSpeakers(roomId: string, segments: SpeakerSegment[] | undefined): Ma
 
 /** The mark and the name of one speaker, the way a chat message shows its author. */
 function SpeakerHeader({ segment, person, time }: { segment: SpeakerSegment; person: SpeakerPerson | undefined; time: string }) {
+  useLanguage();
   if (!segment.memberId || !person) {
     return (
       <div className="flex items-baseline gap-2 mb-0.5">
@@ -62,7 +66,7 @@ function SpeakerHeader({ segment, person, time }: { segment: SpeakerSegment; per
   return (
     <div className="flex items-center gap-3 mb-1">
       {author?.slug ? (
-        <Link to={profilePath(author.slug)} aria-label={`Open ${author.name}'s profile`} className={`relative block shrink-0 rounded-full ${FOCUS_RING}`}>
+        <Link to={profilePath(author.slug)} aria-label={t`Open ${author.name}'s profile`} className={`relative block shrink-0 rounded-full ${FOCUS_RING}`}>
           <PersonMark person={author} size="md" />
         </Link>
       ) : (
@@ -77,6 +81,7 @@ function SpeakerHeader({ segment, person, time }: { segment: SpeakerSegment; per
 }
 
 export function RoomTranscriptView({ roomId, title, initialState, onBack }: { roomId: string; title: string; initialState: TranscriptionState; onBack: () => void }) {
+  useLanguage();
   const { transcript, loading, failed, retry } = useTranscript(roomId, fetchRoomTranscript);
   // P1604: while the clean text is being prepared the live text is still here; when it arrives the text is read again.
   const state = useRoomTranscriptionState(roomId, initialState, retry);
@@ -101,7 +106,7 @@ export function RoomTranscriptView({ roomId, title, initialState, onBack }: { ro
       ) : !hasText ? (
         <div className="text-center py-12" data-testid="room-transcript-empty">
           <TranscriptionStateNote state={state} />
-          <p className="text-sm text-muted-foreground">No speech detected in this recording.</p>
+          <p className="text-sm text-muted-foreground"><Trans>No speech detected in this recording.</Trans></p>
         </div>
       ) : (
         <div data-testid="room-transcript" data-source={transcript?.source}>
@@ -112,16 +117,16 @@ export function RoomTranscriptView({ roomId, title, initialState, onBack }: { ro
               return (
                 <div key={i}>
                   {heading && <h2 className="mb-2 mt-2 text-sm font-semibold text-muted-foreground">{heading}</h2>}
-                  <article aria-label={`${segment.speakerLabel} at ${formatTimestamp(segment.startMs)}`} className="text-sm">
+                  <article aria-label={t`${segment.speakerLabel} at ${formatTimestamp(segment.startMs)}`} className="text-sm">
                     <SpeakerHeader segment={segment} person={segment.memberId ? people.get(segment.memberId) : undefined} time={formatTimestamp(segment.startMs)} />
                     <p className="text-foreground/90 leading-relaxed">{segment.text}</p>
                     {/* Decision 5's label: a sentence several phones heard is kept, never deleted. */}
                     {segment.alsoHeardBy.length > 0 && (
-                      <p className="text-xs text-muted-foreground">also heard by {segment.alsoHeardBy.join(', ')}</p>
+                      <p className="text-xs text-muted-foreground"><Trans>also heard by {segment.alsoHeardBy.join(', ')}</Trans></p>
                     )}
                     {segment.fromIncompleteRecording && (
                       // [FOUNDER DECISION: copy — placeholder] Part 3: an incomplete archive is reported, never presented as whole.
-                      <p className="text-xs text-muted-foreground">Recording incomplete</p>
+                      <p className="text-xs text-muted-foreground"><Trans>Recording incomplete</Trans></p>
                     )}
                   </article>
                 </div>

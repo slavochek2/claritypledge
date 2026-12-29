@@ -6,11 +6,13 @@
  * reader's header read it and decide nothing of their own; src/tests/p1536-x4-header-model.test.ts holds the table. Where two rows fit, the more
  * specific wins: "At the cap, nothing to publish" overrides the no-points and no-difference rows, because Start over (in the composer) replaces Discard.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { isViewingDraft, type CanvasReady } from './canvas-page-data';
 import { REVISION_CAP_RUNS } from '@/app/pages/chat/canvas-thread-copy';
 
 /** The one label of the way back to the open draft: the header's item on a phone (X13) and the thread panel's line say it the same. */
-export const GO_TO_DRAFT_LABEL = 'Go to draft';
+export let GO_TO_DRAFT_LABEL = follow(() => t`Go to draft`, (words) => { GO_TO_DRAFT_LABEL = words; });
 
 /** The secondary items left of the spot: the one named secondary pill (clone, thread, go-to-draft, cancel: P1613, it read as plain text beside the grey status) or rule 5 red text (discard). */
 export type HeaderItem = 'clone' | 'thread' | 'go-to-draft' | 'cancel' | 'discard';

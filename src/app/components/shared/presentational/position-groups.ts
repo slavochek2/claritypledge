@@ -3,19 +3,21 @@
  * and CP's single PositionButton (a constants module of its own, so both component files only export
  * components — react-refresh).
  */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import type { PositionType, PositionButtonGroup } from '@/app/types';
 import { Check, X, HelpCircle } from 'lucide-react';
 
 // Position labels for display (full - used in dropdowns)
-export const POSITION_LABELS: Record<PositionType, string> = {
-  strongly_disagree: 'Strongly Disagree',
-  disagree: 'Disagree',
-  somewhat_disagree: 'Somewhat Disagree',
-  unsure: 'Unsure',
-  somewhat_agree: 'Somewhat Agree',
-  agree: 'Agree',
-  strongly_agree: 'Strongly Agree',
-};
+export const POSITION_LABELS: Record<PositionType, string> = copyOf(() => ({
+  strongly_disagree: t`Strongly Disagree`,
+  disagree: t`Disagree`,
+  somewhat_disagree: t`Somewhat Disagree`,
+  unsure: t`Unsure`,
+  somewhat_agree: t`Somewhat Agree`,
+  agree: t`Agree`,
+  strongly_agree: t`Strongly Agree`,
+}));
 
 
 // Button group configuration
@@ -28,9 +30,9 @@ export interface ButtonGroupConfig {
   inactiveClass: string;
 }
 
-export const BUTTON_GROUPS: Record<PositionButtonGroup, ButtonGroupConfig> = {
+export const BUTTON_GROUPS: Record<PositionButtonGroup, ButtonGroupConfig> = copyOf(() => ({
   disagree: {
-    label: 'Disagree',
+    label: t`Disagree`,
     icon: X,
     defaultPosition: 'disagree',
     positions: ['somewhat_disagree', 'disagree', 'strongly_disagree'],
@@ -38,7 +40,7 @@ export const BUTTON_GROUPS: Record<PositionButtonGroup, ButtonGroupConfig> = {
     inactiveClass: 'bg-white text-gray-700 hover:bg-gray-50',
   },
   unsure: {
-    label: 'Unsure',
+    label: t`Unsure`,
     icon: HelpCircle,
     defaultPosition: 'unsure',
     positions: ['unsure'],
@@ -46,12 +48,12 @@ export const BUTTON_GROUPS: Record<PositionButtonGroup, ButtonGroupConfig> = {
     inactiveClass: 'bg-white text-gray-700 hover:bg-gray-50',
   },
   agree: {
-    label: 'Agree',
+    label: t`Agree`,
     icon: Check,
     defaultPosition: 'agree',
     positions: ['somewhat_agree', 'agree', 'strongly_agree'],
     activeClass: 'bg-blue-600 text-white',
     inactiveClass: 'bg-white text-gray-700 hover:bg-gray-50',
   },
-};
+}));
 

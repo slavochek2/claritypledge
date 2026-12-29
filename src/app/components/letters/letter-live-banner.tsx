@@ -1,5 +1,6 @@
 'use client';
 
+import { Trans } from '@lingui/react/macro';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import type { OpenLiveInvite } from '@/app/hooks/useOpenLiveInvite';
 
@@ -25,7 +26,7 @@ export function LetterLiveBanner({ invite, onJoin, onLater }: LetterLiveBannerPr
             isPledger={invite.inviterIsPledger}
           />
           <span className="text-sm font-medium text-blue-900">
-            {invite.authorName} is inviting you to ClarityPledge
+            <Trans>{invite.authorName} is inviting you to ClarityPledge</Trans>
           </span>
         </div>
         <div className="flex items-center gap-3">
@@ -33,14 +34,14 @@ export function LetterLiveBanner({ invite, onJoin, onLater }: LetterLiveBannerPr
             onClick={onJoin}
             className="w-full sm:w-auto bg-blue-500 text-white text-sm font-medium rounded-md min-h-11 px-4 hover:bg-blue-700 transition-colors"
           >
-            Join
+            <Trans>Join</Trans>
           </button>
           {onLater && (
             <button
               onClick={onLater}
               className="text-sm text-blue-700 hover:text-blue-900 min-h-11 px-2 transition-colors"
             >
-              Later
+              <Trans>Later</Trans>
             </button>
           )}
         </div>

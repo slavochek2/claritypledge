@@ -10,12 +10,17 @@
  * - T15: Semantic button labels; PointRow (revealed=true) for point-revealed phases (P711)
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, HelpCircle } from 'lucide-react';
 import { LetterReadingBar } from '@/app/components/letters/letter-reading-bar';
 import type { LetterReportTarget } from '@/app/components/letters/letter-report-target';
 import { LetterPointCard } from '@/app/components/letters/letter-point-card';
+import { letterOf, translateRef } from '@/app/components/shared/translate-ref';
 import { LetterPrimaryCta } from '@/app/components/letters/letter-primary-cta';
+import { revealLabels } from '@/app/components/letters/letter-reveal-labels';
 import { LetterRevealCard } from '@/app/components/letters/letter-reveal-card';
 import { LetterRevealOrdinal } from '@/app/components/letters/letter-reveal-ordinal';
 import { LetterRevealNumeric } from '@/app/components/letters/letter-reveal-numeric';
@@ -33,7 +38,8 @@ import type { UseLetterReadingStateReturn, StoryPhase } from '@/app/hooks/useLet
 import { snapshotToStoryWithPoints } from '@/app/utils/letter-snapshot-mapper';
 import { getEffectiveLeadCount, isReverseStorySnapshot } from '@/app/utils/letter-reading-utils';
 import { FixedBottomBar } from '@/app/components/shared/fixed-bottom-bar';
-import { ZERO_COUNTS, explainWhyLabel, getPositionGroup } from '@/app/utils/position-helpers';
+import { ZERO_COUNTS, getPositionGroup } from '@/app/utils/position-helpers';
+import { inviteRevealBar } from '@/app/components/letters/invite-reveal-bar';
 import { useAuth } from '@/auth';
 import { analytics } from '@/lib/mixpanel';
 import type { LetterMode, LetterStorySnapshot, PositionType } from '@/app/types';
@@ -41,6 +47,7 @@ import { POSITION_VALUES } from '@/app/types';
 import { ExplainBackCapture, type ExplainBackSubmitPayload } from '@/app/components/letters/explain-back-capture';
 import { LetterPositionStoryDialog, type PositionStoryDialogState } from '@/app/components/letters/letter-position-story-dialog';
 import type { LetterPositionStory } from '@/app/data/letters-service';
+import { tapAgainHint } from '@/app/components/shared/intensity-hint';
 
 type RevealStageType = 'anti-point' | 'story' | 'point';
 
@@ -120,6 +127,8 @@ export interface LetterFlowContentProps {
   explainedBackMap?: Map<string, string>;
   /** P952 H2: called with (storyId, explainBackId) for optimistic update before auto-advance. */
   onExplainBackSaved?: (storyId: string, explainBackId: string) => void;
+  /** P1945 B1: the invitation that opened the letter, so "Translate" can read it for this reader. */
+  translateToken?: string;
 }
 
 /** P1336: what `renderStoryConfirm` is handed. */
@@ -192,7 +201,7 @@ function intensityTip(position: PositionType | null, isLearned: boolean): string
   if (isLearned) return null;
   const group = position ? getPositionGroup(position) : 'disagree';
   if (group === 'unsure') return null;
-  return `Tap again if you ${group} only Somewhat, or Strongly`;
+  return tapAgainHint(group);
 }
 
 export function LetterFlowContent({
@@ -220,7 +229,9 @@ export function LetterFlowContent({
   onPositionStorySaved,
   explainedBackMap,
   onExplainBackSaved,
+  translateToken,
 }: LetterFlowContentProps) {
+  useLanguage();
   const { state, currentPhase, submitPointPosition, submitStoryRating, advanceFromPointReveal,
     advanceFromStoryReveal, advanceFromRemainingPointReveal, isSubmitting } = readingState;
 
@@ -696,15 +707,14 @@ export function LetterFlowContent({
         // buffer. Replaces the static 280px pb that lived in letter-reading-page
         // (overpadded engage/reveal phases, double-padded story-rate).
         const wrapperStyle = drawerHeight > 0 ? { paddingBottom: drawerHeight + 8 } : undefined;
-        return (
-      <div className={wrapperClass} style={wrapperStyle}>
-
-        {/* ── PHASE: point-engage ─────────────────────────────────────────── */}
-        {currentPhase === 'point-engage' && currentPoint && (
+        const translateIn = letterOf(currentSnapshot, translateToken); // P1945 B1
+        // The same view for a lead point and for a remaining one.
+        const pointEngage = currentPoint && (
           <>
             <LetterPointCard
+              translateOf={translateRef('point', currentPoint.id, translateIn)}
               statement={currentPoint.statement}
-              framingQuestion="To what extent do you agree?"
+              framingQuestion={t`To what extent do you agree?`}
             >
               <PositionButtons
                 userPosition={selectedPosition}
@@ -733,7 +743,7 @@ export function LetterFlowContent({
                   onClick={handleIntensityReplay}
                   disabled={selectedPosition === null}
                   className="min-w-10 min-h-10 flex items-center justify-center rounded-full text-blue-600 hover:text-blue-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-default"
-                  aria-label="Show the intensity tutorial again"
+                  aria-label={t`Show the intensity tutorial again`}
                 >
                   <HelpCircle className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -742,14 +752,19 @@ export function LetterFlowContent({
             </LetterPointCard>
             <FixedBottomBar ref={setDrawerRef}>
               <LetterPrimaryCta
-                label="Lock in your position"
+                label={t`Lock in your position`}
                 onClick={handleSubmitPosition}
                 disabled={!selectedPosition || isSubmitting}
                 icon="lock"
               />
             </FixedBottomBar>
           </>
-        )}
+        );
+        return (
+      <div className={wrapperClass} style={wrapperStyle}>
+
+        {/* ── PHASE: point-engage ─────────────────────────────────────────── */}
+        {currentPhase === 'point-engage' && pointEngage}
 
         {/* ── PHASE: point-revealed ───────────────────────────────────────── */}
         {currentPhase === 'point-revealed' && currentPoint && (
@@ -760,6 +775,7 @@ export function LetterFlowContent({
                 readerPosition={resolveRevealedUserPosition(currentPoint.id) as PositionType}
                 authorPosition={currentPoint.profileSubjectPosition as PositionType}
                 statement={currentPoint.statement}
+                translateOf={translateRef('point', currentPoint.id, translateIn)}
                 authorName={firstName}
                 authorPhotoUrl={senderProfileOwner.avatarUrl ?? undefined}
                 authorAvatarColor={senderProfileOwner.avatarColor}
@@ -770,7 +786,7 @@ export function LetterFlowContent({
               />
               ) : (
                 <p className="text-sm text-[#1A1A1A]/50 text-center py-4">
-                  Position data unavailable.
+                  <Trans>Position data unavailable.</Trans>
                 </p>
               )}
             </LetterRevealCard>
@@ -779,55 +795,30 @@ export function LetterFlowContent({
                 non-invite/non-receiver: single advance CTA. */}
             {(() => {
               // P927: CTA label for advancing past this point
-              const pointRevealedCta =
+              const pointRevealedStep =
                 visiblePoints.length === 1 && currentStory.rating !== null
-                  ? (isFinalStory ? 'Complete Letter' : 'Next chapter')
+                  ? (isFinalStory ? 'complete' : 'chapter')
                   : visiblePoints.length >= 2 && currentStory.currentPointIndex < effectiveLeadCount - 1
-                    ? 'Next point'
-                    : `Read ${firstName}'s story`;
+                    ? 'point'
+                    : 'story';
+              const { cta: pointRevealedCta, skip: pointSkipLabel } = revealLabels(pointRevealedStep, firstName);
 
               if (isAuthenticatedReceiver && responsesMode === 'invite' && currentPoint) {
                 const userPos = resolveRevealedUserPosition(currentPoint.id);
                 const existingStory = positionStoriesMap?.get(currentPoint.id);
-                if (existingStory) {
-                  // P964 D2: answered reveal — forward is primary; overwrite is secondary.
-                  // [FOUNDER DECISION: exact overwrite label — UAT]
-                  const overwriteLabel = existingStory.isOwn ? 'Overwrite my story' : `Overwrite story`;
-                  return (
-                    <FixedBottomBar ref={setDrawerRef}>
-                      <LetterPrimaryCta
-                        label={pointRevealedCta}
-                        onClick={() => {
-                          if (autoAdvanceTimerRef.current) { clearTimeout(autoAdvanceTimerRef.current); autoAdvanceTimerRef.current = null; }
-                          advanceFromPointReveal();
-                        }}
-                        icon="arrow"
-                      />
-                      <LetterPrimaryCta
-                        label={overwriteLabel}
-                        onClick={() => setPositionDialogState({ mode: 'edit', story: existingStory, pointId: currentPoint.id, position: userPos ?? undefined })}
-                        variant="outline"
-                      />
-                    </FixedBottomBar>
-                  );
-                }
-                const addLabel = userPos ? explainWhyLabel(userPos as PositionType) : 'Add a story';
-                const skipLabel = pointRevealedCta === 'Complete Letter'
-                  ? 'Complete Letter'
-                  : `Skip to ${pointRevealedCta.toLowerCase()}`;
-                return (
-                  <FixedBottomBar ref={setDrawerRef}>
-                    <LetterPrimaryCta label={addLabel} onClick={() => setPositionDialogState({ mode: 'add', pointId: currentPoint.id, position: userPos ?? undefined })} />
-                    <LetterPrimaryCta
-                      label={skipLabel}
-                      onClick={() => {
-                        if (autoAdvanceTimerRef.current) { clearTimeout(autoAdvanceTimerRef.current); autoAdvanceTimerRef.current = null; }
-                        advanceFromPointReveal();
-                      }}
-                      variant="secondary"
-                    />
-                  </FixedBottomBar>
-                );
+                return inviteRevealBar({
+                  barRef: setDrawerRef,
+                  existingStory,
+                  userPos,
+                  pointId: currentPoint.id,
+                  advanceLabel: pointRevealedCta,
+                  skipLabel: pointSkipLabel,
+                  onAdvance: () => {
+                    if (autoAdvanceTimerRef.current) { clearTimeout(autoAdvanceTimerRef.current); autoAdvanceTimerRef.current = null; }
+                    advanceFromPointReveal();
+                  },
+                  onOpenDialog: setPositionDialogState,
+                });
               }
 
               if (!showAdvanceButton) return null;
@@ -863,6 +854,7 @@ export function LetterFlowContent({
               // P1368: a letter shows one story at a time — play in place, never
               // navigate the reader out of the letter to the story page.
               videoMode="player"
+              translateIn={translateIn}
               showVideoDuration={showStoryVideoDuration}
               videoPlayCue={storyPlayCue}
             />
@@ -906,13 +898,13 @@ export function LetterFlowContent({
                     />
                   </div>
                 )}
-                <h2 className="sr-only">Rate this story</h2>
-                <p className="sr-only">Rate how well you understood this story.</p>
+                <h2 className="sr-only"><Trans>Rate this story</Trans></h2>
+                <p className="sr-only"><Trans>Rate how well you understood this story.</Trans></p>
                 <ComprehensionRatingCard
                   question={
                     isReverseStory
-                      ? 'How well do you believe this story represents your intended meaning?'
-                      : `How well do you believe you understand ${firstName}'s intended meaning behind their story?`
+                      ? t`How well do you believe this story represents your intended meaning?`
+                      : t`How well do you believe you understand ${firstName}'s intended meaning behind their story?`
                   }
                   questionClassName="text-xl font-semibold text-center"
                   onSelect={handleSubmitRating}
@@ -922,7 +914,7 @@ export function LetterFlowContent({
                   // and a permanent-lock landmine in any phase/rating desync (the recurring
                   // "cant select again" strand). isSubmitting alone guards double-submit.
                   disabled={isSubmitting}
-                  submitLabel="Continue"
+                  submitLabel={t`Continue`}
                   ctaClassName="w-full max-w-sm mx-auto rounded-full font-bold text-base min-h-14 mt-3"
                 />
               </FixedBottomBar>
@@ -957,7 +949,7 @@ export function LetterFlowContent({
                 </div>
               ) : (
                 <p className="text-sm text-[#1A1A1A]/50 text-center py-4">
-                  Calibration data unavailable.
+                  <Trans>Calibration data unavailable.</Trans>
                 </p>
               )}
             </LetterRevealCard>
@@ -967,7 +959,7 @@ export function LetterFlowContent({
                 no-op advance) the reader is not stranded on a blank screen (review #3). */}
             {skipPublicStoryReveal && (
               <FixedBottomBar ref={setDrawerRef}>
-                <LetterPrimaryCta label="Continue" onClick={advanceFromStoryReveal} icon="arrow" />
+                <LetterPrimaryCta label={t`Continue`} onClick={advanceFromStoryReveal} icon="arrow" />
               </FixedBottomBar>
             )}
             {!skipPublicStoryReveal && (() => {
@@ -976,11 +968,7 @@ export function LetterFlowContent({
                 visiblePoints.length === 1 && effectiveLeadCount >= 1
                   ? true
                   : effectiveLeadCount < visiblePoints.length;
-              const storyRevealCta = hasRemainingPoints
-                ? 'Next point'
-                : isFinalStory
-                  ? 'Complete Letter'
-                  : 'Next chapter';
+              const { cta: storyRevealCta, skip: storySkipLabel } = revealLabels(hasRemainingPoints ? 'point' : isFinalStory ? 'complete' : 'chapter', firstName);
               // H3: on the final story, auto-advance would eject the reader — hold success state instead.
               const isFinalReveal = isFinalStory && !hasRemainingPoints;
 
@@ -997,12 +985,12 @@ export function LetterFlowContent({
                 return (
                   <FixedBottomBar ref={setDrawerRef}>
                     <p aria-live="polite" className="text-center text-sm font-medium text-green-600 py-1">
-                      ✓ Sent to {firstName}
+                      <Trans>✓ Sent to {firstName}</Trans>
                     </p>
                     {/* H3: final story holds — render explicit CTA instead of auto-advancing. */}
                     {isFinalReveal && (
                       <LetterPrimaryCta
-                        label="Complete Letter"
+                        label={t`Complete Letter`}
                         onClick={() => {
                           if (autoAdvanceTimerRef.current) {
                             clearTimeout(autoAdvanceTimerRef.current);
@@ -1028,7 +1016,7 @@ export function LetterFlowContent({
                     />
                     {showAdvanceButton && (
                       <LetterPrimaryCta
-                        label="Overwrite your explanation"
+                        label={t`Overwrite your explanation`}
                         onClick={() => setCaptureOpen(true)}
                         variant="secondary"
                       />
@@ -1039,15 +1027,14 @@ export function LetterFlowContent({
 
               // PS-1: invite path — two-CTA bar; skip secondary always visible (no delay), ghost/no arrow.
               if (showInviteCtas && !captureOpen) {
-                const skipLabel = isFinalReveal ? 'Complete Letter' : `Skip to ${storyRevealCta.toLowerCase()}`;
                 return (
                   <FixedBottomBar ref={setDrawerRef}>
                     <LetterPrimaryCta
-                      label="Explain back what you understood"
+                      label={t`Explain back what you understood`}
                       onClick={() => setCaptureOpen(true)}
                     />
                     <LetterPrimaryCta
-                      label={skipLabel}
+                      label={storySkipLabel}
                       onClick={advanceFromStoryReveal}
                       variant="secondary"
                     />
@@ -1117,56 +1104,7 @@ export function LetterFlowContent({
         )}
 
         {/* ── PHASE: remaining-point-engage ───────────────────────────────── */}
-        {currentPhase === 'remaining-point-engage' && currentPoint && (
-          <>
-            <LetterPointCard
-              statement={currentPoint.statement}
-              framingQuestion="To what extent do you agree?"
-            >
-              <PositionButtons
-                userPosition={selectedPosition}
-                counts={ZERO_COUNTS} // priming gate: never pass real counts pre-commit (Locked Decision 5)
-                onPositionClick={handleEngagePositionClick}
-                intensityHint={false}
-                onClear={() => setSelectedPosition(null)}
-                size="lg"
-              />
-              {/* Round-H rev3: post-selection tip + replay affordance. The row
-                  is always rendered with min-h reserved so the engage phase's
-                  vertical-center layout doesn't jump when the tip appears.
-                  Opacity gates visibility; inert gates AT, focus, and
-                  interaction (P862: replaced aria-hidden, which warned when the
-                  focused replay button stayed inside an aria-hidden subtree).
-                  ? sits BEFORE the text (founder ordering). Button
-                  is a brand-blue pill to read as an intentional affordance,
-                  not gray chrome. */}
-              <div
-                className="flex items-center justify-center gap-2 mt-3 min-h-10 text-[12px] text-[#1A1A1A]/55 transition-opacity duration-200"
-                style={{ opacity: selectedPosition !== null ? 1 : 0 }}
-                inert={selectedPosition === null}
-              >
-                <button
-                  type="button"
-                  onClick={handleIntensityReplay}
-                  disabled={selectedPosition === null}
-                  className="min-w-10 min-h-10 flex items-center justify-center rounded-full text-blue-600 hover:text-blue-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-default"
-                  aria-label="Show the intensity tutorial again"
-                >
-                  <HelpCircle className="w-4 h-4" aria-hidden="true" />
-                </button>
-                {intensityTip(selectedPosition, isIntensityLearned) && <span>{intensityTip(selectedPosition, isIntensityLearned)}</span>}
-              </div>
-            </LetterPointCard>
-            <FixedBottomBar ref={setDrawerRef}>
-              <LetterPrimaryCta
-                label="Lock in your position"
-                onClick={handleSubmitPosition}
-                disabled={!selectedPosition || isSubmitting}
-                icon="lock"
-              />
-            </FixedBottomBar>
-          </>
-        )}
+        {currentPhase === 'remaining-point-engage' && pointEngage}
 
         {/* ── PHASE: remaining-point-revealed ─────────────────────────────── */}
         {currentPhase === 'remaining-point-revealed' && currentPoint && (
@@ -1177,6 +1115,7 @@ export function LetterFlowContent({
                 readerPosition={resolveRevealedUserPosition(currentPoint.id) as PositionType}
                 authorPosition={currentPoint.profileSubjectPosition as PositionType}
                 statement={currentPoint.statement}
+                translateOf={translateRef('point', currentPoint.id, translateIn)}
                 authorName={firstName}
                 authorPhotoUrl={senderProfileOwner.avatarUrl ?? undefined}
                 authorAvatarColor={senderProfileOwner.avatarColor}
@@ -1187,7 +1126,7 @@ export function LetterFlowContent({
               />
               ) : (
                 <p className="text-sm text-[#1A1A1A]/50 text-center py-4">
-                  Position data unavailable.
+                  <Trans>Position data unavailable.</Trans>
                 </p>
               )}
             </LetterRevealCard>
@@ -1196,48 +1135,21 @@ export function LetterFlowContent({
                 non-invite/non-receiver: single advance CTA. */}
             {(() => {
               const isLastPoint = currentStory.currentPointIndex === visiblePoints.length - 1;
-              const remainingPointRevealCta = isFinalStory && isLastPoint
-                ? 'Complete Letter'
-                : isLastPoint
-                  ? 'Next chapter'
-                  : 'Next point';
+              const { cta: remainingPointRevealCta, skip: remainingSkipLabel } = revealLabels(isFinalStory && isLastPoint ? 'complete' : isLastPoint ? 'chapter' : 'point', firstName);
 
               if (isAuthenticatedReceiver && responsesMode === 'invite' && currentPoint) {
                 const userPos = resolveRevealedUserPosition(currentPoint.id);
                 const existingStory = positionStoriesMap?.get(currentPoint.id);
-                if (existingStory) {
-                  // P964 D2: answered reveal — forward is primary; overwrite is secondary.
-                  // [FOUNDER DECISION: exact overwrite label — UAT]
-                  const overwriteLabel = existingStory.isOwn ? 'Overwrite my story' : 'Overwrite story';
-                  return (
-                    <FixedBottomBar ref={setDrawerRef}>
-                      <LetterPrimaryCta
-                        label={remainingPointRevealCta}
-                        onClick={advanceFromRemainingPointReveal}
-                        icon="arrow"
-                      />
-                      <LetterPrimaryCta
-                        label={overwriteLabel}
-                        onClick={() => setPositionDialogState({ mode: 'edit', story: existingStory, pointId: currentPoint.id, position: userPos ?? undefined })}
-                        variant="outline"
-                      />
-                    </FixedBottomBar>
-                  );
-                }
-                const addLabel = userPos ? explainWhyLabel(userPos as PositionType) : 'Add a story';
-                const skipLabel = remainingPointRevealCta === 'Complete Letter'
-                  ? 'Complete Letter'
-                  : `Skip to ${remainingPointRevealCta.toLowerCase()}`;
-                return (
-                  <FixedBottomBar ref={setDrawerRef}>
-                    <LetterPrimaryCta label={addLabel} onClick={() => setPositionDialogState({ mode: 'add', pointId: currentPoint.id, position: userPos ?? undefined })} />
-                    <LetterPrimaryCta
-                      label={skipLabel}
-                      onClick={advanceFromRemainingPointReveal}
-                      variant="secondary"
-                    />
-                  </FixedBottomBar>
-                );
+                return inviteRevealBar({
+                  barRef: setDrawerRef,
+                  existingStory,
+                  userPos,
+                  pointId: currentPoint.id,
+                  advanceLabel: remainingPointRevealCta,
+                  skipLabel: remainingSkipLabel,
+                  onAdvance: advanceFromRemainingPointReveal,
+                  onOpenDialog: setPositionDialogState,
+                });
               }
 
               if (!showAdvanceButton) return null;

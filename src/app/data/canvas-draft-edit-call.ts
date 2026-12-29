@@ -3,6 +3,7 @@
  * @description P1614: the owner's hand edit of a point on their open draft (its own file: canvas-draft-calls.ts is at its size limit).
  * Re-exported by canvas-draft-service.ts.
  */
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { clearListReturnCache } from '@/lib/list-return-cache';
 import { failRpc, refusalOf, type CanvasRefused, type Row } from './canvas-draft-calls';
@@ -20,7 +21,7 @@ export async function editCanvasDraftPoint(
     const { data, error } = await supabase.rpc('canvas_draft_edit_point', {
       p_draft: draftId, p_point: pointId, p_statement: statement, p_expected_revision: expectedRevision,
     });
-    if (error) failRpc('editCanvasDraftPoint', error, 'Could not save this point');
+    if (error) failRpc('editCanvasDraftPoint', error, t`Could not save this point`);
     const refused = refusalOf(data as Row | null);
     if (refused) {
       if (refused.refused === 'stale_view') reReadWhenVisible(draftId);   // the screen holds an old revision: re-read, then ask again

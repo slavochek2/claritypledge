@@ -6,6 +6,10 @@
  * Visual: Blue left border, author avatar, linked Points shown below with thread lines.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import { countPoints, countStories } from '@/app/components/shared/count-labels';
 import { StartStoryButton } from '@/app/pages/chat/StartStoryControls';
 import { pointPress } from '@/app/pages/chat/story-press';
 import { useState, useMemo, useEffect, useRef } from 'react';
@@ -36,6 +40,7 @@ import { StoryDetailMenu } from './StoryDetailMenu';
 import { StoryVideoQuotes } from '@/app/components/shared/story-video-quotes';
 import { AgentByline } from '@/app/components/shared/agent-byline';
 import { StoryQuoteRow } from '@/app/components/shared/presentational/story-quote-row';
+import { Translatable } from '@/app/components/shared/Translatable';
 import type { StoryVideoPlayerHandle } from '@/app/components/shared/story-video-player';
 import { normalizeVideoQuotes } from '@/lib/video';
 import { storyTextForDisplay } from '@/lib/story-quotes';
@@ -50,6 +55,7 @@ export type { StoryCardContext };
 import { getPositionCTACopy, adjustPositionCounts, getPositionGroup } from '@/app/utils/position-helpers';
 import { useReturnState } from '@/app/hooks/use-return-state';
 import { AddPointToStoryButton } from './AddPointToStoryButton';
+import { storyAgeByDays as formatTimeAgo } from './story-time-ago';
 
 /**
  * Where a profile link goes when the embed context supplies no override.
@@ -145,6 +151,7 @@ export function StoryCardDetail({
   onUnlinkPoint,
   onClear,
 }: StoryCardDetailProps) {
+  useLanguage();
   const navigate = useNavigate();
   // P1364 §5: remembered per visit — Back reopens what the reader had open (use-return-state.ts).
   const [pointsExpanded, setPointsExpanded] = useReturnState(`story-detail-points:${story.id}`, defaultCollapsed ? false : isDetailView);
@@ -182,19 +189,6 @@ export function StoryCardDetail({
     }
   };
 
-  // Format time ago
-  const formatTimeAgo = (dateStr: string): string => {
-    const date = new Date(dateStr);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-    if (diffDays === 0) return 'Today';
-    if (diffDays === 1) return 'Yesterday';
-    if (diffDays < 7) return `${diffDays}d ago`;
-    if (diffDays < 30) return `${Math.floor(diffDays / 7)}w ago`;
-    return `${Math.floor(diffDays / 30)}mo ago`;
-  };
-
   // Quote pattern: show position label outside when in point-detail context with authorPosition
   const showQuotePattern = context === 'point-detail' && authorPosition;
 
@@ -203,7 +197,7 @@ export function StoryCardDetail({
     // P1445: the markup is the shared StoryQuoteRow (the Day board renders the same row for its
     // agent's story); this branch supplies identity, navigation and the product's badges.
     return (
-      <StoryQuoteRow
+      <Translatable of={{ kind: 'story', id: story.id }} text={story.content}>{(words) => <StoryQuoteRow
         name={story.authorName}
         isAgent={isAgent}
         authorPosition={authorPosition}
@@ -238,8 +232,8 @@ export function StoryCardDetail({
       >
         {/* P1212 §1 — the quote label is StoryVideoQuotes' heading. This branch renders
             no quote block, so it renders no heading. */}
-        {linkifyText(storyTextForDisplay(story.content, story.tags))}
-      </StoryQuoteRow>
+        {linkifyText(storyTextForDisplay(words, story.tags))}
+      </StoryQuoteRow>}</Translatable>
     );
   }
 
@@ -282,7 +276,7 @@ export function StoryCardDetail({
               navigate(profileRoute(story.authorSlug));
             }}
             className="flex-shrink-0 hover:opacity-80 transition-opacity self-start"
-            aria-label={`View ${story.authorName}'s profile`}
+            aria-label={t`View ${story.authorName}'s profile`}
           >
             <GravatarAvatar name={story.authorName} photoUrl={story.authorAvatarUrl} avatarColor={story.authorAvatarColor} size="sm" isPledger={story.authorHasPledged ?? false} isAgent={isAgent} identityPending={identityPending} />
           </button>
@@ -350,11 +344,14 @@ export function StoryCardDetail({
             )}
 
             {/* Story text - indented under author */}
+            {/* A card that opens on a tap is one control: no Translate inside it. */}
+            <Translatable of={!isDetailView && !disableNavigation ? null : { kind: 'story', id: story.id }} text={story.content}>{(words) => (
             <div className={`text-foreground break-words ${compact ? 'text-base line-clamp-[40]' : 'text-base'}`}>
               {/* P1212 §1 — the heading below comes from StoryVideoQuotes, which cannot render
                   it without bodies. Rendering it out of `content` too is the same-page duplicate. */}
-              {renderStoryText(storyTextForDisplay(story.content, story.tags))}
+              {renderStoryText(storyTextForDisplay(words, story.tags))}
             </div>
+            )}</Translatable>
 
             {/* P1141: quotes sit BELOW the argument, never inside it — the separation is
                 itself the honesty signal about which words the machine wrote. */}
@@ -396,7 +393,7 @@ export function StoryCardDetail({
                   onClick={onVerify}
                   className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 rounded-full hover:bg-blue-700 transition-colors"
                 >
-                  Verify
+                  <Trans>Verify</Trans>
                 </button>
               )}
             </div>
@@ -431,15 +428,15 @@ export function StoryCardDetail({
                   onClick={() => setPointsExpanded(!pointsExpanded)}
                   className="flex items-center gap-2 text-sm text-muted-foreground hover:text-blue-600 transition-colors"
                   aria-expanded={pointsExpanded}
-                  aria-label={`${pointsExpanded ? 'Collapse' : 'Expand'} linked points`}
+                  aria-label={pointsExpanded ? t`Collapse linked points` : t`Expand linked points`}
                 >
                   {pointsExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                   <span>
-                    {displayPoints.length} {displayPoints.length === 1 ? 'point' : 'points'}
+                    {countPoints(displayPoints.length)}
                   </span>
                 </button>
               ) : (
-                <span className="text-sm text-muted-foreground">0 points</span>
+                <span className="text-sm text-muted-foreground"><Trans>0 points</Trans></span>
               )}
               {/* Author CTA — shown when currentUserId is the story author, never on a story bound to a chat card (P1632) */}
               <AddPointToStoryButton story={story} isAuthor={currentUserId === story.authorId} onAddPoint={onAddPoint} />
@@ -449,14 +446,14 @@ export function StoryCardDetail({
             <div className="flex items-center gap-1">
               {footerActionsSlot}
               {!hideActions && <StoryDetailMenu story={story} currentUserId={currentUserId} allowReport={allowReport} />}
-              <MobileTooltip content="Open story">
+              <MobileTooltip content={t`Open story`}>
                 <button
                   onClick={() => isDetailView
                     ? window.open(storyRoute(story.id), '_blank', 'noopener,noreferrer')
                     : navigate(storyRoute(story.id))
                   }
                   className="min-w-11 min-h-11 flex items-center justify-center text-muted-foreground hover:text-muted-foreground hover:bg-accent rounded-full transition-colors"
-                  aria-label="Open story"
+                  aria-label={t`Open story`}
                 >
                   <ExternalLink className="w-4 h-4" />
                 </button>
@@ -495,6 +492,7 @@ export function StoryCardDetail({
                     onStoryClick={storyId => navigate(storyRoute(storyId))}
                     currentUserId={currentUserId}
                     hideLinkedStories
+                    noTranslate={!isDetailView && !disableNavigation}
                     onUnlink={onUnlinkPoint}
                     onClear={onClear ? () => onClear(point.id) : undefined}
                   />
@@ -554,7 +552,9 @@ function QuotedPoint({
   storyAuthorId,
   onClear,
   profileRoute = defaultProfileRoute,
+  noTranslate = false,
 }: {
+  noTranslate?: boolean;
   point: PointSummary;
   authorName: string;
   authorAvatarUrl?: string;
@@ -585,6 +585,7 @@ function QuotedPoint({
    */
   profileRoute?: (id: string) => string;
 }) {
+  useLanguage();
   const navigate = useNavigate();
   const { isAgentAccountId, isLoading: identityPending } = useAgentAccountIds();
   const isAgent = isAgentAccountId(storyAuthorId);
@@ -682,7 +683,7 @@ function QuotedPoint({
       {/* Quoted Point box */}
       {/* Note: removed overflow-hidden to prevent dropdown chevrons from being clipped */}
       {/* Changed from button to div to avoid nested button HTML violation (position buttons inside) */}
-      <div
+      <Translatable of={noTranslate ? null : { kind: 'point', id: point.id }} text={point.statement}>{(words) => <div
         role="button"
         tabIndex={0}
         onClick={onClick}
@@ -704,7 +705,7 @@ function QuotedPoint({
           {/* Content column */}
           <div className="flex-1 min-w-0">
             {/* Point text */}
-            <p className="text-sm text-gray-800 break-words"><InlineVisibilityIcon visibility={point.visibility} />{' '}{linkifyText(stripHashtags(point.statement, point.tags))}</p>
+            <p className="text-sm text-gray-800 break-words"><InlineVisibilityIcon visibility={point.visibility} />{' '}{linkifyText(stripHashtags(words, point.tags))}</p>
             <QuotedPointTags point={point} />
 
             {/* Position buttons - scaled to 85% to fit within quoted card width while keeping button proportions */}
@@ -733,7 +734,7 @@ function QuotedPoint({
             >
               {storiesExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
               <span>
-                {linkedStories.length} {linkedStories.length === 1 ? 'story' : 'stories'}
+                {countStories(linkedStories.length)}
               </span>
             </button>
             {storiesExpanded && (
@@ -786,13 +787,13 @@ function QuotedPoint({
                     className="flex items-center gap-1 text-sm text-gray-600 hover:text-blue-600 transition-colors"
                   >
                     <span aria-hidden="true">▶</span>
-                    <span>{viewerStoryCount} {viewerStoryCount === 1 ? 'story' : 'stories'}</span>
+                    <span>{countStories(viewerStoryCount)}</span>
                   </button>
                   <StartStoryButton
                     press={pointPress(point.id, 'story_card')}
                     className="px-2 py-1 text-xs font-medium text-white bg-blue-600 rounded-full hover:bg-blue-700 transition-colors whitespace-nowrap"
                   >
-                    + Add a story
+                    <Trans>+ Add a story</Trans>
                   </StartStoryButton>
                 </div>
               )}
@@ -803,18 +804,18 @@ function QuotedPoint({
         {/* P633: Unlink icon — author-only, inside QuotedPoint */}
         {onUnlink && (
           <div role="presentation" className="flex justify-end mt-1" style={{ paddingLeft: '44px' }} onClick={e => e.stopPropagation()}>
-            <MobileTooltip content="Unlink point from story">
+            <MobileTooltip content={t`Unlink point from story`}>
               <button
                 onClick={(e) => { e.stopPropagation(); onUnlink(point.id, point.statement); }}
                 className="min-w-10 min-h-10 flex items-center justify-center rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                aria-label="Unlink point from story"
+                aria-label={t`Unlink point from story`}
               >
                 <Unlink2 size={14} />
               </button>
             </MobileTooltip>
           </div>
         )}
-      </div>
+      </div>}</Translatable>
     </div>
   );
 }

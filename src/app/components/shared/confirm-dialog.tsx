@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import {
   Dialog,
   DialogContent,
@@ -39,16 +41,17 @@ export function ConfirmDialog({
   title,
   description,
   descriptionIsError = false,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel = t`Confirm`,
+  cancelLabel = t`Cancel`,
   variant = 'destructive',
   confirmClassName,
   onConfirm,
   isLoading = false,
-  loadingLabel = 'Please wait...',
+  loadingLabel = t`Please wait...`,
   alert = false,
   testIds,
 }: ConfirmDialogProps) {
+  useLanguage();
   const held = alert && isLoading;   // an alert dialog stays put while its action runs
   const guard = (e: Event) => { if (held) e.preventDefault(); };
   return (

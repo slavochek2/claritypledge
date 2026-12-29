@@ -11,6 +11,8 @@
  * Like the preparation gate, it never traps anyone outside the room: offline, a failed read, a
  * read past the deadline or a failed write all let the person in.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/auth';
@@ -93,6 +95,7 @@ export function useArrivalGate(event: EventWithHost | null, granted: boolean): {
 }
 
 export function ArrivalQuestion({ event, onHere }: { event: EventWithHost; onHere: () => void }) {
+  useLanguage();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const venue = venueName(event.location);
@@ -116,9 +119,9 @@ export function ArrivalQuestion({ event, onHere }: { event: EventWithHost; onHer
         <p className="text-base text-muted-foreground" data-testid="arrival-address">{event.location}</p>
       )}
       <div className="flex w-full flex-col items-center gap-1">
-        <LetterPrimaryCta label="I'm here" onClick={here} disabled={busy} />
+        <LetterPrimaryCta label={t`I'm here`} onClick={here} disabled={busy} />
         <LetterPrimaryCta
-          label="Not yet"
+          label={t`Not yet`}
           variant="secondary"
           onClick={() => navigate(`/events/${event.slug}/arriving`)}
         />

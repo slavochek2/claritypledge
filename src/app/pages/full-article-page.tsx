@@ -7,6 +7,9 @@
  * The primary purpose of this page is to provide a comprehensive, persuasive argument for why the pledge is needed,
  * targeting readers who want to understand the theory before committing.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect, useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
@@ -19,9 +22,10 @@ import { renderArticle } from "@/lib/markdown";
 import { ManifestoHeader } from "@/app/components/manifesto/manifesto-header";
 
 // Pre-render at module load — content is a committed .md file, trusted, no XSS risk
-const articleSegments = renderArticle(articleContent);
+const articleSegments = renderArticle(articleContent); // i18n-ignore: the article stays English by decision
 
 export function FullArticlePage() {
+  useLanguage();
   const { user: currentUser, isLoading, sessionChecked } = useAuth();
   const [activeId, setActiveId] = useState("");
   const [isMobileTocOpen, setIsMobileTocOpen] = useState(false);
@@ -145,13 +149,13 @@ export function FullArticlePage() {
   return (
     <div className="min-h-screen bg-background overflow-x-clip">
       <SEO
-        title="The Clarity Pledge Manifesto"
-        description="Stop paying the hidden cost of miscommunication. Learn about the Clarity Tax - $1.2 trillion annually in the U.S. alone - and how a public commitment to verified understanding can change everything."
+        title={t`The Clarity Pledge Manifesto`}
+        description={t`Stop paying the hidden cost of miscommunication. Learn about the Clarity Tax - $1.2 trillion annually in the U.S. alone - and how a public commitment to verified understanding can change everything.`}
         url="/manifesto"
         type="article"
         article={{
-          headline: "The Clarity Pledge Manifesto: Stop Paying the Hidden Cost of Miscommunication",
-          author: "Vyacheslav Ladischenski",
+          headline: t`The Clarity Pledge Manifesto: Stop Paying the Hidden Cost of Miscommunication`,
+          author: t`Vyacheslav Ladischenski`,
           authorUrl: "https://linkedin.com/in/ladischenski",
           datePublished: "2025-01-01",
           dateModified: "2025-12-01",
@@ -224,7 +228,7 @@ export function FullArticlePage() {
         size="sm"
         className="lg:hidden fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-40 shadow-md bg-background"
         onClick={() => setIsMobileTocOpen(!isMobileTocOpen)}
-        aria-label="Table of contents"
+        aria-label={t`Table of contents`}
       >
         <BookOpenIcon className="w-4 h-4" />
       </Button>
@@ -335,16 +339,16 @@ export function FullArticlePage() {
 
               <div className="prose prose-lg dark:prose-invert max-w-none text-justify">
                 <p className="text-lg leading-relaxed">
-                  We assume we understand each other, but often we're just guessing. When those guesses are wrong, we pay the price—in rework, in mistakes, in conflicts, in broken trust.
+                  <Trans>We assume we understand each other, but often we're just guessing. When those guesses are wrong, we pay the price—in rework, in mistakes, in conflicts, in broken trust.</Trans>
                 </p>
                 <p className="text-lg leading-relaxed">
-                  This is the <strong>Clarity Tax</strong>: the hidden cost of unverified understanding. In organizations alone, it costs <strong>$1.2 trillion annually</strong> in the U.S. (<a href="https://www.businesswire.com/news/home/20220125005525/en/Grammarly-and-Harris-Poll-Research-Estimates-U.S.-Businesses-Lose-%241.2-Trillion-Annually-to-Poor-Communication" target="_blank" rel="noopener noreferrer" className="text-blue-600 dark:text-blue-400 hover:underline">source</a>).
+                  <Trans>This is the <strong>Clarity Tax</strong>: the hidden cost of unverified understanding. In organizations alone, it costs <strong>$1.2 trillion annually</strong> in the U.S. (<a href="https://www.businesswire.com/news/home/20220125005525/en/Grammarly-and-Harris-Poll-Research-Estimates-U.S.-Businesses-Lose-%241.2-Trillion-Annually-to-Poor-Communication" target="_blank" rel="noopener noreferrer" className="text-blue-600 dark:text-blue-400 hover:underline">source</a>).</Trans>
                 </p>
                 <p className="text-lg leading-relaxed">
-                  The problem isn't that we're careless—it's that we're human. Cognitive biases make us overestimate how clearly we communicate and how well we understand others. We operate under an <em>illusion of shared reality</em>.
+                  <Trans>The problem isn't that we're careless—it's that we're human. Cognitive biases make us overestimate how clearly we communicate and how well we understand others. We operate under an <em>illusion of shared reality</em>.</Trans>
                 </p>
                 <p className="text-lg leading-relaxed">
-                  <strong>The Clarity Pledge</strong> is a public commitment to break this illusion. It grants others explicit permission to verify your understanding and commits you to respond without judgment. It's a new social contract that makes verification the default, not the exception.
+                  <Trans><strong>The Clarity Pledge</strong> is a public commitment to break this illusion. It grants others explicit permission to verify your understanding and commits you to respond without judgment. It's a new social contract that makes verification the default, not the exception.</Trans>
                 </p>
               </div>
 
@@ -355,7 +359,7 @@ export function FullArticlePage() {
                     to="/sign-pledge"
                     className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md bg-blue-500 hover:bg-blue-700 text-white font-semibold text-base px-8 py-6 h-auto"
                   >
-                    Take the Pledge Now
+                    <Trans>Take the Pledge Now</Trans>
                     <ArrowRightIcon className="ml-2 w-5 h-5" />
                   </Link>
                   <button
@@ -365,7 +369,7 @@ export function FullArticlePage() {
                     }}
                     className="text-muted-foreground hover:text-foreground transition-colors text-sm flex items-center gap-2"
                   >
-                    Continue reading the full article
+                    <Trans>Continue reading the full article</Trans>
                     <ChevronDownIcon className="w-4 h-4" />
                   </button>
                 </div>
@@ -398,13 +402,13 @@ export function FullArticlePage() {
                   {i < articleSegments.length - 1 && showCTA && (
                     <div className="not-prose my-8 p-6 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border border-blue-200 dark:border-blue-800 rounded-xl">
                       <p className="text-sm font-medium text-blue-900 dark:text-blue-100 mb-3">
-                        Ready to stop paying the Clarity Tax?
+                        <Trans>Ready to stop paying the Clarity Tax?</Trans>
                       </p>
                       <Link
                         to="/sign-pledge"
                         className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md bg-blue-500 hover:bg-blue-700 text-white font-semibold text-sm h-9 px-3"
                       >
-                        Take the Pledge
+                        <Trans>Take the Pledge</Trans>
                         <ArrowRightIcon className="ml-2 w-4 h-4" />
                       </Link>
                     </div>
@@ -416,25 +420,25 @@ export function FullArticlePage() {
             {/* Bottom CTA */}
             {showCTA && (
               <div className="mt-16 p-8 bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20 border-2 border-blue-200 dark:border-blue-800 rounded-2xl text-center">
-                <h2 className="text-3xl font-bold mb-4">Ready to Join the Movement?</h2>
+                <h2 className="text-3xl font-bold mb-4"><Trans>Ready to Join the Movement?</Trans></h2>
                 <p className="text-lg text-muted-foreground mb-8 max-w-2xl mx-auto">
-                  Experience verified understanding firsthand, or commit to the pledge.
+                  <Trans>Experience verified understanding firsthand, or commit to the pledge.</Trans>
                 </p>
                 <div className="flex flex-col items-center gap-3">
                   <Link
                     to="/live"
                     className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md bg-blue-500 hover:bg-blue-700 text-white font-semibold text-lg px-10 py-6 h-auto"
                   >
-                    Start a Clarity Meeting
+                    <Trans>Start a Clarity Meeting</Trans>
                   </Link>
                   <p className="text-muted-foreground">
-                    or{" "}
+                    <Trans>or{" "}
                     <Link
                       to="/sign-pledge"
                       className="text-blue-500 hover:text-blue-600 underline underline-offset-4"
                     >
                       Take the Pledge
-                    </Link>
+                    </Link></Trans>
                   </p>
                 </div>
               </div>
@@ -450,7 +454,7 @@ export function FullArticlePage() {
             to="/sign-pledge"
             className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-blue-500 hover:bg-blue-700 text-white font-semibold shadow-2xl text-base sm:text-lg px-6 py-4 sm:px-8 sm:py-6 h-auto"
           >
-            Take the Pledge
+            <Trans>Take the Pledge</Trans>
             <ArrowRightIcon className="ml-2 w-5 h-5" />
           </Link>
         </div>

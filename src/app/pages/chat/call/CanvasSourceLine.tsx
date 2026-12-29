@@ -4,6 +4,8 @@
  * whole card (above the other person's position too, since it is about the point): the canvas, its version and the
  * box. The canvas grid icon is the chat's canvas card's. A tap opens the canvas at that version; the call keeps going.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Link } from 'react-router-dom';
 import { ChevronRight, LayoutGrid } from 'lucide-react';
 import { canvasDisplayTitle } from '@/lib/canvas-boxes';
@@ -20,6 +22,7 @@ export interface CanvasSource {
 }
 
 export function CanvasSourceLine({ source }: { source: CanvasSource }) {
+  useLanguage();
   const parts = [
     canvasDisplayTitle(source.title, source.name),
     source.versionSeq ? `v${source.versionSeq}` : null,
@@ -42,7 +45,7 @@ export function CanvasSourceLine({ source }: { source: CanvasSource }) {
     <Link
       to={href}
       data-testid="listening-canvas-source"
-      aria-label={`Open the canvas: ${label}`}
+      aria-label={t`Open the canvas: ${label}`}
       className="flex min-h-10 min-w-0 items-center gap-1.5 rounded px-1 text-xs text-muted-foreground hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
     >
       {body}

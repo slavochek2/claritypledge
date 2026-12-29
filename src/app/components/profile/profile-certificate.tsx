@@ -1,3 +1,7 @@
+import { uiLocale } from "@/i18n/format";
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { GravatarAvatar } from "@/components/ui/gravatar-avatar";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -34,6 +38,40 @@ interface ProfileCertificateProps {
   pledgeVersion?: PledgeVersion;
 }
 
+/** The signer's name, linked to their profile when there is one. */
+function SignerName({ name, nameUrl }: { name: string; nameUrl?: string }) {
+  useLanguage();
+  if (!nameUrl) return <span className="font-bold">{name}</span>;
+  return (
+    <a
+      href={nameUrl}
+      className="font-bold hover:text-blue-600 hover:underline transition-colors"
+      title={t`View profile`}
+    >
+      {name}
+    </a>
+  );
+}
+
+/** "Date" over the day the pledge was signed. */
+function SignedDate({ signedAt }: { signedAt: string }) {
+  useLanguage();
+  return (
+    <>
+      <p className="text-xs uppercase tracking-wide text-muted-foreground mb-1">
+        <Trans>Date</Trans>
+      </p>
+      <p className="text-base font-semibold text-[#1A1A1A] dark:text-foreground">
+        {new Date(signedAt).toLocaleDateString(uiLocale(), {
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+        })}
+      </p>
+    </>
+  );
+}
+
 export function ProfileCertificate({
   name,
   email,
@@ -48,11 +86,13 @@ export function ProfileCertificate({
   exportMode = false,
   pledgeVersion = CURRENT_PLEDGE_VERSION,
 }: ProfileCertificateProps) {
+  useLanguage();
   // Get the pledge content for this version (fallback to current if invalid)
   const pledgeContent =
     PLEDGE_VERSIONS[pledgeVersion] ?? PLEDGE_VERSIONS[CURRENT_PLEDGE_VERSION];
   // v2+ share the extended structure (header, exception sections); v1 does not
   const hasExtendedFormat = pledgeVersion !== 1;
+  const signer = <SignerName name={name} nameUrl={nameUrl} />;
 
   return (
     <div
@@ -88,20 +128,10 @@ export function ProfileCertificate({
           className="text-lg leading-relaxed text-[#1A1A1A] dark:text-foreground font-serif"
           style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
         >
-          I, {nameUrl ? (
-            <a
-              href={nameUrl}
-              className="font-bold hover:text-blue-600 hover:underline transition-colors"
-              title="View profile"
-            >
-              {name}
-            </a>
-          ) : (
-            <span className="font-bold">{name}</span>
-          )}, hereby commit to{" "}
+          <Trans>I, {signer}, hereby commit to{" "}
           <span className="font-semibold">everyone</span>
           —including strangers, people I disagree with, and even those I
-          dislike:
+          dislike:</Trans>
         </div>
 
         {/* Divider */}
@@ -166,16 +196,7 @@ export function ProfileCertificate({
 
             {/* Date */}
             <div className="text-center">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground mb-1">
-                Date
-              </p>
-              <p className="text-base font-semibold text-[#1A1A1A] dark:text-foreground">
-                {new Date(signedAt).toLocaleDateString("en-US", {
-                  year: "numeric",
-                  month: "long",
-                  day: "numeric",
-                })}
-              </p>
+              <SignedDate signedAt={signedAt} />
             </div>
 
             {/* QR Code - Mobile */}
@@ -187,7 +208,7 @@ export function ProfileCertificate({
                   level="M"
                 />
                 <p className="text-xs text-center text-muted-foreground mt-2">
-                  Scan to view
+                  <Trans>Scan to view</Trans>
                 </p>
               </div>
             )}
@@ -260,16 +281,7 @@ export function ProfileCertificate({
               </div>
             ) : (
               <div className="flex-1 text-right">
-                <p className="text-xs uppercase tracking-wide text-muted-foreground mb-1">
-                  Date
-                </p>
-                <p className="text-base font-semibold text-[#1A1A1A] dark:text-foreground">
-                  {new Date(signedAt).toLocaleDateString("en-US", {
-                    year: "numeric",
-                    month: "long",
-                    day: "numeric",
-                  })}
-                </p>
+                <SignedDate signedAt={signedAt} />
               </div>
             )}
           </div>
@@ -281,12 +293,12 @@ export function ProfileCertificate({
             {acceptanceCount > 0 && (
               <p className="text-sm text-blue-600 font-medium">
                 {acceptanceCount === 1
-                  ? `1 person accepted ${name.split(" ")[0]}'s pledge`
-                  : `${acceptanceCount} people accepted ${name.split(" ")[0]}'s pledge`}
+                  ? t`1 person accepted ${name.split(" ")[0] as string}'s pledge`
+                  : t`${acceptanceCount} people accepted ${name.split(" ")[0] as string}'s pledge`}
               </p>
             )}
             <p className="text-xs text-[#1A1A1A]/50 tracking-wide">
-              claritypledge.com
+              <Trans>claritypledge.com</Trans>
             </p>
           </div>
         )}

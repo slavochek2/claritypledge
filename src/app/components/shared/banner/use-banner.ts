@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro';
 import { useState, useCallback, useEffect } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
@@ -65,7 +66,7 @@ export function useBanner({
     setSearchError('');
     const token = await getAuthToken();
     if (!token) {
-      toast.error('You need to be signed in to generate banners');
+      toast.error(t`You need to be signed in to generate banners`);
       setIsLoading(false);
       return null;
     }
@@ -94,7 +95,7 @@ export function useBanner({
         }
       }
     } catch {
-      toast.error('Failed to generate banner');
+      toast.error(t`Failed to generate banner`);
     }
 
     setIsLoading(false);
@@ -114,7 +115,7 @@ export function useBanner({
     } catch {
       // Restore on error
       setBannerUrl(previousUrl);
-      toast.error('Failed to remove banner');
+      toast.error(t`Failed to remove banner`);
     }
   }, [isLoading, bannerUrl, onSave]);
 
@@ -135,10 +136,10 @@ export function useBanner({
           await onSave(newUrl);
           setShowSearch(false);
         } else {
-          setSearchError("Couldn't generate a banner — try different keywords");
+          setSearchError(t`Couldn't generate a banner — try different keywords`);
         }
       } catch {
-        setSearchError("Couldn't generate a banner — try again later");
+        setSearchError(t`Couldn't generate a banner — try again later`);
       }
 
       setIsLoading(false);

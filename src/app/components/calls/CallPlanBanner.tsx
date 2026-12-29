@@ -3,6 +3,7 @@
  * @description P1822 D6: while in a call, reads the plan state every 15 seconds and shows the countdown lines
  * (a graced third person; the call's end, for everyone in it since P1892). A failed read shows nothing and tries again at the next poll.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useState } from 'react';
 import { fetchCallPlanState, type CallPlanState } from '@/app/data/plan-service';
 import { CallPlanLines } from './CallPlanLines';
@@ -12,6 +13,7 @@ import { useBringsControlsBack } from './room/hidden-controls-context';
 export type CallPlanBannerProps = { conversationId: string | null; userId: string | null; active: boolean };
 
 export function CallPlanBanner({ conversationId, userId, active }: CallPlanBannerProps) {
+  useLanguage();
   const [state, setState] = useState<CallPlanState | null>(null);
   const [now, setNow] = useState(() => Date.now());
 

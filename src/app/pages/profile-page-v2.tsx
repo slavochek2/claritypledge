@@ -7,6 +7,10 @@
  * Route: /p/:id
  * Access: Public (all users with confirmed emails)
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import { countPoints } from '@/app/components/shared/count-labels';
 import { useStartStory } from '@/app/pages/chat/use-start-story';
 import { StartStorySlot } from '@/app/pages/chat/StartStoryControls';
 import { storyPress } from '@/app/pages/chat/story-press';
@@ -54,6 +58,7 @@ import { QuotedPointCard } from '@/app/components/shared/quoted-point-card';
 import { GravatarAvatar } from "@/components/ui/gravatar-avatar";
 import { ProfileContactRow } from "@/app/components/profile/profile-contact-row";
 import { ProfileRoleLine } from "@/app/components/profile/profile-role-line";
+import { AgentOperatorLine } from "@/app/components/profile/agent-operator-line";
 import { useAgentAccountIds } from "@/app/contexts/agent-accounts-context";
 import { ImageLightbox } from "@/app/components/shared/image-lightbox";
 import { UnderstoodBadge } from "@/components/ui/understood-badge";
@@ -92,9 +97,11 @@ import {
 import { SourceGroup, type GroupPlayer } from '@/app/components/shared/source-group';
 import { groupBySource } from '@/lib/group-by-source';
 import { storyTextForDisplay } from '@/lib/story-quotes';
+import { ClampedStoryText } from '@/app/components/shared/clamped-story-text';
 import { normalizeVideoQuotes } from '@/lib/video';
 import { parseVideoUrl } from '@/lib/video';
 import { uploadStoryImage } from '@/app/data/story-image-service';
+import { imageProblem } from '@/lib/image-upload';
 import { stripHashtags, extractHashtags } from '@/lib/utils';
 import type { PositionType, PositionButtonGroup, StoryVisibility } from "@/app/types";
 import type { Position } from "@/app/components/shared/prototype-types";
@@ -195,6 +202,7 @@ interface ProfileSnapshot {
 }
 
 export function ProfilePageV2() {
+  useLanguage();
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const navigationType = useNavigationType();
@@ -322,7 +330,7 @@ export function ProfilePageV2() {
         setProfile(profileData);
       } catch (err) {
         console.error("ProfilePageV2: Failed to load profile:", err);
-        setError("Failed to load profile. Please try again.");
+        setError(t`Failed to load profile. Please try again.`);
       } finally {
         setLoading(false);
       }
@@ -708,7 +716,7 @@ export function ProfilePageV2() {
       setTimeout(() => setResendSuccess(false), 5000);
     } catch (error) {
       console.error('Failed to resend verification email:', error);
-      toast.error('Failed to send email. Please try again.');
+      toast.error(t`Failed to send email. Please try again.`);
     } finally {
       setIsResending(false);
     }
@@ -772,7 +780,7 @@ export function ProfilePageV2() {
       setRealPoints(adaptedPoints);
     } catch (err) {
       console.error('[DEBUG] Failed to update position:', err);
-      toast.error('Failed to save position');
+      toast.error(t`Failed to save position`);
     }
   };
 
@@ -784,7 +792,7 @@ export function ProfilePageV2() {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center space-y-4">
-          <h1 className="text-3xl font-bold text-foreground">Something went wrong</h1>
+          <h1 className="text-3xl font-bold text-foreground"><Trans>Something went wrong</Trans></h1>
           <p className="text-muted-foreground">{error}</p>
           <div className="flex gap-3 justify-center">
             <Button
@@ -794,10 +802,10 @@ export function ProfilePageV2() {
                 window.location.reload();
               }}
             >
-              Try Again
+              <Trans>Try Again</Trans>
             </Button>
             <Link to="/events">
-              <Button variant="outline">Go to Events</Button>
+              <Button variant="outline"><Trans>Go to Events</Trans></Button>
             </Link>
           </div>
         </div>
@@ -814,8 +822,8 @@ export function ProfilePageV2() {
     return (
       <>
         <SEO
-          title="Verify Your Email"
-          description="Verify your email to access your ClarityPledge profile"
+          title={t`Verify Your Email`}
+          description={t`Verify your email to access your ClarityPledge profile`}
           url={profilePath(profile.slug)}
         />
         <div className="min-h-screen bg-background flex items-center justify-center py-12 px-4">
@@ -829,15 +837,15 @@ export function ProfilePageV2() {
 
               <div>
                 <h1 className="text-2xl font-bold text-foreground mb-2">
-                  Verify Your Email
+                  <Trans>Verify Your Email</Trans>
                 </h1>
                 <p className="text-muted-foreground">
-                  To access your profile, please verify your email address.
+                  <Trans>To access your profile, please verify your email address.</Trans>
                 </p>
               </div>
 
               <div className="bg-muted/50 rounded-lg p-4">
-                <p className="text-sm text-muted-foreground mb-1">We sent a link to:</p>
+                <p className="text-sm text-muted-foreground mb-1"><Trans>We sent a link to:</Trans></p>
                 <p className="text-base font-medium text-foreground">{profile.email}</p>
               </div>
 
@@ -847,19 +855,19 @@ export function ProfilePageV2() {
                   disabled={isResending || resendSuccess}
                   className="w-full"
                 >
-                  {isResending ? 'Sending...' : resendSuccess ? '✓ Email Sent!' : 'Resend Verification Email'}
+                  {isResending ? t`Sending...` : resendSuccess ? t`✓ Email Sent!` : t`Resend Verification Email`}
                 </Button>
 
                 {resendSuccess && (
                   <p className="text-sm text-green-600 dark:text-green-400">
-                    Verification email sent! Please check your inbox.
+                    <Trans>Verification email sent! Please check your inbox.</Trans>
                   </p>
                 )}
               </div>
 
               <div className="pt-4 border-t">
                 <p className="text-sm text-muted-foreground">
-                  Already verified? Try{' '}
+                  <Trans>Already verified? Try{' '}
                   <button
                     onClick={() => window.location.reload()}
                     className="text-blue-500 hover:text-blue-600 underline"
@@ -869,14 +877,13 @@ export function ProfilePageV2() {
                   or{' '}
                   <Link to="/login" className="text-blue-500 hover:text-blue-600 underline">
                     logging out and back in
-                  </Link>
-                  .
+                  </Link>.</Trans>
                 </p>
               </div>
 
               <div className="pt-2">
                 <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">
-                  ← Back to Home
+                  <Trans>← Back to Home</Trans>
                 </Link>
               </div>
             </div>
@@ -897,7 +904,7 @@ export function ProfilePageV2() {
     <>
       <SEO
         title={profile.name}
-        description={`${profile.name}'s profile on ClarityPledge${profile.role ? ` - ${profile.role}` : ''}`}
+        description={profile.role ? t`${profile.name}'s profile on ClarityPledge - ${profile.role}` : t`${profile.name}'s profile on ClarityPledge`}
         url={profilePath(profile.slug)}
         image={banner.bannerUrl || profile.avatarUrl || undefined}
         type="profile"
@@ -928,7 +935,7 @@ export function ProfilePageV2() {
               // the image waits for it — never an agent's banner in color, never a person's in navy.
               agentTint={isAgent}
               concealImage={identityPending}
-              altText={bannerCredit ? `AI-generated banner after ${bannerCredit.artist}` : `${profile.name}'s profile banner`}
+              altText={bannerCredit ? t`AI-generated banner after ${bannerCredit.artist}` : t`${profile.name}'s profile banner`}
               heightClassName="h-[120px] md:h-[160px]"
               fallbackClassName="bg-gradient-to-r from-blue-500/20 via-indigo-400/15 to-purple-500/20"
               aria-busy={banner.isLoading || undefined}
@@ -965,7 +972,7 @@ export function ProfilePageV2() {
                       className={`flex-shrink-0 ring-4 ring-white dark:ring-card ${isAgent ? 'rounded-sm' : 'rounded-full'} cursor-pointer hover:scale-105 transition-transform bg-transparent p-0 border-0 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none`}
                       data-testid="profile-avatar"
                       onClick={() => setAvatarLightboxOpen(true)}
-                      aria-label={isAgent ? `View the avatar for ${profile.name}` : `View ${profile.name}'s profile photo`}
+                      aria-label={isAgent ? t`View the avatar for ${profile.name}` : t`View ${profile.name}'s profile photo`}
                     >
                       <GravatarAvatar
                         name={profile.name}
@@ -997,7 +1004,7 @@ export function ProfilePageV2() {
                   {profile.avatarUrl && (
                     <ImageLightbox
                       src={profile.avatarUrl.includes('googleusercontent.com') ? profile.avatarUrl.replace(/=s\d+(-c)?$/, '=s400') : profile.avatarUrl}
-                      alt={`${profile.name}'s profile photo`}
+                      alt={t`${profile.name}'s profile photo`}
                       open={avatarLightboxOpen}
                       onOpenChange={setAvatarLightboxOpen}
                       eventName="profile_photo_viewed"
@@ -1047,14 +1054,7 @@ export function ProfilePageV2() {
                         the subject never took, with no human named as answerable, is
                         worse than a photograph with one. It ships in the same change as
                         the avatar, never after it. */}
-                    {isAgent && (
-                      <p
-                        className="text-sm text-muted-foreground break-words"
-                        data-testid="agent-operator-line"
-                      >
-                        {`Operated by ${operatorName}`}
-                      </p>
-                    )}
+                    {isAgent && <AgentOperatorLine operatorName={operatorName} />}
                     <ProfileRoleLine name={profile.name} role={profile.role} linkedinUrl={profile.linkedinUrl} />
                     <ProfileContactRow profileId={profile.id} slug={profile.slug} isOwner={isOwner} />
                   </div>
@@ -1074,7 +1074,7 @@ export function ProfilePageV2() {
                     className="inline-flex items-center gap-1 text-sm text-blue-500 hover:text-blue-600 hover:underline mt-1"
                   >
                     <ScrollText className="h-4 w-4" aria-hidden="true" />
-                    {isOwner ? 'My Clarity Pledge' : 'Their Clarity Pledge'}
+                    {isOwner ? t`My Clarity Pledge` : t`Their Clarity Pledge`}
                   </Link>
                 ) : isOwner ? (
                   <Link
@@ -1082,7 +1082,7 @@ export function ProfilePageV2() {
                     className="inline-flex items-center gap-1 text-sm text-blue-500 hover:text-blue-600 hover:underline mt-1"
                   >
                     <ScrollText className="h-4 w-4" aria-hidden="true" />
-                    Take the Clarity Pledge
+                    <Trans>Take the Clarity Pledge</Trans>
                   </Link>
                 ) : null}
                 {/* P686: Badge link — shown when profile has at least one verified badge point */}
@@ -1092,7 +1092,7 @@ export function ProfilePageV2() {
                     className="flex items-center gap-1 text-sm text-blue-500 hover:text-blue-600 hover:underline mt-1"
                   >
                     <Award className="h-4 w-4" aria-hidden="true" />
-                    {isOwner ? `My Clarity Badge (${Math.min(badgeCount, 9)}/9)` : `See their Clarity Badge (${Math.min(badgeCount, 9)}/9)`}
+                    {isOwner ? t`My Clarity Badge (${Math.min(badgeCount, 9)}/9)` : t`See their Clarity Badge (${Math.min(badgeCount, 9)}/9)`}
                   </a>
                 )}
                 {/* P462: Partners count — grouped with pledge link as navigation cluster.
@@ -1126,7 +1126,7 @@ export function ProfilePageV2() {
                           to="/me/calibration"
                           className="text-xs text-blue-500 hover:text-blue-600 hover:underline"
                         >
-                          see breakdown
+                          <Trans>see breakdown</Trans>
                         </Link>
                       ) : undefined}
                     />
@@ -1179,7 +1179,7 @@ export function ProfilePageV2() {
                 className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-blue-500 hover:bg-blue-700 rounded-lg text-white transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 <Globe size={18} />
-                <span className="text-sm font-medium">Share a Story</span>
+                <span className="text-sm font-medium"><Trans>Share a Story</Trans></span>
               </button>
             </div>
           )}
@@ -1187,7 +1187,7 @@ export function ProfilePageV2() {
           {/* Content tab selector */}
           <div className="bg-card border border-border mt-3 rounded-lg overflow-hidden">
             {/* Stories / Points tabs */}
-            <div className="flex" role="tablist" aria-label="Profile content tabs">
+            <div className="flex" role="tablist" aria-label={t`Profile content tabs`}>
               <button
                 id="stories-tab"
                 role="tab"
@@ -1200,7 +1200,7 @@ export function ProfilePageV2() {
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                Stories ({userStories.length})
+                <Trans>Stories ({userStories.length})</Trans>
                 {contentTab === 'stories' && (
                   <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600" />
                 )}
@@ -1217,7 +1217,7 @@ export function ProfilePageV2() {
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                Points ({userPoints.length})
+                <Trans>Points ({userPoints.length})</Trans>
                 {contentTab === 'points' && (
                   <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600" />
                 )}
@@ -1237,7 +1237,7 @@ export function ProfilePageV2() {
             ) : contentTab === 'stories' ? (
               userStories.length === 0 ? (
                 <div className="bg-card rounded-lg p-8 text-center">
-                  <p className="text-muted-foreground">No stories shared yet</p>
+                  <p className="text-muted-foreground"><Trans>No stories shared yet</Trans></p>
                 </div>
               ) : (
                 groupBySource(userStories).map((entry) => {
@@ -1274,7 +1274,7 @@ export function ProfilePageV2() {
             ) : (
               userPoints.length === 0 ? (
                 <div className="bg-card rounded-lg p-8 text-center">
-                  <p className="text-muted-foreground">No positions taken yet</p>
+                  <p className="text-muted-foreground"><Trans>No positions taken yet</Trans></p>
                 </div>
               ) : (
                 <>
@@ -1285,7 +1285,7 @@ export function ProfilePageV2() {
                     className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-4 min-h-[40px] text-sm font-medium text-blue-700"
                   >
                     <ArrowLeftRight size={16} />
-                    Compare with me
+                    <Trans>Compare with me</Trans>
                   </Link>
                 )}
                 {userPoints.slice(0, pointsVisible).map((point: AdaptedPoint) => (
@@ -1340,7 +1340,7 @@ export function ProfilePageV2() {
                     className="w-full min-h-[40px]"
                     onClick={() => setPointsVisible(n => n + POINTS_PAGE_SIZE)}
                   >
-                    Show more
+                    <Trans>Show more</Trans>
                   </Button>
                 )}
                 </>
@@ -1356,8 +1356,8 @@ export function ProfilePageV2() {
           onOpenChange={setShowShareDialog}
           type="profile"
           url={`${window.location.origin}${profilePath(profile.slug)}`}
-          title={`${profile.name}'s ClarityPledge profile`}
-          description={`Check out ${profile.name}'s profile on ClarityPledge`}
+          title={t`${profile.name}'s ClarityPledge profile`}
+          description={t`Check out ${profile.name}'s profile on ClarityPledge`}
         />
 
         {/* P401: Remove position warning dialog */}
@@ -1413,6 +1413,7 @@ function StoryCardFull({
   onUpdate,
   groupPlayer,
 }: StoryCardFullProps) {
+  useLanguage();
   const navigate = useNavigate();
   const { session } = useAuth();
   // P1364 §5: remembered per visit — Back reopens what the reader had open (use-return-state.ts).
@@ -1477,23 +1478,23 @@ function StoryCardFull({
       setIsEditing(false);
       setEditContent('');
       onUpdate?.(story.id, trimmed);
-      toast.success('Story updated');
+      toast.success(t`Story updated`);
     } else {
-      toast.error('Failed to update story');
+      toast.error(t`Failed to update story`);
     }
   };
 
   /* Owner only, from the card's `⋯` menu (P1366 moved it there from a trash icon). The
      confirmation, the disabled-while-deleting state and both toasts are unchanged. */
   const handleDelete = async () => {
-    if (!window.confirm('Delete this story? This cannot be undone.')) return;
+    if (!window.confirm(t`Delete this story? This cannot be undone.`)) return;
     setIsDeleting(true);
     const success = await storiesService.deleteStory(story.id);
     if (success) {
-      toast.success('Story deleted');
+      toast.success(t`Story deleted`);
       onDelete?.(story.id);
     } else {
-      toast.error('Failed to delete story');
+      toast.error(t`Failed to delete story`);
       setIsDeleting(false);
     }
   };
@@ -1508,10 +1509,10 @@ function StoryCardFull({
     setLocalImageUrl(undefined);
     try {
       await storiesService.updateStory(story.id, { imageUrl: null });
-      toast('Image removed', {
+      toast(t`Image removed`, {
         duration: 5000,
         action: {
-          label: 'Undo',
+          label: t`Undo`,
           onClick: async () => {
             setLocalImageUrl(previousUrl);
             await storiesService.updateStory(story.id, { imageUrl: previousUrl });
@@ -1521,7 +1522,7 @@ function StoryCardFull({
       analytics.track('story_image_removed', { story_id: story.id });
     } catch {
       setLocalImageUrl(previousUrl);
-      toast.error('Failed to remove image. Please try again.');
+      toast.error(t`Failed to remove image. Please try again.`);
     }
   }, [story.id, localImageUrl]);
 
@@ -1534,14 +1535,13 @@ function StoryCardFull({
       const publicUrl = await uploadStoryImage(story.id, file, session.access_token);
       await storiesService.updateStory(story.id, { imageUrl: publicUrl });
       setLocalImageUrl(publicUrl);
-      toast.success('Image updated');
+      toast.success(t`Image updated`);
       analytics.track('story_image_changed', { story_id: story.id });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Upload failed';
-      if (message.includes('format') || message.includes('5MB')) {
-        toast.error('Please use JPEG, PNG, or WebP format (max 5MB)');
+      if (imageProblem(err) === 'format') {
+        toast.error(t`Please use JPEG, PNG, or WebP format (max 5MB)`);
       } else {
-        toast.error('Failed to upload image. Please try again.');
+        toast.error(t`Failed to upload image. Please try again.`);
       }
     }
   }, [story.id, session?.access_token]);
@@ -1549,12 +1549,6 @@ function StoryCardFull({
   const cardId = useId(); // P1415: describes `Details →` by this card's name
   const linkedPoints = story.points || [];
   const isOwnStory = currentUserId === story.authorId;
-  // P1212 §1 — the label belongs to StoryVideoQuotes' own <h3>, never to the prose. Strip
-  // it from `content` so the heading renders once, from the component that owns it.
-  // (This comment said "renders no quote block" until 2026-09-04, when §4 gave this surface
-  //  the block; the stripping is now what PREVENTS a double heading rather than what
-  //  suppresses a stray one.)
-  const strippedContent = storyTextForDisplay(story.content, story.tags);
   const { isAgentAccountId: isAgentStory, isLoading: storyIdentityPending } = useAgentAccountIds();
   const storyIsAgent = isAgentStory(story.authorId);
 
@@ -1584,10 +1578,11 @@ function StoryCardFull({
       /* P1364: a stable per-card handle for the Back-position e2e (first card fully in view). */
       data-testid={`profile-story-card-${story.id}`}
       {...(storyIsAgent ? { 'data-agent-row': 'true' } : {})}
-      aria-label={`Story by ${author.name}`}
+      aria-label={t`Story by ${author.name}`}
+      data-story-card=""
     >
       {/* P1415: the card's name, referenced by `Details →` (aria-describedby); `hidden`. */}
-      <span id={cardId} hidden>{`Story by ${author.name}`}</span>
+      <span id={cardId} hidden>{t`Story by ${author.name}`}</span>
       {/* Main content */}
       <div className="p-4">
         {/* Author row with avatar */}
@@ -1599,7 +1594,7 @@ function StoryCardFull({
               navigate(profilePath(story.authorSlug || author.id));
             }}
             className="flex-shrink-0 hover:opacity-80 transition-opacity self-start"
-            aria-label={`View ${author.name}'s profile`}
+            aria-label={t`View ${author.name}'s profile`}
           >
             <GravatarAvatar
               name={author.name}
@@ -1697,7 +1692,7 @@ function StoryCardFull({
                     className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
                   >
                     <ImagePlus size={18} />
-                    Add image
+                    <Trans>Add image</Trans>
                   </button>
                 )}
                 <Textarea
@@ -1715,9 +1710,9 @@ function StoryCardFull({
                   className="min-h-[100px] resize-y"
                 />
                 <div className="flex gap-2">
-                  <Button variant="ghost" size="sm" onClick={handleEditCancel} disabled={isSaving}>Cancel</Button>
+                  <Button variant="ghost" size="sm" onClick={handleEditCancel} disabled={isSaving}><Trans>Cancel</Trans></Button>
                   <Button size="sm" onClick={handleEditSave} disabled={!editContent.trim() || isSaving}>
-                    {isSaving ? <><Loader2 size={14} className="animate-spin mr-1" />Saving…</> : 'Save'}
+                    {isSaving ? <><Loader2 size={14} className="animate-spin mr-1" /><Trans>Saving…</Trans></> : t`Save`}
                   </Button>
                 </div>
               </div>
@@ -1761,7 +1756,8 @@ function StoryCardFull({
                     the toggle below had nothing to reveal. The arbitrary-value form is
                     generated for any number and cannot silently vanish that way. ~3x the
                     intended 8, per the founder's "maybe 3x more". */}
-                <p ref={storyTextRef} id={`story-text-${story.id}`} className={`text-foreground text-base break-words ${!storyExpanded ? 'line-clamp-[40]' : ''}`}>{linkifyText(strippedContent)}</p>
+                {/* P1212 §1 — the label belongs to StoryVideoQuotes' own <h3>, never to the prose: stripped, so the heading renders once. */}
+                <ClampedStoryText story={story} expanded={storyExpanded} textRef={storyTextRef}>{(words) => linkifyText(storyTextForDisplay(words, story.tags))}</ClampedStoryText>
                 {/* P1212 §4 — the quotes travel with the story here too. Founder, on this exact
                     surface: "If I send a profile of Yann LeCun to somebody, it should render the
                     full card that we have, like with the video and the timestamps". §1 removed
@@ -1792,7 +1788,7 @@ function StoryCardFull({
                       aria-controls={`story-text-${story.id}`}
                       className="text-sm text-blue-600 hover:text-blue-700 mt-1"
                     >
-                      {storyExpanded ? 'Show less' : 'Show more'}
+                      {storyExpanded ? t`Show less` : t`Show more`}
                     </button>
                   </div>
                 )}
@@ -1835,7 +1831,7 @@ function StoryCardFull({
         <CardFooterActions type="story" onDetails={() => navigate(detailRoutes.story(story.id))} describedBy={cardId}>
           {linkedPoints.length > 0 && (
             <CardExpander
-              label={`${linkedPoints.length} ${linkedPoints.length === 1 ? 'point' : 'points'}`}
+              label={countPoints(linkedPoints.length)}
               expanded={pointsExpanded}
               onToggle={() => setPointsExpanded(!pointsExpanded)}
             />
@@ -1843,7 +1839,7 @@ function StoryCardFull({
           {isOwnStory && (
             <StartStorySlot press={storyPress(story.id, 'profile')} />
           )}
-          {linkedPoints.length === 0 && !isOwnStory && <CardCountText>0 points</CardCountText>}
+          {linkedPoints.length === 0 && !isOwnStory && <CardCountText><Trans>0 points</Trans></CardCountText>}
         </CardFooterActions>
       </div>
 
@@ -1899,6 +1895,7 @@ function PointCardFull({
   profileOwner,
   credibilityStats,
 }: PointCardFullProps) {
+  useLanguage();
   const { isAgentAccountId: isAgentOwner, isLoading: ownerIdentityPending } = useAgentAccountIds();
   const ownerIsAgent = isAgentOwner(profileOwner.id);
   const navigate = useNavigate();
@@ -2028,11 +2025,11 @@ function PointCardFull({
                 id={point.id}
                 description={point.statement.slice(0, 100)}
               />
-              <MobileTooltip content="Open point">
+              <MobileTooltip content={t`Open point`}>
                 <button
                   onClick={() => navigate(detailRoutes.point(point.id, profileOwner.id))}
                   className="min-w-11 min-h-11 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted rounded-full transition-colors"
-                  aria-label="Open point"
+                  aria-label={t`Open point`}
                 >
                   <ExternalLink className="w-4 h-4" />
                 </button>

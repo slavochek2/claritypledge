@@ -1,3 +1,7 @@
+import { uiLocale } from "@/i18n/format";
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useState } from "react";
 import { type Witness } from "@/app/data/api";
 import { Button } from "@/components/ui/button";
@@ -9,6 +13,7 @@ interface WitnessListProps {
 }
 
 export function WitnessList({ witnesses }: WitnessListProps) {
+  useLanguage();
   const [showAll, setShowAll] = useState(false);
   const INITIAL_DISPLAY_COUNT = 12;
   const hasMore = witnesses.length > INITIAL_DISPLAY_COUNT;
@@ -20,7 +25,7 @@ export function WitnessList({ witnesses }: WitnessListProps) {
     return (
       <div className="text-center py-12 border-2 border-dashed border-border rounded-lg">
         <p className="text-muted-foreground">
-          No one has accepted yet. Share your pledge to get started!
+          <Trans>No one has accepted yet. Share your pledge to get started!</Trans>
         </p>
       </div>
     );
@@ -45,7 +50,7 @@ export function WitnessList({ witnesses }: WitnessListProps) {
                 {witness.isVerified && (
                   <CheckCircle2Icon
                     className="absolute -bottom-0.5 -right-0.5 w-4 h-4 text-blue-600 dark:text-blue-400 bg-background rounded-full"
-                    aria-label="Verified witness"
+                    aria-label={t`Verified witness`}
                   />
                 )}
               </div>
@@ -75,7 +80,7 @@ export function WitnessList({ witnesses }: WitnessListProps) {
                 )}
 
                 <p className="text-xs text-muted-foreground mt-1">
-                  {new Date(witness.timestamp).toLocaleDateString("en-US", {
+                  {new Date(witness.timestamp).toLocaleDateString(uiLocale(), {
                     month: "short",
                     day: "numeric",
                   })}
@@ -93,7 +98,7 @@ export function WitnessList({ witnesses }: WitnessListProps) {
             onClick={() => setShowAll(!showAll)}
             className="min-w-[200px]"
           >
-            {showAll ? `Show Less` : `Show All ${witnesses.length} Claims`}
+            {showAll ? t`Show Less` : t`Show All ${witnesses.length} Claims`}
           </Button>
         </div>
       )}

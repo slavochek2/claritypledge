@@ -1,5 +1,6 @@
 // P1812: everything call-push does for browsers (Web Push), and the message pushes, which P1930 also sends to phones. handler.ts owns the request, the phones and the calls.
 import { type AlertItem, isFirstContact, previewFor, safeText, shownName, truncateCodePoints } from '../_shared/message-alert-email.ts';
+import { fill, languagesOf, PUSH_ENGLISH, type PushWords, pushWords } from '../_shared/push-words.ts';
 
 export type SendOutcome = 'sent' | 'unregistered' | 'failed';
 
@@ -22,22 +23,6 @@ export interface WebSender {
   ready?: () => Promise<boolean>;
   send: (device: WebDevice, payload: object, opts: WebSendOpts) => Promise<SendOutcome>;
 }
-
-/** Every user-visible string of the browser pushes, in one place. */
-export const WEB_COPY = {
-  ringTitle: (name: string) => `${name} is calling you`, // [copy]
-  ringBody: 'Open ClarityPledge to answer', // [copy]
-  missedTitle: (name: string) => `Missed call from ${name}`, // [copy]
-  answeredTitle: 'Answered on another device', // [copy]
-  declinedTitle: 'Call declined', // [copy]
-  endedTitle: 'Call ended', // [copy]
-  stopBody: '', // [copy]
-  firstContactBody: 'Sent you a first message', // [copy]
-  moreSuffix: (n: number) => ` (+${n} more)`, // [copy]
-  groupFallback: 'your group', // [copy]
-  eventFallback: 'your event', // [copy]
-  titleJoin: ' · ', // [copy]
-} as const;
 
 /** What this module needs from the handler's dependencies. */
 export interface WebDeps {
@@ -169,21 +154,21 @@ function alertItemOf(raw: Record<string, unknown>): AlertItem | null {
 }
 
 /** The title and body of one message push. Pure. */
-export function messageCopy(item: AlertItem, count: number): { title: string; body: string } {
-  const name = shownName(item.author_name);
+export function messageCopy(item: AlertItem, count: number, words: PushWords = PUSH_ENGLISH): { title: string; body: string } {
+  const name = shownName(item.author_name, words);
   const chat = item.conversation_kind === 'event'
-    ? truncateCodePoints(safeText(item.event_title ?? ''), 60) || WEB_COPY.eventFallback
-    : truncateCodePoints(safeText(item.conversation_title ?? ''), 60) || WEB_COPY.groupFallback;
-  const title = item.conversation_kind === 'dm' ? name : `${name}${WEB_COPY.titleJoin}${chat}`;
-  const first = isFirstContact(item) ? WEB_COPY.firstContactBody : previewFor(item);
-  return { title, body: count > 1 ? first + WEB_COPY.moreSuffix(count - 1) : first };
+    ? truncateCodePoints(safeText(item.event_title ?? ''), 60) || words.eventFallback
+    : truncateCodePoints(safeText(item.conversation_title ?? ''), 60) || words.groupFallback;
+  const title = item.conversation_kind === 'dm' ? name : `${name} · ${chat}`;
+  const first = isFirstContact(item) ? words.firstContactBody : previewFor(item, words);
+  return { title, body: count > 1 ? fill(words.more, { words: first, n: count - 1 }) : first };
 }
 
-function jobsOf(row: Record<string, unknown>): { web: WebJob[]; phones: PhoneJob[] } {
+function jobsOf(row: Record<string, unknown>, languages: Record<string, string>): { web: WebJob[]; phones: PhoneJob[] } {
   const item = row && typeof row === 'object' ? alertItemOf(row) : null;
   if (!item) return { web: [], phones: [] };
   const count = typeof row.count === 'number' && Number.isFinite(row.count) ? Math.floor(row.count) : 1;
-  const copy = messageCopy(item, count);
+  const copy = messageCopy(item, count, pushWords(typeof row.for === 'string' ? languages[row.for] : null));
   const payload = { type: 'message', conv: item.conversation_id, ...copy, url: `/chats/c/${item.conversation_id}` };
   const opts: WebSendOpts = { ttlSeconds: MESSAGE_TTL_SECONDS, urgency: 'high', topic: noDashes(item.conversation_id) };
   // P1930: the app shows it only for the account it names, and builds the chat's address itself.
@@ -205,7 +190,8 @@ export async function messages(deps: WebDeps, clock: () => number = Date.now): P
   do {
     const claimed = await deps.rpc('message_push_claim', { p_limit: CLAIM_SIZE });
     const rows = Array.isArray(claimed) ? claimed as Record<string, unknown>[] : [];
-    const perRow = rows.map(jobsOf).filter((jobs) => jobs.web.length + jobs.phones.length);
+    const languages = await languagesOf(deps.rpc, rows.flatMap((r) => (typeof r?.for === 'string' && UUID.test(r.for) ? [r.for] : [])));
+    const perRow = rows.map((r) => jobsOf(r, languages)).filter((jobs) => jobs.web.length + jobs.phones.length);
     const web = perRow.flatMap((j) => j.web);
     const phones = perRow.flatMap((j) => j.phones);
     const [w, p] = await Promise.all([webFanOut(deps, web), phoneFanOut(deps, phones)]);

@@ -4,6 +4,8 @@
  * (people list + exact @handle), a checkbox per person, chosen people as removable chips on top, and a submit button
  * that exists only while someone is chosen. People already in the group show "In group" and cannot be chosen.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useChat } from '../chat-state';
 import { dmContacts, filterContacts, pickerRows } from './dm-contacts';
@@ -36,6 +38,7 @@ export function GroupPicker({ members, maxChosen, ready, busy, notes, submitLabe
   chosen: Chosen[];
   setChosen: (next: Chosen[]) => void;
 }) {
+  useLanguage();
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -61,7 +64,7 @@ export function GroupPicker({ members, maxChosen, ready, busy, notes, submitLabe
   return (
     <>
       {chosen.length > 0 && (
-        <ul className="flex max-h-28 shrink-0 flex-wrap gap-2 overflow-y-auto border-b px-4 py-2" aria-label="Chosen people" data-testid="group-chips">
+        <ul className="flex max-h-28 shrink-0 flex-wrap gap-2 overflow-y-auto border-b px-4 py-2" aria-label={t`Chosen people`} data-testid="group-chips">
           {chosen.map((c) => (
             <li key={c.id} className="flex min-h-8 max-w-full items-center gap-1 rounded-full bg-blue-50 py-0.5 pl-3 pr-1 text-sm text-blue-700" data-testid="group-chip">
               <span className="min-w-0 break-words [overflow-wrap:anywhere]" title={c.name}>{c.name}</span>
@@ -87,9 +90,9 @@ export function GroupPicker({ members, maxChosen, ready, busy, notes, submitLabe
         </label>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-2" data-testid="group-people">
-        {failed && <InlineError what="people" onRetry={retry} />}
+        {failed && <InlineError message={t`Could not load people. Try again.`} onRetry={retry} />}
         {loading && (
-          <div role="status" aria-label="Loading people" className="space-y-3 px-4 py-2">
+          <div role="status" aria-label={t`Loading people`} className="space-y-3 px-4 py-2">
             {[0, 1, 2].map((i) => (
               <div key={i} className="flex items-center gap-3">
                 <Skeleton className="h-10 w-10 rounded-full" />
@@ -99,7 +102,7 @@ export function GroupPicker({ members, maxChosen, ready, busy, notes, submitLabe
           </div>
         )}
         {rows.length > 0 && (
-          <ul aria-label="People">
+          <ul aria-label={t`People`}>
             {rows.map((p) => {
               const inGroup = members.has(p.id);
               const on = isChosen(p.id);

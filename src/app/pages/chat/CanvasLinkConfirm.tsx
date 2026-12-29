@@ -5,6 +5,7 @@
  * never agent text, and a ref makes two fast taps send once. A reply the canvas moved on from has no buttons; a tap that still arrives stale (a second tab)
  * is refused by the server, changes nothing, and the send's own refusal sentence says so (stale_view).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useRef, useState } from 'react';
 import { CANVAS_SECONDARY_PILL, CANVAS_THREAD_TEXT_COLUMN } from '@/app/components/canvas/canvas-pill-styles';
 import { LINK_NO_LABEL, LINK_NO_TOKEN, LINK_YES_LABEL, LINK_YES_TOKEN, type LinkTap } from './canvas-link-confirm';
@@ -13,6 +14,7 @@ import { SEND_SLOT_UPDATING } from './canvas-thread-copy';
 const PLACE = `${CANVAS_THREAD_TEXT_COLUMN} py-1`; // under the words, as Undo and the offer rows
 
 export function CanvasLinkConfirm({ live, send }: { live: boolean; send: ((body: string, tap: LinkTap) => Promise<boolean>) | null }) {
+  useLanguage();
   const [sending, setSending] = useState(false);
   const inFlight = useRef(false); // state lags a render: two clicks in one tick must send once
   if (!live || !send) return null; // answered or moved past: nothing to tap

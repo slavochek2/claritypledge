@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro';
 import type { NavigateFunction } from 'react-router-dom';
 import { loadPointsService } from '@/app/data/load-on-demand';
 import { fromAuthGatePosition, parseAuthGateIntent } from '@/lib/auth-gate-utils';
@@ -26,7 +27,7 @@ export async function finishSetPosition({ urlParams, userId, startedHere, regist
     navigate(page, { replace: true });
     return true;
   }
-  setStatus("Saving your position...");
+  setStatus(t`Saving your position...`);
   try {
     await (await loadPointsService()).setPosition(intent.pointId, userId, fromAuthGatePosition(intent.position));
     analytics.track('position_auto_saved', { point_id: intent.pointId, position: intent.position, registration_source: registrationSource });

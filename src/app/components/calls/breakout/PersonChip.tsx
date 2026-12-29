@@ -3,6 +3,7 @@
  * @description P1908: a person in the host's plan. Dragged to another list with a mouse; pressed, it opens "Move to" with
  * the main room and every room, which is the way on a phone and with a keyboard.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -15,6 +16,7 @@ import type { RoomPerson } from './use-breakout-people';
 export const PERSON_DRAG = 'application/x-breakout-person';
 
 export function PersonChip({ person, at, rooms, onMove }: { person: RoomPerson; at: PlanRoom | null; rooms: readonly PlanRoom[]; onMove: (key: string | null) => void }) {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const place = at?.name ?? COPY.mainRoom;

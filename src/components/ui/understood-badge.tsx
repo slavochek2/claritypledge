@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { plural, t } from '@lingui/core/macro';
 import { Ear } from 'lucide-react';
 import { MobileTooltip } from '@/app/components/shared/mobile-tooltip';
 
@@ -13,10 +16,14 @@ interface UnderstoodBadgeProps {
  * Sibling of EarBadge (profile-level); same visual language, different scope.
  */
 export function UnderstoodBadge({ count, size = 'sm', className = '' }: UnderstoodBadgeProps) {
+  useLanguage();
   const tooltip =
     count === 0
-      ? 'No verifications of cognitive understanding for this story yet'
-      : `${count} ${count === 1 ? 'verification' : 'verifications'} of cognitive understanding — confirmed in a live session`;
+      ? t`No verifications of cognitive understanding for this story yet`
+      : plural(count, {
+          one: '# verification of cognitive understanding — confirmed in a live session',
+          other: '# verifications of cognitive understanding — confirmed in a live session',
+        });
 
   const sizeClasses = size === 'xs'
     ? 'text-xs px-1 py-0.5'
@@ -28,7 +35,7 @@ export function UnderstoodBadge({ count, size = 'sm', className = '' }: Understo
     <MobileTooltip content={tooltip}>
       <span className={`inline-flex items-center gap-0.5 font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-full ${sizeClasses} ${className}`}>
         <Ear size={iconSize} />
-        {count} verified
+        <Trans>{count} verified</Trans>
       </span>
     </MobileTooltip>
   );

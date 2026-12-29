@@ -3,6 +3,7 @@
  * @description P1521: the people of a chat as entries of the @ picker. Read the first time @ is typed (an opened chat where nobody types @ costs
  * nothing), again after a minute, and dropped when the chat changes.
  */
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { getMentionPeople, type ChatKind, type MentionPerson } from '@/app/data/chat-service';
@@ -54,7 +55,7 @@ export function useMentionPeople(conversationId: string, kind: ChatKind, first?:
         if (chat.current !== conversationId) return;
         asked.current = 0; // the next @ asks again
         setLoading(false);
-        toast.error('Could not load the people in this chat.', { id: 'mention-people' });
+        toast.error(t`Could not load the people in this chat.`, { id: 'mention-people' });
       },
     );
   }, [on, conversationId]);

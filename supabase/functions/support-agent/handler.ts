@@ -30,6 +30,8 @@ export interface SupportDeps {
   account(userId: string): Promise<{ email: string; name: string | null } | null>;
   /** One Gemini call: status 0 on a network error, `body` only when ok. */
   callModel(request: SupportRequest): Promise<{ status: number; body: unknown | null }>;
+  /** P1945: the language this member uses the app in, for the names of buttons; absent or null: English. */
+  languageOf?(userId: string): Promise<string | null>;
   /** True only when the provider took the email. */
   emailTeam(email: TeamEmail): Promise<boolean>;
 }
@@ -68,6 +70,8 @@ function notRun(status: string, cors: SupportDeps['cors']): Response {
   return json({ state: status }, 200, cors);
 }
 
+const languageFor = async (d: SupportDeps, userId: string): Promise<string | null> => (await d.languageOf?.(userId)) ?? null;
+
 async function ask(d: SupportDeps, userId: string, entry: { clientId: string; text: string }, inApp: boolean): Promise<Response> {
   if ([...entry.text].length > MAX_QUESTION_CHARS) return json({ error: 'Too long', code: 'TOO_LONG' }, 400, d.cors);
   if (!d.aiReady) return json({ state: 'disabled' }, 503, d.cors);
@@ -90,7 +94,7 @@ async function ask(d: SupportDeps, userId: string, entry: { clientId: string; te
 
   let request: SupportRequest;
   try {
-    request = buildSupportRequest(run);
+    request = buildSupportRequest({ ...run, language: await languageFor(d, userId) });
   } catch {
     return await fail('too_large', 0, 422);
   }

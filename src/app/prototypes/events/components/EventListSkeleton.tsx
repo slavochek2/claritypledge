@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
@@ -6,10 +8,11 @@ import { Skeleton } from '@/components/ui/skeleton';
  * header above stay drawn.
  */
 export function EventListSkeleton() {
+  useLanguage();
   return (
     <div
       role="status"
-      aria-label="Loading events"
+      aria-label={t`Loading events`}
       data-testid="event-list-skeleton"
       data-page-skeleton
       className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"

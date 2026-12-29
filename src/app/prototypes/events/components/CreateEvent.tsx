@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -23,6 +26,7 @@ import { HiddenEventField } from './HiddenEventField';
 import { PrepSettingsFields, defaultPreparation, normalizeStatementTag, validateStatementTag } from '../prep/PrepSettingsFields';
 
 export function CreateEvent() {
+  useLanguage();
   const navigate = useNavigate();
   const { session, isLoading } = useAuth();
   const isAuthenticated = !!session;
@@ -158,10 +162,10 @@ export function CreateEvent() {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
-          <h1 className="text-2xl font-bold mb-2">Sign Up to Host Events</h1>
-          <p className="text-muted-foreground mb-4">You need an account to host events.</p>
+          <h1 className="text-2xl font-bold mb-2"><Trans>Sign Up to Host Events</Trans></h1>
+          <p className="text-muted-foreground mb-4"><Trans>You need an account to host events.</Trans></p>
           <Link to="/signup">
-            <Button className="bg-blue-500 hover:bg-blue-700 text-white">Sign Up</Button>
+            <Button className="bg-blue-500 hover:bg-blue-700 text-white"><Trans>Sign Up</Trans></Button>
           </Link>
         </div>
       </div>
@@ -172,20 +176,20 @@ export function CreateEvent() {
     const newErrors: Record<string, string> = {};
 
     if (!title.trim() || title.length < 5) {
-      newErrors.title = 'Title must be at least 5 characters';
+      newErrors.title = t`Title must be at least 5 characters`;
     }
     const limitProblem = limitError(maxAttendees);
     if (limitProblem) newErrors.maxAttendees = limitProblem;
     if (!date) {
-      newErrors.date = 'Please select a date';
+      newErrors.date = t`Please select a date`;
     } else {
       if (!time) {
-        newErrors.date = 'Please select a time';
+        newErrors.date = t`Please select a time`;
       } else {
         // P1757: same-day allowed; a start up to 5 minutes ago still counts as "now".
         const selectedDate = new Date(`${date}T${time}:00`);
         if (selectedDate.getTime() < Date.now() - 5 * 60 * 1000) {
-          newErrors.date = 'Event must be now or in the future';
+          newErrors.date = t`Event must be now or in the future`;
         }
       }
     }
@@ -202,7 +206,7 @@ export function CreateEvent() {
       newErrors.statementTag = statementTagError;
     }
     if (!description.trim() || description.length < 20) {
-      newErrors.description = 'Description must be at least 20 characters';
+      newErrors.description = t`Description must be at least 20 characters`;
     }
 
     setErrors(newErrors);
@@ -243,7 +247,7 @@ export function CreateEvent() {
       // P1194: the event saved but its group chat link did not. Say so — navigating
       // to a success page would tell the host the link is live when it is absent.
       if (newEvent.groupChatWriteFailed) {
-        toast.error("Event created, but the group chat link didn't save. Add it again from Edit event.");
+        toast.error(t`Event created, but the group chat link didn't save. Add it again from Edit event.`);
       }
       // Navigate to the new event
       navigate(`/events/${newEvent.slug}?created=true`);
@@ -251,8 +255,8 @@ export function CreateEvent() {
       // Handle error (shouldn't happen with mock, but good practice)
       setErrors({
         submit: hostingOrg
-          ? `Failed to create event in ${hostingOrg.name}. Please try again.`
-          : 'Failed to create event. Please try again.',
+          ? t`Failed to create event in ${hostingOrg.name}. Please try again.`
+          : t`Failed to create event. Please try again.`,
       });
     }
   };
@@ -269,14 +273,14 @@ export function CreateEvent() {
         {/* Back link and title */}
         <div className="mb-6">
           {/* P1512: Back renders in the shell's top bar; it returns to where the host came from. */}
-          <FocusHeader fallback="/events" parentName="Events" />
-          <h1 className="text-2xl font-bold">Host an Event</h1>
+          <FocusHeader fallback="/events" parentName={t`Events`} />
+          <h1 className="text-2xl font-bold"><Trans>Host an Event</Trans></h1>
           {/* P1060: hosting into a group is invisible otherwise — the only signal was a
               query parameter. A host who cannot see the destination cannot notice it is
               wrong. Renders only once the org is resolved AND the caller organizes it. */}
           {hostingOrg && (
             <p data-testid="create-event-org-context" className="mt-1 text-sm text-muted-foreground">
-              in <span className="font-medium text-foreground">{hostingOrg.name}</span>
+              <Trans>in <span className="font-medium text-foreground">{hostingOrg.name}</span></Trans>
             </p>
           )}
         </div>
@@ -284,13 +288,13 @@ export function CreateEvent() {
           {/* Event Name */}
           <div>
             <Label htmlFor="title" className="flex items-center gap-2 mb-2">
-              Event Name *
+              <Trans>Event Name *</Trans>
             </Label>
             <Input
               id="title"
               value={title}
               onChange={e => setTitle(e.target.value)}
-              placeholder="e.g., Clarity Hike: Golden Gate Edition"
+              placeholder={t`e.g., Clarity Hike: Golden Gate Edition`}
               className={errors.title ? 'border-red-500' : ''}
             />
             {errors.title && (
@@ -303,7 +307,7 @@ export function CreateEvent() {
             <div>
               <Label htmlFor="date" className="flex items-center gap-2 mb-2">
                 <Calendar className="w-4 h-4" />
-                Date *
+                <Trans>Date *</Trans>
               </Label>
               <Input
                 id="date"
@@ -320,7 +324,7 @@ export function CreateEvent() {
             <div>
               <Label htmlFor="time" className="flex items-center gap-2 mb-2">
                 <Clock className="w-4 h-4" />
-                Time *
+                <Trans>Time *</Trans>
               </Label>
               <Input
                 id="time"
@@ -335,7 +339,7 @@ export function CreateEvent() {
           <div>
             <Label className="flex items-center gap-2 mb-2">
               <Globe className="w-4 h-4" />
-              Timezone *
+              <Trans>Timezone *</Trans>
             </Label>
             <select
               value={timezone}
@@ -353,7 +357,7 @@ export function CreateEvent() {
           {/* Duration */}
           <div>
             <Label className="flex items-center gap-2 mb-2">
-              Duration *
+              <Trans>Duration *</Trans>
             </Label>
             <select
               value={durationMinutes}
@@ -386,7 +390,7 @@ export function CreateEvent() {
           <div>
             <Label htmlFor="maxAttendees" className="flex items-center gap-2 mb-2">
               <Users className="w-4 h-4" />
-              Limit on registrations
+              <Trans>Limit on registrations</Trans>
             </Label>
             <Input
               id="maxAttendees"
@@ -394,7 +398,7 @@ export function CreateEvent() {
               inputMode="numeric"
               value={maxAttendees}
               onChange={e => setMaxAttendees(e.target.value)}
-              placeholder="No limit"
+              placeholder={t`No limit`}
               className={errors.maxAttendees ? 'border-red-500' : ''}
               aria-invalid={!!errors.maxAttendees}
               aria-describedby={errors.maxAttendees ? 'maxAttendees-error' : undefined}
@@ -408,19 +412,19 @@ export function CreateEvent() {
           <div>
             <Label htmlFor="groupChatUrl" className="flex items-center gap-2 mb-2">
               <MessagesSquare className="w-4 h-4" />
-              Group chat link
+              <Trans>Group chat link</Trans>
             </Label>
             <Input
               id="groupChatUrl"
               value={groupChatUrl}
               onChange={e => setGroupChatUrl(e.target.value)}
-              placeholder="e.g., https://chat.whatsapp.com/..."
+              placeholder={t`e.g., https://chat.whatsapp.com/...`}
               className={errors.groupChatUrl ? 'border-red-500' : ''}
             />
             {errors.groupChatUrl
               ? <p className="text-sm text-red-500 mt-1">{errors.groupChatUrl}</p>
               : <p className="text-xs text-muted-foreground mt-1">
-                  Optional. Shown as a button to people who have registered — and to nobody else.
+                  <Trans>Optional. Shown as a button to people who have registered — and to nobody else.</Trans>
                 </p>
             }
           </div>
@@ -441,13 +445,13 @@ export function CreateEvent() {
           <div>
             <Label htmlFor="description" className="flex items-center gap-2 mb-2">
               <FileText className="w-4 h-4" />
-              Description *
+              <Trans>Description *</Trans>
             </Label>
             <Textarea
               id="description"
               value={description}
               onChange={e => setDescription(e.target.value)}
-              placeholder="What will you do? Who should come? (Markdown supported)"
+              placeholder={t`What will you do? Who should come? (Markdown supported)`}
               rows={6}
               className={errors.description ? 'border-red-500' : ''}
             />
@@ -455,7 +459,7 @@ export function CreateEvent() {
               <p className="text-sm text-red-500 mt-1">{errors.description}</p>
             )}
             <p className="text-xs text-muted-foreground mt-1">
-              Markdown formatting is supported
+              <Trans>Markdown formatting is supported</Trans>
             </p>
           </div>
 
@@ -474,7 +478,7 @@ export function CreateEvent() {
               size="lg"
               disabled={isSubmitting}
             >
-              {isSubmitting ? 'Creating...' : 'Publish Event'}
+              {isSubmitting ? t`Creating...` : t`Publish Event`}
             </Button>
           </div>
         </div>

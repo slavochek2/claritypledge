@@ -10,6 +10,8 @@
  * Like `CardMenu` (card-footer-controls.tsx), the chosen item runs once the menu has closed, so the dialog
  * does not overlap the menu's `<body>` bookkeeping, and focus returns to the dots when the form closes.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useRef, useState } from 'react';
 import { Flag, MoreHorizontal } from 'lucide-react';
 import {
@@ -33,6 +35,7 @@ const DOTS =
   'min-w-11 min-h-11 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
 
 export function LetterReportMenu({ report: { letter, delivery }, className = '' }: LetterReportMenuProps) {
+  useLanguage();
   const { user } = useAuth();
   const [reportOpen, setReportOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -45,7 +48,7 @@ export function LetterReportMenu({ report: { letter, delivery }, className = '' 
     <div className={`shrink-0 ${className}`}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button ref={triggerRef} type="button" className={DOTS} aria-label="More actions for this letter">
+          <button ref={triggerRef} type="button" className={DOTS} aria-label={t`More actions for this letter`}>
             <MoreHorizontal className="h-4 w-4" />
           </button>
         </DropdownMenuTrigger>

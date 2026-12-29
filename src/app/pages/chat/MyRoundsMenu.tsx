@@ -5,6 +5,7 @@
  * reply count opens). Nothing is rendered when the viewer has no round thread, so the menu is then exactly the
  * menu of any channel.
  */
+import { Trans } from '@lingui/react/macro';
 import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import type { RoundThread } from '@/app/data/chat-round-threads';
 
@@ -16,7 +17,7 @@ export function MyRoundsMenuSection({ threads, onOpen }: { threads?: RoundThread
     <>
       <DropdownMenuGroup aria-labelledby={HEADING_ID} data-testid="my-rounds-group">
         <DropdownMenuLabel id={HEADING_ID} className="px-2 py-1 text-xs font-medium text-muted-foreground" data-testid="my-rounds-heading">
-          My rounds
+          <Trans>My rounds</Trans>
         </DropdownMenuLabel>
         {threads.map((t) => (
           <DropdownMenuItem key={t.rootMessageId} className="min-h-10" data-testid="my-rounds-item" title={t.title} onSelect={() => onOpen(t.rootMessageId)}>

@@ -4,6 +4,7 @@
  * ended, the host has not ended the evening), a round running without them, and the evening's end, in one order: the state, the owner's task, and the other canvases collapsed at the bottom. Wording is a draft:
  * [FOUNDER DECISION: copy, proposed].
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { ReactNode } from 'react';
 import { OpenYourCanvas } from './OpenYourCanvas';
 import type { EventRound } from '@/app/data/event-rounds-service';
@@ -29,6 +30,7 @@ export function MastermindWaiting({ eventId, rounds, round, view, showWaiting, b
   canvasHref?: string | null;
   linkState?: unknown;
 }) {
+  useLanguage();
   const last = rounds[rounds.length - 1];
   const words = waitingWords({
     runningLabel: round ? discussionRoundLabel(rounds, round) : null,

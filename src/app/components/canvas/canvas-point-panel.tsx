@@ -2,6 +2,9 @@
  * @file canvas-point-panel.tsx
  * @description The open point (or a box's list): a side panel on desktop, a full-screen sheet on mobile.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
@@ -33,7 +36,7 @@ function closeFocusTarget(viewKey: string, boxTag: string | null | undefined, fr
   return ownerTarget ?? cardButton ?? fromOpener ?? (isBox ? title : null);
 }
 
-export function PointPanel({ children, onClose, label, viewKey, closeLabel = 'Close point', step, covered = false }: {
+export function PointPanel({ children, onClose, label, viewKey, closeLabel = t`Close point`, step, covered = false }: {
   children: ReactNode;
   onClose: () => void;
   label: string;
@@ -44,6 +47,7 @@ export function PointPanel({ children, onClose, label, viewKey, closeLabel = 'Cl
   /** A dialog the page opened over the panel (the story composer): its keys are its own. */
   covered?: boolean;
 }) {
+  useLanguage();
   const panelRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -159,7 +163,7 @@ export function PointPanel({ children, onClose, label, viewKey, closeLabel = 'Cl
               {step.position && (
                 // Phones: the sheet is full screen, so say where Next / Previous has brought you.
                 <span className="text-xs text-muted-foreground lg:hidden" data-testid="canvas-panel-position">
-                  {step.position.index} of {step.position.total}
+                  <Trans>{step.position.index} of {step.position.total}</Trans>
                 </span>
               )}
             </span>
@@ -167,7 +171,7 @@ export function PointPanel({ children, onClose, label, viewKey, closeLabel = 'Cl
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t`Close`}
             data-testid="canvas-panel-close"
             className="hidden h-11 w-11 items-center justify-center rounded-full text-foreground/70 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 lg:flex"
           >
@@ -178,19 +182,19 @@ export function PointPanel({ children, onClose, label, viewKey, closeLabel = 'Cl
             card's own padding and pin column leave about that much at 375px. */}
         <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 sm:px-4">{children}</div>
         {(step.onPrevious || step.onNext) && <nav
-          aria-label="Points on this canvas"
+          aria-label={t`Points on this canvas`}
           className="flex shrink-0 items-center justify-between border-t border-border px-2 py-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))]"
         >
           {/* At either end the step is absent, not disabled (no dead controls, P955). Outline: a
               real alternative to reading on (R6). */}
           {step.onPrevious ? (
             <Button variant="outline" onClick={step.onPrevious} className="min-h-11 gap-1 border-blue-600 px-3 text-blue-600 hover:bg-blue-50 hover:text-blue-700" data-testid="canvas-panel-previous">
-              <ChevronLeft className="h-4 w-4" aria-hidden /> Previous
+              <ChevronLeft className="h-4 w-4" aria-hidden /> <Trans>Previous</Trans>
             </Button>
           ) : <span />}
           {step.onNext && (
             <Button variant="outline" onClick={step.onNext} className="min-h-11 gap-1 border-blue-600 px-3 text-blue-600 hover:bg-blue-50 hover:text-blue-700" data-testid="canvas-panel-next">
-              Next <ChevronRight className="h-4 w-4" aria-hidden />
+              <Trans>Next</Trans> <ChevronRight className="h-4 w-4" aria-hidden />
             </Button>
           )}
         </nav>}

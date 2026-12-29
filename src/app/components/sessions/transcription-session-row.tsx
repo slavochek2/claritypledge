@@ -4,6 +4,9 @@
  * with the chat's name when it has one), where its text stands, and the whole card opens the text directly, with a visible "Open" button.
  * It never says "0 rounds": a transcription session has none. Split out of session-list.tsx.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Clock, FileText, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { SessionSummary } from '@/app/data/sessions-service';
@@ -21,9 +24,13 @@ export function TranscriptionSessionRow({ session, time, dateLabel, onClick }: {
   dateLabel: string;
   onClick: (session: SessionSummary) => void;
 }) {
+  useLanguage();
   const state = stateText(session.transcriptionState);
   const where = session.chatName ? `${time} · ${session.chatName}` : time;
-  const title = `Open ${TRANSCRIPT_TITLE.toLowerCase()}${session.chatName ? ` in ${session.chatName}` : ''} on ${dateLabel}${state ? `, ${state}` : ''}`;
+  const chat = session.chatName;
+  const title = chat
+    ? state ? t`Open transcript in ${chat} on ${dateLabel}, ${state}` : t`Open transcript in ${chat} on ${dateLabel}`
+    : state ? t`Open transcript on ${dateLabel}, ${state}` : t`Open transcript on ${dateLabel}`;
   return (
     // ONE click target: the visible "Open" button. It stretches over the whole card (a ::after covering it), so a tap anywhere on the card is a
     // tap on the button: one tab stop, one focus ring (shown on the card), one handler, nothing relying on bubbling.
@@ -55,7 +62,7 @@ export function TranscriptionSessionRow({ session, time, dateLabel, onClick }: {
           onClick={() => onClick(session)}
           className="min-h-11 flex-shrink-0 px-3 text-sm after:absolute after:inset-0 after:content-[''] focus-visible:ring-0"
         >
-          Open
+          <Trans>Open</Trans>
         </Button>
       </div>
     </li>

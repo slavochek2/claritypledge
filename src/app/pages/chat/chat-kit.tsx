@@ -4,6 +4,10 @@
  * the positioned message menu and the loading / error blocks. Gray chrome; blue-600 only for the
  * unread badge, selection and the one primary action per view.
  */
+import { uiLocale } from '@/i18n/format';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MessageRowsSkeleton } from '@/app/components/shared/presentational/message-rows-skeleton';
 import { useRef, useState, type ComponentType, type ReactNode } from 'react';
@@ -152,6 +156,7 @@ export function MirrorMark({ size = 'list', className, imageUrl }: { size?: keyo
  * segment that never shrinks, so the role is always readable (also on a phone).
  */
 export function MirrorTitle({ chat, className }: { chat: Pick<ChatSummary, 'title' | 'ownerFirstName'>; className?: string }) {
+  useLanguage();
   const role = mirrorRole(chat);
   if (!chat.title) return <span className={cn('block min-w-0 truncate', className)}>{role}</span>;
   return (
@@ -167,6 +172,7 @@ export function MirrorTitle({ chat, className }: { chat: Pick<ChatSummary, 'titl
  * date are their own segments that never shrink; the name in front of them is what gets the ellipsis.
  */
 export function ChatRowTitle({ chat, className, stacked = false }: { chat: ChatSummary; className?: string; /** A renamed mirror: its name on line one, its role on line two. */ stacked?: boolean }) {
+  useLanguage();
   if (chat.kind === 'mirror' && stacked) {
     return (
       <span className={cn('block min-w-0', className)}>
@@ -182,12 +188,12 @@ export function ChatRowTitle({ chat, className, stacked = false }: { chat: ChatS
   if (chat.kind === 'mirror') return <MirrorTitle chat={chat} className={className} />;
   const tail =
     chat.kind === 'group'
-      ? ' · General'
+      ? t` · General`
       : chat.kind === 'event' && chat.event
-        ? ` · ${new Date(chat.event.datetime).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+        ? ` · ${new Date(chat.event.datetime).toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric' })}`
         : null;
   if (!tail) return <span className={cn('block min-w-0 truncate', className)}>{chatTitle(chat)}</span>;
-  const head = chat.kind === 'group' ? chat.org?.name ?? 'Group' : chat.event?.title ?? 'Event';
+  const head = chat.kind === 'group' ? chat.org?.name ?? t`Group` : chat.event?.title ?? t`Event`;
   return (
     <span className={cn('flex min-w-0', className)}>
       <span className="min-w-0 truncate">{head}</span>
@@ -198,10 +204,11 @@ export function ChatRowTitle({ chat, className, stacked = false }: { chat: ChatS
 
 /** Blue count pill. Hidden at 0. */
 export function CountBadge({ n, className, label }: { n: number; className?: string; label?: string }) {
+  useLanguage();
   if (n <= 0) return null;
   return (
     <span
-      aria-label={label ?? `${n} unread`}
+      aria-label={label ?? t`${n} unread`}
       className={cn('flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 px-1.5 text-[11px] font-semibold text-white', className)}
     >
       {n > 99 ? '99+' : n}
@@ -235,14 +242,15 @@ export interface MenuReactions {
 }
 
 function ReactionStrip({ reactions, onClose }: { reactions: MenuReactions; onClose: () => void }) {
+  useLanguage();
   return (
-    <div role="group" aria-label="Add a reaction" className="flex gap-0 border-b pb-1" data-testid="menu-reactions">
+    <div role="group" aria-label={t`Add a reaction`} className="flex gap-0 border-b pb-1" data-testid="menu-reactions">
       {REACTION_EMOJI.map((emoji) => (
         <button
           key={emoji}
           type="button"
           role="menuitem"
-          aria-label={reactions.mine.has(emoji) ? `Remove ${emoji}` : `React ${emoji}`}
+          aria-label={reactions.mine.has(emoji) ? t`Remove ${emoji}` : t`React ${emoji}`}
           data-emoji={emoji}
           onClick={() => { onClose(); reactions.onPick(emoji); }}
           className={cn('flex h-10 w-10 items-center justify-center rounded-lg text-xl', reactions.mine.has(emoji) && 'bg-blue-50', HOVER, FOCUS_RING)}
@@ -298,8 +306,9 @@ export function PopMenu({ at, items, label, onClose, reactions }: { at: { x: num
 
 /** Pulsing rows shaped like the chat list. */
 export function ListSkeleton() {
+  useLanguage();
   return (
-    <div role="status" aria-busy="true" aria-label="Loading chats" data-page-skeleton className="divide-y">
+    <div role="status" aria-busy="true" aria-label={t`Loading chats`} data-page-skeleton className="divide-y">
       {Array.from({ length: 6 }, (_, i) => (
         <div key={i} className="flex items-center gap-3 px-3 py-3">
           <Skeleton className="h-12 w-12 shrink-0 rounded-full" />
@@ -315,20 +324,21 @@ export function ListSkeleton() {
 
 /** Pulsing message rows. */
 export function MessagesSkeleton() {
+  useLanguage();
   return (
-    <div role="status" aria-busy="true" aria-label="Loading messages" data-page-skeleton className="space-y-4 px-4 py-4">
+    <div role="status" aria-busy="true" aria-label={t`Loading messages`} data-page-skeleton className="space-y-4 px-4 py-4">
       <MessageRowsSkeleton />
     </div>
   );
 }
 
 /** What failed, and a Retry that reads again. */
-export function InlineError({ what, onRetry, compact = false }: { what: string; onRetry: () => void; compact?: boolean }) {
+export function InlineError({ message, onRetry, compact = false }: { message: string; onRetry: () => void; compact?: boolean }) {
   return (
     <div role="alert" className={cn('flex flex-col items-center gap-3 px-6 text-center', compact ? 'py-4' : 'py-12')}>
-      <p className="text-sm text-muted-foreground">Could not load {what}. Try again.</p>
+      <p className="text-sm text-muted-foreground">{message}</p>
       <Button variant="outline" className="min-h-10" onClick={onRetry}>
-        Retry
+        <Trans>Retry</Trans>
       </Button>
     </div>
   );

@@ -7,13 +7,15 @@
  * the write cannot happen: the connection is down, or the page is showing a cached copy (which
  * means the last read already failed to reach the server).
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useCallback } from 'react';
 import { toast } from 'sonner';
 import { probeSupabase, useConnectivity } from '@/app/contexts/offline-status-context';
 import { isSupabaseUnreachable, networkFailedSince } from '@/lib/network-outcome';
 
 /** [FOUNDER DECISION: copy — PROPOSED; the spec asks for "a clear 'needs internet' message"] */
-export const NEEDS_INTERNET_MESSAGE = "You're offline. This needs internet, so nothing was saved.";
+export let NEEDS_INTERNET_MESSAGE = follow(() => t`You're offline. This needs internet, so nothing was saved.`, (words) => { NEEDS_INTERNET_MESSAGE = words; });
 
 /**
  * P1420: a write that was SENT but never answered. Its request may well have been applied — on a
@@ -21,9 +23,9 @@ export const NEEDS_INTERNET_MESSAGE = "You're offline. This needs internet, so n
  * "nothing was saved" would be false. Shown while the outcome is re-read from the server.
  * copy approved by founder 2026-10-05
  */
-export const UNCONFIRMED_WRITE_MESSAGE = "Connection is weak. Checking whether that was saved…";
+export let UNCONFIRMED_WRITE_MESSAGE = follow(() => t`Connection is weak. Checking whether that was saved…`, (words) => { UNCONFIRMED_WRITE_MESSAGE = words; });
 /** The re-read could not reach the server either. copy approved by founder 2026-10-05 */
-export const UNRESOLVED_WRITE_MESSAGE = "Couldn't confirm that was saved. Reload when you're back online to check.";
+export let UNRESOLVED_WRITE_MESSAGE = follow(() => t`Couldn't confirm that was saved. Reload when you're back online to check.`, (words) => { UNRESOLVED_WRITE_MESSAGE = words; });
 
 export function useOnlineWriteGuard(showingCachedCopy = false): () => boolean {
   const { offline } = useConnectivity();

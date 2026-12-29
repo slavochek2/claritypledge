@@ -1,11 +1,14 @@
 // Component for: /p/:slug/pledge (pledge certificate page, NOT the main profile)
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useState } from "react";
 import { type Profile } from "@/app/data/api";
 import { ProfileCertificate } from "@/app/components/profile/profile-certificate";
 import { CURRENT_PLEDGE_VERSION, type PledgeVersion } from "@/app/content/pledge-text";
 import { ShareDropdown } from "@/app/components/profile/share-dropdown";
 import { WitnessCard } from "@/app/components/social/witness-card";
-import { WitnessList } from "@/app/components/social/witness-list";
+import { OwnerWitnesses } from "@/app/components/profile/owner-witnesses";
 import { getInitials, getAvatarColor } from "@/lib/utils";
 import { profilePath } from "@/lib/profile-path";
 
@@ -22,6 +25,7 @@ export function ProfileVisitorView({
   isOwner = false,
   currentUser,
 }: ProfileVisitorViewProps) {
+  useLanguage();
   const [hasAccepted, setHasAccepted] = useState(false);
 
   // P50: QR code links to certificate page, not profile page
@@ -39,10 +43,10 @@ export function ProfileVisitorView({
       {!isOwner && (
         <div className="text-center space-y-4">
           <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold text-foreground">
-            {profile.name} made you a promise
+            <Trans>{profile.name} made you a promise</Trans>
           </h1>
           <p className="text-xl text-muted-foreground font-medium">
-            Read it and decide if you'll accept
+            <Trans>Read it and decide if you'll accept</Trans>
           </p>
         </div>
       )}
@@ -52,7 +56,7 @@ export function ProfileVisitorView({
         <div className="max-w-3xl mx-auto mb-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
             <p className="text-sm font-medium text-blue-900 dark:text-blue-100 text-center sm:text-left">
-              Your Pledge
+              <Trans>Your Pledge</Trans>
             </p>
             <ShareDropdown
               profileUrl={profileUrl}
@@ -102,7 +106,7 @@ export function ProfileVisitorView({
                   className="text-sm font-medium text-blue-600 dark:text-blue-400 uppercase tracking-wider mb-3"
                   style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
                 >
-                  Why {profile.name.split(" ")[0]} Took This Pledge
+                  <Trans>Why {profile.name.split(" ")[0]} Took This Pledge</Trans>
                 </h3>
                 <p
                   className="text-base md:text-lg leading-relaxed text-[#1A1A1A] dark:text-foreground"
@@ -121,20 +125,7 @@ export function ProfileVisitorView({
 
 
       {/* Social Proof - Full list only for owner */}
-      {isOwner && profile.witnesses.length > 0 && (
-        <div className="max-w-4xl mx-auto">
-          <div className="text-center mb-8">
-            <h2 className="text-2xl md:text-3xl font-bold mb-2">
-              People who accepted
-            </h2>
-            <p className="text-lg text-muted-foreground">
-              {profile.witnesses.length}{" "}
-              {profile.witnesses.length === 1 ? "person" : "people"} accepted
-            </p>
-          </div>
-          <WitnessList witnesses={profile.witnesses} />
-        </div>
-      )}
+      {isOwner && profile.witnesses.length > 0 && <OwnerWitnesses profile={profile} />}
 
       {/* Call-to-Action - Accept form AFTER showing value */}
       {!isOwner && (
@@ -147,12 +138,12 @@ export function ProfileVisitorView({
             <div className="text-center mb-6">
               <h2 className="text-2xl font-bold mb-2">
                 {hasAccepted
-                  ? `You accepted ${profile.name.split(" ")[0]}'s promise`
-                  : `${profile.name.split(" ")[0]} made you a promise. Will you accept?`}
+                  ? t`You accepted ${profile.name.split(" ")[0] as string}'s promise`
+                  : t`${profile.name.split(" ")[0] as string} made you a promise. Will you accept?`}
               </h2>
               {hasAccepted ? (
                 <p className="text-muted-foreground">
-                  You're now holding {profile.name.split(" ")[0]} accountable
+                  <Trans>You're now holding {profile.name.split(" ")[0]} accountable</Trans>
                 </p>
               ) : profile.witnesses.length > 0 ? (
                 <div className="flex items-center justify-center gap-2">
@@ -170,12 +161,12 @@ export function ProfileVisitorView({
                   </div>
                   <span className="text-muted-foreground">
                     {profile.witnesses.length > 4
-                      ? `+${profile.witnesses.length - 4} accepted`
-                      : `${profile.witnesses.length} accepted`}
+                      ? t`+${profile.witnesses.length - 4} accepted`
+                      : t`${profile.witnesses.length} accepted`}
                   </span>
                 </div>
               ) : (
-                <p className="text-muted-foreground">Be the first to accept</p>
+                <p className="text-muted-foreground"><Trans>Be the first to accept</Trans></p>
               )}
             </div>
             <WitnessCard

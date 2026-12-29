@@ -2,6 +2,9 @@
  * @file profile-contact-row.tsx
  * @description P1556/P1751: the handle, and either "My code" (owner) or "Message" (any non-blocked human member).
  */
+import { useLanguage } from "@/i18n/use-language";
+import { copyOf } from "@/i18n/copy";
+import { t } from "@lingui/core/macro";
 import { useContext, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -21,14 +24,14 @@ import { chatErrorText, chatPath } from "@/app/pages/chat/chat-view-model";
 import { ContactCodeSheet } from "@/app/components/chat/contact-code-sheet";
 
 // [FOUNDER DECISION: copy]
-const COPY = {
-  handleCopied: "Handle copied",
-  handleCopyFailed: "Could not copy the handle.",
-  myCode: "My code",
-  message: "Message",
-  messageFailed: "Could not start this chat. Try again.",
-  openFailed: "Could not open this chat. Try again.",
-};
+const COPY = copyOf(() => ({
+  handleCopied: t`Handle copied`,
+  handleCopyFailed: t`Could not copy the handle.`,
+  myCode: t`My code`,
+  message: t`Message`,
+  messageFailed: t`Could not start this chat. Try again.`,
+  openFailed: t`Could not open this chat. Try again.`,
+}));
 
 export function ProfileContactRow({
   profileId,
@@ -39,6 +42,7 @@ export function ProfileContactRow({
   slug: string | null;
   isOwner: boolean;
 }) {
+  useLanguage();
   const { session } = useAuth();
   const navigate = useNavigate();
   const chat = useContext(ChatContext);

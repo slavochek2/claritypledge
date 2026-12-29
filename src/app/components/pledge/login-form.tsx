@@ -1,3 +1,7 @@
+import { shownError } from '@/i18n/shown-error';
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { SignupTermsLine } from "@/app/components/legal/signup-terms-line";
 import { useState, useEffect } from "react";
 import { useLocation } from "react-router-dom";
@@ -20,6 +24,7 @@ interface LoginFormProps {
 }
 
 export function LoginForm({ onSwitchToSign, redirect, action, extraParams }: LoginFormProps) {
+  useLanguage();
   const location = useLocation();
   const [email, setEmail] = useState("");
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -39,14 +44,14 @@ export function LoginForm({ onSwitchToSign, redirect, action, extraParams }: Log
     e.preventDefault();
     // With noValidate the browser no longer reports the empty `required` field, so say it here.
     if (!email.trim()) {
-      setError("Please enter your email address");
+      setError(t`Please enter your email address`);
       return;
     }
 
     // Validate email format
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email.trim())) {
-      setError("Please enter a valid email address");
+      setError(t`Please enter a valid email address`);
       return;
     }
 
@@ -59,7 +64,7 @@ export function LoginForm({ onSwitchToSign, redirect, action, extraParams }: Log
       const check: LoginEmailCheck = await checkLoginEmail(email).catch(() => 'unavailable' as const);
       if (check === 'absent') {
         analytics.track('login_no_account', { attempted_email: email.toLowerCase().trim() });
-        setError("No account found with this email. Sign up instead.");
+        setError(t`No account found with this email. Sign up instead.`);
         setIsSubmitting(false);
         return;
       }
@@ -88,7 +93,7 @@ export function LoginForm({ onSwitchToSign, redirect, action, extraParams }: Log
         analytics.track('login_magic_link_error', {
           error_type: error.message.includes('rate') ? 'rate_limited' : 'unknown',
         });
-        setError(error.message);
+        setError(shownError(error, t`An unexpected error occurred. Please try again.`));
         setIsSubmitting(false);
       } else {
         // Magic link sent successfully
@@ -98,7 +103,7 @@ export function LoginForm({ onSwitchToSign, redirect, action, extraParams }: Log
       }
     } catch {
       analytics.track('login_magic_link_error', { error_type: 'network_error' });
-      setError("An unexpected error occurred. Please try again.");
+      setError(t`An unexpected error occurred. Please try again.`);
       setIsSubmitting(false);
     }
   };
@@ -110,12 +115,12 @@ export function LoginForm({ onSwitchToSign, redirect, action, extraParams }: Log
           <CheckCircle2Icon className="w-16 h-16 text-green-600" />
         </div>
         <div className="space-y-2">
-          <h3 className="text-xl font-semibold">Check Your Email</h3>
+          <h3 className="text-xl font-semibold"><Trans>Check Your Email</Trans></h3>
           <p className="text-sm text-muted-foreground">
-            We've sent a magic link to <strong>{email}</strong>
+            <Trans>We've sent a magic link to <strong>{email}</strong></Trans>
           </p>
           <p className="text-sm text-muted-foreground">
-            Click the link in your email to access your profile.
+            <Trans>Click the link in your email to access your profile.</Trans>
           </p>
         </div>
         <Button
@@ -123,7 +128,7 @@ export function LoginForm({ onSwitchToSign, redirect, action, extraParams }: Log
           onClick={() => setIsSubmitted(false)}
           className="w-full"
         >
-          Send Another Link
+          <Trans>Send Another Link</Trans>
         </Button>
       </div>
     );
@@ -141,7 +146,7 @@ export function LoginForm({ onSwitchToSign, redirect, action, extraParams }: Log
           <span className="w-full border-t border-border" />
         </div>
         <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-card px-2 text-muted-foreground">or use magic link</span>
+          <span className="bg-card px-2 text-muted-foreground"><Trans>or use magic link</Trans></span>
         </div>
       </div>
 
@@ -157,7 +162,7 @@ export function LoginForm({ onSwitchToSign, redirect, action, extraParams }: Log
         <div className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="login-email" className="text-sm font-medium">
-              Email Address
+              <Trans>Email Address</Trans>
             </Label>
             <Input
               id="login-email"
@@ -190,7 +195,7 @@ export function LoginForm({ onSwitchToSign, redirect, action, extraParams }: Log
           size="lg"
           disabled={isSubmitting}
         >
-          {isSubmitting ? "Sending..." : "Send Me a Magic Link"}
+          {isSubmitting ? t`Sending...` : t`Send Me a Magic Link`}
         </Button>
 
         <div className="text-center">
@@ -199,7 +204,7 @@ export function LoginForm({ onSwitchToSign, redirect, action, extraParams }: Log
             onClick={onSwitchToSign}
             className="text-sm text-muted-foreground hover:text-foreground underline"
           >
-            Don't have an account? Sign up
+            <Trans>Don't have an account? Sign up</Trans>
           </button>
         </div>
       </form>

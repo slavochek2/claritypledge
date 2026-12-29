@@ -3,11 +3,15 @@
  * @description Main demo view component that orchestrates the 5-level paraphrase flow.
  * Handles role-specific UI (speaker vs listener), state sync, and phase transitions.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { TranscriptionInput } from './transcription-input';
 import { RatingCard } from './rating-card';
 import { PositionButtons } from './position-buttons';
+import { demoPositionLine } from './demo-position-line';
 import {
   DEMO_LEVELS,
   getLevelConfig,
@@ -44,16 +48,17 @@ export function DemoLevelView({
   onNextLevel,
   onDemoComplete,
 }: DemoLevelViewProps) {
+  useLanguage();
   const { currentLevel, currentRound, phase } = demoState;
   const levelConfig = getLevelConfig(currentLevel);
 
   const creatorName = session.creatorName;
-  const joinerName = session.joinerName || 'Partner';
+  const joinerName = session.joinerName || t`Partner`;
   const { speakerName, listenerName } = getRolesForLevel(currentLevel, creatorName, joinerName);
 
   // Determine current user's role
   const myName = isCreator ? creatorName : joinerName;
-  const isSpeaker = myName === speakerName;
+  const isSpeaker = myName === speakerName; // i18n-ignore: two names, from the same place
   const isListener = !isSpeaker;
 
   // Pre-set idea text for Level 5
@@ -175,13 +180,13 @@ export function DemoLevelView({
       isSpeaker ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-700'
     }`}>
       {isSpeaker ? <MessageSquare className="h-4 w-4" /> : <Users className="h-4 w-4" />}
-      You are: {isSpeaker ? 'SPEAKER' : 'LISTENER'}
+      {isSpeaker ? t`You are: SPEAKER` : t`You are: LISTENER`}
     </div>
   );
 
   // Early return for invalid level (after all hooks)
   if (!levelConfig) {
-    return <div>Invalid level</div>;
+    return <div><Trans>Invalid level</Trans></div>;
   }
 
   // PHASE: IDEA - Speaker shares their idea
@@ -192,7 +197,7 @@ export function DemoLevelView({
 
         <div className="text-center">
           <h2 className="text-xl font-semibold mb-2">
-            Level {currentLevel}: {levelConfig.title}
+            <Trans>Level {currentLevel}: {levelConfig.title}</Trans>
           </h2>
           {renderRoleBadge()}
         </div>
@@ -203,7 +208,7 @@ export function DemoLevelView({
             <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
               <p className="text-blue-800 font-medium">{levelConfig.prompt}</p>
               <p className="text-sm text-blue-600 mt-1">
-                Say it out loud to {listenerName}, then record it here.
+                <Trans>Say it out loud to {listenerName}, then record it here.</Trans>
               </p>
             </div>
 
@@ -211,7 +216,7 @@ export function DemoLevelView({
               // Level 5 - show preset commitment text
               <div className="space-y-4">
                 <div className="p-4 bg-muted rounded-lg">
-                  <p className="text-sm text-muted-foreground mb-2">Read this commitment aloud:</p>
+                  <p className="text-sm text-muted-foreground mb-2"><Trans>Read this commitment aloud:</Trans></p>
                   <p className="text-foreground font-medium">{presetIdeaText}</p>
                 </div>
                 <Button
@@ -219,15 +224,15 @@ export function DemoLevelView({
                   className="w-full"
                   size="lg"
                 >
-                  I've Read It Aloud
+                  <Trans>I've Read It Aloud</Trans>
                 </Button>
               </div>
             ) : (
               // Normal levels - transcription input
               <TranscriptionInput
                 onConfirm={handleIdeaConfirm}
-                label="Your idea:"
-                placeholder="Tap the mic to speak your idea, or type it..."
+                label={t`Your idea:`}
+                placeholder={t`Tap the mic to speak your idea, or type it...`}
               />
             )}
           </div>
@@ -236,10 +241,10 @@ export function DemoLevelView({
           <div className="text-center p-8 bg-muted/50 rounded-lg">
             <div className="animate-pulse">
               <p className="text-lg text-muted-foreground">
-                Waiting for {speakerName} to share their idea...
+                <Trans>Waiting for {speakerName} to share their idea...</Trans>
               </p>
               <p className="text-sm text-muted-foreground mt-2">
-                Listen carefully when they speak!
+                <Trans>Listen carefully when they speak!</Trans>
               </p>
             </div>
           </div>
@@ -256,14 +261,14 @@ export function DemoLevelView({
 
         <div className="text-center">
           <h2 className="text-xl font-semibold mb-2">
-            Level {currentLevel}: {levelConfig.title}
+            <Trans>Level {currentLevel}: {levelConfig.title}</Trans>
           </h2>
           {renderRoleBadge()}
         </div>
 
         {/* Show the idea being discussed */}
         <div className="p-4 bg-muted rounded-lg">
-          <p className="text-sm text-muted-foreground mb-1">{speakerName}'s idea:</p>
+          <p className="text-sm text-muted-foreground mb-1"><Trans>{speakerName}'s idea:</Trans></p>
           <p className="text-foreground">{demoState.ideaText}</p>
         </div>
 
@@ -272,17 +277,17 @@ export function DemoLevelView({
           <div className="space-y-4">
             <div className="p-4 bg-muted border border-border rounded-lg">
               <p className="text-foreground font-medium">
-                Paraphrase what {speakerName} said.
+                <Trans>Paraphrase what {speakerName} said.</Trans>
               </p>
               <p className="text-sm text-muted-foreground mt-1">
-                Say it back to them in your own words, then record it here.
+                <Trans>Say it back to them in your own words, then record it here.</Trans>
               </p>
             </div>
 
             <TranscriptionInput
               onConfirm={handleParaphraseConfirm}
-              label="Your paraphrase:"
-              placeholder="Tap the mic to speak your paraphrase, or type it..."
+              label={t`Your paraphrase:`}
+              placeholder={t`Tap the mic to speak your paraphrase, or type it...`}
             />
           </div>
         ) : (
@@ -290,10 +295,10 @@ export function DemoLevelView({
           <div className="text-center p-8 bg-muted/50 rounded-lg">
             <div className="animate-pulse">
               <p className="text-lg text-muted-foreground">
-                Waiting for {listenerName} to paraphrase...
+                <Trans>Waiting for {listenerName} to paraphrase...</Trans>
               </p>
               <p className="text-sm text-muted-foreground mt-2">
-                Listen to how they understood you.
+                <Trans>Listen to how they understood you.</Trans>
               </p>
             </div>
           </div>
@@ -302,7 +307,7 @@ export function DemoLevelView({
         {/* Round indicator */}
         {currentRound > 1 && (
           <p className="text-center text-sm text-muted-foreground">
-            Round {currentRound}
+            <Trans>Round {currentRound}</Trans>
           </p>
         )}
       </div>
@@ -325,7 +330,7 @@ export function DemoLevelView({
 
         <div className="text-center">
           <h2 className="text-xl font-semibold mb-2">
-            Level {currentLevel}: {levelConfig.title}
+            <Trans>Level {currentLevel}: {levelConfig.title}</Trans>
           </h2>
           {renderRoleBadge()}
         </div>
@@ -351,7 +356,7 @@ export function DemoLevelView({
             onClick={handleRetry}
             className="w-full"
           >
-            Let them try again
+            <Trans>Let them try again</Trans>
           </Button>
         )}
       </div>
@@ -368,14 +373,14 @@ export function DemoLevelView({
 
           <div className="text-center">
             <h2 className="text-xl font-semibold mb-2">
-              Understanding Achieved!
+              <Trans>Understanding Achieved!</Trans>
             </h2>
             <CheckCircle2 className="h-12 w-12 text-green-500 mx-auto mb-4" />
           </div>
 
           <div className="p-4 bg-muted rounded-lg">
             <p className="text-center mb-4">
-              Do you want to know {listenerName}'s position on this?
+              <Trans>Do you want to know {listenerName}'s position on this?</Trans>
             </p>
             <div className="flex gap-3">
               <Button
@@ -383,13 +388,13 @@ export function DemoLevelView({
                 onClick={() => handleAskForPosition(false)}
                 className="flex-1"
               >
-                No, understanding is enough
+                <Trans>No, understanding is enough</Trans>
               </Button>
               <Button
                 onClick={() => handleAskForPosition(true)}
                 className="flex-1"
               >
-                Yes, ask for position
+                <Trans>Yes, ask for position</Trans>
               </Button>
             </div>
           </div>
@@ -404,7 +409,7 @@ export function DemoLevelView({
 
         <div className="text-center">
           <h2 className="text-xl font-semibold mb-2">
-            Understanding Achieved!
+            <Trans>Understanding Achieved!</Trans>
           </h2>
           <CheckCircle2 className="h-12 w-12 text-green-500 mx-auto mb-4" />
           {renderRoleBadge()}
@@ -412,7 +417,7 @@ export function DemoLevelView({
 
         {/* Reminder of what was discussed */}
         <div className="p-4 bg-muted rounded-lg">
-          <p className="text-sm text-muted-foreground mb-1">{speakerName}'s idea:</p>
+          <p className="text-sm text-muted-foreground mb-1"><Trans>{speakerName}'s idea:</Trans></p>
           <p className="text-foreground">{demoState.ideaText}</p>
         </div>
 
@@ -425,7 +430,7 @@ export function DemoLevelView({
         ) : (
           <div className="text-center p-4 bg-muted/50 rounded-lg">
             <p className="text-muted-foreground animate-pulse">
-              Waiting for {listenerName} to share their position...
+              <Trans>Waiting for {listenerName} to share their position...</Trans>
             </p>
           </div>
         )}
@@ -443,7 +448,7 @@ export function DemoLevelView({
 
         <div className="text-center">
           <h2 className="text-xl font-semibold mb-2">
-            Level {currentLevel} Complete!
+            <Trans>Level {currentLevel} Complete!</Trans>
           </h2>
           <CheckCircle2 className="h-16 w-16 text-green-500 mx-auto mb-4" />
         </div>
@@ -451,18 +456,18 @@ export function DemoLevelView({
         {/* Summary */}
         <div className="space-y-3">
           <div className="p-4 bg-muted rounded-lg">
-            <p className="text-sm text-muted-foreground mb-1">Idea:</p>
+            <p className="text-sm text-muted-foreground mb-1"><Trans>Idea:</Trans></p>
             <p className="text-foreground">{demoState.ideaText}</p>
           </div>
 
           <div className="flex items-center justify-center gap-4 text-sm">
-            <span>Rounds: {currentRound}</span>
+            <span><Trans>Rounds: {currentRound}</Trans></span>
             <span>•</span>
-            <span>Final rating: {demoState.speakerRating}/100</span>
+            <span><Trans>Final rating: {demoState.speakerRating}/100</Trans></span>
             {demoState.position && (
               <>
                 <span>•</span>
-                <span className="capitalize">Position: {demoState.position}</span>
+                <span className="capitalize">{demoPositionLine(demoState.position)}</span>
               </>
             )}
           </div>
@@ -478,11 +483,11 @@ export function DemoLevelView({
             {isLastLevel ? (
               <>
                 <CheckCircle2 className="h-4 w-4 mr-2" />
-                Complete Demo
+                <Trans>Complete Demo</Trans>
               </>
             ) : (
               <>
-                Level {currentLevel + 1}
+                <Trans>Level {currentLevel + 1}</Trans>
                 <ArrowRight className="h-4 w-4 ml-2" />
               </>
             )}
@@ -491,7 +496,7 @@ export function DemoLevelView({
 
         {!isCreator && (
           <p className="text-center text-muted-foreground animate-pulse">
-            Waiting for {creatorName} to continue...
+            <Trans>Waiting for {creatorName} to continue...</Trans>
           </p>
         )}
       </div>

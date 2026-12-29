@@ -6,6 +6,8 @@
  * client-side narrowing of those same relationships (same prefix rule as the server) otherwise. A query with '@' is an
  * email: no person rows, as before.
  */
+import { copyOf, follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import type { ProfileSearchResult } from '@/app/data/agreements-service';
 import type { ShareTargets } from '@/app/data/canvas-service';
 import { isSearchableQuery } from '@/app/hooks/profile-search-query';
@@ -64,13 +66,13 @@ export function buildOptions({ query, people, found, hasSearched, targets, has }
   return [
     ...peopleFor(query, people, found, hasSearched)
       .filter(p => !has('person', p.profileId))
-      .map(p => ({ kind: 'person' as const, id: p.profileId, label: p.name, sub: p.slug ? `@${p.slug}` : 'Person', avatar: { photoUrl: p.avatarUrl ?? undefined, color: p.avatarColor } })),
+      .map(p => ({ kind: 'person' as const, id: p.profileId, label: p.name, sub: p.slug ? `@${p.slug}` : t`Person`, avatar: { photoUrl: p.avatarUrl ?? undefined, color: p.avatarColor } })),
     ...targets.events
       .filter(e => !has('event', e.id) && e.title.toLowerCase().includes(needle))
-      .map(e => ({ kind: 'event' as const, id: e.id, label: e.title, sub: 'Event' })),
+      .map(e => ({ kind: 'event' as const, id: e.id, label: e.title, sub: t`Event` })),
     ...targets.groups
       .filter(g => !has('group', g.id) && g.name.toLowerCase().includes(needle))
-      .map(g => ({ kind: 'group' as const, id: g.id, label: g.name, sub: 'Group' })),
+      .map(g => ({ kind: 'group' as const, id: g.id, label: g.name, sub: t`Group` })),
   ];
 }
 
@@ -85,17 +87,17 @@ export function sectionsOf(options: Option[]): { kind: Option['kind']; items: { 
   return sections;
 }
 
-export const SECTION_HEADING: Record<Option['kind'], string> = { person: 'People', event: 'Events', group: 'Groups' };
+export const SECTION_HEADING: Record<Option['kind'], string> = copyOf(() => ({ person: t`People`, event: t`Events`, group: t`Groups` }));
 
 /**
  * [FOUNDER DECISION: empty-events text] Shown when the list holds nothing and nothing is typed. Events are offered from
  * until a week after they start, so an owner whose events are all past sees this too.
  */
-export const NO_TARGETS_TEXT = 'You have no events or groups to share with yet. Events stay on this list until a week after they start. Register for an event or join a group first, or type a name to add a person.';
-export const ALL_ADDED_TEXT = 'That is all of your events and groups. Type a name to add a person.';
+export let NO_TARGETS_TEXT = follow(() => t`You have no events or groups to share with yet. Events stay on this list until a week after they start. Register for an event or join a group first, or type a name to add a person.`, (words) => { NO_TARGETS_TEXT = words; });
+export let ALL_ADDED_TEXT = follow(() => t`That is all of your events and groups. Type a name to add a person.`, (words) => { ALL_ADDED_TEXT = words; });
 
 /** What the list says when it has no row: typed text gets the search's answer, an empty field the state of the owner's events and groups. */
 export function emptyText(needle: string, hasSearched: boolean, targets: ShareTargets): string {
-  if (needle !== '') return hasSearched ? 'No one found. You can add people you already have a letter or an agreement with.' : 'Nothing matches yet.';
+  if (needle !== '') return hasSearched ? t`No one found. You can add people you already have a letter or an agreement with.` : t`Nothing matches yet.`;
   return targets.events.length === 0 && targets.groups.length === 0 ? NO_TARGETS_TEXT : ALL_ADDED_TEXT;
 }

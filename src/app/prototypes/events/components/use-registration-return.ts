@@ -6,6 +6,7 @@
  * that went while they signed in is "This event just filled up.", with the answers kept. Every other flow keeps its toast and
  * its one-tap button. The saved answers are for this event only (one key per event), and are cleared when used.
  */
+import { t } from '@lingui/core/macro';
 import { useEffect } from 'react';
 import type { SetURLSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -51,7 +52,7 @@ export function useRegistrationReturn(a: {
     // P1927: one tap, full (the sign-in step could not seat them): "This event just filled up." and the waiting list, no
     // toast. Someone the sign-in step put on the list sees the joined line instead, which the button shows first.
     if (!asksBeforeSeat && live && full) { registration.markFilled(); return; }
-    if (!open) { toast.success('Account created! Click "Reserve a seat" to confirm your spot.'); return; }
+    if (!open) { toast.success(t`Account created! Click "Reserve a seat" to confirm your spot.`); return; }
     if (meeting && meetingAsksBeforeSeat(event)) {
       // P1819: saved answers register without asking again; a refusal reopens the form with them.
       // P1927: full now: the answers are kept and the page offers the waiting list ("This event just filled up."), one tap away.

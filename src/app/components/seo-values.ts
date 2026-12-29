@@ -1,6 +1,8 @@
 // The values a page's SEO tags carry, as a pure function of the SEO props. The browser
 // component (seo.tsx) applies them to the document; the build step (scripts/prerender) reads
 // the same values from a collector, so both always agree.
+import { copyOf, follow } from "@/i18n/copy";
+import { t } from "@lingui/core/macro";
 import { SAME_AS_URLS } from "./layout/social-links";
 import { BASE_URL } from "./seo-head";
 
@@ -42,24 +44,24 @@ export interface SeoHeadValues {
   jsonLd: object | object[];
 }
 
-export const DEFAULT_TITLE = "ClarityPledge: Verify understanding before you agree or disagree";
-export const DEFAULT_DESCRIPTION =
-  "Reveal and bridge the understanding gap with your business partner, before it costs you the partnership.";
+export let DEFAULT_TITLE = follow(() => t`ClarityPledge: Verify understanding before you agree or disagree`, (words) => { DEFAULT_TITLE = words; });
+export let DEFAULT_DESCRIPTION =
+  follow(() => t`Reveal and bridge the understanding gap with your business partner, before it costs you the partnership.`, (words) => { DEFAULT_DESCRIPTION = words; });
 export const DEFAULT_IMAGE = "https://claritypledge.com/clarity-pledge-icon.png";
 
 // Organization schema - used on all pages
-const organizationSchema = {
+const organizationSchema = copyOf(() => ({
   "@context": "https://schema.org",
   "@type": "Organization",
   name: "ClarityPledge",
   url: BASE_URL,
   logo: DEFAULT_IMAGE,
   description:
-    "Help you and your business partner reveal and bridge the gaps in how well you understand each other.",
+    t`Help you and your business partner reveal and bridge the gaps in how well you understand each other.`,
   // Entity-linking: tells search engines these external profiles are the same
   // organization. Single source of truth in layout/social-links.ts.
   sameAs: SAME_AS_URLS,
-};
+}));
 
 function formatDateWithTimezone(date: string) {
   // Google Rich Results needs a timezone; a date with a time part is left as is.
@@ -100,7 +102,7 @@ function articleSchema(article: NonNullable<SEOProps["article"]>, fullUrl: strin
   };
 }
 
-const webSiteSchema = {
+const webSiteSchema = copyOf(() => ({
   "@context": "https://schema.org",
   "@type": "WebSite",
   name: "ClarityPledge",
@@ -114,14 +116,14 @@ const webSiteSchema = {
     },
     "query-input": "required name=search_term_string",
   },
-};
+}));
 
 function fullTitleFor(title: string | undefined, profile: SEOProps["profile"]): string {
   if (!title) return DEFAULT_TITLE;
   // Profile pages get a longer, more descriptive title.
   return profile
-    ? `${title}'s Clarity Pledge - Public Commitment to Clear Communication`
-    : `${title} | ClarityPledge`;
+    ? t`${title}'s Clarity Pledge - Public Commitment to Clear Communication`
+    : t`${title} | ClarityPledge`;
 }
 
 function metaList(v: { fullTitle: string; description: string; type: string; fullUrl: string; image: string }): MetaTag[] {

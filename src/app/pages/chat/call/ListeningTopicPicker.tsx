@@ -6,6 +6,7 @@
  * keeps the choice; Remove goes back to the list with the focus in its search (D66). On a phone the picked one is one line
  * that opens to its whole text (D83).
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { PositionType } from '@/app/types';
 import { useEffect, useId, useRef, useState } from 'react';
 import { TopicOpenMark } from './TopicOpenMark';
@@ -64,6 +65,7 @@ export function ListeningTopicPicker({
   /** P1779: the Speaker's position on the picked canvas point changed (null: cleared). */
   onPositionSet?: (pointId: string, position: PositionType | null) => void;
 }) {
+  useLanguage();
   const [changing, setChanging] = useState(false);
   const cardId = useId();
   const [cardOpen, toggleCard] = useTopicOpen(selected?.kind ?? 'point', selected?.id ?? '');

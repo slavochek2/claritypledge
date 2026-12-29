@@ -2,6 +2,8 @@
  * @file ConversationDialogs.tsx
  * @description The dialogs one open conversation can raise: attach, mirror info, rename, block.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { toast } from 'sonner';
 import type { ChatSummary } from '@/app/data/chat-service';
 import type { Shareable } from '@/app/data/chat-ui-helpers';
@@ -14,6 +16,7 @@ import { mirrorRole } from './chat-view-model';
 import type { ConversationDialogFlags } from './use-conversation-dialogs';
 
 export function ConversationDialogs({ summary, d, onPick }: { summary: ChatSummary; d: ConversationDialogFlags; onPick: (s: Shareable) => void }) {
+  useLanguage();
   const chat = useChat();
   const other = summary.other;
   const blockId = other?.id ?? null;
@@ -33,7 +36,7 @@ export function ConversationDialogs({ summary, d, onPick }: { summary: ChatSumma
       {d.infoOpen && <MirrorInfoDialog chat={summary} onRename={() => d.setRenaming(true)} onClose={() => d.setInfoOpen(false)} />}
       {d.renaming && (
         <RenameMirrorDialog
-          initial={summary.title ?? 'Mirror agent'}
+          initial={summary.title ?? t`Mirror agent`}
           role={mirrorRole(summary)}
           onClose={() => d.setRenaming(false)}
           onSaved={() => void chat.refresh()}
@@ -45,17 +48,17 @@ export function ConversationDialogs({ summary, d, onPick }: { summary: ChatSumma
           onOpenChange={(o) => { if (!o) d.setReporting(false); }}
           kind="profile"
           itemId={blockId}
-          onBlock={async () => { await chat.block(blockId); toast(`Blocked ${other.name}`); }}
+          onBlock={async () => { await chat.block(blockId); toast(t`Blocked ${other.name}`); }}
         />
       )}
       {d.blocking && blockId && other && (
         <ConfirmDialog
-          title={`Block ${other.name}?`}
-          description="They will not be able to message you, start a new chat with you or find you in search. Your existing messages stay. You can unblock them any time."
-          confirmLabel="Block"
+          title={t`Block ${other.name}?`}
+          description={t`They will not be able to message you, start a new chat with you or find you in search. Your existing messages stay. You can unblock them any time.`}
+          confirmLabel={t`Block`}
           onConfirm={async () => {
             await chat.block(blockId);
-            toast(`Blocked ${other.name}`);
+            toast(t`Blocked ${other.name}`);
           }}
           onClose={() => d.setBlocking(false)}
         />

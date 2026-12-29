@@ -313,6 +313,7 @@ export class RecordingUploader {
 
   /** The stored offset of a session, or -1 when the session no longer exists or is already complete. */
   private async query(url: string, total: number): Promise<number> {
+    // i18n-ignore: a request header
     const res = await this.d.put(url, null, `bytes */${total}`); // no answer: thrown, and asked again later
     if (res.status === 308) return committedOffset(res.range);
     if (res.status === 200 || res.status === 201) return total;

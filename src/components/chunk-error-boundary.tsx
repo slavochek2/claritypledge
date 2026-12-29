@@ -4,6 +4,9 @@
  * limit). A failed code-split import after a deploy shows "New version available"; offline it shows the
  * needs-connection body; any other error is re-thrown to the parent boundary with its stack intact.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { ClarityPageLoader } from "@/components/ui/clarity-loader";
 import { isChunkErrorMessage } from "@/lib/chunk-error";
@@ -67,22 +70,23 @@ export function ChunkErrorFallback() {
 }
 
 export function StaleChunkPrompt() {
+  useLanguage();
   const isDev = import.meta.env.DEV;
   return (
     <div className="min-h-[50vh] flex flex-col items-center justify-center px-4 text-center">
       <h2 className="text-xl font-semibold text-gray-900 mb-2">
-        {isDev ? 'Module load failed' : 'New version available'}
+        {isDev ? t`Module load failed` : t`New version available`}
       </h2>
       <p className="text-gray-600 mb-4">
         {isDev
-          ? 'A dynamic import failed — check your dev server terminal for errors.'
-          : 'Please refresh to get the latest version.'}
+          ? t`A dynamic import failed — check your dev server terminal for errors.`
+          : t`Please refresh to get the latest version.`}
       </p>
       <button
         onClick={() => window.location.reload()}
         className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
       >
-        Refresh Page
+        <Trans>Refresh Page</Trans>
       </button>
     </div>
   );

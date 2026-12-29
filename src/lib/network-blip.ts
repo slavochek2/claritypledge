@@ -25,6 +25,7 @@ export type DbErrorLike = PostgrestError | Error | null | undefined;
  * `message` carries the underlying cause. These are offline / tab-switch
  * mid-flight blips, not real DB errors.
  */
+// i18n-ignore-statement: the browser's own English, matched and never shown
 const BLIP_MESSAGE_FRAGMENTS = [
   "Failed to fetch",
   "NetworkError",

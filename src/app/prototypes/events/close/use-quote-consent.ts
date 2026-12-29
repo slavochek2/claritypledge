@@ -19,6 +19,7 @@
  * Accepted (recorded in the spec): a tab already ON that step when the person refused elsewhere still shows the tick;
  * submitting words there sends no permission, so the server keeps the refusal regardless.
  */
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { getEventClose, setEventQuoteOk } from '@/app/data/event-close-service';
@@ -73,7 +74,7 @@ export function useQuoteConsent(eventId: string, saved: boolean | null, step: st
         return;
       }
       if (ok) return setQuoteOkState(next); // F3: the person's latest click is what the box shows
-      toast.error('Could not save. Please check your connection.');
+      toast.error(t`Could not save. Please check your connection.`);
       failedClick.current = mine; // showServer waits while another write is out; the last one to settle re-reads
       showServer(mine);
     });

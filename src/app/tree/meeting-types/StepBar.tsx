@@ -5,15 +5,19 @@
  * imported here. Unlike the room's, a step that cannot be opened is a plain label, not a
  * disabled button.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { copyOf } from "@/i18n/copy";
+import { t } from "@lingui/core/macro";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { STEPS, type Step, type StepState } from "./flow";
 
-const SUFFIX: Record<StepState, string> = { current: "", done: ", done", open: "", ahead: ", not reached yet" };
+const SUFFIX: Record<StepState, string> = copyOf(() => ({ current: "", done: t`, done`, open: "", ahead: t`, not reached yet` }));
 
 export function StepBar({ states, onSelect }: { states: Record<Step, StepState>; onSelect: (s: Step) => void }) {
+  useLanguage();
   return (
-    <nav aria-label="Steps" className="sticky top-0 z-10 -mx-4 border-b border-border bg-background px-4">
+    <nav aria-label={t`Steps`} className="sticky top-0 z-10 -mx-4 border-b border-border bg-background px-4">
       <ol className="mx-auto grid max-w-2xl grid-cols-3 gap-1">
         {STEPS.map(({ key, label }, i) => {
           const state = states[key];

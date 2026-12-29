@@ -6,6 +6,7 @@
  *   its own Stop. During this device's 3 s countdown it reads "<name> started recording" and Stop cancels at once, with no
  *   question (spec §1).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useState } from 'react';
 import { Square } from 'lucide-react';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
@@ -39,6 +40,7 @@ function WavePlace() {
 
 /** P1853: in the list the label is as wide as "Transcribing" above it, so Stop stands right beside it and under the other Stop. */
 function PillLabel({ text, underTranscribing }: { text: string; underTranscribing: boolean }) {
+  useLanguage();
   return (
     <span
       data-as-wide-as={underTranscribing ? LISTENING_GAME_UI.transcribing : undefined}
@@ -59,6 +61,7 @@ export function CallRecordingPill({ recording, transcribe, underTranscribing = f
 }
 
 function RecordingPill({ recording, transcribe, underTranscribing, kept }: { recording: CallRecording; transcribe: TranscribeAction | null; underTranscribing: boolean; kept?: Asking }) {
+  useLanguage();
   const { live, mine } = recording.snapshot;
   const own = useStopAsking(recording);
   const [asking, setAsking] = kept ?? own;

@@ -5,16 +5,16 @@ import { useAuth } from '@/auth/AuthContext';
 /**
  * P273: Hook for guarding actions behind email verification.
  *
- * Returns checkVerified(actionLabel) which:
+ * Returns checkVerified(askToSignIn) which:
  * - Returns true if user is verified (allow action)
  * - Returns false + shows toast if unverified or unauthenticated
  */
 export function useVerificationGate() {
   const { user } = useAuth();
 
-  const checkVerified = useCallback((actionLabel: string): boolean => {
+  const checkVerified = useCallback((askToSignIn: string): boolean => {
     if (user) return true;
-    toast.error(`Sign in to ${actionLabel}.`);
+    toast.error(askToSignIn);
     return false;
   }, [user]);
 

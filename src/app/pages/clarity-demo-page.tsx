@@ -3,6 +3,10 @@
  * @description Clarity Partners MVP - Session create/join and realtime demo flow.
  * Two phones sync in real-time via Supabase Realtime, each with role-specific UI.
  */
+import { shownError } from '@/i18n/shown-error';
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,10 +26,8 @@ import {
   type ClaritySession,
   type DemoFlowState,
 } from "@/app/data/api";
-import {
-  PartnerCommitmentCard,
-  PARTNER_COMMITMENT_TEXT,
-} from "@/app/components/partners/partner-commitment-card";
+import { PartnerCommitmentCard } from "@/app/components/partners/partner-commitment-card";
+import { PARTNER_COMMITMENT_TEXT } from "@/app/components/partners/partner-commitment-copy";
 import { DemoLevelView } from "@/app/components/partners/demo-level-view";
 import { useAuth } from "@/auth";
 import {
@@ -33,7 +35,7 @@ import {
   getRolesForLevel,
   getNextLevel,
 } from "@/app/components/partners/demo-config";
-import { CheckCircle2, PartyPopper } from "lucide-react";
+import { DemoCompleteScreen } from "./clarity-demo-complete";
 
 type ViewState = "start" | "invitation" | "waiting-creator" | "demo" | "complete";
 
@@ -41,6 +43,7 @@ type ViewState = "start" | "invitation" | "waiting-creator" | "demo" | "complete
 const DEMO_POLL_INTERVAL_MS = 2000;
 
 export function ClarityDemoPage() {
+  useLanguage();
   // P1097: creator id is required to learn the server-minted room code.
   const { user } = useAuth();
   const [view, setView] = useState<ViewState>("start");
@@ -70,7 +73,7 @@ export function ClarityDemoPage() {
       const timeSinceUpdate = Date.now() - lastUpdate;
       // If no updates for 30 seconds during active demo, show warning
       if (timeSinceUpdate > 30000 && view === "demo") {
-        setConnectionError("Connection may be lost. Updates from your partner might be delayed.");
+        setConnectionError(t`Connection may be lost. Updates from your partner might be delayed.`);
       }
     }, 10000);
 
@@ -129,7 +132,7 @@ export function ClarityDemoPage() {
 
   const handleCreateSession = async () => {
     if (!name.trim()) {
-      setError("Please enter your name");
+      setError(t`Please enter your name`);
       return;
     }
 
@@ -145,7 +148,7 @@ export function ClarityDemoPage() {
       setIsCreator(true);
       setView("waiting-creator");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create session");
+      setError(shownError(err, t`Failed to create session`));
     } finally {
       setIsLoading(false);
     }
@@ -153,11 +156,11 @@ export function ClarityDemoPage() {
 
   const handleJoinSession = async () => {
     if (!name.trim()) {
-      setError("Please enter your name");
+      setError(t`Please enter your name`);
       return;
     }
     if (!roomCode.trim()) {
-      setError("Please enter the room code");
+      setError(t`Please enter the room code`);
       return;
     }
 
@@ -167,7 +170,7 @@ export function ClarityDemoPage() {
     try {
       const joinedSession = await joinClaritySession(roomCode.trim(), name.trim());
       if (!joinedSession) {
-        setError("Session not found or already full");
+        setError(t`Session not found or already full`);
         return;
       }
       setSession(joinedSession);
@@ -175,7 +178,7 @@ export function ClarityDemoPage() {
       // Show invitation/commitment screen before demo
       setView("invitation");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to join session");
+      setError(shownError(err, t`Failed to join session`));
     } finally {
       setIsLoading(false);
     }
@@ -254,7 +257,7 @@ export function ClarityDemoPage() {
     const { speakerName, listenerName } = getRolesForLevel(
       demoState.currentLevel,
       session.creatorName,
-      session.joinerName || "Partner"
+      session.joinerName || t`Partner`
     );
 
     try {
@@ -335,20 +338,20 @@ export function ClarityDemoPage() {
     return (
       <div className="container mx-auto px-4 py-8 md:py-12 max-w-md">
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-serif font-bold mb-2">Clarity Partners</h1>
+          <h1 className="text-3xl font-serif font-bold mb-2"><Trans>Clarity Partners</Trans></h1>
           <p className="text-muted-foreground">
-            Experience what it means to truly understand each other.
+            <Trans>Experience what it means to truly understand each other.</Trans>
           </p>
         </div>
 
         <div className="space-y-6">
           <div className="space-y-2">
             <Label htmlFor="name" className={needsName ? "text-red-600 font-medium" : ""}>
-              Your Name {needsName && "*"}
+              <Trans>Your Name</Trans> {needsName && "*"}
             </Label>
             <Input
               id="name"
-              placeholder="Enter your name"
+              placeholder={t`Enter your name`}
               value={name}
               onChange={(e) => setName(e.target.value)}
               autoFocus
@@ -356,7 +359,7 @@ export function ClarityDemoPage() {
             />
             {needsName && (
               <p className="text-sm text-red-600">
-                Please enter your name to join
+                <Trans>Please enter your name to join</Trans>
               </p>
             )}
           </div>
@@ -370,10 +373,10 @@ export function ClarityDemoPage() {
             {!isJoinMode && (
               <div className="space-y-3">
                 <div className="space-y-2">
-                  <Label htmlFor="note">Invite Note (optional)</Label>
+                  <Label htmlFor="note"><Trans>Invite Note (optional)</Trans></Label>
                   <Input
                     id="note"
-                    placeholder="Why are you inviting them?"
+                    placeholder={t`Why are you inviting them?`}
                     value={inviteNote}
                     onChange={(e) => setInviteNote(e.target.value)}
                   />
@@ -384,7 +387,7 @@ export function ClarityDemoPage() {
                   className="w-full"
                   size="lg"
                 >
-                  {isLoading ? "Creating..." : "Create Session"}
+                  {isLoading ? t`Creating...` : t`Create Session`}
                 </Button>
               </div>
             )}
@@ -395,17 +398,17 @@ export function ClarityDemoPage() {
               </div>
               <div className="relative flex justify-center text-xs uppercase">
                 <span className="bg-background px-2 text-muted-foreground">
-                  {isJoinMode ? "Join session" : "Or join existing"}
+                  {isJoinMode ? t`Join session` : t`Or join existing`}
                 </span>
               </div>
             </div>
 
             <div className="space-y-3">
               <div className="space-y-2">
-                <Label htmlFor="code">Room Code</Label>
+                <Label htmlFor="code"><Trans>Room Code</Trans></Label>
                 <Input
                   id="code"
-                  placeholder="Enter 6-letter code"
+                  placeholder={t`Enter 6-letter code`}
                   value={roomCode}
                   onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
                   maxLength={6}
@@ -419,7 +422,7 @@ export function ClarityDemoPage() {
                 className="w-full"
                 size="lg"
               >
-                {isLoading ? "Joining..." : "Join Session"}
+                {isLoading ? t`Joining...` : t`Join Session`}
               </Button>
             </div>
 
@@ -431,7 +434,7 @@ export function ClarityDemoPage() {
                 className="w-full text-muted-foreground"
                 size="sm"
               >
-                Or create a new session instead
+                <Trans>Or create a new session instead</Trans>
               </Button>
             )}
           </div>
@@ -448,28 +451,28 @@ export function ClarityDemoPage() {
       <div className="container mx-auto px-4 py-8 md:py-12 max-w-md">
         <div className="text-center space-y-6">
           <h1 className="text-2xl font-serif font-bold">
-            {joinerHasJoined ? `Waiting for ${session.joinerName}` : "Waiting for Partner"}
+            {session.joinerName ? t`Waiting for ${session.joinerName}` : t`Waiting for Partner`}
           </h1>
 
           {!joinerHasJoined ? (
             <>
               <div className="p-6 bg-muted rounded-lg">
-                <p className="text-sm text-muted-foreground mb-2">Share this code:</p>
+                <p className="text-sm text-muted-foreground mb-2"><Trans>Share this code:</Trans></p>
                 <p className="text-4xl font-mono font-bold tracking-widest">{session.code}</p>
               </div>
 
               <p className="text-muted-foreground">
-                Ask your partner to enter this code on their phone.
+                <Trans>Ask your partner to enter this code on their phone.</Trans>
               </p>
             </>
           ) : (
             <>
               <div className="p-6 bg-blue-50 border border-blue-200 rounded-lg">
                 <p className="text-blue-800">
-                  <strong>{session.joinerName}</strong> is reviewing your commitment.
+                  <Trans><strong>{session.joinerName}</strong> is reviewing your commitment.</Trans>
                 </p>
                 <p className="text-sm text-blue-600 mt-2">
-                  They'll start when ready.
+                  <Trans>They'll start when ready.</Trans>
                 </p>
               </div>
             </>
@@ -489,7 +492,7 @@ export function ClarityDemoPage() {
       <div className="container mx-auto px-4 py-8 md:py-12 max-w-md">
         <div className="text-center mb-6">
           <h1 className="text-2xl font-serif font-bold">
-            {session.creatorName} invited you
+            <Trans>{session.creatorName} invited you</Trans>
           </h1>
         </div>
 
@@ -502,17 +505,17 @@ export function ClarityDemoPage() {
 
         {/* What happens next */}
         <div className="mb-6 p-4 bg-muted/50 rounded-lg">
-          <p className="text-sm font-medium mb-2">What happens next:</p>
+          <p className="text-sm font-medium mb-2"><Trans>What happens next:</Trans></p>
           <ul className="text-sm text-muted-foreground space-y-1">
-            <li>• 5 quick rounds (~2 min each)</li>
-            <li>• Take turns sharing ideas</li>
-            <li>• Practice understanding before responding</li>
+            <li><Trans>• 5 quick rounds (~2 min each)</Trans></li>
+            <li><Trans>• Take turns sharing ideas</Trans></li>
+            <li><Trans>• Practice understanding before responding</Trans></li>
           </ul>
         </div>
 
         <div className="mb-6">
           <p className="text-sm text-muted-foreground mb-3 text-center">
-            {session.creatorName}'s commitment to you:
+            <Trans>{session.creatorName}'s commitment to you:</Trans>
           </p>
           <PartnerCommitmentCard
             creatorName={session.creatorName}
@@ -528,7 +531,7 @@ export function ClarityDemoPage() {
               className="mt-0.5"
             />
             <span className="text-sm">
-              I offer the same commitment for the next 10 minutes
+              <Trans>I offer the same commitment for the next 10 minutes</Trans>
             </span>
           </label>
 
@@ -548,7 +551,7 @@ export function ClarityDemoPage() {
             className="w-full"
             size="lg"
           >
-            Start 10-Minute Session
+            <Trans>Start 10-Minute Session</Trans>
           </Button>
         </div>
       </div>
@@ -583,54 +586,19 @@ export function ClarityDemoPage() {
     const partnerName = isCreator ? session.joinerName : session.creatorName;
 
     return (
-      <div className="container mx-auto px-4 py-8 md:py-12 max-w-md">
-        <div className="text-center space-y-6">
-          <PartyPopper className="h-16 w-16 text-green-600 mx-auto" />
-
-          <h1 className="text-2xl font-serif font-bold">
-            Demo Complete!
-          </h1>
-
-          <div className="p-6 bg-green-50 border border-green-200 rounded-lg">
-            <CheckCircle2 className="h-8 w-8 text-green-500 mx-auto mb-3" />
-            <p className="text-green-800">
-              You and <strong>{partnerName}</strong> completed all 5 levels!
-            </p>
-          </div>
-
-          <div className="space-y-3 text-left p-4 bg-muted/50 rounded-lg">
-            <p className="font-medium">What you experienced:</p>
-            <ul className="text-sm text-muted-foreground space-y-1">
-              <li>• Sharing facts, opinions, and values</li>
-              <li>• Paraphrasing to verify understanding</li>
-              <li>• Rating calibration (how well you estimate understanding)</li>
-              <li>• Separating understanding from agreement</li>
-            </ul>
-          </div>
-
-          <div className="pt-4 space-y-3">
-            <p className="text-sm text-muted-foreground">
-              Ideas from this session have been saved to your backlog.
-            </p>
-            <Button
-              onClick={() => {
-                // Reset for new session
-                setView("start");
-                setSession(null);
-                setDemoState(createInitialDemoState());
-                setName("");
-                setRoomCode("");
-                setInviteNote("");
-                setHasAccepted(false);
-              }}
-              variant="outline"
-              className="w-full"
-            >
-              Start New Session
-            </Button>
-          </div>
-        </div>
-      </div>
+      <DemoCompleteScreen
+        partnerName={partnerName}
+        onStartNew={() => {
+          // Reset for new session
+          setView("start");
+          setSession(null);
+          setDemoState(createInitialDemoState());
+          setName("");
+          setRoomCode("");
+          setInviteNote("");
+          setHasAccepted(false);
+        }}
+      />
     );
   }
 

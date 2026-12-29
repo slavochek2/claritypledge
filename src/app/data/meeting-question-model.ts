@@ -4,83 +4,58 @@
  * high-stakes meetings, which ones, LinkedIn when the profile has none), and the event's film and meeting-kinds settings.
  * The meeting-kind KEYS must equal the server's allowlist (`_meeting_kind_keys()` in
  * supabase/migrations/20261209155145_p1819_event_meeting_questions.sql; p1819-meeting-questions.test.ts compares them).
- * The labels come from the /meeting-types catalogue (src/app/tree/meeting-types/model.ts), so the two never drift.
+ * The keys and labels come from the /meeting-types catalogue (src/app/tree/meeting-types/model.ts), so the two never drift.
  */
-import { MEETINGS } from '@/app/tree/meeting-types/model';
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
+import { MEETING_GROUPS, MEETING_LABELS } from '@/app/tree/meeting-types/model';
 
 /** P1858: the form's answers to "How often do you lead high-stakes meetings?" (founder, 2026-12-16). */
 export type HighStakesFrequency = 'hs_daily' | 'hs_weekly' | 'hs_monthly' | 'hs_few_yearly' | 'hs_never';
-export const HIGH_STAKES_FREQUENCIES: ReadonlyArray<{ value: HighStakesFrequency; label: string }> = [
-  { value: 'hs_daily', label: 'Daily' },
-  { value: 'hs_weekly', label: 'Weekly' },
-  { value: 'hs_monthly', label: 'Monthly' },
-  { value: 'hs_few_yearly', label: 'A few times a year' },
-  { value: 'hs_never', label: 'Never' },
-];
+export const HIGH_STAKES_FREQUENCIES: ReadonlyArray<{ value: HighStakesFrequency; label: string }> = copyOf(() => ([
+  { value: 'hs_daily', label: t`Daily` },
+  { value: 'hs_weekly', label: t`Weekly` },
+  { value: 'hs_monthly', label: t`Monthly` },
+  { value: 'hs_few_yearly', label: t`A few times a year` },
+  { value: 'hs_never', label: t`Never` },
+]));
 
 /** P1819's answers about ALL meetings. No longer asked; kept so the host can still read the registrations that have them. */
 export type HostingFrequency = 'daily' | 'several_weekly' | 'weekly' | 'monthly_or_less';
-export const HOSTING_FREQUENCIES: ReadonlyArray<{ value: HostingFrequency; label: string }> = [
-  { value: 'daily', label: 'Daily' },
-  { value: 'several_weekly', label: 'Several times a week' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'monthly_or_less', label: 'A few times a month or less' },
-];
-
-/** Catalogue label → stable key, in catalogue order. Adding a kind to /meeting-types needs a key here and on the server. */
-const KEY_OF: Record<string, string> = {
-  'Project kickoff': 'kickoff',
-  'Pre-mortem': 'pre_mortem',
-  'Sprint planning or backlog refinement': 'sprint_planning',
-  'Sprint retrospective': 'retrospective',
-  'Hiring decision': 'hiring',
-  'Onboarding a new employee': 'onboarding',
-  'Rollout kickoff (AI rollout, reorganisation)': 'rollout',
-  'Post-mortem': 'post_mortem',
-  'Quarterly or yearly review': 'review',
-  'Firing meeting': 'firing',
-  'All-hands meeting': 'all_hands',
-  'Feedback meeting': 'feedback',
-  'Conflict resolution meeting': 'conflict',
-  'Signing a major contract': 'major_contract',
-  'Issuing new shares': 'new_shares',
-  'Amending the articles of association': 'articles',
-  'Sale of the company or a merger': 'sale_or_merger',
-  'Taking on major debt': 'major_debt',
-  'Approving the annual budget or plan': 'budget',
-  'Appointing or removing a director or the CEO': 'director',
-  'Paying dividends': 'dividends',
-  'Related-party transaction': 'related_party',
-  'Winding up the company': 'winding_up',
-};
+export const HOSTING_FREQUENCIES: ReadonlyArray<{ value: HostingFrequency; label: string }> = copyOf(() => ([
+  { value: 'daily', label: t`Daily` },
+  { value: 'several_weekly', label: t`Several times a week` },
+  { value: 'weekly', label: t`Weekly` },
+  { value: 'monthly_or_less', label: t`A few times a month or less` },
+]));
 
 export interface MeetingKind { key: string; label: string }
 export interface MeetingKindGroup { group: string; kinds: readonly MeetingKind[] }
 
 /** The catalogue's groups with a key per kind; "Another meeting" is not offered (it names nothing). */
-export const MEETING_KIND_GROUPS: readonly MeetingKindGroup[] = MEETINGS
-  .map((g) => ({ group: g.group, kinds: g.items.filter((i) => KEY_OF[i]).map((i) => ({ key: KEY_OF[i], label: i })) }))
-  .filter((g) => g.kinds.length > 0);
+export const MEETING_KIND_GROUPS: readonly MeetingKindGroup[] = copyOf(() =>
+  MEETING_GROUPS.map((g) => ({ group: g.group, kinds: g.keys.map((key) => ({ key, label: MEETING_LABELS[key] })) })));
 
-export const MEETING_KINDS: readonly MeetingKind[] = MEETING_KIND_GROUPS.flatMap((g) => g.kinds);
+export const MEETING_KINDS: readonly MeetingKind[] = copyOf(() => MEETING_KIND_GROUPS.flatMap((g) => g.kinds));
 /** P1858: offered by the form only; /meeting-types and the event page's examples do not list them. */
-const STRATEGY: MeetingKind = { key: 'strategy', label: 'Strategy or priorities' };
-const PARTNERSHIP: MeetingKind = { key: 'partnership', label: 'Partnership' };
-export const MEETING_KIND_KEYS: readonly string[] = [...MEETING_KINDS, STRATEGY, PARTNERSHIP].map((k) => k.key);
+const STRATEGY: MeetingKind = copyOf(() => ({ key: 'strategy', label: t`Strategy or priorities` }));
+const PARTNERSHIP: MeetingKind = copyOf(() => ({ key: 'partnership', label: t`Partnership` }));
+// i18n-ignore: keys only
+export const MEETING_KIND_KEYS: readonly string[] = [...MEETING_GROUPS.flatMap((g) => g.keys), 'strategy', 'partnership'];
 export const meetingKindLabel = (key: string): string => [...MEETING_KINDS, STRATEGY, PARTNERSHIP].find((k) => k.key === key)?.label ?? key;
 
 /** P1858: what the form offers, in short words (founder, 2026-12-16, round 3). Anything else is "Add your own". */
-export const FORM_MEETING_KINDS: readonly MeetingKind[] = [
-  { key: 'hiring', label: 'Hiring' },
-  { key: 'firing', label: 'Firing' },
-  { key: 'kickoff', label: 'Project kickoff' },
-  { key: 'feedback', label: 'Feedback' },
-  { key: 'conflict', label: 'Conflict' },
-  { key: 'budget', label: 'Budget' },
+export const FORM_MEETING_KINDS: readonly MeetingKind[] = copyOf(() => ([
+  { key: 'hiring', label: t`Hiring` },
+  { key: 'firing', label: t`Firing` },
+  { key: 'kickoff', label: t`Project kickoff` },
+  { key: 'feedback', label: t`Feedback` },
+  { key: 'conflict', label: t`Conflict` },
+  { key: 'budget', label: t`Budget` },
   STRATEGY,
   PARTNERSHIP,
-  { key: 'major_contract', label: 'Major contract' },
-];
+  { key: 'major_contract', label: t`Major contract` },
+]));
 /** A meeting in the words the person tapped (the catalogue's longer name for one the form does not offer). */
 export const formMeetingLabel = (key: string): string => FORM_MEETING_KINDS.find((k) => k.key === key)?.label ?? meetingKindLabel(key);
 /** The server's limits (`_own_meetings_valid`). */

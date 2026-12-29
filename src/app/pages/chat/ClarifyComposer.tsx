@@ -4,6 +4,8 @@
  * transcribes and sends the words as the instruction, no paperclip, no +. A message posts in the thread and starts a run in one call. With a pill from "Mention in chat" it
  * refines THAT card; without one it refines the latest. While a draft is being made the send slot waits and the field keeps its text.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useCallback, useRef } from 'react';
 import { X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -21,12 +23,13 @@ import { runClarifyDraft, touchClarifyThread } from './clarify-run';
 
 /** The mention as a pill in the typing box, wearing the canvas pill's look: the card's words cut with an ellipsis, a 40px remove button. */
 function MentionPill({ words, onRemove }: { words: string; onRemove: () => void }) {
+  useLanguage();
   const name = `${DRAFT_PILL} · ${words}`;
   return (
     <ul className="flex flex-wrap items-center gap-1.5 px-2 pt-1" data-testid="clarify-mention-pills">
       <li className={cn(CANVAS_CHIP, 'flex min-w-0 max-w-full items-center gap-1 py-0 pl-2 pr-0')} data-testid="clarify-mention-pill">
         <span className="min-w-0 truncate" title={name}>{name}</span>
-        <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full', FOCUS_RING)}>
+        <button type="button" aria-label={t`Remove ${name}`} onClick={onRemove} className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full', FOCUS_RING)}>
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </li>
@@ -50,6 +53,7 @@ export function ClarifyComposer({ rootId, userId, working, mention, onClearMenti
   /** Takes focus on mount where a real pointer exists (the product's Composer rule): the Mirror's box, never the thread beside it (P1631). */
   autoFocus?: boolean;
 }) {
+  useLanguage();
   const max = limit ?? CLARIFY_MESSAGE_MAX;
   const targetId = mention?.id ?? null;
   // resolving false means nothing was sent and the composer gives the words back

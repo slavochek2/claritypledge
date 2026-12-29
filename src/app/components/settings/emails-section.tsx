@@ -3,6 +3,10 @@
  * @description P1815: the "Notifications" section of Settings. A switch per notification kind, the
  * newsletter switch (only for Ghost members), and the chats this person muted. Mail a person cannot stop is not listed here.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { copyOf } from "@/i18n/copy";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -20,10 +24,10 @@ import {
 import { getMyChats } from "@/app/data/chat-service";
 import { chatTitle } from "@/app/pages/chat/chat-view-model";
 
-const KINDS: { key: EmailPreference; label: string; hint: string }[] = [
-  { key: "messages", label: "New messages", hint: "When someone writes to you in a chat." },
-  { key: "event_reminders", label: "Your events", hint: "Reminders before events you are going to. Changes and cancellations always arrive." },
-];
+const KINDS: { key: EmailPreference; label: string; hint: string }[] = copyOf(() => ([
+  { key: "messages", label: t`New messages`, hint: t`When someone writes to you in a chat.` },
+  { key: "event_reminders", label: t`Your events`, hint: t`Reminders before events you are going to. Changes and cancellations always arrive.` },
+]));
 
 
 interface MutedRow {
@@ -32,6 +36,7 @@ interface MutedRow {
 }
 
 export function EmailsSection({ userId }: { userId: string }) {
+  useLanguage();
   const [stopped, setStopped] = useState<EmailPreference[] | null>(null);
   const [muted, setMuted] = useState<MutedRow[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -70,7 +75,7 @@ export function EmailsSection({ userId }: { userId: string }) {
           }
         }
         if (!cancelled) {
-          setMuted(rows.map((r) => ({ conversationId: r.conversationId, title: titles.get(r.conversationId) ?? "A chat" })));
+          setMuted(rows.map((r) => ({ conversationId: r.conversationId, title: titles.get(r.conversationId) ?? t`A chat` })));
         }
       } catch {
         if (!cancelled) setLoadFailed(true);
@@ -97,7 +102,7 @@ export function EmailsSection({ userId }: { userId: string }) {
       await setEmailPreference(key, !isOn);
     } catch {
       flip(!isOn);
-      toast.error("Could not save that. Try again.");
+      toast.error(t`Could not save that. Try again.`);
     } finally {
       setPending((p) => p.filter((k) => k !== key));
     }
@@ -112,7 +117,7 @@ export function EmailsSection({ userId }: { userId: string }) {
       setNewsletter(await setNewsletterSubscribed(next));
     } catch {
       setNewsletter({ member: true, subscribed: !next });
-      toast.error("Could not save that. Try again.");
+      toast.error(t`Could not save that. Try again.`);
     } finally {
       setNewsletterBusy(false);
     }
@@ -126,18 +131,18 @@ export function EmailsSection({ userId }: { userId: string }) {
     } catch {
       // Put back only this chat: another unmute may have finished meanwhile (a snapshot would bring it back).
       if (row) setMuted((list) => (list?.some((m) => m.conversationId === conversationId) ? list : [...(list ?? []), row]));
-      toast.error("Could not unmute that chat. Try again.");
+      toast.error(t`Could not unmute that chat. Try again.`);
     }
   };
 
   return (
     <section id="emails" className="mt-12 pt-8 border-t border-border scroll-mt-20" aria-labelledby="emails-heading">
-      <h2 id="emails-heading" className="text-sm font-medium mb-3 text-muted-foreground">Email notifications</h2>
+      <h2 id="emails-heading" className="text-sm font-medium mb-3 text-muted-foreground"><Trans>Email notifications</Trans></h2>
       {loadFailed && (
         <div className="mb-2 flex min-h-10 items-center justify-between gap-4">
-          <p role="status" className="text-sm text-destructive">Could not load all of your notification settings.</p>
+          <p role="status" className="text-sm text-destructive"><Trans>Could not load all of your notification settings.</Trans></p>
           <Button type="button" variant="outline" size="sm" onClick={retry}>
-            Try again
+            <Trans>Try again</Trans>
           </Button>
         </div>
       )}
@@ -155,8 +160,8 @@ export function EmailsSection({ userId }: { userId: string }) {
           ))}
         {newsletter?.member && (
           <SwitchRow
-            label="Newsletter"
-            hint="Articles from the ClarityPledge blog."
+            label={t`Newsletter`}
+            hint={t`Articles from the ClarityPledge blog.`}
             on={newsletter.subscribed}
             busy={newsletterBusy}
             onToggle={toggleNewsletter}
@@ -167,13 +172,13 @@ export function EmailsSection({ userId }: { userId: string }) {
       {/* Shown only when there is something to undo: an empty list explained nothing (founder 2026-12-09). */}
       {muted && muted.length > 0 && (
         <>
-          <h3 className="mt-6 text-sm font-medium mb-2 text-muted-foreground">Muted chats</h3>
+          <h3 className="mt-6 text-sm font-medium mb-2 text-muted-foreground"><Trans>Muted chats</Trans></h3>
           <ul className="space-y-1">
             {muted.map((m) => (
               <li key={m.conversationId} className="flex min-h-10 items-center justify-between gap-4">
                 <span className="text-sm truncate">{m.title}</span>
                 <Button type="button" variant="outline" size="sm" onClick={() => unmute(m.conversationId)}>
-                  Unmute
+                  <Trans>Unmute</Trans>
                 </Button>
               </li>
             ))}

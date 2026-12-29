@@ -10,16 +10,21 @@
  * mastermind's places line): full shows "Join the waiting list" in the card and the phone bar, never "Event Full". Once
  * joined, an event that asked questions also offers "Change my answers".
  */
+import { follow } from '@/i18n/copy';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Button } from '@/components/ui/button';
 import { RSVP_REPEAT_LABEL, RSVP_REPEAT_LOADING_LABEL, type RsvpTrigger } from '../rsvp-repeat';
 import { PlacesLeftLine } from './RegistrationQuestions';
 import { FORM_TITLE as REGISTER_LABEL, JUST_FILLED, NAME_SHOWN_LINE, WAITLIST_BUTTON, WAITLIST_CHANGE_ANSWERS, WAITLIST_JOINED, WAITLIST_LEAVE } from './registration-copy';
 
 /** In-flight label of a Register button in the asking flow, top and repeat alike. */
-const REGISTERING_LABEL = 'Registering...';
+let REGISTERING_LABEL = follow(() => t`Registering...`, (words) => { REGISTERING_LABEL = words; });
 
 /** The quiet way off the list: a ghost Button, disabled while the request is out. */
 function LeaveLink({ leaving, onLeave }: { leaving: boolean; onLeave: () => void }) {
+  useLanguage();
   return (
     <Button type="button" variant="ghost" size="sm" className="mt-2 min-h-10 text-muted-foreground underline" onClick={onLeave} disabled={leaving} data-testid="waitlist-leave">
       {WAITLIST_LEAVE}
@@ -29,6 +34,7 @@ function LeaveLink({ leaving, onLeave }: { leaving: boolean; onLeave: () => void
 
 /** P1927: reopens the form with the answers given; the place in line is kept. Same quiet style as Leave. */
 function ChangeAnswersLink({ onChange, disabled }: { onChange: () => void; disabled: boolean }) {
+  useLanguage();
   return (
     <Button type="button" variant="ghost" size="sm" className="mt-2 min-h-10 text-muted-foreground underline" onClick={onChange} disabled={disabled} data-testid="waitlist-change-answers">
       {WAITLIST_CHANGE_ANSWERS}
@@ -38,6 +44,7 @@ function ChangeAnswersLink({ onChange, disabled }: { onChange: () => void; disab
 
 /** Says, before the tap, that the name will show. Not on the waiting list: that is not a place. */
 export function NameShownLine() {
+  useLanguage();
   return <p className="mt-2 text-center text-sm text-muted-foreground" data-testid="name-shown-line">{NAME_SHOWN_LINE}</p>;
 }
 
@@ -61,6 +68,7 @@ export function RsvpButton({
   /** On a limited event: the waiting list's state. `onChange` only on an event that asked questions. */
   waitlist?: { onList: boolean; filled: boolean; leaving: boolean; onLeave: () => void; onChange?: () => void };
 }) {
+  useLanguage();
   if (trigger === 'card_bottom' && asksBeforeSeat && isPast) return null;
   if (trigger === 'card_bottom' && asksBeforeSeat) {
     // The repeat behaves and looks like the top button (same variant from the Button, same loading text, same full handling),
@@ -101,7 +109,7 @@ export function RsvpButton({
     );
   }
   if (isPast) {
-    return <Button disabled className="w-full" size="lg" data-testid="rsvp-button">Event Ended</Button>;
+    return <Button disabled className="w-full" size="lg" data-testid="rsvp-button"><Trans>Event Ended</Trans></Button>;
   }
   if (isFull && waitlistOpen) {
     if (waitlist?.onList) {
@@ -125,7 +133,7 @@ export function RsvpButton({
     );
   }
   if (isFull) {
-    return <Button disabled className="w-full" size="lg" data-testid="rsvp-button">Event Full</Button>;
+    return <Button disabled className="w-full" size="lg" data-testid="rsvp-button"><Trans>Event Full</Trans></Button>;
   }
   return (
     <>
@@ -136,7 +144,7 @@ export function RsvpButton({
         disabled={loading}
         data-testid="rsvp-button"
       >
-        {loading ? (asksBeforeSeat ? REGISTERING_LABEL : 'Joining...') : asksBeforeSeat ? REGISTER_LABEL : 'Reserve a seat'}
+        {loading ? (asksBeforeSeat ? REGISTERING_LABEL : t`Joining...`) : asksBeforeSeat ? REGISTER_LABEL : t`Reserve a seat`}
       </Button>
       {!hideNameLine && <NameShownLine />}
       {asksBeforeSeat && <PlacesLeftLine left={placesLeft} limit={placesLimit} />}

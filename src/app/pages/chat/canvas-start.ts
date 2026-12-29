@@ -3,6 +3,7 @@
  * paperclip's Canvases tab and Artifacts' New canvas. It makes the canvas, its draft and its (hidden) thread on the server and says
  * where they are; whoever called it opens the workspace on the draft (use-start-canvas).
  */
+import { t } from '@lingui/core/macro';
 import { CanvasDraftRefusal, openCanvasDraft, type OpenDraftResult } from '@/app/data/canvas-draft-service';
 import { TOO_MANY_DRAFTS_TEXT } from './canvas-thread-copy';
 import { registerCanvasThread } from './canvas-thread-registry';
@@ -26,7 +27,7 @@ export async function startCanvasThread(fromVersionId?: string | null): Promise<
 export function canvasStartErrorText(e: unknown): string {
   if (e instanceof CanvasDraftRefusal) {
     if (e.code === 'TOO_MANY_DRAFTS') return TOO_MANY_DRAFTS_TEXT;
-    if (e.code === 'RUN_ACTIVE') return 'That draft is being written right now. Try again in a minute.';
+    if (e.code === 'RUN_ACTIVE') return t`That draft is being written right now. Try again in a minute.`;
   }
-  return 'Could not start a canvas. Try again.';
+  return t`Could not start a canvas. Try again.`;
 }

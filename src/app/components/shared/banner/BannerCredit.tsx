@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { BannerCredit as Credit } from '@/lib/banner-credit';
@@ -21,9 +24,10 @@ const INK_CLASS: Record<Credit['ink'], string> = {
  * anything not portalled out of it.
  */
 export function BannerCredit({ credit }: { credit: Credit }) {
+  useLanguage();
   const [hovered, setHovered] = useState(false);
   const [pinned, setPinned] = useState(false);
-  const disclosure = `AI-generated image after ${credit.artist}`;
+  const disclosure = t`AI-generated image after ${credit.artist}`;
 
   return (
     <Popover
@@ -36,7 +40,7 @@ export function BannerCredit({ credit }: { credit: Credit }) {
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`after ${credit.sig} — ${disclosure}`}
+          aria-label={t`after ${credit.sig} — ${disclosure}`}
           data-testid="banner-credit"
           data-ink={credit.ink}
           onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHovered(true); }}
@@ -45,7 +49,7 @@ export function BannerCredit({ credit }: { credit: Credit }) {
           onBlur={() => setHovered(false)}
           className={`absolute right-[6px] bottom-[2px] z-[5] inline-flex min-h-[40px] min-w-[40px] items-end justify-end px-2 pb-[6px] font-['Caveat',cursive] text-[16px] min-[360px]:text-[18px] md:text-[22px] font-bold leading-none -rotate-2 whitespace-nowrap select-none cursor-default focus:outline-none focus-visible:ring-1 focus-visible:ring-white/80 rounded ${INK_CLASS[credit.ink]}`}
         >
-          after {credit.sig}
+          <Trans>after {credit.sig}</Trans>
         </button>
       </PopoverTrigger>
       <PopoverContent

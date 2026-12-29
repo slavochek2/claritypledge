@@ -8,6 +8,9 @@
  * "I can't make it" asks once before cancelling — the same confirm-before-cancel the event
  * page uses — because it is the only control here that cannot be undone from this page.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/auth';
@@ -25,6 +28,7 @@ import { isSessionMismatch } from '@/lib/session-guard';
 import { useSignInAgain } from '@/app/hooks/useSignInAgain';
 
 export function EventArrivingPage() {
+  useLanguage();
   const { slug, event, loading, granted, isLoggedIn, offline } = useEventRoomAccess();
   const { user, session } = useAuth();
   const viewerId = session?.user?.id ?? user?.id ?? null;
@@ -39,9 +43,9 @@ export function EventArrivingPage() {
   if (cancelled) {
     return (
       <section className="mx-auto flex max-w-sm flex-col items-center gap-4 px-4 py-16 text-center" data-testid="arriving-cancelled">
-        <h1 className="text-2xl font-bold text-foreground">Your place is released</h1>
-        <p className="text-muted-foreground">Thanks for letting us know. We hope to see you next time.</p>
-        <Link to="/events" className="min-h-10 font-medium text-blue-600 hover:underline">See upcoming events</Link>
+        <h1 className="text-2xl font-bold text-foreground"><Trans>Your place is released</Trans></h1>
+        <p className="text-muted-foreground"><Trans>Thanks for letting us know. We hope to see you next time.</Trans></p>
+        <Link to="/events" className="min-h-10 font-medium text-blue-600 hover:underline"><Trans>See upcoming events</Trans></Link>
       </section>
     );
   }
@@ -81,7 +85,7 @@ export function EventArrivingPage() {
       className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-sm flex-col items-center justify-center space-y-6 px-4 py-10 text-center lg:min-h-[calc(100vh-5rem)]"
       data-testid="arriving-page"
     >
-      <h1 className="text-2xl font-bold leading-snug text-foreground">See you soon</h1>
+      <h1 className="text-2xl font-bold leading-snug text-foreground"><Trans>See you soon</Trans></h1>
       <div className="space-y-1">
         {venue && <p className="text-lg font-semibold text-foreground" data-testid="arriving-venue">{venue}</p>}
         {event.location && <p className="text-base text-muted-foreground" data-testid="arriving-address">{event.location}</p>}
@@ -93,7 +97,7 @@ export function EventArrivingPage() {
             className="inline-flex min-h-10 items-center font-medium text-blue-600 hover:underline"
             data-testid="arriving-map"
           >
-            Open in Maps
+            <Trans>Open in Maps</Trans>
           </a>
         )}
       </div>
@@ -102,18 +106,18 @@ export function EventArrivingPage() {
         : onTimeLine(event.datetime)}</p>
       <div className="flex w-full flex-col items-center gap-1">
         {/* While confirming a release, the safe answer is the one primary on the page. */}
-        {!confirmingCancel && <LetterPrimaryCta label="I'm here now" onClick={hereNow} disabled={busy} />}
+        {!confirmingCancel && <LetterPrimaryCta label={t`I'm here now`} onClick={hereNow} disabled={busy} />}
         {!confirmingCancel ? (
-          <LetterPrimaryCta label="I can't make it" variant="secondary" onClick={() => setConfirmingCancel(true)} />
+          <LetterPrimaryCta label={t`I can't make it`} variant="secondary" onClick={() => setConfirmingCancel(true)} />
         ) : (
           <div className="flex w-full flex-col items-center gap-1 pt-2" data-testid="arriving-cancel-confirm">
-            <p className="text-sm text-foreground">Release your place? The host&apos;s count updates and someone else can come.</p>
-            <LetterPrimaryCta label="Keep my place" onClick={() => setConfirmingCancel(false)} />
-            <LetterPrimaryCta label="Yes, release my place" variant="secondary" onClick={cantMakeIt} disabled={busy} />
+            <p className="text-sm text-foreground"><Trans>Release your place? The host&apos;s count updates and someone else can come.</Trans></p>
+            <LetterPrimaryCta label={t`Keep my place`} onClick={() => setConfirmingCancel(false)} />
+            <LetterPrimaryCta label={t`Yes, release my place`} variant="secondary" onClick={cantMakeIt} disabled={busy} />
           </div>
         )}
         {cancelFailed && (
-          <p className="text-sm text-red-600" role="alert">That didn&apos;t go through. Check your connection and try again.</p>
+          <p className="text-sm text-red-600" role="alert"><Trans>That didn&apos;t go through. Check your connection and try again.</Trans></p>
         )}
       </div>
     </section>

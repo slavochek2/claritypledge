@@ -4,6 +4,10 @@
  * position buttons in the statement's column, then one quiet row of small icons: Edit, Delete and Mention in chat. Publish to chat and Another point sit under the latest card,
  * not in it. An earlier version (a newer card was made from it) shows a quiet label and no position.
  */
+import { isSameLine } from '@/i18n/copy';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState, type ReactNode } from 'react';
 import { extractHashtags, stripHashtags } from '@/lib/utils';
 import { TagPills } from '@/app/components/shared/tag-pills';
@@ -32,6 +36,7 @@ const NO_COUNTS: SevenPointCounts = {
 
 /** The "Draft" pill and the card's visibility (the control, or the read-only badge). */
 function DraftBadge({ children }: { children: ReactNode }) {
+  useLanguage();
   return (
     <div className="mb-1 flex items-center gap-2" data-testid="clarify-draft-badge">
       <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground" data-testid="clarify-draft-pill">{DRAFT_PILL}</span>
@@ -47,6 +52,7 @@ function DraftTags({ tags }: { tags: string[] }) {
 }
 
 function DraftEditor({ draft, onClose, onSaved }: { draft: ClarifyDraft; onClose: () => void; onSaved: () => void }) {
+  useLanguage();
   const [text, setText] = useState(draft.point?.statement ?? '');
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -77,20 +83,20 @@ function DraftEditor({ draft, onClose, onSaved }: { draft: ClarifyDraft; onClose
     <div className="flex flex-col gap-2" data-testid="clarify-draft-editor">
       <Textarea
         value={text}
-        onChange={(e) => { setText(e.target.value); if (problem === EMPTY_DRAFT_TEXT || problem === TOO_MANY_TAGS_TEXT || problem === TAGS_ONLY_TEXT) setProblem(null); }}
+        onChange={(e) => { setText(e.target.value); if ([EMPTY_DRAFT_TEXT, TOO_MANY_TAGS_TEXT, TAGS_ONLY_TEXT].some((line) => isSameLine(problem, line))) setProblem(null); }}
         maxLength={DRAFT_MAX}
         rows={4}
         autoFocus
         readOnly={saving}
-        aria-label="Point text"
+        aria-label={t`Point text`}
         onKeyDown={(e) => { if (e.key === 'Escape' && !saving) { e.preventDefault(); e.stopPropagation(); onClose(); } }}
         className="min-h-24 resize-y text-base"
         data-testid="clarify-draft-editor-text"
       />
       {problem && <p role="alert" className="break-words text-sm text-red-800 dark:text-red-300" data-testid="clarify-draft-editor-problem">{problem}</p>}
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button type="button" variant="ghost" className="h-11 min-h-11" disabled={saving} onClick={onClose} data-testid="clarify-draft-editor-cancel">Cancel</Button>
-        <Button type="button" className="h-11 min-h-11" disabled={saving} onClick={() => void save()} data-testid="clarify-draft-editor-save">{saving ? 'Saving' : 'Save'}</Button>
+        <Button type="button" variant="ghost" className="h-11 min-h-11" disabled={saving} onClick={onClose} data-testid="clarify-draft-editor-cancel"><Trans>Cancel</Trans></Button>
+        <Button type="button" className="h-11 min-h-11" disabled={saving} onClick={() => void save()} data-testid="clarify-draft-editor-save">{saving ? t`Saving` : t`Save`}</Button>
       </div>
     </div>
   );
@@ -106,6 +112,7 @@ function LinkedStory({ storyId, userId }: { storyId: string | null | undefined; 
 
 /** P1632: the other half of the pair was deleted. Not said on a point that was already posted. */
 function PartnerGone({ draft, posted }: { draft: ClarifyDraft; posted: boolean }) {
+  useLanguage();
   return draft.partnerGone && !posted ? <p className="break-words text-sm text-muted-foreground" data-testid="clarify-partner-gone">{PARTNER_GONE_TEXT}</p> : null;
 }
 
@@ -116,13 +123,14 @@ function afterDelete(offer: ClarifyOffer | undefined, onChanged: () => void): vo
   onChanged();
 }
 
-export function ClarifyDraftCard({ draft, userId, onChanged, earlier = false, mentioned = false, onMention = () => undefined, sourceName = 'this chat', storyId }: {
+export function ClarifyDraftCard({ draft, userId, onChanged, earlier = false, mentioned = false, onMention = () => undefined, sourceName = t`this chat`, storyId }: {
   draft: ClarifyDraft; userId: string; onChanged: () => void; earlier?: boolean; mentioned?: boolean; onMention?: () => void;
   /** P1722: where the draft's words came from, for the warning before it goes public. */
   sourceName?: string;
   /** P1632: the published story this point is linked to. */
   storyId?: string | null;
 }) {
+  useLanguage();
   const point = draft.point;
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -153,7 +161,7 @@ export function ClarifyDraftCard({ draft, userId, onChanged, earlier = false, me
   return (
     <>
       <PointCardShell
-        aria-label={`Draft point: ${shown}`}
+        aria-label={t`Draft point: ${shown}`}
         data-testid={`clarify-draft-${draft.id}`}
         data-card="point"
         data-earlier={earlier || undefined}
@@ -182,7 +190,7 @@ export function ClarifyDraftCard({ draft, userId, onChanged, earlier = false, me
         <ConfirmDialog
           title={DELETE_TITLE}
           description={DELETE_DESCRIPTION}
-          confirmLabel="Delete"
+          confirmLabel={t`Delete`}
           onConfirm={async () => {
             // a failure or a refusal says so and closes the dialog; the draft stays where it is
             try {

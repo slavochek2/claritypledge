@@ -7,6 +7,9 @@
  * row between the tabs and New (P1792); below that there is no room, so an icon opens it on a row below (P1784). Choosing a tab
  * closes search.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Globe, Lock, Plus, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -41,6 +44,7 @@ interface Props {
 }
 
 export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch, onQuery, showNewLetter, showNewCanvas, creating, onCreateLetter, focusKey, children }: Props) {
+  useLanguage();
   const inputRef = useRef<HTMLInputElement>(null);
   /** 640px up the field sits open in the row; below that it opens from an icon onto its own row (one field either way). */
   const wide = useMediaQuery(WIDE_QUERY);
@@ -74,7 +78,7 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
   return (
     <>
     <header data-page-header className="flex min-h-12 items-center gap-1 border-b sm:gap-2">
-      <h1 className="sr-only">Artifacts</h1>
+      <h1 className="sr-only"><Trans>Artifacts</Trans></h1>
 
       {/* The tabs, search and New stay on the row while searching (P1784): the field opens on its own row below. */}
       <div className="-mb-px min-w-0 flex-1 self-end">{children}</div>
@@ -93,8 +97,8 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
             onQuery(e.target.value);
           }}
           onKeyDown={e => { if (e.key === 'Escape') onCloseSearch(); }}
-          placeholder="Search titles"
-          aria-label="Search artifacts by title"
+          placeholder={t`Search titles`}
+          aria-label={t`Search artifacts by title`}
           className={`h-10 w-full min-w-0 rounded-md border border-input bg-background pl-7 text-base focus-visible:border-blue-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 [&::-webkit-search-cancel-button]:hidden ${query ? 'pr-10' : 'pr-2'}`}
         />
         {query && (
@@ -102,7 +106,7 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
             type="button"
             // the button goes with the text, so focus goes back to the field
             onClick={() => { onCloseSearch(); inputRef.current?.focus(); }}
-            aria-label="Clear the search field"
+            aria-label={t`Clear the search field`}
             className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -114,7 +118,7 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
         ref={openButtonRef}
         type="button"
         onClick={searchOpen ? onCloseSearch : onOpenSearch}
-        aria-label="Search artifacts"
+        aria-label={t`Search artifacts`}
         aria-pressed={searchOpen}
         className={`${ICON_BUTTON} ${searchOpen ? 'bg-accent text-foreground' : ''}`}
       >
@@ -123,9 +127,9 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
       )}
       {showNewCanvas && <NewCanvasButton />}
       {showNewLetter && (
-        <Button aria-label="New letter" disabled={creating} onClick={() => setAskOpen(true)} className={NEW_BUTTON}>
+        <Button aria-label={t`New letter`} disabled={creating} onClick={() => setAskOpen(true)} className={NEW_BUTTON}>
           <Plus className="h-4 w-4" aria-hidden="true" />
-          <NewLabel full="New letter" />
+          <NewLabel full={t`New letter`} />
         </Button>
       )}
 
@@ -138,19 +142,19 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
           overlayClassName="data-[state=closed]:!animate-none"
         >
           <DialogHeader>
-            <DialogTitle>Who can read it?</DialogTitle>
+            <DialogTitle><Trans>Who can read it?</Trans></DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-2">
             <Button variant="outline" disabled={creating} className="h-auto min-h-14 flex-col items-start justify-center gap-0.5 py-2" onClick={() => { setAskOpen(false); onCreateLetter('private'); }}>
-              <span className="flex items-center gap-2 font-semibold"><Lock className="h-4 w-4" aria-hidden="true" />Private</span>
-              <span className="pl-6 text-sm font-normal text-muted-foreground">Only people you send it to</span>
+              <span className="flex items-center gap-2 font-semibold"><Lock className="h-4 w-4" aria-hidden="true" /><Trans>Private</Trans></span>
+              <span className="pl-6 text-sm font-normal text-muted-foreground"><Trans>Only people you send it to</Trans></span>
             </Button>
             <Button variant="outline" disabled={creating} className="h-auto min-h-14 flex-col items-start justify-center gap-0.5 py-2" onClick={() => { setAskOpen(false); onCreateLetter('public'); }}>
-              <span className="flex items-center gap-2 font-semibold"><Globe className="h-4 w-4" aria-hidden="true" />Public</span>
-              <span className="pl-6 text-sm font-normal text-muted-foreground">Anyone with the link</span>
+              <span className="flex items-center gap-2 font-semibold"><Globe className="h-4 w-4" aria-hidden="true" /><Trans>Public</Trans></span>
+              <span className="pl-6 text-sm font-normal text-muted-foreground"><Trans>Anyone with the link</Trans></span>
             </Button>
             <Button variant="ghost" className="min-h-11" onClick={() => setAskOpen(false)}>
-              Cancel
+              <Trans>Cancel</Trans>
             </Button>
           </div>
         </DialogContent>
@@ -165,14 +169,14 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
           value={query}
           onChange={e => onQuery(e.target.value)}
           onKeyDown={e => { if (e.key === 'Escape') onCloseSearch(); }}
-          placeholder="Search titles"
-          aria-label="Search artifacts by title"
+          placeholder={t`Search titles`}
+          aria-label={t`Search artifacts by title`}
           className="h-10 w-full min-w-0 rounded-md border border-input bg-background pl-7 pr-10 text-base focus-visible:border-blue-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 [&::-webkit-search-cancel-button]:hidden"
         />
         <button
           type="button"
           onClick={onCloseSearch}
-          aria-label="Close search"
+          aria-label={t`Close search`}
           className="absolute right-0 top-3 flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
         >
           <X className="h-4 w-4" aria-hidden="true" />

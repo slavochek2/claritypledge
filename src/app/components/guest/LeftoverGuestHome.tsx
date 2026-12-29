@@ -5,6 +5,7 @@
  * in a meeting or waiting for one in any tab, the after-call offer open in another tab, or a sign-up email on its way. When that
  * cannot be read it is kept too.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/auth';
 import { ClarityPageLoader } from '@/components/ui/clarity-loader';
@@ -33,6 +34,7 @@ async function stillOfUse(shown: AbortSignal): Promise<boolean> {
 }
 
 export function LeftoverGuestHome() {
+  useLanguage();
   const { session, signOut } = useAuth();
   const signingUp = Boolean(session?.user?.new_email); // the mailed link finishes in the browser that asked
   const [kept, setKept] = useState(signingUp);

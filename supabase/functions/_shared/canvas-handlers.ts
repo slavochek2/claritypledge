@@ -41,6 +41,7 @@ export interface HandlerCtx {
   readLink: RunDeps['readLink'];
   /** The model's token counter for the run's request bound (absent: the byte bound). */
   count?: RunDeps['count'];
+  languageNote?: RunDeps['languageNote'];
   /** The run's deadline in ms (default RUN_DEADLINE_MS); a test sets a short one. */
   deadlineMs?: number;
   /** Hands work to the edge runtime so the response can go first. */
@@ -152,7 +153,7 @@ const startDeadline = (c: HandlerCtx): Deadline => ({ ...makeDeadline(c.deadline
 /** The draft after the response, under the invocation's deadline; the deadline's timer ends with it. */
 function draftLater(c: HandlerCtx, dl: Deadline, run: CanvasRun, extraUsd?: number): void {
   dl.handedOver = true;
-  c.afterResponse(executeRun({ rpc: c.service.rpc, model: c.model, readLink: c.readLink, count: c.count, signal: dl.signal }, { ownerId: c.userId, extraUsd }, run).finally(dl.cancel));
+  c.afterResponse(executeRun({ rpc: c.service.rpc, model: c.model, readLink: c.readLink, count: c.count, languageNote: c.languageNote, signal: dl.signal }, { ownerId: c.userId, extraUsd }, run).finally(dl.cancel));
 }
 
 /** upload: claim the run, then a file becomes text kept for it, then the draft runs after the response. */

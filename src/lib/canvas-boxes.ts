@@ -16,22 +16,25 @@
  * (profile-path.ts), which itself imports nothing, so it cannot close a cycle.
  */
 
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { profilePath } from './profile-path';
 
-export const CANVAS_BOXES = [
-  { tag: 'canvas:segments', title: 'Customer Segments' },
-  { tag: 'canvas:problem', title: 'Problem' },
-  { tag: 'canvas:solution', title: 'Solution' },
-  { tag: 'canvas:channels', title: 'Go-to-market strategy' },
-  { tag: 'canvas:revenue', title: 'Offers & Pricing' },
-  { tag: 'canvas:metrics', title: 'My next milestone' },
-  { tag: 'canvas:love', title: 'Guiding values' },
-  { tag: 'canvas:good-at', title: 'My current biggest challenge' },
-  { tag: 'canvas:world-needs', title: "Hypotheses I've falsified" },
-] as const;
+export const CANVAS_BOXES = copyOf(() => ([
+  { tag: 'canvas:segments', title: t`Customer Segments` },
+  { tag: 'canvas:problem', title: t`Problem` },
+  { tag: 'canvas:solution', title: t`Solution` },
+  { tag: 'canvas:channels', title: t`Go-to-market strategy` },
+  { tag: 'canvas:revenue', title: t`Offers & Pricing` },
+  { tag: 'canvas:metrics', title: t`My next milestone` },
+  { tag: 'canvas:love', title: t`Guiding values` },
+  { tag: 'canvas:good-at', title: t`My current biggest challenge` },
+  { tag: 'canvas:world-needs', title: t`Hypotheses I've falsified` },
+] as const));
 
 export type CanvasBoxTag = (typeof CANVAS_BOXES)[number]['tag'];
 
+// i18n-ignore: tags only
 export const CANVAS_BOX_TAGS: readonly CanvasBoxTag[] = CANVAS_BOXES.map(b => b.tag);
 
 /** The three rows, top to bottom (P1535, P1621 founder-approved order): the core bet first, the founder's own

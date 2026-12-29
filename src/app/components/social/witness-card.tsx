@@ -1,3 +1,6 @@
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +23,7 @@ export function WitnessCard({
   onWitness,
   currentUser,
 }: WitnessCardProps) {
+  useLanguage();
   const [name, setName] = useState("");
   const [linkedinUrl, setLinkedinUrl] = useState("");
   const [linkedinError, setLinkedinError] = useState("");
@@ -51,7 +55,7 @@ export function WitnessCard({
       }
       // Accept any linkedin.com subdomain (www, de, fr, uk, etc.)
       if (!normalizedLinkedInUrl.match(/^https?:\/\/([a-z0-9-]+\.)*linkedin\.com\//i)) {
-        setLinkedinError("Please enter a valid LinkedIn URL (e.g., linkedin.com/in/yourprofile)");
+        setLinkedinError(t`Please enter a valid LinkedIn URL (e.g., linkedin.com/in/yourprofile)`);
         return;
       }
     }
@@ -68,7 +72,7 @@ export function WitnessCard({
       setIsComplete(true);
     } catch {
       analytics.track('witness_error', { profile_id: profileId });
-      setSubmitError("Failed to submit. Please try again.");
+      setSubmitError(t`Failed to submit. Please try again.`);
     } finally {
       setIsSubmitting(false);
     }
@@ -88,13 +92,13 @@ export function WitnessCard({
             size="lg"
           >
             <span className="flex items-center justify-center gap-2">
-              Take My Own Pledge
+              <Trans>Take My Own Pledge</Trans>
               <ArrowRightIcon className="w-4 h-4" />
             </span>
           </Button>
         </Link>
         <p className="text-xs text-center text-muted-foreground">
-          Open source
+          <Trans>Open source</Trans>
         </p>
       </div>
     );
@@ -105,12 +109,12 @@ export function WitnessCard({
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="witness-name" className="text-sm font-medium">
-            Your Full Name
+            <Trans>Your Full Name</Trans>
           </Label>
           <Input
             id="witness-name"
             type="text"
-            placeholder="Enter your full name"
+            placeholder={t`Enter your full name`}
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
@@ -121,7 +125,7 @@ export function WitnessCard({
 
         <div className="space-y-2">
           <Label htmlFor="witness-linkedin" className="text-sm font-medium">
-            LinkedIn URL (Optional)
+            <Trans>LinkedIn URL (Optional)</Trans>
           </Label>
           <Input
             id="witness-linkedin"
@@ -159,16 +163,16 @@ export function WitnessCard({
           {isSubmitting ? (
             <span className="flex items-center justify-center gap-2">
               <CheckIcon className="w-4 h-4 animate-pulse" />
-              Accepting...
+              <Trans>Accepting...</Trans>
             </span>
           ) : (
-            "Accept Their Promise"
+            t`Accept Their Promise`
           )}
         </Button>
 
         <p className="text-xs text-muted-foreground text-center leading-relaxed">
-          No account needed. You're simply telling{" "}
-          {profileName.split(" ")[0]}: "I expect you to keep your promise."
+          <Trans>No account needed. You're simply telling{" "}
+          {profileName.split(" ")[0]}: "I expect you to keep your promise."</Trans>
         </p>
       </form>
     </div>

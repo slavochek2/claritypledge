@@ -8,16 +8,14 @@
  * known to answer, it is not offline (P1848): it says the wait is long instead, and reports nothing.
  * Copy — UI Contract, [FOUNDER DECISION: copy — PROPOSED].
  */
+import { Trans } from '@lingui/react/macro';
 import { Link } from 'react-router-dom';
 import { WifiOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useOfflinePageReport, useSayOffline } from '@/app/contexts/offline-status-context';
+import { useLanguage } from '@/i18n/use-language';
+import { NEEDS_CONNECTION_DEFAULT_TITLE, NEEDS_CONNECTION_SLOW_TITLE, NEEDS_CONNECTION_LINE } from './needs-connection-copy';
 
-/** [FOUNDER DECISION 2026-09-30] one title and line for every page with nothing stored. */
-export const NEEDS_CONNECTION_DEFAULT_TITLE = "You're offline";
-/** P1848: the server answers, this page's data does not. The page loader's own words (clarity-loader.tsx). */
-export const NEEDS_CONNECTION_SLOW_TITLE = 'This is taking longer than usual.';
-export const NEEDS_CONNECTION_LINE = "This page hasn't been saved yet.";
 
 interface NeedsConnectionProps {
   title?: string;
@@ -28,6 +26,7 @@ interface NeedsConnectionProps {
 }
 
 export function NeedsConnection({ title, onRetry, confirmedOffline = false }: NeedsConnectionProps) {
+  useLanguage();
   const sayOffline = useSayOffline() || confirmedOffline;
   useOfflinePageReport(sayOffline ? { kind: 'needs-connection' } : null);
   const heading = title ?? (sayOffline ? NEEDS_CONNECTION_DEFAULT_TITLE : NEEDS_CONNECTION_SLOW_TITLE);
@@ -45,13 +44,13 @@ export function NeedsConnection({ title, onRetry, confirmedOffline = false }: Ne
           className="h-10 px-5 rounded-full border-blue-200 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
           onClick={onRetry ?? (() => window.location.reload())}
         >
-          Try again
+          <Trans>Try again</Trans>
         </Button>
         <Link
           to="/"
           className="inline-flex h-10 items-center px-3 text-sm font-medium text-blue-600 hover:underline underline-offset-4"
         >
-          Go to home
+          <Trans>Go to home</Trans>
         </Link>
       </div>
     </div>

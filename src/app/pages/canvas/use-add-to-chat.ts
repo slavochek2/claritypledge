@@ -10,6 +10,8 @@
  * thread opens without moving focus (P1621: focus stays on the box's button, and the pill is the feedback).
  * A read that still shows the draft just published as open decides nothing (`closedDraftId`): the tap waits for the read after it, or it would go to a thread that is no longer there.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
@@ -22,7 +24,7 @@ import type { ReportedCanvas } from './use-reported-canvas';
 import type { ClonePending } from './use-clone-canvas';
 
 // [FOUNDER DECISION: pending P1621 review] said when a tapped box could not be mentioned in the chat because the page never finished reading (the button was renamed from Add to chat).
-export const TAG_DROPPED_TEXT = 'Could not mention that box in the chat. Tap Mention in chat again.';
+export let TAG_DROPPED_TEXT = follow(() => t`Could not mention that box in the chat. Tap Mention in chat again.`, (words) => { TAG_DROPPED_TEXT = words; });
 
 /** P1621: from 1280px the thread sits beside the canvas, so a mention opens it without moving focus off the box's button. Below that the thread is shown and takes focus, as before. */
 const isWide = (): boolean => typeof window !== 'undefined' && !!window.matchMedia?.(CANVAS_WORKSPACE_WIDE_QUERY).matches;
@@ -60,6 +62,7 @@ export function useAddToChat(
   const landed = !!known && (pending || isViewingDraft(known));
   const now = useRef({ landed, known, fresh, clone, pending, sheetOpen: !!cloneState.sheet, setView, setPanelOpen });
   now.current = { landed, known, fresh, clone, pending, sheetOpen: !!cloneState.sheet, setView, setPanelOpen };
+  // i18n-ignore: the words are read when the toast fires, and a new bus would drop a waiting tag
   const bus = useMemo(() => {
     const b = createComposerTagBus();
     // A tag that lands without a tap to show it (the draft opened, the sheet's answer taken) brings the thread into view; one that waited too long is said, not lost silently.

@@ -4,6 +4,9 @@
  * story, the people the author verified beside the people not verified, by how far they went. The panel
  * compares everyone and names nobody.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useId } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -18,6 +21,7 @@ const NO_COUNTS = { switched: 0, other: 0, same: 0 };
 
 /** One point of the story: its statement, then the two bars or the reason there is none. */
 function PanelPoint({ statement, movement, pointId }: { statement: string; movement: StoryPointMovement | undefined; pointId: string }) {
+  useLanguage();
   const verified = movement?.verified ?? NO_COUNTS;
   const notVerified = movement?.notVerified ?? NO_COUNTS;
   // The second group is a number, never names: withheld when the number itself could point at one person.
@@ -27,13 +31,13 @@ function PanelPoint({ statement, movement, pointId }: { statement: string; movem
     <section aria-labelledby={id} data-testid={`panel-point-${pointId}`}>
       <h3 id={id} className="break-words text-sm font-medium text-foreground">{statement}</h3>
       {totalOf(verified) === 0 && !drawn
-        ? <p className="mt-2 text-sm text-muted-foreground" data-testid="strength-empty">No one here changed or kept a position after the story</p>
+        ? <p className="mt-2 text-sm text-muted-foreground" data-testid="strength-empty"><Trans>No one here changed or kept a position after the story</Trans></p>
         : (
           <div className="mt-2 space-y-2">
-            <StrengthBar name="Verified" counts={verified} testId="strength-verified" />
+            <StrengthBar name={t`Verified`} counts={verified} testId="strength-verified" />
             {drawn
-              ? <StrengthBar name="Not verified" counts={notVerified} testId="strength-not-verified" />
-              : <WithheldBar name="Not verified" reason="not shown for fewer than 5 people" />}
+              ? <StrengthBar name={t`Not verified`} counts={notVerified} testId="strength-not-verified" />
+              : <WithheldBar name={t`Not verified`} reason={t`not shown for fewer than 5 people`} />}
           </div>
         )}
     </section>
@@ -51,6 +55,7 @@ export function StoryMovementPanel({ movement, authorName, points, defaultOpen =
   /** open on first render (the P955 gate fixture) */
   defaultOpen?: boolean;
 }) {
+  useLanguage();
   if (movement.moved === 0) return null;
   const share = { verified: movement.verifiedCount, moved: movement.moved };
   // Only the points that were counted: a point whose history the viewer cannot read whole is not counted, and the
@@ -60,24 +65,24 @@ export function StoryMovementPanel({ movement, authorName, points, defaultOpen =
     <Dialog defaultOpen={defaultOpen}>
       <DialogTrigger asChild>
         {/* The feed's chip opens one sentence; this one opens a panel, and the chevron is how it says so. */}
-        <Chip testId="count-chip" aria-label={`${share.moved} of ${share.verified} verified people moved. Show by point`}>
+        <Chip testId="count-chip" aria-label={t`${share.moved} of ${share.verified} verified people moved. Show by point`}>
           <CountFace moved={share.moved} /><ChevronRight size={12} className="-ml-0.5 -mr-0.5 shrink-0 text-foreground/70" aria-hidden />
         </Chip>
       </DialogTrigger>
       <DialogContent {...QUIET_DIALOG} data-testid="story-panel">
         <DialogHeader className={DIALOG_HEAD}>
-          <DialogTitle>{share.moved} moved</DialogTitle>
-          <Hint label="What this counts">{storyHint(share, authorName, counted.length)}</Hint>
+          <DialogTitle><Trans>{share.moved} moved</Trans></DialogTitle>
+          <Hint label={t`What this counts`}>{storyHint(share, authorName, counted.length)}</Hint>
         </DialogHeader>
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
           {/* The key comes first, so the colours are named before the first bar. */}
-          <StrengthKey hint={<Hint label="How to read these bars">{strengthHint(authorName)}</Hint>} />
+          <StrengthKey hint={<Hint label={t`How to read these bars`}>{strengthHint(authorName)}</Hint>} />
           {counted.map(point => (
             <PanelPoint key={point.id} pointId={point.id} statement={point.statement} movement={movement.points.find(p => p.pointId === point.id)} />
           ))}
         </div>
         <div className="flex justify-end border-t border-border p-4">
-          <DialogClose asChild><Button className="min-h-11">Done</Button></DialogClose>
+          <DialogClose asChild><Button className="min-h-11"><Trans>Done</Trans></Button></DialogClose>
         </div>
       </DialogContent>
     </Dialog>

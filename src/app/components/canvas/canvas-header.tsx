@@ -6,6 +6,9 @@
  * For the OWNER, inside the route element (W8): the name, version, state, Share and Clone live in the owner's bar (canvas-owner-bar), drawn above
  * the page; this header then keeps only the status lines (Compare is in the bar, P1613). A draft has no Compare (it has no positions); its Publish lives in the bar's spot.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Link } from 'react-router-dom';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import type { Person } from '@/app/components/compare/statement-row';
@@ -38,6 +41,7 @@ interface CanvasHeaderProps {
 }
 
 export function CanvasHeader(props: CanvasHeaderProps) {
+  useLanguage();
   const { ready, failed, handle, projectTag, ownerIsAgent, identityPending, compare, sharedLabel, onParams, onChanged } = props;
   const viewingDraft = !!ready && isViewingDraft(ready);
   const { ownerBar } = useCanvasWorkspace();
@@ -54,7 +58,7 @@ export function CanvasHeader(props: CanvasHeaderProps) {
     <header className="mb-4 flex flex-col gap-2 empty:hidden" data-testid="canvas-header-row">
       {!ownerBar && (
         <div className="flex flex-col gap-3">
-          <h1 className="break-words text-3xl font-bold text-foreground md:text-4xl" data-testid="canvas-title">{projectTag ? canvasDisplayTitle(ready?.title, projectTag) : 'Canvas'}</h1>
+          <h1 className="break-words text-3xl font-bold text-foreground md:text-4xl" data-testid="canvas-title">{projectTag ? canvasDisplayTitle(ready?.title, projectTag) : t`Canvas`}</h1>
           {/* Founder, sixth round: Compare sits right after the canvas name, so the line reads "by <owner> · <canvas> · Compare with someone…", not across the page. */}
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-2 text-base md:text-lg" data-testid="canvas-byline">
             {ready ? (
@@ -93,14 +97,14 @@ function CanvasByline({ ready, handle, ownerIsAgent, identityPending }: { ready:
       />
       {/* S3.6: a name wraps between words only (break-normal), never inside one. */}
       <span className="min-w-0 break-normal text-foreground sm:truncate">
-        by{' '}
+        <Trans>by{' '}
         <Link
           to={profilePath(handle)}
           className="rounded-sm font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           data-testid="canvas-owner-name"
         >
           {ready.ownerName}
-        </Link>
+        </Link></Trans>
       </span>
     </span>
   );
@@ -144,16 +148,17 @@ function CanvasStatusLines({ ready, sharedLabel, viewingDraft }: {
   sharedLabel: string | null;
   viewingDraft: boolean;
 }) {
+  useLanguage();
   return (
     <>
       {/* P1515: a reader's one line (the owner's Share button is in the title row above). */}
       {!ready.isOwner && (ready.via || ready.generalAccess === 'link') && !personSharedNothing(ready) && (
         <p className="flex min-w-0 items-center gap-2 text-sm text-foreground/80" data-testid="canvas-shared-with-you">
-          <SharedIcon label={sharedLabel ?? 'Shared with you'} />
+          <SharedIcon label={sharedLabel ?? t`Shared with you`} />
           <span className="min-w-0">
             {ready.via ? (
               <>
-                {ready.via.kind === 'person' ? 'Shared with you by' : 'Shared with you through'}{' '}
+                {ready.via.kind === 'person' ? t`Shared with you by` : t`Shared with you through`}{' '}
                 {ready.via.kind === 'event' && ready.via.slug ? (
                   <Link to={`/events/${ready.via.slug}`} className="rounded-sm font-medium text-blue-600 hover:text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" data-testid="canvas-shared-via">
                     {ready.via.name}
@@ -163,18 +168,18 @@ function CanvasStatusLines({ ready, sharedLabel, viewingDraft }: {
                 )}
               </>
             ) : (
-              <span data-testid="canvas-shared-link">Anyone with the link can see this canvas</span>
+              <span data-testid="canvas-shared-link"><Trans>Anyone with the link can see this canvas</Trans></span>
             )}
           </span>
         </p>
       )}
       {ready.publishedNone && !viewingDraft && !ready.isOwner && (
-        <p className="text-sm text-muted-foreground" data-testid="canvas-nothing-published">{`${ready.ownerName} hasn't published this canvas yet.`}</p>
+        <p className="text-sm text-muted-foreground" data-testid="canvas-nothing-published">{t`${ready.ownerName} hasn't published this canvas yet.`}</p>
       )}
       {!ready.publishedNone && ready.points.length === 0 && (
         // A published version with no points (X12: the sentence about access is gone for everyone; the boxes say the rest).
         <p className="text-sm text-muted-foreground" data-testid="canvas-empty-owner">
-          This canvas has no points yet.
+          <Trans>This canvas has no points yet.</Trans>
         </p>
       )}
     </>

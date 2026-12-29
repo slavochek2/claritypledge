@@ -2,6 +2,7 @@
  * @file composer-photos.ts
  * @description P1813: what the composer derives from its staged photos, kept out of Composer's body.
  */
+import { t } from '@lingui/core/macro';
 import type { Shareable } from '@/app/data/chat-ui-helpers';
 import type { PhotoStager } from './use-photo-stager';
 
@@ -16,7 +17,7 @@ export function photosFor(photos: PhotoStager | undefined, privateTo: unknown): 
  */
 export function composerPhotoState(photos: PhotoStager | undefined, waiting: string | undefined): { hasPhotos: boolean; waiting: string | undefined } {
   if (!photos) return { hasPhotos: false, waiting };
-  const status = photos.busy ? 'Sending…' : photos.preparing ? 'Preparing…' : undefined;
+  const status = photos.busy ? t`Sending…` : photos.preparing ? t`Preparing…` : undefined;
   return { hasPhotos: photos.items.some((i) => !i.error), waiting: waiting ?? status };
 }
 

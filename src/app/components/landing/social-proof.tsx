@@ -1,3 +1,5 @@
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle } from "lucide-react";
@@ -18,6 +20,7 @@ import { PersonAvatar } from "@/components/ui/person-avatar";
 
 /** Avatar stack + "Join N who've taken the pledge" link. Loads its own data. */
 export function PledgerAvatarStack({ className = "" }: { className?: string }) {
+  useLanguage();
   const [profiles, setProfiles] = useState<ProfileSummary[]>([]);
   const [totalCount, setTotalCount] = useState(0);
 
@@ -114,7 +117,7 @@ export function PledgerAvatarStack({ className = "" }: { className?: string }) {
         )}
       </div>
       <p className="text-sm text-muted-foreground group-hover:text-blue-600 transition-colors">
-        Join {totalCount} who've taken the pledge
+        <Trans>Join {totalCount} who've taken the pledge</Trans>
       </p>
     </Link>
   );
@@ -129,7 +132,7 @@ export function TrustSignals() {
     <p className="text-sm text-muted-foreground flex items-center justify-center gap-2 sm:gap-3 flex-wrap">
       <span className="inline-flex items-center gap-1">
         <CheckCircle className="w-4 h-4 text-blue-500" />
-        Free &amp; open source
+        <Trans>Free &amp; open source</Trans>
       </span>
     </p>
   );

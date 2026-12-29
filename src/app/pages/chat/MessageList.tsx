@@ -8,6 +8,8 @@
  * earlier page loads, keep the same message under the reader's eye; a hit from search scrolls to
  * its message and flashes it.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
@@ -113,7 +115,8 @@ function CallLineOrMessage({ m, chatName, endedCalls, authors, viewerId, direct,
   );
 }
 
-export function MessageList({ conv, actions, viewerId, authors, label, targetId = null, empty, top, inThread = false, earlierLabel = 'Load earlier messages', privateRows, lead, hideId = null, leadAfterId = null, trailing = null, after, scrollerClassName, direct, chatName }: Props) {
+export function MessageList({ conv, actions, viewerId, authors, label, targetId = null, empty, top, inThread = false, earlierLabel = t`Load earlier messages`, privateRows, lead, hideId = null, leadAfterId = null, trailing = null, after, scrollerClassName, direct, chatName }: Props) {
+  useLanguage();
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -141,6 +144,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
   const { status, messages: listed, stats, hasMore, loadingEarlier, loadEarlier, ensureLoaded, lookup, getLoaded, syncVersion, retrySend, discard, edit, reload } = conv;
   // Private rows join in time order. While earlier channel history is not loaded, private rows older than it wait,
   // so they never pile up above a gap; unconfirmed sends stay last.
+  // i18n-ignore: compareMessages only orders messages, it makes no words
   const merged = useMemo(() => {
     if (!privateRows?.length) return listed;
     const locals = listed.filter(isLocal);
@@ -200,7 +204,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
         const found = await ensureLoaded(id).catch(() => false);
         if (stale()) return;
         if (!found) {
-          toast("That message isn't loaded, and could not be found further back.");
+          toast(t`That message isn't loaded, and could not be found further back.`);
           return;
         }
         // P1786: ensureLoaded's state update renders in a later task, and a due frame can run first, so look again
@@ -344,7 +348,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
   );
 
   if (status === 'loading') return <div className="min-h-0 flex-1 overflow-hidden"><MessagesSkeleton /></div>;
-  if (status === 'error') return <div className="min-h-0 flex-1"><InlineError what="messages" onRetry={() => void reload()} /></div>;
+  if (status === 'error') return <div className="min-h-0 flex-1"><InlineError message={t`Could not load messages. Try again.`} onRetry={() => void reload()} /></div>;
 
   return (
     <div className="relative min-h-0 flex-1">
@@ -360,7 +364,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
           {hasMore && (
             <div className="flex justify-center py-1">
               <Button variant="ghost" className="min-h-10 text-muted-foreground" disabled={loadingEarlier} onClick={() => void pageBack()}>
-                {loadingEarlier ? 'Loading…' : earlierLabel}
+                {loadingEarlier ? t`Loading…` : earlierLabel}
               </Button>
             </div>
           )}
@@ -418,7 +422,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
         <Button
           variant="outline"
           size="icon"
-          aria-label={newCount > 0 ? `Jump to the newest message, ${newCount} new` : 'Jump to the newest message'}
+          aria-label={newCount > 0 ? t`Jump to the newest message, ${newCount} new` : t`Jump to the newest message`}
           data-testid="jump-down"
           className="absolute bottom-3 right-3 h-11 w-11 rounded-full border-blue-200 bg-background text-blue-700 shadow-md hover:bg-blue-50 hover:text-blue-700"
           onClick={toBottom}

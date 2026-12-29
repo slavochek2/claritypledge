@@ -1,3 +1,5 @@
+import { shownError } from '@/i18n/shown-error';
+import { t } from '@lingui/core/macro';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 
@@ -15,7 +17,7 @@ export async function requestAgreementSignIn(input: {
   partnerName: string;
   termsVersion: string;
 }): Promise<{ ok: true } | { ok: false; message: string }> {
-  const fallback = "Couldn't send your sign-in link. Please try again.";
+  const fallback = t`Couldn't send your sign-in link. Please try again.`;
   try {
     const { data, error } = await supabase.functions.invoke('create-and-sign', { body: input });
     if (!error && data?.ok && data?.checkEmail) return { ok: true };
@@ -26,7 +28,7 @@ export async function requestAgreementSignIn(input: {
         message = body?.message ?? body?.error;
       } catch { /* not JSON */ }
     }
-    return { ok: false, message: message || fallback };
+    return { ok: false, message: shownError(message, fallback) };
   } catch {
     return { ok: false, message: fallback };
   }

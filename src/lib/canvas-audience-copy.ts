@@ -4,12 +4,15 @@
  * its owner chooses who else sees it. All of it is [FOUNDER DECISION] copy (spec UI Contract):
  * approve or change at UAT. The icon that carries these words is components/canvas/canvas-audience.
  */
+import { t } from '@lingui/core/macro';
 import type { AudienceEntry, CanvasVia } from '@/app/data/canvas-service';
 
 /** "A", "A and B", "A, B and C" */
 export function joinNames(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  const last = names.at(-1);
+  if (names.length <= 1 || last === undefined) return names[0] ?? '';
+  const before = names.slice(0, -1).join(', ');
+  return t`${before} and ${last}`;
 }
 
 /** Entries that admit anyone right now: one the owner has left shows no one the canvas. */
@@ -24,10 +27,10 @@ export function ownerLockLabel(
   visibility: 'private' | 'shared',
   generalAccess: 'restricted' | 'link' = 'restricted',
 ): string {
-  if (generalAccess === 'link') return 'Anyone with the link';
-  if (visibility === 'private') return 'Private · only you';
+  if (generalAccess === 'link') return t`Anyone with the link`;
+  if (visibility === 'private') return t`Private · only you`;
   const names = activeNames(entries);
-  return names.length > 0 ? `Private · shared with ${joinNames(names)}` : 'Private · shared';
+  return names.length > 0 ? t`Private · shared with ${joinNames(names)}` : t`Private · shared`;
 }
 
 /** What the shared icon says to the OWNER ("Shared with …") or to a reader ("Shared with you through …",
@@ -38,15 +41,15 @@ export function sharedIconLabel(opts: {
   const link = opts.generalAccess === 'link';
   if (opts.isOwner) {
     const names = activeNames(opts.entries);
-    if (link) return `Shared with ${joinNames([...names, 'anyone with the link'])}`;
-    return names.length > 0 ? `Shared with ${joinNames(names)}` : 'Shared';
+    if (link) { const everyone = joinNames([...names, t`anyone with the link`]); return t`Shared with ${everyone}`; }
+    return names.length > 0 ? t`Shared with ${joinNames(names)}` : t`Shared`;
   }
-  return opts.via ? readerLine(opts.via) : link ? 'Shared with anyone with the link' : 'Shared with you';
+  return opts.via ? readerLine(opts.via) : link ? t`Shared with anyone with the link` : t`Shared with you`;
 }
 
 /** The reader's line: who the canvas came through. A person entry names the owner. */
 export function readerLine(via: CanvasVia): string {
-  return via.kind === 'person' ? `Shared with you by ${via.name}` : `Shared with you through ${via.name}`;
+  return via.kind === 'person' ? t`Shared with you by ${via.name}` : t`Shared with you through ${via.name}`;
 }
 
 /** The composer's line, so every contributor knows who will read what they write. Private or shared
@@ -57,11 +60,11 @@ export function composerVisibilityCopy(opts: {
   isOwner: boolean; ownerName: string; entries: AudienceEntry[] | null; visibility: 'private' | 'shared';
   generalAccess?: 'restricted' | 'link';
 }): string {
-  if (opts.generalAccess === 'link') return 'Visible to you and anyone with the link';
+  if (opts.generalAccess === 'link') return t`Visible to you and anyone with the link`;
   if (opts.isOwner) {
-    if (opts.visibility === 'private') return 'Visible only to you';
+    if (opts.visibility === 'private') return t`Visible only to you`;
     const names = activeNames(opts.entries);
-    return names.length > 0 ? `Visible to you and ${joinNames(names)}` : 'Visible to you and the people you shared this canvas with';
+    return names.length > 0 ? t`Visible to you and ${joinNames(names)}` : t`Visible to you and the people you shared this canvas with`;
   }
-  return `Visible to you and everyone ${opts.ownerName} shared this canvas with`;
+  return t`Visible to you and everyone ${opts.ownerName} shared this canvas with`;
 }

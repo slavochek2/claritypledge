@@ -229,6 +229,41 @@ else
     echo -e ">>> Quality ratchet... ${GREEN}skipped (no code files staged)${NC}"
 fi
 
+# 2a. Words not translated (P1945) — refuses text people read that does not go through the translation
+#     system, a fixed 'en-US'/'en-GB', and words that would not follow a language change. Folders not
+#     moved over yet are listed in scripts/i18n/pending.txt. Exit 2 = it could not run, never a pass.
+STAGED_SRC=$(echo "$STAGED_FILES" | grep -E '^src/.*\.(ts|tsx)$' || true)
+if [ -n "$STAGED_SRC" ]; then
+    I18N_RC=0
+    # shellcheck disable=SC2086
+    I18N_OUT="$(node "$(git rev-parse --show-toplevel)/scripts/i18n/check.mjs" $STAGED_SRC 2>&1)" || I18N_RC=$?
+    if [ "$I18N_RC" -eq 0 ]; then
+        echo -e ">>> Translated words... ${GREEN}✓${NC}"
+    else
+        echo -e ">>> Translated words... ${RED}✗ (exit $I18N_RC, P1945):${NC}"
+        echo "$I18N_OUT"
+        ERRORS=$((ERRORS + 1))
+    fi
+else
+    echo -e ">>> Translated words... ${GREEN}skipped (no src files staged)${NC}"
+fi
+
+# 2b. Words of the server (P1945) — a sentence new in an edge function or a migration must be one the app
+#     can say in the reader's language. Reads the index. Exit 2 = it could not run, never a pass.
+if echo "$STAGED_FILES" | grep -E '^supabase/(functions/.*\.ts|migrations/.*\.sql)$' > /dev/null; then
+    SERVER_WORDS_RC=0
+    SERVER_WORDS_OUT="$(node "$(git rev-parse --show-toplevel)/scripts/i18n/server-check.mjs" 2>&1)" || SERVER_WORDS_RC=$?
+    if [ "$SERVER_WORDS_RC" -eq 0 ]; then
+        echo -e ">>> Server words... ${GREEN}✓${NC}"
+    else
+        echo -e ">>> Server words... ${RED}✗ (exit $SERVER_WORDS_RC, P1945):${NC}"
+        echo "$SERVER_WORDS_OUT"
+        ERRORS=$((ERRORS + 1))
+    fi
+else
+    echo -e ">>> Server words... ${GREEN}skipped (no server files staged)${NC}"
+fi
+
 # 2c. Nested folder guides (P1566) — every CLAUDE.md under src/ stays at most 40 lines with
 #     an AGENTS.md symlink beside it, and the hot folders keep theirs. Reads the index.
 if GUIDES_OUT="$(node "$(git rev-parse --show-toplevel)/scripts/check-nested-guides.cjs" 2>&1)"; then

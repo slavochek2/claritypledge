@@ -17,6 +17,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { plainSource } from './helpers/plain-source';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CHAT_CONVERSATION_PREFIX, isBottomNavHiddenRoute } from '@/app/components/layout/bottom-nav-routes';
@@ -42,7 +43,7 @@ import { DeclinedAgreementPage } from '@/app/pages/declined-agreement-page';
 import { OrgJoinPage } from '@/app/pages/org-join-page';
 
 const root = process.cwd();
-const read = (rel: string) => readFileSync(`${root}/${rel}`, 'utf8');
+const read = (rel: string) => plainSource(readFileSync(`${root}/${rel}`, 'utf8'));
 const APP = read('src/App.tsx');
 const ROUTES_SRC = read('src/app/components/layout/bottom-nav-routes.ts');
 

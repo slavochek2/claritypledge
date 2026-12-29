@@ -4,12 +4,14 @@
  * room page for a recording that belongs to a chat; nothing for a room with no chat. The name is the chat's name FOR THIS PERSON,
  * read from the server (the other person of a DM, the group, the event); until it arrives the link says "this chat".
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getMyRoomStates } from '@/app/data/room-transcription-state';
 import { THIS_CHAT, TRANSCRIBING_INTO, transcribingInto } from './capture-copy';
 
 export function CaptureChatLink({ roomId, conversationId, className = '' }: { roomId: string | null; conversationId: string | null; className?: string }) {
+  useLanguage();
   const [name, setName] = useState<string | null>(null);
   useEffect(() => {
     setName(null);

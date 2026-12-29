@@ -11,15 +11,14 @@
  * isn't positive" (docs/design-system.md §Position Badges). The counts per level are in the
  * `title` and the accessible label.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { ArrowLeftRight, Info } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { POSITION_FIRST_PERSON, POSITION_ORDER } from '@/lib/compare-positions';
 import { isContested, totalPositions, type LevelCounts } from '@/lib/position-spread';
-
-/** Founder copy (P1508 fifth round, D6). */
-export const SPREAD_EXPLANATION =
-  'How everyone stands on this point: strongly disagree on the left, strongly agree on the right. Contested means at least two people on each side.';
 
 /**
  * The spread's explanation behind an info button: opens on hover, toggles on tap, Enter or Space
@@ -27,6 +26,7 @@ export const SPREAD_EXPLANATION =
  * marks the key event handled (defaultPrevented), which the canvas panel's own Escape respects.
  */
 export function SpreadInfo() {
+  useLanguage();
   const [hovered, setHovered] = useState(false);
   const [pinned, setPinned] = useState(false);
   return (
@@ -40,7 +40,7 @@ export function SpreadInfo() {
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label="How to read the spread"
+          aria-label={t`How to read the spread`}
           data-testid="spread-info"
           onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHovered(true); }}
           onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHovered(false); }}
@@ -69,7 +69,8 @@ export function SpreadInfo() {
         onCloseAutoFocus={(e) => e.preventDefault()}
         data-testid="spread-info-content"
       >
-        {SPREAD_EXPLANATION}
+        {/* Founder copy (P1508 fifth round, D6). */}
+        <Trans>How everyone stands on this point: strongly disagree on the left, strongly agree on the right. Contested means at least two people on each side.</Trans>
       </PopoverContent>
     </Popover>
   );
@@ -85,7 +86,7 @@ export function ContestedLabel({ testId = 'contested' }: { testId?: string }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-foreground" data-testid={testId}>
       <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden />
-      Contested
+      <Trans>Contested</Trans>
     </span>
   );
 }
@@ -107,7 +108,7 @@ export function PointSpreadRow({ counts, withInfo = false, testId = 'point-sprea
     <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${className}`.trim()} data-testid={testId}>
       {totalPositions(counts) > 0
         ? <PositionSpread counts={counts} />
-        : <span className="text-xs text-foreground/60" data-testid="spread-no-positions">No positions yet</span>}
+        : <span className="text-xs text-foreground/60" data-testid="spread-no-positions"><Trans>No positions yet</Trans></span>}
       {isContested(counts) && <ContestedLabel />}
       {withInfo && <span className="-my-3"><SpreadInfo /></span>}
     </div>
@@ -118,6 +119,7 @@ const CENTRE = POSITION_ORDER.indexOf('unsure');
 const BAR_MAX = 16;
 
 export function PositionSpread({ counts, testId = 'position-spread' }: { counts: LevelCounts; testId?: string }) {
+  useLanguage();
   const bars = POSITION_ORDER.map(position => ({ position, n: counts[position] ?? 0 }));
   const max = Math.max(1, ...bars.map(b => b.n));
   const label = bars

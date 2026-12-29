@@ -78,6 +78,7 @@ export function useStartStory(): StartStory {
   const location = useLocation();
   const where = useRef(location);
   where.current = location; // read when the answer arrives, so the memo below does not change with every move
+  // i18n-ignore: the memo holds only handlers; their words are read when pressed
   return useMemo(() => {
     const newTab = linksInNewTab || isEmbed;
     const openPath = (path: string) => {

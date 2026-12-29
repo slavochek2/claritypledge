@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { plural, t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CheckCircle2, XCircle, ChevronRight, MicIcon } from 'lucide-react';
 import type { SessionSummary } from '@/app/data/sessions-service';
@@ -27,8 +30,9 @@ function mergeHistory(sessions: SessionSummary[], rounds: RoundHistoryItem[]): H
 // ─── Skeleton ─────────────────────────────────────────────────────────────────
 
 function SessionSkeleton() {
+  useLanguage();
   return (
-    <ul aria-label="Loading sessions" aria-busy="true" className="space-y-2">
+    <ul aria-label={t`Loading sessions`} aria-busy="true" className="space-y-2">
       {[1, 2, 3].map((i) => (
         <li key={i} className="flex items-center gap-3 px-4 py-4 rounded-lg">
           <Skeleton className="w-8 h-8 rounded-full flex-shrink-0" />
@@ -46,19 +50,20 @@ function SessionSkeleton() {
 // ─── Empty state ──────────────────────────────────────────────────────────────
 
 function EmptyState() {
+  useLanguage();
   return (
-    <div className="flex flex-col items-center justify-center py-16 px-4 text-center" aria-label="No past sessions">
+    <div className="flex flex-col items-center justify-center py-16 px-4 text-center" aria-label={t`No past sessions`}>
       <MicIcon className="w-12 h-12 text-muted-foreground/40 mb-4" />
-      <h2 className="text-lg font-medium text-foreground mb-2">No sessions yet</h2>
+      <h2 className="text-lg font-medium text-foreground mb-2"><Trans>No sessions yet</Trans></h2>
       <p className="text-sm text-muted-foreground mb-6 max-w-xs">
-        Start your first session to see your history here.
+        <Trans>Start your first session to see your history here.</Trans>
       </p>
       <Link
         to="/live"
         className="inline-flex items-center justify-center text-sm font-semibold h-10 px-6 rounded-md bg-blue-500 hover:bg-blue-700 text-white transition-colors gap-2"
       >
         <MicIcon className="w-4 h-4" />
-        Start a Clarity Session
+        <Trans>Start a Clarity Session</Trans>
       </Link>
     </div>
   );
@@ -71,13 +76,13 @@ function ErrorState({ onRetry }: { onRetry: () => void }) {
     <div role="alert" className="flex flex-col items-center justify-center py-16 px-4 text-center">
       <XCircle className="w-10 h-10 text-destructive/60 mb-3" />
       <p className="text-sm text-foreground mb-3">
-        Couldn't load your sessions. Check your connection and try again.
+        <Trans>Couldn't load your sessions. Check your connection and try again.</Trans>
       </p>
       <button
         onClick={onRetry}
         className="text-sm font-medium text-primary hover:underline transition-colors"
       >
-        Try again
+        <Trans>Try again</Trans>
       </button>
     </div>
   );
@@ -91,15 +96,21 @@ interface SessionRowProps {
 }
 
 function SessionRow({ session, onClick }: SessionRowProps) {
+  useLanguage();
   // P813: a session is "abandoned" when it has no completed rounds AND no
   // completed transcript. These are shown de-emphasized (not hidden) so the
   // history is an honest journal of what happened.
   const isAbandoned = session.roundCount === 0 && session.transcriptStatus !== 'completed';
 
-  const roundsLabel = `${session.roundCount} round${session.roundCount !== 1 ? 's' : ''}`;
+  const roundsLabel = plural(session.roundCount, { one: '# round', other: '# rounds' });
+  const partnerName = session.partnerName;
+  const date = formatGroupDate(session.date);
   const label = isAbandoned
-    ? `Session with ${session.partnerName} on ${formatGroupDate(session.date)} — no rounds completed`
-    : `Session with ${session.partnerName} on ${formatGroupDate(session.date)} — ${roundsLabel}`;
+    ? t`Session with ${partnerName} on ${date} — no rounds completed`
+    : plural(session.roundCount, {
+        one: `Session with ${partnerName} on ${date} — # round`,
+        other: `Session with ${partnerName} on ${date} — # rounds`,
+      });
 
   return (
     <li>
@@ -115,7 +126,7 @@ function SessionRow({ session, onClick }: SessionRowProps) {
         </div>
         <div className="flex items-center gap-1 flex-shrink-0">
           {isAbandoned ? (
-            <span className="text-xs text-muted-foreground">no rounds completed</span>
+            <span className="text-xs text-muted-foreground"><Trans>no rounds completed</Trans></span>
           ) : (
             <span className="flex items-center gap-1 text-sm font-medium text-foreground">
               <CheckCircle2 className="w-3.5 h-3.5 text-primary" />
@@ -151,15 +162,15 @@ function MoreRounds({ onLoadMore, isLoading, failed }: { onLoadMore?: () => void
     <div className="flex flex-col items-center gap-2 px-4 pb-4">
       {failed && (
         <div role="alert" className="flex flex-col items-center gap-2">
-          <p className="text-xs text-muted-foreground">Couldn't load more rounds.</p>
+          <p className="text-xs text-muted-foreground"><Trans>Couldn't load more rounds.</Trans></p>
           <Button type="button" variant="outline" className="min-h-10" disabled={isLoading} aria-busy={isLoading} onClick={onLoadMore}>
-            Try again
+            <Trans>Try again</Trans>
           </Button>
         </div>
       )}
       {!failed && (
         <Button type="button" variant="outline" className="min-h-10" disabled={isLoading} aria-busy={isLoading} onClick={onLoadMore}>
-          Show more rounds
+          <Trans>Show more rounds</Trans>
         </Button>
       )}
     </div>
@@ -170,14 +181,15 @@ export function SessionList({
   sessions, isLoading, isError, onRetry, onSessionClick,
   rounds = [], hasMoreRounds = false, onLoadMoreRounds, isLoadingMoreRounds = false, loadMoreRoundsFailed = false,
 }: SessionListProps) {
+  useLanguage();
   if (isLoading) return <SessionSkeleton />;
   if (isError) return <ErrorState onRetry={onRetry} />;
   if (sessions.length === 0 && rounds.length === 0) return <EmptyState />;
 
   const groups = groupByDay(mergeHistory(sessions, rounds));
   const loadedLabel = rounds.length === 0
-    ? `${sessions.length} sessions loaded`
-    : `${sessions.length} sessions and ${rounds.length} rounds loaded`;
+    ? t`${sessions.length} sessions loaded`
+    : t`${sessions.length} sessions and ${rounds.length} rounds loaded`;
 
   return (
     <div aria-live="polite" aria-label={loadedLabel}>

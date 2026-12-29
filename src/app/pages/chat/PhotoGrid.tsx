@@ -4,6 +4,9 @@
  * two-column grid, five to ten a three-column grid. Links are asked for when the grid scrolls into view; until they arrive each tile
  * is a neutral box of the photo's own shape. A photo the server no longer holds reads "Removed". A tap opens the full-screen viewer.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -62,6 +65,7 @@ function useLinks(messageId: string, wanted: boolean) {
 const COLUMNS = (n: number) => (n === 1 ? '' : n <= 4 ? 'grid grid-cols-2 max-w-[280px]' : 'grid grid-cols-3 max-w-[320px]');
 
 export function PhotoGrid({ messageId, items }: { messageId: string; items: ChatMediaItem[] }) {
+  useLanguage();
   const root = useRef<HTMLDivElement>(null);
   const near = useNear(root);
   const { links, reload, imageFailed } = useLinks(messageId, near);
@@ -96,7 +100,7 @@ export function PhotoGrid({ messageId, items }: { messageId: string; items: Chat
           <button
             key={item.id}
             type="button"
-            aria-label={`Open photo ${i + 1} of ${total}`}
+            aria-label={t`Open photo ${i + 1} of ${total}`}
             onClick={() => openAt(i)}
             style={shape}
             className={cn('relative block overflow-hidden rounded-lg bg-gray-100', links.state === 'ready' ? 'cursor-pointer' : 'cursor-default', FOCUS_RING)}
@@ -109,9 +113,9 @@ export function PhotoGrid({ messageId, items }: { messageId: string; items: Chat
     </div>
     {links.state === 'failed' && (
       <div className="mt-1 flex items-center gap-3">
-        <p className="text-sm text-muted-foreground">Couldn&apos;t load photos.</p>
+        <p className="text-sm text-muted-foreground"><Trans>Couldn&apos;t load photos.</Trans></p>
         <Button type="button" onClick={reload} className="h-10">
-          Retry
+          <Trans>Retry</Trans>
         </Button>
       </div>
     )}

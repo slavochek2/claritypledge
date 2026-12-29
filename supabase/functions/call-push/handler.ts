@@ -10,9 +10,10 @@
 // Everything here is testable with fakes; index.ts holds env, the database client, Firebase and the VAPID keys.
 import { secretMatches } from '../_shared/secret-matches.ts';
 import { shownName } from '../_shared/message-alert-email.ts';
-import { devicesOf, messages, noDashes, WEB_COPY, type WebDeps, webFanOut } from './web.ts';
+import { fill, languagesOf, pushWords } from '../_shared/push-words.ts';
+import { devicesOf, messages, noDashes, type WebDeps, type WebDevice, webFanOut, type WebSendOpts } from './web.ts';
 
-export { messageCopy, type SendOutcome, WEB_COPY, type WebDevice, type WebSendOpts } from './web.ts';
+export { messageCopy, type SendOutcome, type WebDevice, type WebSendOpts } from './web.ts';
 
 export interface PushConfig {
   /** The shared secret the database trigger sends as x-push-secret (vault chat_call_push_secret). */
@@ -43,10 +44,18 @@ function hex(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Display name: trimmed, at most 60 characters, never empty. */
-export function displayName(raw: unknown): string {
-  const s = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
-  return s ? s.slice(0, 60) : 'Someone';
+/** A name: trimmed, at most 60 characters; empty when there is none, and then the phone says "Someone" in its own language. */
+export function nameGiven(raw: unknown): string {
+  return typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+}
+
+const wordsFor = async (deps: PushDeps, person: string) => pushWords((await languagesOf(deps.rpc, [person]))[person]);
+
+/** Only browsers wait for the reader's language: a phone writes its own words. */
+async function toBrowsers(deps: PushDeps, devices: WebDevice[], payload: () => Promise<object>, opts: WebSendOpts) {
+  if (!devices.length) return webFanOut(deps, []);
+  const made = await payload();
+  return webFanOut(deps, devices.map((device) => ({ device, payload: made, opts })));
 }
 
 /**
@@ -136,7 +145,7 @@ export async function ring(deps: PushDeps, callId: string): Promise<{ phones: nu
     call: row.call_id,
     conv: row.conversation_id,
     for: row.callee,
-    caller: displayName(row.caller_name),
+    caller: nameGiven(row.caller_name),
     photo: photoUrl(row.caller_photo, deps.config?.ownOrigin ?? ''),
     video: row.video === true ? '1' : '0',
     until: String(until),
@@ -145,17 +154,20 @@ export async function ring(deps: PushDeps, callId: string): Promise<{ phones: nu
   };
   // Browsers get their own payload: no ring token (it unlocks answering from a lock screen, for the app only).
   const devices = deps.web ? devicesOf(row.web) : [];
-  const webPayload = {
-    type: 'ring',
-    call: row.call_id,
-    conv: row.conversation_id,
-    title: WEB_COPY.ringTitle(shownName(displayName(row.caller_name))), // a brand-like name never speaks as us
-    body: WEB_COPY.ringBody,
-    url: `/chats/c/${row.conversation_id}`,
+  const webPayload = async () => {
+    const words = await wordsFor(deps, row.callee);
+    return {
+      type: 'ring',
+      call: row.call_id,
+      conv: row.conversation_id,
+      title: fill(words.ringTitle, { name: shownName(nameGiven(row.caller_name), words) }), // a brand-like name never speaks as us
+      body: words.ringBody,
+      url: `/chats/c/${row.conversation_id}`,
+    };
   };
   const [r, w] = await Promise.all([
     fanOut(deps, tokens, data, ttl),
-    webFanOut(deps, devices.map((device) => ({ device, payload: webPayload, opts: { ttlSeconds: ttl, urgency: 'high', topic: noDashes(row.call_id) } }))),
+    toBrowsers(deps, devices, webPayload, { ttlSeconds: ttl, urgency: 'high', topic: noDashes(row.call_id) }),
   ]);
   // One line per ring; refusals and ids of people are never logged, tokens never.
   deps.log(`call-push ring: phones=${tokens.length} sent=${r.sent} failed=${r.failed} dropped=${r.dropped}` +
@@ -172,29 +184,29 @@ export async function stop(deps: PushDeps, callId: string): Promise<{ phones: nu
     call: row.call_id,
     conv: row.conversation_id,
     for: row.callee,
-    caller: displayName(row.caller_name),
+    caller: nameGiven(row.caller_name),
     reason: row.reason === 'answered' || row.reason === 'declined' ? row.reason : 'missed',
   };
   const devices = deps.web ? devicesOf(row.web) : [];
-  const name = shownName(displayName(row.caller_name));
   const unnamed = row.web_unnamed === true; // blocked since it rang: the ending names nobody
-  const webReason = unnamed ? 'ended' : data.reason;
-  const title = unnamed ? WEB_COPY.endedTitle
-    : data.reason === 'answered' ? WEB_COPY.answeredTitle
-    : data.reason === 'declined' ? WEB_COPY.declinedTitle
-    : WEB_COPY.missedTitle(name);
-  const webPayload = {
-    type: 'stop',
-    call: row.call_id,
-    conv: row.conversation_id,
-    reason: webReason,
-    title,
-    body: WEB_COPY.stopBody,
-    url: `/chats/c/${row.conversation_id}`,
+  const webPayload = async () => {
+    const words = await wordsFor(deps, row.callee);
+    return {
+      type: 'stop',
+      call: row.call_id,
+      conv: row.conversation_id,
+      reason: unnamed ? 'ended' : data.reason,
+      title: unnamed ? words.endedTitle
+        : data.reason === 'answered' ? words.answeredTitle
+        : data.reason === 'declined' ? words.declinedTitle
+        : fill(words.missedTitle, { name: shownName(nameGiven(row.caller_name), words) }),
+      body: '',
+      url: `/chats/c/${row.conversation_id}`,
+    };
   };
   const [r, w] = await Promise.all([
     fanOut(deps, tokens, data, STOP_TTL_SECONDS),
-    webFanOut(deps, devices.map((device) => ({ device, payload: webPayload, opts: { ttlSeconds: STOP_TTL_SECONDS, urgency: 'high', topic: noDashes(row.call_id) } }))),
+    toBrowsers(deps, devices, webPayload, { ttlSeconds: STOP_TTL_SECONDS, urgency: 'high', topic: noDashes(row.call_id) }),
   ]);
   if (r.failed > 0 || r.dropped > 0 || w.failed > 0 || w.dropped > 0) {
     deps.log(`call-push stop: phones=${tokens.length} sent=${r.sent} failed=${r.failed} dropped=${r.dropped}` +

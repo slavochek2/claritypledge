@@ -6,6 +6,9 @@
  * the letter to open.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -35,6 +38,7 @@ export function LetterStaleTermsModal({
   onAccept,
   onCancel,
 }: LetterStaleTermsModalProps) {
+  useLanguage();
   const [checked, setChecked] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [missed, setMissed] = useState<TermsChangeSummary[]>([]);
@@ -80,7 +84,7 @@ export function LetterStaleTermsModal({
         <DialogHeader>
           <DialogTitle className="leading-snug"><TermsTitle /></DialogTitle>
           <DialogDescription>
-            Our Terms and Privacy Policy are updated. To open this letter, you need to agree to them.
+            <Trans>Our Terms and Privacy Policy are updated. To open this letter, you need to agree to them.</Trans>
           </DialogDescription>
         </DialogHeader>
 
@@ -96,14 +100,14 @@ export function LetterStaleTermsModal({
               target="_blank"
               className="text-blue-600 hover:underline"
             >
-              Terms of Service
+              <Trans>Terms of Service</Trans>
             </Link>
             <Link
               to="/privacy-policy"
               target="_blank"
               className="text-blue-600 hover:underline"
             >
-              Privacy Policy
+              <Trans>Privacy Policy</Trans>
             </Link>
           </div>
 
@@ -119,21 +123,21 @@ export function LetterStaleTermsModal({
               htmlFor="stale-terms-accept"
               className="text-sm text-[#1A1A1A] leading-snug cursor-pointer select-none"
             >
-              I accept the updated Terms of Service and Privacy Policy.
+              <Trans>I accept the updated Terms of Service and Privacy Policy.</Trans>
             </label>
           </div>
         </div>
 
         <DialogFooter>
           <Button variant="ghost" onClick={onCancel} disabled={isLoading}>
-            Not now
+            <Trans>Not now</Trans>
           </Button>
           <Button
             onClick={handleAccept}
             disabled={!checked || isLoading}
             aria-disabled={!checked || isLoading}
           >
-            {isLoading ? 'Saving...' : 'Agree and continue'}
+            {isLoading ? t`Saving...` : t`Agree and continue`}
           </Button>
         </DialogFooter>
       </DialogContent>

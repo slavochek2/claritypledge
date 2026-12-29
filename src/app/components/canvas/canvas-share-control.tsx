@@ -19,6 +19,9 @@
  * A failed change leaves the list as it was: the list only ever changes to what the server confirmed.
  * Copy is [FOUNDER DECISION] (spec UI Contract).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { CanvasShareFallback } from './canvas-share-fallback';
 import { ShareTrigger } from './canvas-share-trigger';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
@@ -66,6 +69,7 @@ interface CanvasShareControlProps {
 }
 
 export function CanvasShareControl({ name, visibility, generalAccess = 'restricted', entries, link, onChanged, hideTrigger, openSignal, displayTitle, main = false }: CanvasShareControlProps) {
+  useLanguage();
   const sheet = useIsSheet();
   const [open, setOpen] = useState(false);
   const [panel, setPanel] = useState<{ entries: AudienceEntry[]; generalAccess: CanvasGeneralAccess; linkToken: string | null; targets: ShareTargets; people: ProfileSearchResult[] } | null>(null);
@@ -162,7 +166,7 @@ export function CanvasShareControl({ name, visibility, generalAccess = 'restrict
   const pick = async (o: Option) => {
     // The list closes with the pick (the new entry is then in view under it); a failure leaves it open to try again.
     // The share is made either way; `notSent` says only the chat message was not written (change() cleared it first).
-    const ok = await change(`${o.kind}:${o.id}`, () => canvasService.shareCanvas(name, o.kind, o.id).then(r => setNotSent(r.skipped.length > 0)), 'Could not share. Nothing changed.');
+    const ok = await change(`${o.kind}:${o.id}`, () => canvasService.shareCanvas(name, o.kind, o.id).then(r => setNotSent(r.skipped.length > 0)), t`Could not share. Nothing changed.`);
     if (ok) {
       setQuery('');
       setActiveKey(null);
@@ -172,7 +176,7 @@ export function CanvasShareControl({ name, visibility, generalAccess = 'restrict
 
   const remove = async (entry: AudienceEntry, index: number) => {
     // The focus target is set as soon as the removal is confirmed, before the re-read and before busy clears.
-    await change(`${entry.kind}:${entry.id}`, () => canvasService.unshareCanvas(name, entry.kind, entry.id), 'Could not stop sharing. Nothing changed.', () => { focusAfter.current = { index }; });
+    await change(`${entry.kind}:${entry.id}`, () => canvasService.unshareCanvas(name, entry.kind, entry.id), t`Could not stop sharing. Nothing changed.`, () => { focusAfter.current = { index }; });
   };
 
   // After a removal has rendered: focus the row that took its place, or the field when it was the last one.
@@ -189,13 +193,13 @@ export function CanvasShareControl({ name, visibility, generalAccess = 'restrict
     if (next === access) return;
     // Opening the canvas to anyone asks first; narrowing it back needs no confirmation.
     if (next === 'link') { setConfirmOpen(true); return; }
-    void change('general', async () => { await canvasService.setGeneralAccess(name, next); }, 'Could not change who has access. Nothing changed.')
+    void change('general', async () => { await canvasService.setGeneralAccess(name, next); }, t`Could not change who has access. Nothing changed.`)
       .then(ok => { if (ok) setLinkClosed(true); });
   };
 
   const confirmLink = () => {
     setConfirmOpen(false);
-    void change('general', async () => { await canvasService.setGeneralAccess(name, 'link'); }, 'Could not change who has access. Nothing changed.')
+    void change('general', async () => { await canvasService.setGeneralAccess(name, 'link'); }, t`Could not change who has access. Nothing changed.`)
       .then(ok => { if (ok) setLinkClosed(false); });
   };
 
@@ -277,7 +281,7 @@ export function CanvasShareControl({ name, visibility, generalAccess = 'restrict
         <button
           type="button"
           onClick={() => setOpen(false)}
-          aria-label="Close"
+          aria-label={t`Close`}
           className="-mr-2 -mt-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
           <X aria-hidden className="h-4 w-4" />
@@ -292,7 +296,7 @@ export function CanvasShareControl({ name, visibility, generalAccess = 'restrict
         onFocus={() => setListFocused(true)}
         onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) { setListFocused(false); setListDismissed(false); } }}
       >
-        <label htmlFor={inviteId} className="sr-only">Add people, events or groups</label>
+        <label htmlFor={inviteId} className="sr-only"><Trans>Add people, events or groups</Trans></label>
         <input
           ref={inviteRef}
           id={inviteId}
@@ -307,7 +311,7 @@ export function CanvasShareControl({ name, visibility, generalAccess = 'restrict
           aria-autocomplete="list"
           aria-activedescendant={listOpen && activeIndex >= 0 ? optionId(activeIndex) : undefined}
           autoComplete="off"
-          placeholder="Add people, events or groups"
+          placeholder={t`Add people, events or groups`}
           className="h-10 w-full rounded-md border border-input bg-background px-3 text-base placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 md:text-sm"
           data-testid="canvas-share-invite"
         />
@@ -326,21 +330,21 @@ export function CanvasShareControl({ name, visibility, generalAccess = 'restrict
         )}
       </div>
 
-      {notSent && <p role="status" className="text-sm text-muted-foreground" data-testid="canvas-share-not-sent">Added. Not sent to chat.</p>}
+      {notSent && <p role="status" className="text-sm text-muted-foreground" data-testid="canvas-share-not-sent"><Trans>Added. Not sent to chat.</Trans></p>}
 
       {loadError || !panel ? (
         <CanvasShareFallback loadError={loadError} onRetry={() => void load()} />
       ) : (
         <>
           <section className="flex flex-col gap-2" aria-labelledby={peopleId}>
-            <h3 id={peopleId} className="text-sm font-medium text-foreground">People with access</h3>
+            <h3 id={peopleId} className="text-sm font-medium text-foreground"><Trans>People with access</Trans></h3>
             <ul ref={entriesRef} className="flex flex-col" data-testid="canvas-share-entries">
               <li className="flex min-h-12 items-center gap-3 py-1" data-testid="canvas-share-owner">
-                <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-semibold text-white">You</span>
+                <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-semibold text-white"><Trans>You</Trans></span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground">You <span className="font-normal text-muted-foreground">(owner)</span></p>
+                  <p className="text-sm font-medium text-foreground"><Trans>You <span className="font-normal text-muted-foreground">(owner)</span></Trans></p>
                   {panel.entries.length === 0 && access === 'restricted' && (
-                    <p className="text-sm text-muted-foreground" data-testid="canvas-share-empty">Only you can see it.</p>
+                    <p className="text-sm text-muted-foreground" data-testid="canvas-share-empty"><Trans>Only you can see it.</Trans></p>
                   )}
                 </div>
               </li>
@@ -358,7 +362,7 @@ export function CanvasShareControl({ name, visibility, generalAccess = 'restrict
                       {date !== '' && <p className="text-sm text-muted-foreground" data-testid="canvas-share-entry-date">{date}</p>}
                       {/* Only the warning that matters: an entry the owner has left admits no one. */}
                       {entry.kind !== 'person' && !entry.ownerAdmitted && (
-                        <p className="text-sm text-muted-foreground" data-testid="canvas-share-entry-warning">You are no longer part of this, so it shows no one your canvas.</p>
+                        <p className="text-sm text-muted-foreground" data-testid="canvas-share-entry-warning"><Trans>You are no longer part of this, so it shows no one your canvas.</Trans></p>
                       )}
                     </div>
                     {pending === key && <Loader2 aria-hidden className="mt-3 h-4 w-4 shrink-0 animate-spin text-muted-foreground" data-testid="canvas-share-row-spinner" />}
@@ -366,7 +370,7 @@ export function CanvasShareControl({ name, visibility, generalAccess = 'restrict
                       type="button"
                       disabled={busy}
                       onClick={() => void remove(entry, index)}
-                      aria-label={`Stop sharing with ${entry.name}`}
+                      aria-label={t`Stop sharing with ${entry.name}`}
                       className="-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
                       data-testid="canvas-share-remove"
                     >
@@ -379,7 +383,7 @@ export function CanvasShareControl({ name, visibility, generalAccess = 'restrict
           </section>
 
           <section className="flex flex-col gap-2">
-            <label htmlFor={generalId} className="text-sm font-medium text-foreground">General access</label>
+            <label htmlFor={generalId} className="text-sm font-medium text-foreground"><Trans>General access</Trans></label>
             <div className="flex items-center gap-3">
               <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-700">
                 {access === 'link' ? <Globe className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
@@ -392,20 +396,22 @@ export function CanvasShareControl({ name, visibility, generalAccess = 'restrict
                 className="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 md:text-sm"
                 data-testid="canvas-share-general"
               >
-                <option value="restricted">Only people added</option>
-                <option value="link">Anyone with the link</option>
+                <option value="restricted">{t`Only people added`}</option>
+                <option value="link">{t`Anyone with the link`}</option>
               </select>
               {pending === 'general' && <Loader2 aria-hidden className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" data-testid="canvas-share-row-spinner" />}
             </div>
             <p className="text-sm text-muted-foreground" data-testid="canvas-share-general-note">
               {access === 'link'
-                ? 'Anyone with the link can read it. Signed-in people can also take positions and add stories. Turning it off and on again makes a new link, and the old one stops working.'
-                : `Only the people, events and groups above can open it.${linkClosed ? ' The old link stops working.' : ''}`}
+                ? t`Anyone with the link can read it. Signed-in people can also take positions and add stories. Turning it off and on again makes a new link, and the old one stops working.`
+                : linkClosed
+                  ? t`Only the people, events and groups above can open it. The old link stops working.`
+                  : t`Only the people, events and groups above can open it.`}
             </p>
           </section>
 
           {error && <p role="alert" className="text-sm text-red-600" data-testid="canvas-share-error">{error}</p>}
-          {copyStatus === 'no' && <p role="alert" className="text-sm text-red-600" data-testid="canvas-share-copy-error">Could not copy the link.</p>}
+          {copyStatus === 'no' && <p role="alert" className="text-sm text-red-600" data-testid="canvas-share-copy-error"><Trans>Could not copy the link.</Trans></p>}
         </>
       )}
       </div>
@@ -414,7 +420,7 @@ export function CanvasShareControl({ name, visibility, generalAccess = 'restrict
           <div className="flex shrink-0 flex-col gap-2 border-t border-border bg-muted/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3" data-testid="canvas-share-footer">
             <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground sm:text-sm" data-testid="canvas-share-reach">
               {access === 'link' ? <Globe aria-hidden className="h-4 w-4 shrink-0" /> : <Lock aria-hidden className="h-4 w-4 shrink-0" />}
-              <span className="min-w-0">{access === 'link' ? 'Anyone with the link can open this canvas' : 'Only people added can open this canvas'}</span>
+              <span className="min-w-0">{access === 'link' ? t`Anyone with the link can open this canvas` : t`Only people added can open this canvas`}</span>
             </p>
             <Button
               type="button"
@@ -426,8 +432,8 @@ export function CanvasShareControl({ name, visibility, generalAccess = 'restrict
               data-testid="canvas-share-copy"
             >
               {copyStatus === 'yes'
-                ? <><Check aria-hidden className="h-4 w-4" /><span role="status" data-testid="canvas-share-copied">Copied</span></>
-                : <><Link2 aria-hidden className="h-4 w-4" /> Copy link</>}
+                ? <><Check aria-hidden className="h-4 w-4" /><span role="status" data-testid="canvas-share-copied"><Trans>Copied</Trans></span></>
+                : <><Link2 aria-hidden className="h-4 w-4" /> <Trans>Copy link</Trans></>}
             </Button>
           </div>
       )}
@@ -441,7 +447,7 @@ export function CanvasShareControl({ name, visibility, generalAccess = 'restrict
           {button}
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogContent hideCloseButton className={SHEET_CLASS} data-testid="canvas-share-panel" onEscapeKeyDown={onEscape} onInteractOutside={e => { if (confirmOpen) e.preventDefault(); }}>
-              <DialogDescription className="sr-only">Who can open this canvas, and how to share it.</DialogDescription>
+              <DialogDescription className="sr-only"><Trans>Who can open this canvas, and how to share it.</Trans></DialogDescription>
               {body}
             </DialogContent>
           </Dialog>
@@ -466,10 +472,10 @@ export function CanvasShareControl({ name, visibility, generalAccess = 'restrict
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title="Share with anyone who has the link?"
-        description="Anyone with this link can read this canvas, even without signing in. Signed-in people can also add positions and stories."
-        confirmLabel="Share with link"
-        cancelLabel="Cancel"
+        title={t`Share with anyone who has the link?`}
+        description={t`Anyone with this link can read this canvas, even without signing in. Signed-in people can also add positions and stories.`}
+        confirmLabel={t`Share with link`}
+        cancelLabel={t`Cancel`}
         variant="default"
         onConfirm={confirmLink}
       />

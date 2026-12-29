@@ -7,6 +7,7 @@
  * A .ts file on purpose: components live in the sibling .tsx files, and mixing hooks and
  * constants into a component file breaks Fast Refresh (`react-refresh/only-export-components`).
  */
+import { t } from '@lingui/core/macro';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   CalendarDaysIcon,
@@ -146,28 +147,28 @@ export function useShellEntries(): ShellEntry[] {
 
   // P1801: Chats first, then Feed (a newspaper, not RSS); each surface still picks its own ids and order below.
   const entries: ShellEntry[] = [
-    make('chats', 'Chats', CHATS_PATH, MessageSquareIcon, unreadChats, unreadChats === 1 ? 'unread chat' : 'unread chats'),
-    make('feed', 'Feed', FEED_PATH, NewspaperIcon),
-    make('groups', 'Groups', EVENTS_NAV_TO, LandmarkIcon),
+    make('chats', t`Chats`, CHATS_PATH, MessageSquareIcon, unreadChats, unreadChats === 1 ? t`unread chat` : t`unread chats`),
+    make('feed', t`Feed`, FEED_PATH, NewspaperIcon),
+    make('groups', t`Groups`, EVENTS_NAV_TO, LandmarkIcon),
     // The open live invite is a row at the top of Shared with you, so it counts there too.
-    make('artifacts', 'Artifacts', ARTIFACTS_PATH, ShapesIcon, unreadShared + (invite ? 1 : 0)),
-    make('events', 'Events', EVENTS_LIST_TO, CalendarDaysIcon),
+    make('artifacts', t`Artifacts`, ARTIFACTS_PATH, ShapesIcon, unreadShared + (invite ? 1 : 0)),
+    make('events', t`Events`, EVENTS_LIST_TO, CalendarDaysIcon),
   ];
   if (isProfilePending) {
-    entries.push(make('partners', 'Partners', null, UsersIcon));
+    entries.push(make('partners', t`Partners`, null, UsersIcon));
   } else if (slug) {
     entries.push(
       make(
         'partners',
-        'Partners',
+        t`Partners`,
         `${profilePath(slug)}/partners`,
         UsersIcon,
         partnerInviteCount,
-        partnerInviteCount === 1 ? 'pending invitation' : 'pending invitations',
+        partnerInviteCount === 1 ? t`pending invitation` : t`pending invitations`,
       ),
     );
   }
-  entries.push(make('profile', 'My Profile', isProfilePending ? null : slug ? profilePath(slug) : '/me', UserIcon));
+  entries.push(make('profile', t`My Profile`, isProfilePending ? null : slug ? profilePath(slug) : '/me', UserIcon));
   return entries;
 }
 
@@ -197,7 +198,7 @@ export function shellNavDestinations(entries: readonly ShellEntry[], ids?: reado
 }
 
 /** The public-site groups a member reaches through the "ClarityPledge website" row, not through the shell's menus. */
-const WEBSITE_GROUPS: readonly string[] = ['Use cases', 'Learn'];
+const WEBSITE_GROUPS: readonly string[] = ['use-cases', 'learn'];
 /** ...and Pledgers, which the website's own menu lists. */
 const WEBSITE_PATHS: readonly string[] = ['/pledgers'];
 
@@ -207,7 +208,7 @@ const WEBSITE_PATHS: readonly string[] = ['/pledgers'];
  * Pledgers), which one "ClarityPledge website" row now opens.
  */
 export function shellMenuOmissions(entries: readonly ShellEntry[], ids?: readonly ShellEntryId[]): string[] {
-  const website = PUBLIC_NAV_GROUPS.filter(g => WEBSITE_GROUPS.includes(g.label)).flatMap(g => g.items.map(i => i.to as string));
+  const website = PUBLIC_NAV_GROUPS.filter(g => WEBSITE_GROUPS.includes(g.id)).flatMap(g => g.items.map(i => i.to as string));
   return [...shellNavDestinations(entries, ids), ...website, ...WEBSITE_PATHS];
 }
 

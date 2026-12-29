@@ -1,6 +1,11 @@
+import { TranslatedNote } from "@/i18n/translated-note";
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ProfileStrengthBar } from "./profile-strength-bar";
 import { BadgeCheckIcon, PenToolIcon } from "lucide-react";
 import { usePledgeForm } from "@/hooks/use-pledge-form";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
@@ -23,6 +28,7 @@ export function SignPledgeForm({
   onSuccess,
   onSwitchToLogin,
 }: SignPledgeFormProps) {
+  useLanguage();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user: currentUser } = useAuth();
@@ -112,17 +118,9 @@ export function SignPledgeForm({
     return { filled, percentage };
   }, [email, role, linkedinUrl, reason]);
 
-  const strengthLabel = profileStrength.percentage === 0
-    ? ""
-    : profileStrength.filled === 0
-      ? "Good"
-      : profileStrength.filled === 1
-        ? "Strong"
-        : "Complete";
-
   // Reason validation
   const reasonError = reason.trim().length > 0 && reason.trim().length < 10
-    ? "Please write at least 10 characters"
+    ? t`Please write at least 10 characters`
     : "";
 
   return (
@@ -162,11 +160,11 @@ export function SignPledgeForm({
             <Input
               id="name"
               type="text"
-              placeholder="John Smith"
+              placeholder={t`John Smith`}
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
-              title={shouldPrefill ? "Your name (from profile)" : "Enter your full name as it will appear on your certificate"}
+              title={shouldPrefill ? t`Your name (from profile)` : t`Enter your full name as it will appear on your certificate`}
               className="inline-block w-auto min-w-[140px] md:min-w-[150px] mx-1 md:mx-2 px-2 md:px-3 py-0.5 md:py-1 border-0 border-b-2 border-[#1A1A1A] rounded-none bg-transparent focus-visible:ring-0 focus-visible:border-blue-600 font-serif text-base md:text-lg h-auto"
               style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
               readOnly={shouldPrefill}
@@ -176,9 +174,9 @@ export function SignPledgeForm({
               className="font-serif"
               style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
             >
-              , hereby commit to <span className="font-semibold">everyone</span>
+              <Trans>, hereby commit to <span className="font-semibold">everyone</span>
               —including strangers, people I disagree with, and even those I
-              dislike:
+              dislike:</Trans>
             </span>
           </div>
 
@@ -219,33 +217,13 @@ export function SignPledgeForm({
         {/* Verification Details Section */}
         <div className="space-y-3 md:space-y-4 pt-4 md:pt-6 border-t-2 border-[#002B5C]">
           {/* Profile Strength Indicator */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-[#1A1A1A]/60">Profile strength</span>
-              <span className="font-medium text-blue-600">
-                {strengthLabel}
-              </span>
-            </div>
-            <div className="h-1.5 bg-[#002B5C]/10 rounded-full overflow-hidden">
-              <div
-                className="h-full transition-all duration-300 rounded-full"
-                style={{
-                  width: `${profileStrength.percentage}%`,
-                  backgroundColor: profileStrength.filled === 2
-                    ? "#002B5C"  // Complete
-                    : profileStrength.filled === 1
-                      ? "#2563eb"  // Strong
-                      : "#3366DD"  // Good
-                }}
-              />
-            </div>
-          </div>
+          <ProfileStrengthBar filled={profileStrength.filled} percentage={profileStrength.percentage} />
 
           {/* P50: Hide email for prefilled users (already have it from profile) */}
           {!shouldPrefill && (
             <div className="space-y-1.5 md:space-y-2">
               <Label htmlFor="email" className="text-sm text-[#1A1A1A]/70">
-                Email
+                <Trans>Email</Trans>
               </Label>
               <Input
                 id="email"
@@ -261,7 +239,7 @@ export function SignPledgeForm({
 
           <div className="space-y-1 md:space-y-2">
             <Label htmlFor="reason" className="text-sm text-[#1A1A1A]/70">
-              What past experiences motivate you to take the Clarity Pledge?
+              <Trans>What past experiences motivate you to take the Clarity Pledge?</Trans>
             </Label>
             <textarea
               id="reason"
@@ -280,7 +258,7 @@ export function SignPledgeForm({
               {reasonError ? (
                 <p className="text-[10px] md:text-xs text-red-500">{reasonError}</p>
               ) : (
-                <p className="text-[10px] md:text-xs text-[#1A1A1A]/50">Appears on your public profile</p>
+                <p className="text-[10px] md:text-xs text-[#1A1A1A]/50"><Trans>Appears on your public profile</Trans></p>
               )}
               <p className="text-[10px] md:text-xs text-[#1A1A1A]/50">
                 {reason.length}/280
@@ -291,12 +269,12 @@ export function SignPledgeForm({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
             <div className="space-y-1 md:space-y-2">
               <Label htmlFor="role" className="text-sm text-[#1A1A1A]/70">
-                Role <span className="text-[#1A1A1A]/40">(optional)</span>
+                <Trans>Role <span className="text-[#1A1A1A]/40">(optional)</span></Trans>
               </Label>
               <Input
                 id="role"
                 type="text"
-                placeholder="Product Designer"
+                placeholder={t`Product Designer`}
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
                 className="border-0 border-b-2 border-[#1A1A1A]/40 rounded-none focus-visible:border-[#1A1A1A] focus-visible:ring-0 bg-transparent px-0"
@@ -305,7 +283,7 @@ export function SignPledgeForm({
 
             <div className="space-y-1 md:space-y-2">
               <Label htmlFor="linkedin" className="text-sm text-[#1A1A1A]/70">
-                LinkedIn <span className="text-[#1A1A1A]/40">(optional)</span>
+                <Trans>LinkedIn <span className="text-[#1A1A1A]/40">(optional)</span></Trans>
               </Label>
               <Input
                 id="linkedin"
@@ -328,10 +306,10 @@ export function SignPledgeForm({
               {error.requiresSettingsLink && (
                 <>
                   {' '}
-                  <Link to="/settings" className="underline font-medium hover:text-red-700">
+                  <Trans><Link to="/settings" className="underline font-medium hover:text-red-700">
                     Update it in Settings
                   </Link>{' '}
-                  to continue.
+                  to continue.</Trans>
                 </>
               )}
             </p>
@@ -349,26 +327,27 @@ export function SignPledgeForm({
             {isSubmitting ? (
               <span className="flex items-center justify-center gap-2">
                 <BadgeCheckIcon className="w-5 h-5 animate-pulse" />
-                Signing...
+                <Trans>Signing...</Trans>
               </span>
             ) : (
               <span className="flex items-center justify-center gap-2">
                 <PenToolIcon className="w-5 h-5 group-hover:scale-110 transition-transform" />
-                Sign the Pledge
+                <Trans>Sign the Pledge</Trans>
               </span>
             )}
           </Button>
+          <TranslatedNote className="text-[#1A1A1A]/60" />
 
           {/* Helper Text - Combined single line */}
           <p className="text-[10px] md:text-xs text-center text-[#1A1A1A]/60">
-            By signing, you agree to our{" "}
+            <Trans>By signing, you agree to our{" "}
             <Link to="/terms-of-service" className="underline hover:text-[#1A1A1A]">
               Terms
             </Link>{" "}
             &{" "}
             <Link to="/privacy-policy" className="underline hover:text-[#1A1A1A]">
               Privacy
-            </Link>
+            </Link></Trans>
             .
           </p>
         </div>
@@ -381,7 +360,7 @@ export function SignPledgeForm({
           onClick={onSwitchToLogin}
           className="text-sm text-muted-foreground hover:text-foreground underline"
         >
-          Already pledged? Log in
+          <Trans>Already pledged? Log in</Trans>
         </button>
       </div>
       </form>

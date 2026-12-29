@@ -49,7 +49,7 @@ final class MessageNotice {
 
     static void ensureChannel(Context c) {
         c.getSystemService(NotificationManager.class).createNotificationChannel(
-            new NotificationChannel(CHANNEL, c.getString(R.string.channel_messages), NotificationManager.IMPORTANCE_HIGH));
+            new NotificationChannel(CHANNEL, Words.of(c, R.string.channel_messages), NotificationManager.IMPORTANCE_HIGH));
     }
 
     /** Notifications are allowed and the person has not turned "Messages" off. The channel must exist to be asked. */

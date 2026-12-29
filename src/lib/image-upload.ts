@@ -46,6 +46,15 @@ export function isHeicFile(file: File): boolean {
   return mimeMatch || extMatch;
 }
 
+// ── Which problem a failed upload had ────────────────────────────────────────
+
+/** Errors are English wherever they are thrown (src/i18n/shown-error.ts), so this reads the same in every language. */
+export function imageProblem(err: unknown): 'unreadable' | 'format' | null {
+  const own = err instanceof Error ? err.message : '';
+  if (own.includes('Could not process')) return 'unreadable';
+  return own.includes('format') || own.includes('5MB') ? 'format' : null;
+}
+
 // ── Format Validation ────────────────────────────────────────────────────────
 
 /**
@@ -61,6 +70,7 @@ export function validateImageFormat(file: File): ValidationResult {
 
   return {
     valid: false,
+    // i18n-ignore: thrown in English, translated by shownError
     error: 'Please use JPEG, PNG, or WebP format (max 5MB)',
   };
 }
@@ -75,11 +85,12 @@ export function validateImageSize(file: File): ValidationResult {
   if (file.size > MAX_FILE_SIZE) {
     return {
       valid: false,
+      // i18n-ignore: thrown in English, translated by shownError
       error: 'Please use JPEG, PNG, or WebP format (max 5MB)',
     };
   }
   if (file.size === 0) {
-    return { valid: false, error: 'File is empty' };
+    return { valid: false, error: 'File is empty' }; // i18n-ignore: thrown in English
   }
   return { valid: true };
 }

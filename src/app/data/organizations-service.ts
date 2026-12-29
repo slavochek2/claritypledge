@@ -8,6 +8,7 @@
  * SECURITY DEFINER accessor) because profiles PII is column-gated (P877, Decision 6).
  */
 
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { clearListReturnCache } from '@/lib/list-return-cache';
 import type {
@@ -180,7 +181,7 @@ export const organizationsService: OrganizationsService = {
       if (list.length < PARTICIPANT_AVATAR_LIMIT) {
         list.push({
           profileId: row.profile_id,
-          name: row.profiles?.name ?? 'Participant',
+          name: row.profiles?.name ?? t`Participant`,
           slug: row.profiles?.slug ?? null,
           avatarColor: row.profiles?.avatar_color ?? null,
           avatarUrl: row.profiles?.avatar_url ?? null,

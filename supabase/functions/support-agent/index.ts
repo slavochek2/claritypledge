@@ -15,6 +15,7 @@ import { SUPPORT_MODEL } from '../_shared/support-agent.ts';
 import { callerHasSupportTerms } from '../_shared/terms-gate.ts';
 import { handleSupport, NOT_CONFIGURED as OFF, teamSender, type SupportDeps } from './handler.ts';
 import { isHeldAccount } from '../_shared/guest.ts';
+import { languagesOf } from '../_shared/push-words.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -63,6 +64,7 @@ Deno.serve((req: Request) => {
       return email ? { email, name: (profile as { name: string | null } | null)?.name ?? null } : null;
     },
     callModel: callGemini,
+    languageOf: async (userId) => (await languagesOf(async (name, args) => (await service.rpc(name, args)).data, [userId]))[userId] ?? null,
     // null = not taken by the provider; SENT_NO_ID = taken, without an id
     emailTeam: teamSender(SUPPORT_EMAIL_TO, (to, email) => sendEmail({
       kind: 'support_request', to, subject: email.subject, text: email.text, html: '',

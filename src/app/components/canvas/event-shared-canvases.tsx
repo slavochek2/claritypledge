@@ -6,6 +6,8 @@
  * signed out), and this renders nothing for an empty list, so there is no hint that a canvas exists.
  * A failed read renders nothing too: it is a convenience, never an error on the event page.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Users } from 'lucide-react';
@@ -19,6 +21,7 @@ export function EventSharedCanvases({ eventId, viewerId, enabled }: {
   /** signed in and registered or hosting; anyone else is not asked */
   enabled: boolean;
 }) {
+  useLanguage();
   // What was read and for whom: an answer is shown only to the viewer and event it was read for, so another event's
   // list, or the previous person's, never shows while the right one loads (not even for one render).
   const key = `${viewerId ?? ''}|${eventId}`;
@@ -41,7 +44,7 @@ export function EventSharedCanvases({ eventId, viewerId, enabled }: {
     <section aria-labelledby="event-shared-canvases-title" className="mb-6" data-testid="event-shared-canvases">
       <h2 id="event-shared-canvases-title" className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
         <Users aria-hidden className="h-4 w-4 text-blue-600" />
-        Canvases shared with this event
+        <Trans>Canvases shared with this event</Trans>
       </h2>
       <ul className="flex flex-col gap-2">
         {canvases.map(c => (

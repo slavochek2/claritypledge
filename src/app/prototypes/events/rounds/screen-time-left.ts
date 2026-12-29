@@ -3,6 +3,7 @@
  * @description P1529: the projector's "time left and what comes next" lines for a running round, from the round's stored part lengths
  * (the same RoundTiming the host clock reads). Pure. Wording is a draft: [FOUNDER DECISION: copy, proposed].
  */
+import { t } from '@lingui/core/macro';
 import { formatClock, type RoundClock, type RoundTiming } from '@/lib/round-clock';
 
 export interface ScreenTimeLeft {
@@ -26,13 +27,13 @@ const minutes = (ms: number) => `${Math.max(1, Math.round(ms / 60_000))} min`;
 export function screenTimeLeft(clock: RoundClock, timing: RoundTiming, hasObserver: boolean): ScreenTimeLeft | null {
   const { phase, phaseRemainingMs } = clock;
   if (phase === 'over') return null;
-  const toTalk = `then ${minutes(timing.firstMs + timing.secondMs)} to talk`;
+  const toTalk = t`then ${minutes(timing.firstMs + timing.secondMs)} to talk`;
   // Only parts that exist are named: a round with no reading part (every mastermind round) goes from seating, if any, to the talk.
-  if (phase === 'seating') return { left: `${formatClock(phaseRemainingMs)} left`, next: timing.readingMs > 0 ? `then ${minutes(timing.readingMs)} reading` : toTalk };
-  if (phase === 'reading') return { left: `${formatClock(phaseRemainingMs)} left`, next: toTalk };
-  if (phase === 'observer') return { left: `${formatClock(phaseRemainingMs)} left`, next: 'then the round ends' };
+  if (phase === 'seating') return { left: t`${formatClock(phaseRemainingMs)} left`, next: timing.readingMs > 0 ? t`then ${minutes(timing.readingMs)} reading` : toTalk };
+  if (phase === 'reading') return { left: t`${formatClock(phaseRemainingMs)} left`, next: toTalk };
+  if (phase === 'observer') return { left: t`${formatClock(phaseRemainingMs)} left`, next: t`then the round ends` };
   return {
-    left: `${formatClock(partLeftMs(clock, timing))} left`,
-    next: hasObserver && timing.observerMs > 0 ? `then ${minutes(timing.observerMs)} observer` : 'then the round ends',
+    left: t`${formatClock(partLeftMs(clock, timing))} left`,
+    next: hasObserver && timing.observerMs > 0 ? t`then ${minutes(timing.observerMs)} observer` : t`then the round ends`,
   };
 }

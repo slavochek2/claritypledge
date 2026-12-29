@@ -4,6 +4,9 @@
  * "Continue" (they need not finish the clip). There is no skip. The one exception is a clip that cannot load: it must not trap the person,
  * so a load error also offers Continue (recorded as not watched). Shared by the event preparation, /prepare and the group join.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { forwardRef, useCallback, useState } from 'react';
 import { LetterPrimaryCta } from '@/app/components/letters/letter-primary-cta';
 import { StepActions } from './prep-ui';
@@ -29,16 +32,17 @@ export const VideoActions = forwardRef<HTMLDivElement, {
   /** After a load error: mounts the clip again and presses Play for the person. */
   onRetry?: () => void;
 }>(function VideoActions({ played, failed, onPlay, onContinue, onRetry }, ref) {
+  useLanguage();
   return (
     <StepActions ref={ref}>
       {played || failed ? (
         <>
-          {failed && <p role="status" className="pb-2 text-center text-sm text-muted-foreground" data-testid="video-load-error">The video could not load. You can try again or continue.</p>}
-          <LetterPrimaryCta label="Continue" onClick={() => onContinue(played && !failed)} />
-          {failed && onRetry && <LetterPrimaryCta label="Try the video again" onClick={onRetry} variant="secondary" />}
+          {failed && <p role="status" className="pb-2 text-center text-sm text-muted-foreground" data-testid="video-load-error"><Trans>The video could not load. You can try again or continue.</Trans></p>}
+          <LetterPrimaryCta label={t`Continue`} onClick={() => onContinue(played && !failed)} />
+          {failed && onRetry && <LetterPrimaryCta label={t`Try the video again`} onClick={onRetry} variant="secondary" />}
         </>
       ) : (
-        <LetterPrimaryCta label="Play the video" onClick={onPlay} />
+        <LetterPrimaryCta label={t`Play the video`} onClick={onPlay} />
       )}
     </StepActions>
   );

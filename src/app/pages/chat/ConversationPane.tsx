@@ -5,6 +5,9 @@
  * The URL owns which conversation (and thread) is open, so Back works. Opening a conversation marks
  * it read (while the tab is visible) and keeps marking it read as messages arrive.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -95,7 +98,7 @@ function askMirror(mirror: NonNullable<ReturnType<typeof useMirror>>, conversati
   return mirror.ask(conversationId, body).then(
     () => true,
     (e) => {
-      toast.error(chatErrorText(e, 'Could not ask your mirror agent. Try again.'));
+      toast.error(chatErrorText(e, t`Could not ask your mirror agent. Try again.`));
       return false;
     },
   );
@@ -103,18 +106,20 @@ function askMirror(mirror: NonNullable<ReturnType<typeof useMirror>>, conversati
 
 /** The @ picker's one entry: the viewer's own mirror (P1520). */
 function useMirrorMention(on: boolean, title: string | null | undefined) {
+  const language = useLanguage();
   return useMemo<MentionEntry[] | undefined>(
     () =>
       on
         ? [{
             id: 'mirror',
             label: title ?? mirrorRole(),
-            detail: title ? `${mirrorRole()} (private)` : 'private',
+            detail: title ? t`${mirrorRole()} (private)` : t`private`,
             mark: <MirrorMark size="sm" />,
-            keywords: ['mirror', 'mirror agent', 'your mirror agent'],
+            keywords: ['mirror', t`mirror agent`, t`your mirror agent`],
           }]
         : undefined,
-    [on, title],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the words made inside follow it
+    [on, title, language],
   );
 }
 
@@ -138,7 +143,7 @@ function useMirrorOnOpen(summary: ChatSummary, mirror: ReturnType<typeof useMirr
 function unblockPerson(unblock: (id: string) => Promise<unknown>, other: ChatSummary['other']) {
   if (!other?.id) return;
   unblock(other.id).then(
-    () => toast(`Unblocked ${other.name}`),
+    () => toast(t`Unblocked ${other.name}`),
     (e) => toast.error(chatErrorText(e)),
   );
 }
@@ -148,15 +153,16 @@ function Unavailable() {
   const back = useBack();
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center" data-testid="chat-unavailable">
-      <p className="text-sm text-muted-foreground">This chat isn&apos;t available. It may not exist, or you may no longer have access to it.</p>
+      <p className="text-sm text-muted-foreground"><Trans>This chat isn&apos;t available. It may not exist, or you may no longer have access to it.</Trans></p>
       <Button variant="outline" className="min-h-10" onClick={back}>
-        Back to chats
+        <Trans>Back to chats</Trans>
       </Button>
     </div>
   );
 }
 
 export function ConversationPane({ conversationId, highlightId, paneVisible, threadOpen = false, embedded = false }: Props) {
+  useLanguage();
   const chat = useChat();
   const summary = chat.chats.find((c) => c.conversationId === conversationId);
   // P1803: a ready list that lacks this chat may just predate it: read the list once more before saying "not available".
@@ -169,8 +175,8 @@ export function ConversationPane({ conversationId, highlightId, paneVisible, thr
         </div>
       );
     }
-    if (chat.status === 'error') return <InlineError what="this chat" onRetry={() => void chat.refresh()} />;
-    if (recheck === 'failed') return <InlineError what="this chat" onRetry={recheckAgain} />;
+    if (chat.status === 'error') return <InlineError message={t`Could not load this chat. Try again.`} onRetry={() => void chat.refresh()} />;
+    if (recheck === 'failed') return <InlineError message={t`Could not load this chat. Try again.`} onRetry={recheckAgain} />;
     return <Unavailable />;
   }
   return (
@@ -221,6 +227,7 @@ function callsBack(summary: ChatSummary, embedded: boolean): boolean {
 interface BodyProps { summary: ChatSummary; highlightId: string | null; paneVisible: boolean; threadOpen: boolean; embedded: boolean }
 
 function ConversationBody({ summary, highlightId, paneVisible, threadOpen, embedded }: BodyProps) {
+  useLanguage();
   const chat = useChat();
   const go = useChatNavigate();
   const conversationId = summary.conversationId;
@@ -308,7 +315,7 @@ function ConversationBody({ summary, highlightId, paneVisible, threadOpen, embed
           actions={actions}
           viewerId={chat.userId}
           authors={chat.authors}
-          label="Messages"
+          label={t`Messages`}
           direct={callsBack(summary, embedded)}
           chatName={chatTitle(summary)}
           targetId={target}
@@ -378,6 +385,7 @@ function ConversationBody({ summary, highlightId, paneVisible, threadOpen, embed
  * open beside the chat the thread's action leads, so the button is an outline (`secondary`, P955).
  */
 function MirrorGreeting({ title, onName, secondary }: { title: string | null | undefined; onName: () => void; secondary: boolean }) {
+  useLanguage();
   const painting = useMirror()?.portraitStatus === 'painting';
   return (
     <div className="mx-2 flex gap-2.5 px-2 pb-1.5 pt-2.5" data-testid="mirror-welcome">
@@ -390,16 +398,16 @@ function MirrorGreeting({ title, onName, secondary }: { title: string | null | u
           {title && <span className="shrink-0 whitespace-pre text-xs text-muted-foreground"> · {mirrorRole()}</span>}
         </div>
         <p className="whitespace-pre-wrap break-words text-[15px] leading-[22px] text-foreground">
-          {title ? `Hi, I'm ${title}, your mirror agent. Tell me what's on your mind.` : "Hi, I'm your mirror agent. Want to give me a name? Or just tell me what's on your mind."}
+          {title ? t`Hi, I'm ${title}, your mirror agent. Tell me what's on your mind.` : t`Hi, I'm your mirror agent. Want to give me a name? Or just tell me what's on your mind.`}
         </p>
         {painting && (
           <p role="status" className="mt-1 text-xs text-muted-foreground" data-testid="mirror-painting">
-            Painting my portrait…
+            <Trans>Painting my portrait…</Trans>
           </p>
         )}
         {!title && (
           <Button variant={secondary ? 'outline' : 'default'} className="mt-2 min-h-10" data-testid="mirror-give-name" onClick={onName}>
-            Give me a name
+            <Trans>Give me a name</Trans>
           </Button>
         )}
       </div>

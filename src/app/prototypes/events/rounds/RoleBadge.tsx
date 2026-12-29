@@ -9,23 +9,27 @@
  * founder's instruction (2026-10-04: "respect how we design speaker and listener in terms of
  * cards"): the screen must match the card in people's hands. It lives here and nowhere else.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { cn } from '@/lib/utils';
 import type { LiveRole } from '@/lib/round-clock';
 
-const CARD = {
-  speaker: { letter: 'S', word: 'Speaker', className: 'bg-[#C2410C] text-white' },
-  listener: { letter: 'L', word: 'Listener', className: 'bg-[#1864AB] text-white' },
-  observer: { letter: 'O', word: 'Observer', className: 'bg-neutral-700 text-white' },
-} as const satisfies Record<LiveRole, { letter: string; word: string; className: string }>;
+const CARD = copyOf(() => ({
+  speaker: { letter: 'S', word: t`Speaker`, className: 'bg-[#C2410C] text-white' },
+  listener: { letter: 'L', word: t`Listener`, className: 'bg-[#1864AB] text-white' },
+  observer: { letter: 'O', word: t`Observer`, className: 'bg-neutral-700 text-white' },
+} as const satisfies Record<LiveRole, { letter: string; word: string; className: string }>));
 
-export const ROLE_WORD: Record<LiveRole, string> = {
+export const ROLE_WORD: Record<LiveRole, string> = copyOf(() => ({
   speaker: CARD.speaker.word,
   listener: CARD.listener.word,
   observer: CARD.observer.word,
-};
+}));
 
 /** The square letter. Size comes from the caller (font-size and box), so it scales with a screen. */
 export function RoleBadge({ role, className, style }: { role: LiveRole; className?: string; style?: React.CSSProperties }) {
+  useLanguage();
   const card = CARD[role];
   return (
     <span
@@ -45,8 +49,9 @@ export function RoleBadge({ role, className, style }: { role: LiveRole; classNam
  * per card.
  */
 export function PairBadge({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  useLanguage();
   return (
-    <span className="inline-flex shrink-0 gap-0.5" aria-label="Speaker and listener: you two decide who starts" data-role-badge="pair">
+    <span className="inline-flex shrink-0 gap-0.5" aria-label={t`Speaker and listener: you two decide who starts`} data-role-badge="pair">
       <span className={cn('inline-grid place-items-center rounded-md font-extrabold leading-none', CARD.speaker.className, className)} style={style} aria-hidden>
         {CARD.speaker.letter}
       </span>

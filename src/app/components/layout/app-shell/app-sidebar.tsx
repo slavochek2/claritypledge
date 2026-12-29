@@ -15,6 +15,10 @@
  * menu items (NavigationMenuItems) minus whatever the sidebar itself lists. Entries are the shared model
  * in shell-nav.ts, which the phone bottom bar reads too.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { preloadRouteChunk } from '@/app/routes/route-preload';
@@ -182,13 +186,14 @@ function RailTip({ label, children }: { label: string; children: ReactElement })
 
 /** Founder, solo test 2026-11-02: Today's event stays on the collapsed rail, as an icon; its name is for screen readers and the tooltip. */
 export function RailTodaysEvent({ todays }: { todays: NonNullable<ReturnType<typeof useShellTodaysEvent>> }) {
+  useLanguage();
   return (
     <li>
-      <RailTip label="Today's event">
+      <RailTip label={t`Today's event`}>
         <Link
           to={todays.href}
           title={todays.event.title}
-          aria-label="Today's event"
+          aria-label={t`Today's event`}
           aria-current={todays.current ? 'page' : undefined}
           data-testid="tonights-event-cta-rail"
           className="flex h-10 w-10 items-center justify-center rounded-lg border border-blue-200 text-blue-700 transition-colors hover:bg-blue-50 aria-[current=page]:border-blue-500 aria-[current=page]:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-blue-800 dark:text-blue-200 dark:hover:bg-blue-950"
@@ -237,7 +242,7 @@ const TOOLS_APPEARANCE = {
   content: (
     <>
       <LayoutGridIcon className="h-5 w-5" aria-hidden="true" />
-      <span className="sr-only">Tools</span>
+      <span className="sr-only"><Trans>Tools</Trans></span>
     </>
   ),
   side: 'right' as const,
@@ -245,7 +250,7 @@ const TOOLS_APPEARANCE = {
 };
 
 /** Collapsed rail: the same button, with a real tooltip (a native title is slow and often never shows). */
-const TOOLS_APPEARANCE_RAIL = { ...TOOLS_APPEARANCE, tooltip: 'Tools' };
+const TOOLS_APPEARANCE_RAIL = copyOf(() => ({ ...TOOLS_APPEARANCE, tooltip: t`Tools` }));
 
 interface AppSidebarProps {
   collapsed: boolean;
@@ -255,6 +260,7 @@ interface AppSidebarProps {
 }
 
 export function AppSidebar({ collapsed, onToggle, belowStrip = false }: AppSidebarProps) {
+  useLanguage();
   const entries = useShellEntries();
   // P1542: kept on the event's own pages, where it is the one active row (Events stands down in shell-nav).
   const todays = useShellTodaysEvent({ keepOnOwnPage: true });
@@ -270,7 +276,7 @@ export function AppSidebar({ collapsed, onToggle, belowStrip = false }: AppSideb
   const onSupport = useLocation().pathname === '/support' && helpVisible;
   const avatarActive = onSupport || entries.some(e => !SIDEBAR_ENTRY_IDS.includes(e.id) && e.active);
   const partnerCount = partners?.badge ?? 0;
-  const avatarName = partnerCount > 0 && partners ? `Menu, ${partnerCount} ${partners.badgeNoun}` : 'Menu';
+  const avatarName = partnerCount > 0 && partners ? t`Menu, ${partnerCount} ${partners.badgeNoun}` : t`Menu`;
 
   const shellClass = cn(
     'fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-border bg-muted/40 p-2 lg:flex',
@@ -345,17 +351,17 @@ export function AppSidebar({ collapsed, onToggle, belowStrip = false }: AppSideb
   if (collapsed) {
     return (
       <nav
-        aria-label="Main"
+        aria-label={t`Main`}
         data-nav="sidebar"
         data-collapsed="true"
         className={cn(shellClass, 'w-16 items-center')}
       >
         <TooltipProvider delayDuration={150} skipDelayDuration={600}>
-        <RailTip label="Expand sidebar">
+        <RailTip label={t`Expand sidebar`}>
         <button
           type="button"
           onClick={onToggle}
-          aria-label="Expand sidebar"
+          aria-label={t`Expand sidebar`}
           aria-expanded={false}
           data-testid="sidebar-toggle"
           className="group flex h-10 w-10 items-center justify-center rounded-lg transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -371,7 +377,7 @@ export function AppSidebar({ collapsed, onToggle, belowStrip = false }: AppSideb
         <ul
           ref={scroll.ref}
           onScroll={scroll.onScroll}
-          aria-label="Menu"
+          aria-label={t`Menu`}
           data-scroll-top={scroll.edges.top}
           data-scroll-bottom={scroll.edges.bottom}
           className={cn(
@@ -395,7 +401,7 @@ export function AppSidebar({ collapsed, onToggle, belowStrip = false }: AppSideb
   }
 
   return (
-    <nav aria-label="Main" data-nav="sidebar" className={cn(shellClass, 'w-[248px]')}>
+    <nav aria-label={t`Main`} data-nav="sidebar" className={cn(shellClass, 'w-[248px]')}>
       <div className="mb-2 flex items-center justify-between gap-1">
         <Link
           // P1857 R2 (reverses P1801 here): the logo opens Chats, where a signed-in person lands.
@@ -408,7 +414,7 @@ export function AppSidebar({ collapsed, onToggle, belowStrip = false }: AppSideb
         <button
           type="button"
           onClick={onToggle}
-          aria-label="Collapse sidebar"
+          aria-label={t`Collapse sidebar`}
           aria-expanded={true}
           data-testid="sidebar-toggle"
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -431,10 +437,10 @@ export function AppSidebar({ collapsed, onToggle, belowStrip = false }: AppSideb
             }
           >
             <CalendarCheckIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate">Today's event</span>
+            <span className="min-w-0 flex-1 truncate"><Trans>Today's event</Trans></span>
           </Link>
         )}
-        <ul aria-label="Menu" className="space-y-0.5">
+        <ul aria-label={t`Menu`} className="space-y-0.5">
           {sidebarEntries(shownEntries).map(entry => (
             <SidebarRow key={entry.id} entry={entry} />
           ))}

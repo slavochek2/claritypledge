@@ -4,6 +4,8 @@
  * published) with no marker, so the panel closes, and a toast says it (3c X15: the publish reply's first line, with See offer when an offer is open). `closedDraftId` is the draft just published: until the page has read
  * again, the read on screen still shows it open and must not bring the marker back.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useCallback, useState } from 'react';
 import { useNavigate, useParams, type Location } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -16,7 +18,7 @@ import { useEventReturn, usePreparationReturn, useTableReturn } from './use-prep
 import { useEventShareOffer } from './use-event-share-offer';
 
 // [FOUNDER DECISION: wording, built as written in the spec's X15.]
-export const SEE_OFFER_LABEL = 'See offer';
+export let SEE_OFFER_LABEL = follow(() => t`See offer`, (words) => { SEE_OFFER_LABEL = words; });
 /** The toast with an action stays long enough to read its three sentences and reach the action (sonner's default 4 seconds is a reading time for one short line). */
 export const SEE_OFFER_TOAST_MS = 12_000;
 
@@ -25,7 +27,7 @@ export const SEE_OFFER_TOAST_MS = 12_000;
  * opening anything. A reply that cannot be read, or an answer that carried none, still says the one thing certain: the number the version got.
  */
 async function replyFirstLine(replyMessageId: string | null, seq: number): Promise<string> {
-  const fallback = `Published v${seq}.`;
+  const fallback = t`Published v${seq}.`;
   if (!replyMessageId) return fallback;
   try {
     const line = ((await getMessage(replyMessageId))?.body ?? '').split('\n')[0]?.trim();

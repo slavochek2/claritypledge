@@ -4,6 +4,7 @@
  * so a narrow screen never hides that someone is recording (P1711 review round 10, Codex 4). LiveSessionAnnouncer says the
  * same line to a screen reader when it appears.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useState } from 'react';
 import { LIVE_SESSION_STATUS, liveSessionLine } from './capture-copy';
 
@@ -16,6 +17,7 @@ const LIVE_SESSION_ANNOUNCE_MS = 5_000;
  *  the page line by line meets the sentence once, in the visible line, not twice. */
 /** `line` words the announcement; the call screen says D33's words (P1857), a chat says the live-session line. */
 export function LiveSessionAnnouncer({ name, line = liveSessionLine }: { name: string | null; line?: (name: string) => string }) {
+  useLanguage();
   const [said, setSaid] = useState<string | null>(null);
   // The line gone or showing someone else, the next time this person shows is new again (review round 17, Gemini 3: a
   // name changing to another before its time ran out left the earlier one marked said).
@@ -35,6 +37,7 @@ export function LiveSessionAnnouncer({ name, line = liveSessionLine }: { name: s
 }
 
 export function LiveSessionText({ name, className = '' }: { name: string; className?: string }) {
+  useLanguage();
   return (
     <span className={`flex min-w-0 ${className}`} data-testid="live-session-text">
       <span className="min-w-0 truncate">{name}</span>

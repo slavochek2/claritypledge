@@ -5,6 +5,8 @@
  * also Edit and Open on its first card, Add card under it (a new-card editor opens straight away in an empty box) and See all N in place. At rest a box shows words only, plus a quiet
  * "Unsaved text" label when typed text is waiting. Readers and published versions keep today's boxes: no selection, whole-card buttons, See all opens the panel.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import type { ReactNode } from 'react';
 import type { CanvasBoxTag } from '@/lib/canvas-boxes';
 import type { PointWithUserPosition } from '@/app/types';
@@ -40,6 +42,7 @@ export function CanvasBox({ tag, title, points, renderCard, onMore, question, ch
   canvasId?: string;
   selection: BoxSelectionProps;
 }) {
+  useLanguage();
   const { selectable, selected, onToggle } = selection;
   const box = useBoxEditor(tag, points, edit, selection, onMore);
   const { flags } = box;
@@ -74,7 +77,7 @@ export function CanvasBox({ tag, title, points, renderCard, onMore, question, ch
       </div>
       {changed && (
         // 3c X12: changed = differs from the version the draft started from. A box the base had and an update emptied reads Empty with Removed (hiding it would hide a removal before Publish); any other changed box reads Changed. On its own line under the header (the wireframes'), so a narrow header keeps its title whole.
-        <span className={`mb-1.5 self-start ${CANVAS_CHIP}`} data-testid={flags.empty ? 'canvas-box-removed' : 'canvas-box-changed'}>{flags.empty ? 'Removed' : 'Changed'}</span>
+        <span className={`mb-1.5 self-start ${CANVAS_CHIP}`} data-testid={flags.empty ? 'canvas-box-removed' : 'canvas-box-changed'}>{flags.empty ? t`Removed` : t`Changed`}</span>
       )}
       <BoxCardContext.Provider value={box.cardValue}>
         <CanvasBoxBody tag={tag} points={points} edit={edit} renderCard={renderCard} expanded={box.expanded} question={question} editorVisible={box.editorVisible} editor={editor} showGone={selectable} openDraftId={openDraftId} canvasId={canvasId} />

@@ -1,3 +1,4 @@
+import { Trans } from '@lingui/react/macro';
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { triggerConfetti } from '@/lib/confetti';
@@ -64,7 +65,7 @@ export function LetterCompletionSummary({
           className="text-2xl font-serif text-foreground max-w-md leading-snug"
           style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
         >
-          Your answers are on their way to{' '}
+          <Trans>Your answers are on their way to</Trans>{' '}
           <span className="whitespace-nowrap">
             <span className="inline-block align-middle mr-1.5 -translate-y-px">
               <GravatarAvatar
@@ -85,14 +86,14 @@ export function LetterCompletionSummary({
             className="underline underline-offset-4 hover:text-foreground transition-colors"
             onClick={() => trackExit('letters')}
           >
-            Go to your letters
+            <Trans>Go to your letters</Trans>
           </Link>
           <Link
             to="/manifesto"
             className="underline underline-offset-4 hover:text-foreground transition-colors"
             onClick={() => trackExit('manifesto')}
           >
-            Why this project exists
+            <Trans>Why this project exists</Trans>
           </Link>
         </div>
       </div>

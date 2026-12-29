@@ -3,6 +3,7 @@
  * @description P1529: the notice under the owner's message when the run it made was never started (terms, a refused or failed request).
  * Terms genuinely behind: the existing terms dialog opens on reload. Otherwise "Try again" starts the same run once more.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth';
@@ -14,6 +15,7 @@ import { START_REFUSED_BUSY, START_REFUSED_GENERIC, START_REFUSED_TERMS_ACTION, 
 import { useTermsRefusalKind } from './use-terms-refusal-kind';
 
 export function CanvasStartRefused({ runId, code, reload }: { runId: string; code: string; reload: () => Promise<void> }) {
+  useLanguage();
   const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   const notice = startRefusedNotice(code);

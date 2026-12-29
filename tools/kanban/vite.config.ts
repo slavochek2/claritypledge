@@ -4,6 +4,7 @@ import { readFileSync } from 'fs'
 import { cpScopedCss } from './cp-scoped-css'
 import { fileURLToPath } from 'url'
 import { KANBAN_CONFIG } from './config'
+import { i18nPlugin } from '../../scripts/i18n/vite-plugin'
 
 const CP_SRC = fileURLToPath(new URL('../../src', import.meta.url))
 const CP_PUBLIC = fileURLToPath(new URL('../../public', import.meta.url))
@@ -28,7 +29,7 @@ export function cpTokens(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), cpTokens()],
+  plugins: [i18nPlugin(), react(), cpTokens()], // P1945: CP's components hold translation macros, compiled before the JSX
   // P1445 D: CP's shared renderers come from CP's source tree, resolved against THIS install's React
   // (one React instance: a second copy breaks hooks).
   resolve: {

@@ -61,6 +61,9 @@
  * the same reason: it must read as part of the nav, not as a second system.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -122,6 +125,7 @@ export function EventLinksButton({
    */
   owner?: 'nav' | 'page';
 }) {
+  useLanguage();
   const ctx = useContext(EventLinksContext);
   if (!ctx) return null;
   if (ctx.override === 'decline') return null;
@@ -156,7 +160,7 @@ export function EventLinksButton({
   const triggerContent = appearance?.content ?? (
     <>
       <ToolsIcon className="h-4 w-4" aria-hidden="true" />
-      <span>Tools</span>
+      <span><Trans>Tools</Trans></span>
     </>
   );
 
@@ -168,7 +172,7 @@ export function EventLinksButton({
         onClick={() => ctx.setOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={ctx.open}
-        title="Tools"
+        title={t`Tools`}
         className={triggerClass}
       >
         {triggerContent}
@@ -232,13 +236,14 @@ function LinksMenuDropdownBody({
   entries: LinksMenuEntry[];
   go: (entry: LinksMenuEntry) => void;
 }) {
+  useLanguage();
   const [tab, setTab] = useState<(typeof TABS)[number]['value']>('tools');
 
   return (
     <>
       {/* role="group" + label: related menuitemradio items announced as one set of three
           (WAI-ARIA menu pattern; /finish code review). */}
-      <div role="group" aria-label="Tools sections" className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" data-testid="event-links-tabs">
+      <div role="group" aria-label={t`Tools sections`} className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" data-testid="event-links-tabs">
         {TABS.map(t => (
           <DropdownMenuItem
             key={t.value}
@@ -314,6 +319,7 @@ function EventLinksDropdown({
   align?: 'start' | 'center' | 'end';
   tooltip?: string;
 }) {
+  useLanguage();
   const location = useLocation();
   const [open, setOpen] = useState(false);
   // Same contract as the sheet: never still covering the destination on arrival.
@@ -331,7 +337,7 @@ function EventLinksDropdown({
           <TooltipContent side="right">{tooltip}</TooltipContent>
         </Tooltip>
       ) : (
-        <DropdownMenuTrigger data-testid="event-links-button" title="Tools" className={triggerClass}>
+        <DropdownMenuTrigger data-testid="event-links-button" title={t`Tools`} className={triggerClass}>
           {triggerContent}
         </DropdownMenuTrigger>
       )}
@@ -362,6 +368,7 @@ function EventLinksDropdown({
  * until then, as before. Until it has loaded nothing is drawn: a tap opens it the moment it arrives.
  */
 function DeferredLinksSheet(props: EventLinksSheetProps) {
+  useLanguage();
   const Sheet = useDeferredComponent(() => import('./event-links-sheet'), { now: props.open });
   return Sheet ? <Sheet {...props} /> : null;
 }
@@ -382,6 +389,7 @@ export function EventLinksMenu({
   enabled: boolean;
   children?: React.ReactNode;
 }) {
+  const language = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -414,7 +422,9 @@ export function EventLinksMenu({
   // still be covering the destination when they arrive.
   useEffect(() => { setOpen(false); }, [location.pathname, location.search]);
 
-  const entries = useMemo(() => buildLinksMenu(eventSlug), [eventSlug]);
+  // `language`: buildLinksMenu makes the entries' words, so they are made again on a language change.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const entries = useMemo(() => buildLinksMenu(eventSlug), [eventSlug, language]);
 
   const ctxValue = useMemo(() => ({
     open,

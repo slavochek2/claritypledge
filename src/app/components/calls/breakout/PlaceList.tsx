@@ -3,6 +3,7 @@
  * @description P1908: one place of the host's plan, the main room or a room: who is in it, a field that takes a typed name,
  * and the place a dragged person is dropped on.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useId, useState, type ReactNode } from 'react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -13,6 +14,7 @@ import type { RoomPerson } from './use-breakout-people';
 
 /** Typing shows who matches; Enter takes the first. */
 function AddByName({ place, others, onAdd }: { place: string; others: readonly RoomPerson[]; onAdd: (id: string) => void }) {
+  useLanguage();
   const [typed, setTyped] = useState('');
   const listId = useId();
   const q = typed.trim().toLowerCase();
@@ -40,6 +42,7 @@ export function PlaceList({ room, heading, people, others, rooms, onMove }: {
   rooms: readonly PlanRoom[];
   onMove: (id: string, key: string | null) => void;
 }) {
+  useLanguage();
   const [over, setOver] = useState(false);
   const key = room?.key ?? null;
   const name = room?.name ?? COPY.mainRoom;

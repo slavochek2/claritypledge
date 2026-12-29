@@ -5,6 +5,7 @@
  * Provides platform-specific instructions and escalated messaging
  * after repeated failures.
  */
+import { Trans } from '@lingui/react/macro';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -48,10 +49,10 @@ export function MicrophonePermissionDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Mic className="h-5 w-5" />
-            Microphone Access Required
+            <Trans>Microphone Access Required</Trans>
           </DialogTitle>
           <DialogDescription>
-            Clarity Sessions need microphone access to work.
+            <Trans>Clarity Sessions need microphone access to work.</Trans>
           </DialogDescription>
         </DialogHeader>
 
@@ -66,46 +67,46 @@ export function MicrophonePermissionDialog({
 
           {showEscalatedMessage && (
             <div className="bg-blue-50 border border-blue-200 p-3 rounded-md text-sm text-blue-800">
-              <strong>Your browser may have blocked this site.</strong> You'll need to
-              enable the microphone in your browser settings manually.
+              <Trans><strong>Your browser may have blocked this site.</strong> You'll need to
+              enable the microphone in your browser settings manually.</Trans>
             </div>
           )}
 
           <div className="bg-muted p-4 rounded-md text-sm space-y-2">
-            <p className="font-medium">Enable microphone in your browser:</p>
+            <p className="font-medium"><Trans>Enable microphone in your browser:</Trans></p>
             <ul className="space-y-1 text-muted-foreground">
               {platform === 'ios' ? (
                 <>
                   <li>
-                    <strong>iOS Safari:</strong> Settings app → Safari → Microphone
+                    <Trans><strong>iOS Safari:</strong> Settings app → Safari → Microphone</Trans>
                   </li>
                   <li>
-                    <strong>iOS Chrome:</strong> Settings app → Chrome → Microphone
+                    <Trans><strong>iOS Chrome:</strong> Settings app → Chrome → Microphone</Trans>
                   </li>
                   <li className="text-xs italic">
-                    Note: iOS resets permissions when you close the browser.
+                    <Trans>Note: iOS resets permissions when you close the browser.</Trans>
                   </li>
                 </>
               ) : platform === 'android' ? (
                 <>
                   <li>
-                    <strong>Chrome:</strong> Tap lock icon in address bar → Permissions →
-                    Microphone
+                    <Trans><strong>Chrome:</strong> Tap lock icon in address bar → Permissions →
+                    Microphone</Trans>
                   </li>
                   <li>
-                    <strong>Firefox:</strong> Tap lock icon → Edit Site Settings
+                    <Trans><strong>Firefox:</strong> Tap lock icon → Edit Site Settings</Trans>
                   </li>
                 </>
               ) : (
                 <>
                   <li>
-                    <strong>Chrome:</strong> Click lock icon in address bar → Site settings
+                    <Trans><strong>Chrome:</strong> Click lock icon in address bar → Site settings</Trans>
                   </li>
                   <li>
-                    <strong>Safari:</strong> Safari menu → Settings → Websites → Microphone
+                    <Trans><strong>Safari:</strong> Safari menu → Settings → Websites → Microphone</Trans>
                   </li>
                   <li>
-                    <strong>Firefox:</strong> Click lock icon in address bar → Permissions
+                    <Trans><strong>Firefox:</strong> Click lock icon in address bar → Permissions</Trans>
                   </li>
                 </>
               )}
@@ -115,9 +116,9 @@ export function MicrophonePermissionDialog({
 
         <DialogFooter>
           <Button variant="ghost" onClick={onCancel}>
-            Cancel
+            <Trans>Cancel</Trans>
           </Button>
-          <Button onClick={onRetry}>Try Again</Button>
+          <Button onClick={onRetry}><Trans>Try Again</Trans></Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -5,10 +5,12 @@
  * any width (the floating window, whose own width is always narrow). In a narrow container (the call's top bar on a desktop, with
  * breakout rooms and a panel open, P1908) it is the icon and the number too. Nothing renders at 0.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { UserPlus } from 'lucide-react';
 import { guestsWaitingText } from '@/app/pages/chat/meeting/meeting-copy';
 
 export function WaitingChip({ count, onClick, fullText = false, className = '' }: { count: number; onClick: () => void; fullText?: boolean; className?: string }) {
+  useLanguage();
   if (count <= 0) return null;
   const text = guestsWaitingText(count);
   return (

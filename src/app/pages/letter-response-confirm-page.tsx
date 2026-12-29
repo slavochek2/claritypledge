@@ -17,6 +17,10 @@
  *   mark; "Saving your responses…" stays for screen readers as a status line.
  */
 
+import { shownError } from '@/i18n/shown-error';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/auth';
@@ -80,12 +84,13 @@ async function hasCompletedDelivery(letterId: string, userId: string): Promise<b
 // ============================================================================
 
 export function LetterResponseConfirmPage() {
+  useLanguage();
   const { letterId } = useParams<{ letterId: string }>();
   const navigate = useNavigate();
   const { session, sessionChecked } = useAuth();
 
   const [pageState, setPageState] = useState<PageState>('waiting-for-session');
-  const [senderName, setSenderName] = useState<string>('Someone');
+  const [senderName, setSenderName] = useState<string>(t`Someone`);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Guard: only run confirm once per mount, even if session re-fires
@@ -195,7 +200,7 @@ export function LetterResponseConfirmPage() {
           } else if (err === 'unauthenticated') {
             setPageState('unauthenticated');
           } else {
-            setErrorMessage((result as { error: string; message?: string }).message ?? null);
+            setErrorMessage(shownError((result as { error: string; message?: string }).message, '') || null);
             setPageState('error');
           }
         }
@@ -231,7 +236,7 @@ export function LetterResponseConfirmPage() {
         <ClarityPageLoader />
         {/* P1586: the visible line is dropped for the one loader; the screen-reader status stays. */}
         {pageState === 'confirming' && (
-          <p role="status" className="sr-only">Saving your responses…</p>
+          <p role="status" className="sr-only"><Trans>Saving your responses…</Trans></p>
         )}
       </>
     );
@@ -243,10 +248,10 @@ export function LetterResponseConfirmPage() {
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 px-4">
         <CheckCircle2 className="w-12 h-12 text-green-600" />
         <p className="text-lg font-semibold text-center text-[#1A1A1A]">
-          Your responses have been shared with {senderName}.
+          <Trans>Your responses have been shared with {senderName}.</Trans>
         </p>
         <p className="text-sm text-muted-foreground text-center">
-          Redirecting to your results…
+          <Trans>Redirecting to your results…</Trans>
         </p>
       </div>
     );
@@ -259,9 +264,9 @@ export function LetterResponseConfirmPage() {
   if (pageState === 'unauthenticated') {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
-        <h1 className="text-lg font-semibold text-[#1A1A1A]">Sign in required</h1>
+        <h1 className="text-lg font-semibold text-[#1A1A1A]"><Trans>Sign in required</Trans></h1>
         <p className="text-sm text-muted-foreground">
-          Your sign-in link may have expired. Please open the letter again to re-submit.
+          <Trans>Your sign-in link may have expired. Please open the letter again to re-submit.</Trans>
         </p>
       </div>
     );
@@ -270,9 +275,9 @@ export function LetterResponseConfirmPage() {
   // ---- Generic error ----
   return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
-      <h1 className="text-lg font-semibold text-[#1A1A1A]">Something went wrong</h1>
+      <h1 className="text-lg font-semibold text-[#1A1A1A]"><Trans>Something went wrong</Trans></h1>
       <p className="text-sm text-muted-foreground">
-        {errorMessage ?? 'Please check your connection and try again.'}
+        {errorMessage ?? t`Please check your connection and try again.`}
       </p>
       <button
         type="button"
@@ -282,7 +287,7 @@ export function LetterResponseConfirmPage() {
         }}
         className="text-sm text-blue-600 hover:underline mt-2"
       >
-        Try again
+        <Trans>Try again</Trans>
       </button>
     </div>
   );

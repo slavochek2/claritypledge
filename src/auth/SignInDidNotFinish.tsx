@@ -5,6 +5,7 @@
  * a pledge to /sign-pledge, anyone else to /login (which refuses people without an account),
  * keeping an allowlisted `redirect` and its `action` (e.g. an event RSVP).
  */
+import { Trans } from "@lingui/react/macro";
 import { Link } from "react-router-dom";
 import { AlertCircleIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,17 +21,17 @@ export function SignInDidNotFinish({ search }: { search: string }) {
           </div>
         </div>
         <div className="space-y-2">
-          <h1 className="text-3xl font-bold">Sign-in didn&apos;t finish</h1>
+          <h1 className="text-3xl font-bold"><Trans>Sign-in didn&apos;t finish</Trans></h1>
           <p className="text-lg text-muted-foreground">
-            This sign-in was already used or has expired. Each one works only once. Please sign in again.
+            <Trans>This sign-in was already used or has expired. Each one works only once. Please sign in again.</Trans>
           </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-3 justify-center pt-4">
           <Button asChild size="lg">
-            <Link to={recoveryHref(new URLSearchParams(search))}>Sign in again</Link>
+            <Link to={recoveryHref(new URLSearchParams(search))}><Trans>Sign in again</Trans></Link>
           </Button>
           <Button asChild size="lg" variant="outline">
-            <Link to="/">Return home</Link>
+            <Link to="/"><Trans>Return home</Trans></Link>
           </Button>
         </div>
       </div>

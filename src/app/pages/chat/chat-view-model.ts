@@ -3,19 +3,24 @@
  * and the route shape. No React, no network, so every rule here is unit-tested directly.
  */
 
+import { isSameDay } from './chat-times';
+export { dayLabel, listTime, messageTime } from './chat-times';
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { EVENT_GRACE_HOURS } from '@/app/data/event-grace';
+import { storedAttachment, storedGroupEvent } from '@/app/data/stored-words';
 import { moreAdvancedVoice } from './voice-view';
 import { isArchivedPath, parseChatRoute } from './chat-route';
 import { isChatUnread, type ChatMessage, type ChatSummary } from '@/app/data/chat-mappers';
 
 export type ChatTab = 'inbox' | 'unread' | 'partners' | 'channels';
 
-export const CHAT_TABS: Array<{ id: ChatTab; label: string }> = [
-  { id: 'inbox', label: 'Inbox' },
-  { id: 'unread', label: 'Unread' },
-  { id: 'partners', label: 'Partners' },
-  { id: 'channels', label: 'Channels' },
-];
+export const CHAT_TABS: Array<{ id: ChatTab; label: string }> = copyOf(() => ([
+  { id: 'inbox', label: t`Inbox` },
+  { id: 'unread', label: t`Unread` },
+  { id: 'partners', label: t`Partners` },
+  { id: 'channels', label: t`Channels` },
+]));
 
 export const isChannel = (c: Pick<ChatSummary, 'kind'>) => c.kind === 'group' || c.kind === 'event';
 
@@ -145,7 +150,7 @@ export { parseChatRoute };
 
 /** The mirror's subtitle everywhere: "Your mirror agent" (its title is the mirror's own name, e.g. "Mira"). */
 export function mirrorRole(_chat?: unknown): string {
-  return 'Your mirror agent';
+  return t`Your mirror agent`;
 }
 export function mirrorLabel(chat: Pick<ChatSummary, 'title' | 'ownerFirstName'>): string {
   const role = mirrorRole(chat);
@@ -158,23 +163,25 @@ export function mirrorLabel(chat: Pick<ChatSummary, 'title' | 'ownerFirstName'>)
  */
 export function mirrorName(chat: Pick<ChatSummary, 'title' | 'ownerFirstName'> | null | undefined): string {
   if (chat?.title) return chat.title;
-  return 'your mirror agent';
+  return t`your mirror agent`;
 }
 
 /** The one-line name of a chat in the list, forward picker and search. */
 export function chatTitle(chat: ChatSummary): string {
   switch (chat.kind) {
     case 'dm':
-      return chat.other?.name ?? 'Deleted user';
-    case 'group':
-      return `${chat.org?.name ?? 'Group'} · General`;
+      return chat.other?.name ?? t`Deleted user`;
+    case 'group': {
+      const orgName = chat.org?.name;
+      return orgName != null ? t`${orgName} · General` : t`Group · General`;
+    }
     case 'event':
-      return chat.event?.title ?? 'Event';
+      return chat.event?.title ?? t`Event`;
     case 'mirror':
       return mirrorLabel(chat);
     case 'circle':
       // P1748: the server names it (P1947: the typed name, else the members' first names, host last).
-      return chat.title?.trim() || 'Meeting';
+      return chat.title?.trim() || t`Meeting`;
   }
 }
 
@@ -265,49 +272,20 @@ export function previewLine(chat: ChatSummary, viewerId: string | null): { prefi
   // A clarified message reads "Clarify: <its first words>" (just "Clarify" when there are none), whoever sent it.
   if (last.kind === 'clarify' && !last.isDeleted) {
     const words = (last.body ?? '').replace(/\s+/g, ' ').trim();
-    return words ? { prefix: 'Clarify: ', text: words } : { prefix: '', text: 'Clarify' };
+    return words ? { prefix: t`Clarify: `, text: words } : { prefix: '', text: t`Clarify` };
   }
-  const text = last.isDeleted ? 'Message deleted' : last.body || (last.kind === 'forward' ? 'Forwarded message' : 'Attachment');
+  const stored = last.systemKind === 'circle_event' ? storedGroupEvent(last.body ?? '') : storedAttachment(last.body ?? '');
+  const text = last.isDeleted ? t`Message deleted` : stored || (last.kind === 'forward' ? t`Forwarded message` : t`Attachment`);
   // A deleted line, or a group line (a whole sentence naming its actor, "Ana added Ben", P1800), has no author prefix.
   if (last.isDeleted || last.systemKind === 'circle_event') return { prefix: '', text };
-  if (viewerId && last.authorId === viewerId) return { prefix: 'You: ', text };
+  if (viewerId && last.authorId === viewerId) return { prefix: t`You: `, text };
   if ((isChannel(chat) || chat.kind === 'circle') && last.authorName?.trim()) return { prefix: `${last.authorName.trim().split(' ')[0]}: `, text };
   return { prefix: '', text };
-}
-
-/** "Now", "5m", "3h", "Yesterday" and a short date: the stamp on a list row. */
-export function listTime(iso: string | null | undefined, now: Date = new Date()): string {
-  if (!iso) return '';
-  const t = new Date(iso);
-  const mins = Math.floor((now.getTime() - t.getTime()) / 60000);
-  if (mins < 1) return 'Now';
-  if (mins < 60) return `${mins}m`;
-  if (isSameDay(t, now)) return t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (isSameDay(t, yesterday)) return 'Yesterday';
-  return t.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
 // ---------------------------------------------------------------------------
 // Messages
 // ---------------------------------------------------------------------------
-
-function isSameDay(a: Date, b: Date): boolean {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-}
-
-/** "Today", "Yesterday" or "Monday, October 19". */
-export function dayLabel(iso: string, now: Date = new Date()): string {
-  const d = new Date(iso);
-  if (isSameDay(d, now)) return 'Today';
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (isSameDay(d, yesterday)) return 'Yesterday';
-  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
-}
-
-export const messageTime = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 /** Messages by the same author within this gap share one avatar + name header. */
 export const GROUP_GAP_MS = 5 * 60 * 1000;

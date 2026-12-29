@@ -10,6 +10,11 @@
  *   unlocked   (≥5 eligible rows) — full table + footer + meaning + CTAs
  */
 
+import { uiLocale } from '@/i18n/format';
+import { useLanguage } from '@/i18n/use-language';
+import { follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useNavigate, Link } from 'react-router-dom';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useAuth } from '@/auth';
@@ -37,6 +42,7 @@ const UNLOCK_THRESHOLD = 5;
 // ─── Info Tooltip (reuses CalibrationTooltip pattern from calibration-display.tsx) ──
 
 function InfoTooltip({ content }: { content: string }) {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const [clickLocked, setClickLocked] = useState(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -61,7 +67,7 @@ function InfoTooltip({ content }: { content: string }) {
       <TooltipTrigger asChild>
         <button
           className="ml-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
-          aria-label="More information"
+          aria-label={t`More information`}
           onClick={(e) => { e.preventDefault(); handleActivate(); }}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleActivate(); } }}
         >
@@ -77,12 +83,12 @@ function InfoTooltip({ content }: { content: string }) {
 
 // ─── Column headers ───────────────────────────────────────────────────────────
 
-const COL1_FULL = 'you believed you understood their intended meaning';
-const COL2_FULL = 'they believe you understood them after you explained back';
-const COL1_NARROW = 'you believed';
-const COL2_NARROW = 'they believe';
-const COL1_TOOLTIP = 'Your own rating, before feedback: how well you thought you understood what your partner actually meant.';
-const COL2_TOOLTIP = "Your partner's rating, after you explained their point back to them: how well they felt you actually understood.";
+let COL1_FULL = follow(() => t`you believed you understood their intended meaning`, (words) => { COL1_FULL = words; });
+let COL2_FULL = follow(() => t`they believe you understood them after you explained back`, (words) => { COL2_FULL = words; });
+let COL1_NARROW = follow(() => t`you believed`, (words) => { COL1_NARROW = words; });
+let COL2_NARROW = follow(() => t`they believe`, (words) => { COL2_NARROW = words; });
+let COL1_TOOLTIP = follow(() => t`Your own rating, before feedback: how well you thought you understood what your partner actually meant.`, (words) => { COL1_TOOLTIP = words; });
+let COL2_TOOLTIP = follow(() => t`Your partner's rating, after you explained their point back to them: how well they felt you actually understood.`, (words) => { COL2_TOOLTIP = words; });
 
 // ─── Footer row ───────────────────────────────────────────────────────────────
 
@@ -97,7 +103,7 @@ function FooterRow({ rows }: { rows: CalibrationDiffRow[] }) {
   return (
     <tfoot>
       <tr className="border-t-2 border-border bg-muted/40">
-        <td className="py-2.5 pr-2 px-3 text-sm font-medium text-foreground">average</td>
+        <td className="py-2.5 pr-2 px-3 text-sm font-medium text-foreground"><Trans>average</Trans></td>
         <td className="py-2.5 px-2" />
         <td className="py-2.5 px-2" />
         <td className="py-2.5 pl-2 pr-3 text-center tabular-nums text-base font-semibold text-foreground">
@@ -122,23 +128,24 @@ function FooterRow({ rows }: { rows: CalibrationDiffRow[] }) {
  */
 // eslint-disable-next-line react-refresh/only-export-components
 export function verdictBarLabel(gap: number): string {
-  if (gap >= 5) return 'Very overconfident';
-  if (gap >= 3) return 'Overconfident';
-  if (gap >= 1) return 'Somewhat overconfident';
-  if (gap > -1) return 'Well calibrated';
-  if (gap > -3) return 'Somewhat underconfident';
-  if (gap > -5) return 'Underconfident';
-  return 'Very underconfident';
+  if (gap >= 5) return t`Very overconfident`;
+  if (gap >= 3) return t`Overconfident`;
+  if (gap >= 1) return t`Somewhat overconfident`;
+  if (gap > -1) return t`Well calibrated`;
+  if (gap > -3) return t`Somewhat underconfident`;
+  if (gap > -5) return t`Underconfident`;
+  return t`Very underconfident`;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function verdictBarMeaning(gap: number): string {
-  if (gap >= 1) return 'You rated your understanding higher than your partners did.';
-  if (gap <= -1) return 'You rated your understanding lower than your partners did.';
-  return 'Your ratings match your partners\' closely.';
+  if (gap >= 1) return t`You rated your understanding higher than your partners did.`;
+  if (gap <= -1) return t`You rated your understanding lower than your partners did.`;
+  return t`Your ratings match your partners' closely.`;
 }
 
 function VerdictBar({ avg }: { avg: number }) {
+  useLanguage();
   const getLabel = verdictBarLabel;
   const getMeaning = verdictBarMeaning;
 
@@ -165,6 +172,7 @@ function VerdictBar({ avg }: { avg: number }) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function CalibrationBreakdownPage() {
+  useLanguage();
   const navigate = useNavigate();
   const { user, isLoading: authLoading, sessionChecked } = useAuth();
   const { rows, state, footer, isLoading } = useListenerCalibrationDiffs();
@@ -201,19 +209,19 @@ export function CalibrationBreakdownPage() {
         <div className="container mx-auto max-w-2xl px-4 pt-6 pb-12">
           <FocusHeader fallback={BACK_FALLBACK} />
 
-          <h1 className="text-xl font-semibold text-foreground mb-6">Listening calibration</h1>
+          <h1 className="text-xl font-semibold text-foreground mb-6"><Trans>Listening calibration</Trans></h1>
 
           {/* ── EMPTY STATE ── */}
           {state === 'empty' && (
             <div className="text-center space-y-4 py-12">
               <p className="text-muted-foreground">
-                Finish your first listening session to start seeing your calibration diffs.
+                <Trans>Finish your first listening session to start seeing your calibration diffs.</Trans>
               </p>
               <Link
                 to="/live"
                 className="inline-flex items-center justify-center px-5 py-2.5 bg-blue-500 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition-colors"
               >
-                Start a session
+                <Trans>Start a session</Trans>
               </Link>
             </div>
           )}
@@ -224,7 +232,7 @@ export function CalibrationBreakdownPage() {
 
               {/* Section 1: Verdict bar (unlocked only) */}
               {state === 'unlocked' && footer && (
-                <section aria-label="Your calibration score">
+                <section aria-label={t`Your calibration score`}>
                   <VerdictBar avg={footer.avg} />
                 </section>
               )}
@@ -232,12 +240,12 @@ export function CalibrationBreakdownPage() {
               {/* Pre-unlock progress note */}
               {state === 'pre-unlock' && (
                 <p className="text-sm text-muted-foreground">
-                  {eligibleCount} of {UNLOCK_THRESHOLD} — your score unlocks after {UNLOCK_THRESHOLD - eligibleCount} more
+                  <Trans>{eligibleCount} of {UNLOCK_THRESHOLD} — your score unlocks after {UNLOCK_THRESHOLD - eligibleCount} more</Trans>
                 </p>
               )}
 
               {/* Section 2: Diffs table */}
-              <section aria-label="Your calibration diffs">
+              <section aria-label={t`Your calibration diffs`}>
                 <div className="overflow-x-auto rounded-lg border border-border">
                   <table className="w-full text-sm">
                     {/* Wide headers (≥640px) */}
@@ -246,7 +254,7 @@ export function CalibrationBreakdownPage() {
                         <th className="pb-2 pr-2 px-3 pt-3 font-normal" />
                         <th className="pb-2 px-2 pt-3 font-normal text-center">{COL1_FULL}</th>
                         <th className="pb-2 px-2 pt-3 font-normal text-center">{COL2_FULL}</th>
-                        <th className="pb-2 pl-2 pr-3 pt-3 font-normal text-center" scope="col">gap</th>
+                        <th className="pb-2 pl-2 pr-3 pt-3 font-normal text-center" scope="col"><Trans>gap</Trans></th>
                       </tr>
                     </thead>
                     {/* Narrow headers (<640px) */}
@@ -263,7 +271,7 @@ export function CalibrationBreakdownPage() {
                             {COL2_NARROW}<InfoTooltip content={COL2_TOOLTIP} />
                           </span>
                         </th>
-                        <th className="pb-2 pl-2 pr-3 pt-3 font-normal text-center" scope="col">gap</th>
+                        <th className="pb-2 pl-2 pr-3 pt-3 font-normal text-center" scope="col"><Trans>gap</Trans></th>
                       </tr>
                     </thead>
                     <tbody>
@@ -279,10 +287,10 @@ export function CalibrationBreakdownPage() {
                               </Link>
                             ) : (
                               // P1278 D: a guest speaker has no profile to link to.
-                              <span className="text-foreground font-medium">Guest</span>
+                              <span className="text-foreground font-medium"><Trans>Guest</Trans></span>
                             )}
                             <div className="text-xs text-muted-foreground">
-                              {new Date(row.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                              {new Date(row.created_at).toLocaleDateString(uiLocale('device'), { month: 'short', day: 'numeric' })}
                             </div>
                             {row.kind === 'round' ? (
                               row.topic_text ? (
@@ -308,7 +316,7 @@ export function CalibrationBreakdownPage() {
                               const label = !row.story_title
                                 ? null
                                 : sameStory.length > 1
-                                  ? `${row.story_title} (round ${roundIdx + 1})`
+                                  ? t`${row.story_title} (round ${roundIdx + 1})`
                                   : row.story_title;
                               return label ? (
                                 <Link
@@ -326,8 +334,8 @@ export function CalibrationBreakdownPage() {
                             {(() => {
                               const d = computeDiff(row);
                               if (d === null) return '–';
-                              if (d > 0) return `+${d} over`;
-                              if (d < 0) return `${d} under`;
+                              if (d > 0) return t`+${d} over`;
+                              if (d < 0) return t`${d} under`;
                               return '0';
                             })()}
                           </td>

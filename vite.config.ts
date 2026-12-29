@@ -15,6 +15,7 @@ import { sizeTestWorkers, configShouldSize, dropInvalidMaxWorkersEnv } from './s
 import { UNIT_TEST_ENV } from './src/tests/unit-test-env'
 import { testFunctionsCheckPlugin } from './src/dev/test-functions-plugin'
 import { prerenderPlugin } from './scripts/prerender/plugin'
+import { i18nLoaderPlugin, i18nPlugin } from './scripts/i18n/vite-plugin'
 import { entrySizeBudgetPlugin } from './src/pwa/entry-size-budget'
 import { sentryPluginOptions, sentryReleaseMetaPlugin } from './src/pwa/sentry-release'
 import { libraryChunkFor, libraryChunksGuardPlugin } from './src/pwa/library-chunks'
@@ -250,6 +251,8 @@ export default defineConfig({
         }
       },
     },
+    i18nPlugin(), // P1945: translation macros and catalogs; before react(), which would compile the JSX away
+    i18nLoaderPlugin(),
     react(),
     shellPrecache.plugin,
     // Sentry plugin uploads source maps during build. Only runs when SENTRY_AUTH_TOKEN is available (production

@@ -3,6 +3,9 @@
  * @description P1800: the host's Rename: up to 60 characters; clearing the name goes back to members' names. The field opens
  * with the group's own name (its title, never the members'-names fallback); saving it unchanged does nothing.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -14,6 +17,7 @@ import { useChat } from '../chat-state';
 import { GROUP_COPY, NAME_MAX } from './group-copy';
 
 export function RenameDialog({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
+  useLanguage();
   const chat = useChat();
   /** The explicit title as loaded; null until it is known. */
   const [initial, setInitial] = useState<string | null>(null);
@@ -70,9 +74,9 @@ export function RenameDialog({ conversationId, onClose }: { conversationId: stri
       <DialogContent className="w-[calc(100vw-2rem)] rounded-lg sm:max-w-sm" data-testid="group-rename">
         <DialogHeader className="text-left">
           <DialogTitle>{GROUP_COPY.rename}</DialogTitle>
-          <DialogDescription className="sr-only">Change the group name. Leave it empty to show the members' names.</DialogDescription>
+          <DialogDescription className="sr-only"><Trans>Change the group name. Leave it empty to show the members' names.</Trans></DialogDescription>
         </DialogHeader>
-        {loadFailed && initial === null && <InlineError what="the group name" compact onRetry={loadTitle} />}
+        {loadFailed && initial === null && <InlineError message={t`Could not load the group name. Try again.`} compact onRetry={loadTitle} />}
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {

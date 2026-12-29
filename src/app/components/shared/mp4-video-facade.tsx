@@ -13,6 +13,8 @@
  *
  * `pulse` and `durationSeconds` are opt-in; without them either look renders what it did before.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import { PlayIcon } from 'lucide-react';
 import { formatTimecode } from '@/lib/video';
@@ -61,6 +63,7 @@ export function Mp4VideoFacade({
   playbackRate,
   paused = false,
 }: Mp4VideoFacadeProps) {
+  useLanguage();
   const [playing, setPlaying] = useState(false);
   const firedRef = useRef(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -110,7 +113,7 @@ export function Mp4VideoFacade({
           playsInline
           className="absolute inset-0 h-full w-full object-cover"
         >
-          {captions && <track kind="captions" src={captions} srcLang="en" label="English" default />}
+          {captions && <track kind="captions" src={captions} srcLang="en" label={t`English`} default />}
         </video>
       ) : (
         <button

@@ -19,6 +19,8 @@
  * This logic is isolated here to prevent race conditions.
  * DO NOT move this logic to a global hook or context.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { prepareOrgAutoJoin } from './org-auto-join';
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation, type NavigateFunction } from "react-router-dom";
@@ -41,6 +43,7 @@ import { getAllAnonPositions, clearAllAnonPositions } from "@/app/hooks/useAnonP
 import { organizationsService } from "@/app/data/organizations-service";
 import { reportCallbackFailure } from "./callback-failure";
 import { CallbackErrorText } from "./contact-support-text";
+import { CONTACT_SUPPORT, FAILED } from "./contact-support-copy";
 import { SignInDidNotFinish } from "./SignInDidNotFinish";
 import { useSignInAgain } from "@/app/hooks/useSignInAgain";
 import { loadPointsService } from "@/app/data/load-on-demand";
@@ -51,9 +54,10 @@ import { loadPointsService } from "@/app/data/load-on-demand";
 const MAX_SLUG_RETRIES = 3;
 
 export function AuthCallbackPage() {
+  useLanguage();
   const routerNavigate = useNavigate();
   const location = useLocation();
-  const [status, setStatus] = useState("Finalizing authentication...");
+  const [status, setStatus] = useState(t`Finalizing authentication...`);
   const { user, session, isLoading, sessionChecked, refreshProfile } = useAuth();
   const signInAgain = useSignInAgain();
   // P1441: the user id whose sign-in this page has processed (set once, never cleared). The effect below re-runs
@@ -127,7 +131,7 @@ export function AuthCallbackPage() {
         readSavedTerms(authUser.id),
       ]);
       if (terms.failed) {
-        setStatus("Error creating profile. Please contact support.");
+        setStatus(FAILED + t`Error creating profile. Please ${CONTACT_SUPPORT}.`);
         return;
       }
       let existingProfile = fetchedProfile;
@@ -136,7 +140,7 @@ export function AuthCallbackPage() {
       // transient fetch failures. Live migration finds a profile by email (not id)
       // and still counts as a first authed signup, not a returning login.
       const isReturningUser = !!existingProfile && !isLiveRegistration;
-      setStatus(isReturningUser ? "Verifying..." : "Creating your profile...");
+      setStatus(isReturningUser ? t`Verifying...` : t`Creating your profile...`);
 
       // P832: Read existing accepted_terms_version separately — the Profile type
       // does not expose it. Returning users must keep whatever they previously
@@ -218,7 +222,7 @@ export function AuthCallbackPage() {
       // signing up simultaneously with the same name would both get the same slug
       // since neither profile exists yet when they query.
       // P63: Prefer Google's full_name for new users, fallback to existing patterns
-      const name = existingProfile?.name || user_metadata.full_name || user_metadata.name || 'Anonymous';
+      const name = existingProfile?.name || user_metadata.full_name || user_metadata.name || 'Anonymous'; // i18n-ignore: saved as the name
 
       // P736: All authed registrations generate a slug (including /live).
       // For existing users, preserve their slug.
@@ -238,7 +242,7 @@ export function AuthCallbackPage() {
       // Validate email exists (should always be present from auth, but be defensive)
       const email = authUser.email;
       if (!email) {
-        setStatus("Error: No email found. Please contact support.");
+        setStatus(FAILED + t`Error: No email found. Please ${CONTACT_SUPPORT}.`);
         console.error("❌ Auth user has no email:", authUser.id);
         return;
       }
@@ -392,7 +396,7 @@ export function AuthCallbackPage() {
         // P1137: a failed migrate_live_profile rolls back in full, so the old /live
         // profile is still in place — there is nothing to restore client-side.
         analytics.track('auth_callback_failed', { reason: 'profile_upsert_failed' });
-        setStatus("Error creating profile. Please contact support.");
+        setStatus(FAILED + t`Error creating profile. Please ${CONTACT_SUPPORT}.`);
         console.error("❌ Error upserting profile:", upsertError);
         console.error("❌ Error details:", {
           message: upsertError.message,
@@ -479,7 +483,7 @@ export function AuthCallbackPage() {
       const redirectPath = urlParams.get('redirect');
 
       if (startedHere && action === 'rsvp' && redirectPath?.startsWith('/events/')) {
-        setStatus("Confirming your RSVP...");
+        setStatus(t`Confirming your RSVP...`);
         if (await finishEventRsvp({ redirectPath, registrationSource, userId: authUser.id, navigate, signInAgain })) return;
         // Fall through to normal redirect if auto-RSVP failed
       }
@@ -505,7 +509,7 @@ export function AuthCallbackPage() {
         if (orgSlug) {
           // eslint-disable-next-line no-console -- gated by import.meta.env.DEV; dev-only diagnostic (P1200)
           if (import.meta.env.DEV) console.log('🏛️ Auto-join flow detected for org:', orgSlug);
-          setStatus("Joining...");
+          setStatus(t`Joining...`);
 
           try {
             const org = await organizationsService.getOrganizationBySlug(orgSlug);
@@ -629,7 +633,7 @@ export function AuthCallbackPage() {
       }
 
       // Redirect after auth: validate redirect against allowed prefixes
-      setStatus("Redirecting...");
+      setStatus(t`Redirecting...`);
       // P1857 R2 (founder, 2026-12-17): with nowhere explicit to go, a signed-in person lands on Chats, as a signed-in "/" does
       // (P1801). Was the feed (P1545).
       const finalRedirect = isSafeRedirectPath(redirectPath) ? redirectPath : '/chats';
@@ -643,11 +647,7 @@ export function AuthCallbackPage() {
   if (status === "auth_error") return <SignInDidNotFinish search={location.search} />;
 
   // Error states (non-auth_error) — show the error text
-  if (status.startsWith("Error")) {
-    return (
-      <CallbackErrorText status={status} />
-    );
-  }
+  if (status.startsWith(FAILED)) return <CallbackErrorText status={status.slice(FAILED.length)} />;
 
   // Loading/processing state
   // data-status keeps `status` in the render tree so React doesn't skip re-renders

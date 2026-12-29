@@ -4,6 +4,9 @@
  * P495: Added transcript row + transcript view (View 4).
  * View stack: list → session detail → round summary | transcript (all inline, no drawers).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, XCircle, ChevronRight, Copy, Check, ExternalLink, RefreshCw, Loader2 } from 'lucide-react';
@@ -33,6 +36,7 @@ import { FocusHeader } from '@/app/components/layout/focus-header';
 // ─── Round row ────────────────────────────────────────────────────────────────
 
 function RoundRow({ item, index, onClick }: { item: SessionHistoryItem; index: number; onClick?: () => void }) {
+  useLanguage();
   const isSkipped = !!item.skipped;
 
   if (isSkipped || !onClick) {
@@ -43,9 +47,9 @@ function RoundRow({ item, index, onClick }: { item: SessionHistoryItem; index: n
           : <CheckCircle2 className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" />}
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium text-foreground leading-tight">
-            {item.title || `Round ${index + 1}`}
+            {item.title || t`Round ${index + 1}`}
           </p>
-          {isSkipped && <p className="text-xs text-muted-foreground mt-0.5">Skipped</p>}
+          {isSkipped && <p className="text-xs text-muted-foreground mt-0.5"><Trans>Skipped</Trans></p>}
         </div>
       </li>
     );
@@ -60,11 +64,11 @@ function RoundRow({ item, index, onClick }: { item: SessionHistoryItem; index: n
         <CheckCircle2 className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" />
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium text-foreground leading-tight">
-            {item.title || `Round ${index + 1}`}
+            {item.title || t`Round ${index + 1}`}
           </p>
           {item.checkerRating !== undefined && item.responderRating !== undefined && (
             <p className="text-xs text-muted-foreground mt-0.5">
-              Checker: {item.checkerRating}, You: {item.responderRating}
+              <Trans>Checker: {item.checkerRating}, You: {item.responderRating}</Trans>
             </p>
           )}
         </div>
@@ -87,6 +91,7 @@ function TranscriptRow({
   onOpen: () => void;
   onRetry: () => void;
 }) {
+  useLanguage();
   const [copied, setCopied] = useState(false);
   const [retrying, setRetrying] = useState(false);
 
@@ -125,11 +130,11 @@ function TranscriptRow({
     return (
       <div
         className="flex items-center gap-3 py-3 px-4 border-b"
-        aria-label="Session transcript, status: processing"
+        aria-label={t`Session transcript, status: processing`}
         aria-busy="true"
       >
         <Loader2 className="w-4 h-4 text-muted-foreground animate-spin flex-shrink-0" />
-        <span className="text-sm text-muted-foreground">Transcribing your session...</span>
+        <span className="text-sm text-muted-foreground"><Trans>Transcribing your session...</Trans></span>
       </div>
     );
   }
@@ -139,18 +144,18 @@ function TranscriptRow({
     return (
       <div
         className="flex items-center gap-3 py-3 px-4 border-b"
-        aria-label="Session transcript, status: failed"
+        aria-label={t`Session transcript, status: failed`}
       >
         <XCircle className="w-4 h-4 text-destructive flex-shrink-0" />
-        <span className="text-sm text-destructive">Transcript failed</span>
+        <span className="text-sm text-destructive"><Trans>Transcript failed</Trans></span>
         <button
           onClick={handleRetry}
           disabled={retrying}
           className="ml-auto flex items-center gap-1 text-xs text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded px-2 py-1"
-          aria-label="Retry transcription"
+          aria-label={t`Retry transcription`}
         >
           <RefreshCw className={`w-3 h-3 ${retrying ? 'animate-spin' : ''}`} />
-          Retry
+          <Trans>Retry</Trans>
         </button>
       </div>
     );
@@ -160,18 +165,18 @@ function TranscriptRow({
   return (
     <div
       className="flex items-center gap-3 py-3 px-4 border-b"
-      aria-label="Session transcript, status: ready"
+      aria-label={t`Session transcript, status: ready`}
     >
       <CheckCircle2 className="w-4 h-4 text-primary flex-shrink-0" />
-      <span className="text-sm font-medium text-foreground">Transcript</span>
+      <span className="text-sm font-medium text-foreground"><Trans>Transcript</Trans></span>
       <div className="ml-auto flex items-center gap-2">
         <button
           onClick={handleCopy}
           className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded px-2 py-1"
-          aria-label="Copy transcript to clipboard"
+          aria-label={t`Copy transcript to clipboard`}
         >
           {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? t`Copied` : t`Copy`}
         </button>
         <button
           onClick={() => {
@@ -179,15 +184,15 @@ function TranscriptRow({
             onOpen();
           }}
           className="flex items-center gap-1 text-xs text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded px-2 py-1"
-          aria-label="Open full transcript"
+          aria-label={t`Open full transcript`}
         >
           <ExternalLink className="w-3 h-3" />
-          Open
+          <Trans>Open</Trans>
         </button>
       </div>
       {/* aria-live region for copy feedback */}
       <div aria-live="polite" className="sr-only">
-        {copied ? 'Transcript copied to clipboard' : ''}
+        {copied ? t`Transcript copied to clipboard` : ''}
       </div>
     </div>
   );
@@ -231,6 +236,7 @@ function SessionTranscriptView({
   session: SessionSummary;
   onBack: () => void;
 }) {
+  useLanguage();
   const { transcript, loading, failed, retry } = useTranscript<SessionTranscript>(session.id, fetchSessionTranscript);
   useEscapeBack(onBack);
 
@@ -241,7 +247,7 @@ function SessionTranscriptView({
   if (!transcript || transcript.segments.length === 0) {
     return (
       <div className="text-center py-12">
-        <p className="text-sm text-muted-foreground">No speech detected in this recording.</p>
+        <p className="text-sm text-muted-foreground"><Trans>No speech detected in this recording.</Trans></p>
       </div>
     );
   }
@@ -259,7 +265,7 @@ function SessionTranscriptView({
         {transcript.segments.map((segment, i) => (
           <article
             key={i}
-            aria-label={`${segment.speaker_label} at ${formatTimestamp(segment.start_ms)}`}
+            aria-label={t`${segment.speaker_label} at ${formatTimestamp(segment.start_ms)}`}
             className="text-sm"
           >
             <div className="flex items-baseline gap-2 mb-0.5">
@@ -278,6 +284,7 @@ function SessionTranscriptView({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function MySessionsPage() {
+  useLanguage();
   const navigate = useNavigate();
   const { user, isLoading, sessionChecked } = useAuth();
 
@@ -377,7 +384,7 @@ export function MySessionsPage() {
   const headerTitle = viewTitle(view);
 
   return (
-    <main aria-label="Session History">
+    <main aria-label={t`Session History`}>
     <PageFrame size="reading" className="pb-24">
       {/* P1512: the list is a menu destination (no Back above the title); the detail views step
           back inside the page, so their in-flow Back leads the title row. */}
@@ -411,7 +418,7 @@ export function MySessionsPage() {
           />
 
           {view.session.sessionHistory.length === 0 ? (
-            <p className="text-sm text-muted-foreground px-4 py-3">No round details available for this session.</p>
+            <p className="text-sm text-muted-foreground px-4 py-3"><Trans>No round details available for this session.</Trans></p>
           ) : (
             <ul>
               {view.session.sessionHistory.map((item, i) => (

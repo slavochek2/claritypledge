@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { plural } from '@lingui/core/macro';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
@@ -8,6 +10,7 @@ interface VerifyButtonProps {
 }
 
 export function VerifyButton({ understoodCount, onClick, isOpen = false }: VerifyButtonProps) {
+  useLanguage();
   const hasVerifications = understoodCount > 0;
 
   // Determine visual styling based on state
@@ -37,7 +40,7 @@ export function VerifyButton({ understoodCount, onClick, isOpen = false }: Verif
           </button>
         </TooltipTrigger>
         <TooltipContent>
-          <p>{understoodCount} verified {understoodCount === 1 ? 'understanding' : 'understandings'}</p>
+          <p>{plural(understoodCount, { one: '# verified understanding', other: '# verified understandings' })}</p>
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>

@@ -5,12 +5,14 @@
  * P1852 D4: after "Schedule in calendar", the same screen with the calendars above the link. `name` is what the host typed
  * (P1947), for the calendar entry; this screen itself does not show it.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { MeetingCalendarLinks } from './MeetingCalendarLinks';
 import { MeetingLinkRow } from './MeetingLinkRow';
 import { MEETING_COPY } from './meeting-copy';
 
 export function JoiningInfoDialog({ code, name, calendars, onClose, onClosed }: { code: string; name: string; calendars: boolean; onClose: () => void; onClosed: () => void }) {
+  useLanguage();
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       {/* The grid's one column must be allowed to shrink, or the unbroken URL widens the dialog past a phone's edge. */}

@@ -3,6 +3,7 @@
  * @description P1865: the host's controls in the People list: a blue Mute button and a menu with Remove on each other
  * person's row, "Mute all" beside the heading, and the "Removed from this call" section. Each press asks once first (D6).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useState, type KeyboardEvent } from 'react';
 import { Mic, MoreVertical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,7 @@ function Confirm({ open, onOpenChange, text, extra, confirm, onConfirm, losing =
   onConfirm: () => void;
   losing?: boolean;
 }) {
+  useLanguage();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent hideCloseButton onKeyDown={keepEscape} data-testid="host-confirm" aria-describedby={undefined}>
@@ -46,6 +48,7 @@ function Confirm({ open, onOpenChange, text, extra, confirm, onConfirm, losing =
 
 /** To the right of another person's name: Mute (while their microphone is on) and the menu with Remove. */
 export function HostRowControls({ person, host, guest }: { person: CallPerson; host: HostPeople; guest: boolean }) {
+  useLanguage();
   const [asking, setAsking] = useState<'mute' | 'remove' | null>(null);
   const { name, identity } = person;
   return (
@@ -87,6 +90,7 @@ export function HostRowControls({ person, host, guest }: { person: CallPerson; h
 
 /** Beside the heading while at least two other people have their microphone on. Always everyone, whatever the search holds. */
 export function MuteAllButton({ people, host }: { people: CallPerson[]; host: HostPeople }) {
+  useLanguage();
   const [asking, setAsking] = useState(false);
   const shown = people.filter((p) => !p.isLocal && !p.micMuted).length >= 2;
   // An open question stays open when someone mutes themselves meanwhile (review round 4, Codex): only the button follows
@@ -102,6 +106,7 @@ export function MuteAllButton({ people, host }: { people: CallPerson[]; host: Ho
 
 /** The last section: everyone the host removed from this call, each with Let back in. Not filtered by the search field. */
 export function RemovedSection({ host }: { host: HostPeople }) {
+  useLanguage();
   if (host.removed.length === 0) return null;
   return (
     <section aria-label={HOST_COPY.removedHeading} data-testid="host-removed-section" className="mt-2 border-t pt-2">

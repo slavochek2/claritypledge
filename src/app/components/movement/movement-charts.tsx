@@ -6,6 +6,10 @@
  * change, never "good". Every SVG text is drawn at 12px at least: the drawing keeps its own width and scrolls
  * inside its own container instead of shrinking.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { plural, t } from '@lingui/core/macro';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Ear } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -27,7 +31,7 @@ const levelX = (value: number) => 30 + (value + 3) * 40;
 function describeLevels(values: number[]) {
   const counts = countsOfLevels(values);
   return Object.values(counts)
-    .map((n, i) => (n > 0 ? `${n} at ${POSITION_LABELS[positionOfLevel(i - 3)]}` : null))
+    .map((n, i) => (n > 0 ? t`${n} at ${POSITION_LABELS[positionOfLevel(i - 3)]}` : null))
     .filter(Boolean)
     .join(', ');
 }
@@ -39,8 +43,9 @@ export function BeforeAfterChart({ readings, label, dated }: {
   /** a pair of dates is set: first and latest are then the first and the latest inside them */
   dated: boolean;
 }) {
+  useLanguage();
   if (readings.length === 0) {
-    return <p className="py-3 text-center text-sm text-muted-foreground" data-testid="chart-empty">No one here has a position before and after yet</p>;
+    return <p className="py-3 text-center text-sm text-muted-foreground" data-testid="chart-empty"><Trans>No one here has a position before and after yet</Trans></p>;
   }
   const before = readings.map(r => r.before);
   const after = readings.map(r => r.after);
@@ -62,14 +67,14 @@ export function BeforeAfterChart({ readings, label, dated }: {
           </g>
         ))}
         <line x1={8} y1={AXIS} x2={292} y2={AXIS} className="stroke-gray-300" />
-        <text x={8} y={96} className="fill-gray-500 text-[14px]">Disagree</text>
-        <text x={292} y={96} textAnchor="end" className="fill-gray-500 text-[14px]">Agree</text>
+        <text x={8} y={96} className="fill-gray-500 text-[14px]"><Trans>Disagree</Trans></text>
+        <text x={292} y={96} textAnchor="end" className="fill-gray-500 text-[14px]"><Trans>Agree</Trans></text>
       </svg>
-      <p className="sr-only">First: {describeLevels(before)}. Latest: {describeLevels(after)}.</p>
+      <p className="sr-only"><Trans>First: {describeLevels(before)}. Latest: {describeLevels(after)}.</Trans></p>
       <div className="flex flex-wrap items-center justify-center gap-x-4 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-sm border border-gray-500 bg-white" aria-hidden />first</span>
-        <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-blue-600" aria-hidden />latest</span>
-        <Hint label="How to read this chart">{chartHint(dated)}</Hint>
+        <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-sm border border-gray-500 bg-white" aria-hidden /><Trans>first</Trans></span>
+        <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-blue-600" aria-hidden /><Trans>latest</Trans></span>
+        <Hint label={t`How to read this chart`}>{chartHint(dated)}</Hint>
       </div>
     </figure>
   );
@@ -77,12 +82,15 @@ export function BeforeAfterChart({ readings, label, dated }: {
 
 /** One group on one point as one bar: each part as wide as its share of the group, with its count written in it. */
 export function StrengthBar({ name, counts, testId }: { name: string; counts: StrengthCounts; testId: string }) {
+  useLanguage();
   const total = totalOf(counts);
+  const people = plural(total, { one: '# person', other: '# people' });
+  const { switched, other, same } = counts;
   return (
     <div
       role="img"
       data-testid={testId}
-      aria-label={`${name}: ${total} ${total === 1 ? 'person' : 'people'}. ${counts.switched} switched sides, ${counts.other} other change, ${counts.same} same.`}
+      aria-label={t`${name}: ${people}. ${switched} switched sides, ${other} other change, ${same} same.`}
     >
       <div className="flex items-baseline justify-between text-sm" aria-hidden>
         <span className="text-foreground">{name}</span>
@@ -116,6 +124,7 @@ export function WithheldBar({ name, reason }: { name: string; reason: string }) 
 
 /** One key for every bar of the story's panel, with the explanation behind the info button at its end. */
 export function StrengthKey({ hint }: { hint: ReactNode }) {
+  useLanguage();
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" data-testid="strength-key">
       {STRENGTH_PARTS.map((part, i) => (
@@ -136,7 +145,7 @@ const LABEL_MAX = 12;
 const stepX = (i: number) => LEFT + 22 + i * COL;
 const levelY = (value: number) => 22 + (3 - value) * 18;
 // On the levels the badges call Agrees, Unsure and Disagrees; the lines beyond are the strong forms.
-const AXIS_WORDS: Record<number, string> = { 2: 'Agree', 0: 'Unsure', [-2]: 'Disagree' };
+const AXIS_WORDS: Record<number, string> = copyOf(() => ({ 2: t`Agree`, 0: t`Unsure`, [-2]: t`Disagree` }));
 
 export interface LogVerification { storyId: string; authorName: string; at: string }
 
@@ -144,6 +153,7 @@ const shortName = (name: string) => (name.length > LABEL_MAX ? `${name.slice(0, 
 
 /** One person's positions on one point, oldest first, with a dotted line wherever a story's author verified them. */
 function LogChart({ entries, verifications }: { entries: PositionEntry[]; verifications: LogVerification[] }) {
+  useLanguage();
   const width = LEFT + 22 + Math.max(1, entries.length - 1) * COL + RIGHT;
   // A history wider than its box opens at its latest end: the latest position is what the row is about.
   const scroller = useRef<HTMLDivElement>(null);
@@ -197,8 +207,8 @@ function VerificationLine({ v, name }: { v: LogVerification; name: string }) {
       <span className="flex min-w-0 items-start gap-1.5">
         <Ear size={12} className="mt-0.5 shrink-0 text-blue-700" aria-hidden />
         <span className="min-w-0">
-          {v.authorName} verified {name}’s understanding of{' '}
-          <span className="rounded-sm font-medium text-blue-700 underline underline-offset-2 group-hover:text-blue-800 group-focus-visible:ring-2 group-focus-visible:ring-blue-500" data-testid="verification-story">{v.authorName}’s story</span>
+          <Trans>{v.authorName} verified {name}’s understanding of{' '}
+          <span className="rounded-sm font-medium text-blue-700 underline underline-offset-2 group-hover:text-blue-800 group-focus-visible:ring-2 group-focus-visible:ring-blue-500" data-testid="verification-story">{v.authorName}’s story</span></Trans>
         </span>
       </span>
     </Link>
@@ -211,6 +221,7 @@ function VerificationLine({ v, name }: { v: LogVerification; name: string }) {
  * right after the position the person held then.
  */
 export function PersonLog({ entries, verifications, name }: { entries: PositionEntry[]; verifications: LogVerification[]; name: string }) {
+  useLanguage();
   const at = (index: number) => verifications.filter(v => entryIndexAt(entries, v.at) === index);
   return (
     <div data-testid="person-log">
@@ -219,7 +230,7 @@ export function PersonLog({ entries, verifications, name }: { entries: PositionE
       {/* A verification before every position leads the list. */}
       {at(-1).map(v => <VerificationLine key={v.storyId} v={v} name={name} />)}
       {entries.length > 0 && (
-        <ol aria-label={`${name}’s positions, oldest first`}>
+        <ol aria-label={t`${name}’s positions, oldest first`}>
           {entries.map((e, i) => (
             <li key={i}>
               <div className="sr-only" data-testid="log-position">

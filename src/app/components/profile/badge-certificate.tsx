@@ -1,3 +1,7 @@
+import { uiLocale } from "@/i18n/format";
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useState } from "react";
 import { GravatarAvatar } from "@/components/ui/gravatar-avatar";
 import { QRCodeSVG } from "qrcode.react";
@@ -28,7 +32,7 @@ export interface BadgeCertificateProps {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function formatDate(isoString: string): string {
-  return new Date(isoString).toLocaleDateString("en-US", {
+  return new Date(isoString).toLocaleDateString(uiLocale(), {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -46,7 +50,7 @@ function storyExcerpt(content: string, maxLen = 110): string {
 }
 
 function positionLabel(position: string): string {
-  return position === "strongly_agree" ? "Strongly Agrees" : "Agrees";
+  return position === "strongly_agree" ? t`Strongly Agrees` : t`Agrees`;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -58,6 +62,7 @@ export function BadgeCertificate({
   certifierSlug,
   badgeUrl,
 }: BadgeCertificateProps) {
+  useLanguage();
   const verifiedCount = badgePoints.length;
   const earliestDate = getEarliestDate(badgePoints);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
@@ -86,10 +91,10 @@ export function BadgeCertificate({
             className="text-3xl md:text-4xl font-serif tracking-wide text-[#1A1A1A] dark:text-foreground uppercase"
             style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
           >
-            CLARITY BADGE
+            <Trans>CLARITY BADGE</Trans>
           </h2>
           <p className="text-xs text-[#1A1A1A]/60 dark:text-muted-foreground uppercase tracking-[0.2em] font-sans [text-wrap:balance]">
-            Verified understanding of the clarity protocol
+            <Trans>Verified understanding of the clarity protocol</Trans>
           </p>
         </div>
 
@@ -106,7 +111,7 @@ export function BadgeCertificate({
             aria-valuenow={verifiedCount}
             aria-valuemin={0}
             aria-valuemax={9}
-            aria-label={`Badge progress: ${verifiedCount} of 9 clarity points verified`}
+            aria-label={t`Badge progress: ${verifiedCount} of 9 clarity points verified`}
             className="flex gap-1 w-full"
           >
             {Array.from({ length: 9 }, (_, i) => (
@@ -121,29 +126,29 @@ export function BadgeCertificate({
             ))}
           </div>
           <p aria-hidden="true" className="text-xs text-[#1A1A1A]/50 dark:text-muted-foreground uppercase tracking-wide">
-            clarity points
+            <Trans>clarity points</Trans>
           </p>
         </div>
 
         {/* ── Gloss + verifier ─────────────────────────────────────────── */}
         <div className="space-y-1 text-base text-[#1A1A1A] dark:text-foreground">
           <p>
-            {profile.name} is verified, point by point, to understand how clarity is reached, and why, and endorses it.
+            <Trans>{profile.name} is verified, point by point, to understand how clarity is reached, and why, and endorses it.</Trans>
           </p>
           <p className="text-sm text-[#1A1A1A]/70 dark:text-muted-foreground">
-            Verified by{" "}
+            <Trans>Verified by{" "}
             <a
               href={profilePath(certifierSlug)}
               className="underline hover:text-blue-600 transition-colors"
             >
               {certifierName}
-            </a>
+            </a></Trans>
             .
           </p>
         </div>
 
         {/* ── Earned point list ─────────────────────────────────────────── */}
-        <ul aria-label="Clarity badge points" className="space-y-3">
+        <ul aria-label={t`Clarity badge points`} className="space-y-3">
           {badgePoints.map(bp => {
             const isExpanded = expandedIds.has(bp.id);
             return (
@@ -156,7 +161,7 @@ export function BadgeCertificate({
                   <a
                     href={`/story/${bp.storyId}`}
                     className="block px-4 pt-3 pb-2 text-sm text-[#1A1A1A]/80 dark:text-foreground/80 italic leading-snug hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-                    aria-label="View story"
+                    aria-label={t`View story`}
                   >
                     "{storyExcerpt(bp.storyContent)}"
                   </a>
@@ -236,7 +241,7 @@ export function BadgeCertificate({
             {earliestDate && (
               <div className="text-center">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground mb-1">
-                  Since
+                  <Trans>Since</Trans>
                 </p>
                 <p className="text-base font-semibold text-[#1A1A1A] dark:text-foreground">
                   {formatDate(earliestDate)}
@@ -266,7 +271,7 @@ export function BadgeCertificate({
                   )}
                   {earliestDate && (
                     <p className="text-xs text-[#1A1A1A]/50 dark:text-muted-foreground mt-0.5">
-                      Since {formatDate(earliestDate)}
+                      <Trans>Since {formatDate(earliestDate)}</Trans>
                     </p>
                   )}
                 </div>

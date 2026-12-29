@@ -8,6 +8,7 @@
  * goes back through the meeting link and asks the host again. A lost connection does not leave: Rejoin there is the call's.
  * D11: a guest has no chat page, so never "Back to chat"; signing up from here lands on Chats, to start a meeting.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -57,6 +58,7 @@ function useLeaveTheMeeting(out: boolean, id: string) {
 
 /** P1809 (founder, 2026-12-15): what a guest is offered once the call is over. It lands on Chats, where New meeting is. */
 function HostYourOwn() {
+  useLanguage();
   useHoldGuestSession(true);
   return (
     <div className="mx-auto mt-4 flex w-full max-w-xs flex-col items-center gap-3 px-4 text-center" data-testid="call-after-leave-sign-up">
@@ -82,6 +84,7 @@ export function AfterLeaveActions({ ctx, model, goToChat }: {
   model: ScreenModel;
   goToChat: (to: string, intent?: 'follow') => unknown;
 }) {
+  useLanguage();
   const left = ctx.left;
   const held = ctx.held === true; // P1809 D8: a guest is offered the sign-up, in Meet's "You left the meeting" place
   const navigate = useNavigate();

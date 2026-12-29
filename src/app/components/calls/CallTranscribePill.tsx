@@ -6,6 +6,9 @@
  * Stop control. P1799 (founder 2026-12-10): Clarify moved to the bottom bar (CallClarifyControl.tsx), so it stays visible
  * when the labels shrink to icons.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { ArrowUpRight, Mic, Square } from 'lucide-react';
 import { SHORT, useCaptureStatus } from '@/app/components/session/capture-status';
 import { useAutoJoinedBy } from '@/app/contexts/call-auto-transcribe';
@@ -18,13 +21,14 @@ import { useStopQuestion } from '@/app/components/session/confirm-stop';
 import { CALL_WAVE_METER } from './call-wave-style';
 
 /** The blue bar's words for the same button (capture-controls.tsx / room-capture-bar.tsx). */
-const RECONNECT_MIC = 'Reconnect mic';
+let RECONNECT_MIC = follow(() => t`Reconnect mic`, (words) => { RECONNECT_MIC = words; });
 const ACTION_BTN = 'inline-flex min-h-10 shrink-0 items-center justify-center rounded-full bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
 const PILL_BTN = 'inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-full bg-white/15 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
 
 /** P1857 D33 (b): "Transcribing everyone · started by Ada". The name is cut short first; the rest stays whole, unless
  *  the name is gone and there is still no space (P1908: the bar with breakout rooms, beside an open panel). */
 function EveryoneLine({ by }: { by: string }) {
+  useLanguage();
   return (
     <span className="flex min-w-0" data-testid="call-transcribe-everyone">
       <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{CALL_SCREEN_COPY.transcribingEveryone}</span>
@@ -37,6 +41,7 @@ function EveryoneLine({ by }: { by: string }) {
  *  on wide screens only. A warning (mic lost, no sound, not recording, audio not reaching us, live text stalled) shows on
  *  every screen, in red, so nobody talks for ten minutes into a dead mic. */
 function PillStatus({ phase, named }: { phase: string; named: boolean }) {
+  useLanguage();
   const status = useCaptureStatus();
   const { roomId } = useRoomCapture();
   // Founder 2026-11-27, kept from the blue bar: someone who joined on their own is told who started it, on every screen,
@@ -81,6 +86,7 @@ function PillStatus({ phase, named }: { phase: string; named: boolean }) {
 
 /** Nothing is being recorded (the mic is gone, or the recorder could not start): the one way back, as on the blue bar. */
 function PillReconnect() {
+  useLanguage();
   const { micLost, tapDown, stopping, reconnectMic } = useRoomCapture();
   if (!micLost && !tapDown) return null;
   return (
@@ -96,6 +102,7 @@ function PillReconnect() {
 /** `named`: a row of the Call activity list, which says "Transcribing" on a phone too. `onOpenRoom` null (P1809 D11, a guest): the
  *  room is outside the call screen, so there is no button to it. */
 export function CallTranscribePill({ onOpenRoom, onStop, named = false }: { onOpenRoom: (() => void) | null; onStop?: () => unknown; named?: boolean }) {
+  useLanguage();
   const { open, stopping, phase } = useRoomCapture();
   const question = useStopQuestion(onStop);   // P1783: this Stop ends it for everyone, so it asks first
   const handleOpenRoom = () => {

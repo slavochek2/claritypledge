@@ -6,6 +6,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { readFileSync } from 'node:fs';
+import { plainSource } from './helpers/plain-source';
 
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 vi.mock('@/lib/mixpanel', () => ({ analytics: { track: vi.fn() } }));
@@ -25,7 +26,7 @@ import {
   AGREED_BUILDERS, AGREED_CHANGE, ASSUMED_STATS, CHANGE_REASONS, CHANGE_REFERENCES, NORM_PATH, REASONS_NOBODY_CHECKS, REFERENCES,
 } from '@/app/components/landing/fable/fable-content';
 
-const read = (p: string) => readFileSync(`${process.cwd()}/${p}`, 'utf8');
+const read = (p: string) => plainSource(readFileSync(`${process.cwd()}/${p}`, 'utf8'));
 const h2s = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
 const CTA = 'Book a 15-min call';
 

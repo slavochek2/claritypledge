@@ -4,6 +4,7 @@
  * stays while the pointer rests on it or the keyboard is in it. A message opens the chat when its words are pressed, one from
  * a breakout room (P1908) that room's thread.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { MessageSquare } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
@@ -33,6 +34,7 @@ function pressOf({ kind, thread }: CallNotice, onOpenChat: (() => void) | undefi
 }
 
 export function CallNoticeCard({ notice, onOpenChat, onOpenThread }: { notice: CallNotice; onOpenChat?: () => void; onOpenThread: (rootId: string) => void }) {
+  useLanguage();
   const { id, kind, text } = notice;
   const shown = usePageVisible();
   const { resting, rest } = useRestingOn();

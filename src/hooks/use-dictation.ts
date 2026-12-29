@@ -18,6 +18,7 @@
  * - A failure keeps the clip in memory (never stored) for Retry; Discard drops it.
  * - The recording stops itself under the server's length cap and sends what it has.
  */
+import { t } from '@lingui/core/macro';
 import { openMic, useCancelWhenHidden } from './mic-lifecycle';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAudioRecorder } from '@/hooks/use-audio-recorder';
@@ -78,12 +79,12 @@ export function isDictationSupported(): boolean {
 
 function describeFailure(error: unknown): string {
   if (error instanceof TranscribeClipError) {
-    if (error.status === 429) return "You're dictating too fast. Wait a minute and retry.";
-    if (error.status === 413) return 'That recording is too long to transcribe.';
-    if (error.status === 401) return 'Sign in again to dictate.';
-    if (error.status === 0) return "Couldn't reach the server.";
+    if (error.status === 429) return t`You're dictating too fast. Wait a minute and retry.`;
+    if (error.status === 413) return t`That recording is too long to transcribe.`;
+    if (error.status === 401) return t`Sign in again to dictate.`;
+    if (error.status === 0) return t`Couldn't reach the server.`;
   }
-  return "Couldn't transcribe.";
+  return t`Couldn't transcribe.`;
 }
 
 export function useDictation({ draftKey, onText, transcribe = transcribeClip, toWav = blobToWav16k }: Options): Dictation {
@@ -263,9 +264,9 @@ export function useDictation({ draftKey, onText, transcribe = transcribeClip, to
   }, []);
 
   const notice = micFailed
-    ? recorder.error ?? 'The microphone is not available.'
+    ? recorder.error ?? t`The microphone is not available.`
     : heardNothing
-      ? "Didn't catch anything. Try again."
+      ? t`Didn't catch anything. Try again.`
       : null;
   const canRetry = phase === 'error' && (clipRef.current !== null || blobRef.current !== null)
     && !(failure instanceof TranscribeClipError && !failure.retryable);

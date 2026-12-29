@@ -4,6 +4,8 @@
  * (Canvas and Chat), shared with Share (canvas-owner-bar puts Share in the same SPOT_BOX): a filled auto-width `<button>` in the Publish state, and in
  * every other state a status in the same footprint ("Nothing to publish yet", "Updating…", "Publishing…"). Never `disabled` (design-system rule 9).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -17,6 +19,7 @@ const STATUS = 'flex w-full items-center justify-end gap-1.5 text-right text-xs 
 const BUSY = new Set(['updating', 'publishing']);
 
 export function CanvasPublishSpot({ state, publishing = false, onPublish }: { state: PublishSpotState; publishing?: boolean; onPublish: () => void }) {
+  useLanguage();
   const refused = useAnyStartRefusal() && state.kind === 'updating' && !publishing; // blocked, but not working: no spinner
   const text = refused ? SEND_SLOT_NOT_UPDATED : statusText(state, publishing);
   return (
@@ -26,7 +29,7 @@ export function CanvasPublishSpot({ state, publishing = false, onPublish }: { st
         <Skeleton className="h-4 w-20" />
       ) : text === null ? (
         <Button type="button" className="h-11 px-4" onClick={onPublish} data-testid="canvas-draft-publish">
-          Publish
+          <Trans>Publish</Trans>
         </Button>
       ) : (
         <p role="status" className={STATUS} data-testid="publish-spot-status">

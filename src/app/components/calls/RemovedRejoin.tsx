@@ -3,6 +3,7 @@
  * @description P1865 §3: the Rejoin button for a person the host removed. Its own file so the call bar, which every opening
  * of the app loads, does not pull in the after-leave screen and its sign-up and meeting code (P1587 opening budget).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { Button } from '@/components/ui/button';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { AFTER_LEAVE_COPY } from './call-screen-model';
@@ -13,6 +14,7 @@ import { AFTER_LEAVE_COPY } from './call-screen-model';
  * Let back in it gets them in. Only while the call is still running, so Rejoin never starts a new call.
  */
 export function RemovedRejoin({ ctx, testId }: { ctx: CallContextValue; testId: string }) {
+  useLanguage();
   const { status, failure } = ctx.call;
   const id = ctx.lastConversationId;
   if (ctx.held === true || status !== 'failed' || (failure !== 'removed' && failure !== 'own_time_over') || ctx.removedByHost !== true) return null;

@@ -24,6 +24,7 @@
  * stop that came while it was away (review round 114, Gemini 4). A room ends once nobody records in it, so a new start is
  * a new room.
  */
+import { t } from '@lingui/core/macro';
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type { ChatLiveTranscription } from '@/app/data/chat-live-transcription';
 import { START_CONNECTION_FAILED } from '@/app/components/session/capture-copy';
@@ -143,10 +144,10 @@ export interface AutoJoinRoom {
  *  GLM 7; round 118, GLM 6); a microphone that would not open is always told, and so is a recording bar that would not
  *  download (P1924, founder's wording 2026-12-25). */
 export function startFailureMessage(auto: boolean, reason: string | undefined): string | null {
-  if (reason === 'microphone') return 'The microphone could not be opened, so nothing is being transcribed.';
+  if (reason === 'microphone') return t`The microphone could not be opened, so nothing is being transcribed.`;
   if (reason === 'connection') return START_CONNECTION_FAILED;
   if (reason === 'hours') return null;   // P1892: HoursRefusedNotice says it
-  return auto ? null : 'Could not start transcribing. Please try again.';
+  return auto ? null : t`Could not start transcribing. Please try again.`;
 }
 
 /** Tells this person a start failed, or logs it when only logged (`reason` undefined: the start threw). One place for both

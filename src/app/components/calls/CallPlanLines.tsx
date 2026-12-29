@@ -4,6 +4,7 @@
  * for the host one Upgrade button (beside the text on desktop, under it on a phone). The Android app has no button: the approved line is under the text at every width (P1899).
  * Blue-bordered (P1857, D19): the filled button is the call's own next step.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -20,6 +21,7 @@ function Message({ text }: { text: string }) {
 }
 
 export function CallPlanLines({ lines }: { lines: PlanBannerLine[] }) {
+  useLanguage();
   const helps = lines.some((l) => l.showUpgrade);
   const offer = helps && !isStoreApp();
   return (

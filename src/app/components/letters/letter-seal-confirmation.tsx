@@ -7,6 +7,10 @@
  *       "Back to Doc" is the primary CTA, "+ Also invite" is a tertiary text link.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import { countStories } from '@/app/components/shared/count-labels';
 import { useState } from 'react';
 import { useReturnToParent } from '@/app/hooks/use-go-back';
 import { Copy, Check } from 'lucide-react';
@@ -40,6 +44,7 @@ export function LetterSealConfirmation({
   openedFromDoc = false,
   notInChat,
 }: LetterSealConfirmationProps) {
+  useLanguage();
   // "Back to Doc" goes to the doc. When the doc page opened compose (it marks the route state) that is a POP, so
   // the doc's own Back does not land on compose again. Opened from the Drafts list (drafts-tab goes straight
   // to compose) the entry below is the LIST: a pop would not match the label, so it replaces with the doc.
@@ -53,10 +58,10 @@ export function LetterSealConfirmation({
     const ok = await copyToClipboard(url);
     if (ok) {
       setCopied(true);
-      toast.success('Link copied to clipboard');
+      toast.success(t`Link copied to clipboard`);
       setTimeout(() => setCopied(false), 2000);
     } else {
-      toast.error('Failed to copy link');
+      toast.error(t`Failed to copy link`);
     }
   };
 
@@ -68,12 +73,12 @@ export function LetterSealConfirmation({
         </div>
 
         <div className="space-y-2">
-          <h2 className="text-2xl font-bold text-foreground">Letter Sealed</h2>
+          <h2 className="text-2xl font-bold text-foreground"><Trans>Letter Sealed</Trans></h2>
           <p className="text-muted-foreground">
-            {mode === 'one-to-one' ? `Sent to ${receiverName}` : 'Ready to share'}
+            {mode === 'one-to-one' ? t`Sent to ${receiverName}` : t`Ready to share`}
           </p>
           <p className="text-sm text-muted-foreground">
-            {storyCount} {storyCount === 1 ? 'story' : 'stories'}
+            {countStories(storyCount)}
           </p>
           {notSentToChatText(notInChat) && (
             <p role="status" className="text-sm text-muted-foreground" data-testid="letter-not-sent-to-chat">
@@ -88,16 +93,16 @@ export function LetterSealConfirmation({
             {/* Hero shareable link card */}
             <div
               role="region"
-              aria-label="Shareable letter link"
+              aria-label={t`Shareable letter link`}
               className="w-full border border-border rounded-xl p-4 bg-muted/30 flex items-center gap-3"
             >
               <span className="text-sm text-foreground break-all flex-1 text-left">
-                {window.location.origin}/letter/{letterId}
+                <Trans>{window.location.origin}/letter/{letterId}</Trans>
               </span>
               <button
                 onClick={handleCopyLink}
                 className="flex-shrink-0 p-2 rounded-lg hover:bg-muted transition-colors min-w-11 min-h-11 flex items-center justify-center"
-                aria-label="Copy link to clipboard"
+                aria-label={t`Copy link to clipboard`}
               >
                 {copied
                   ? <Check className="h-5 w-5 text-blue-500" />
@@ -110,7 +115,7 @@ export function LetterSealConfirmation({
               className="w-full"
               onClick={backToDoc}
             >
-              Back to Doc
+              <Trans>Back to Doc</Trans>
             </Button>
 
             {/* Tertiary invite link */}
@@ -118,7 +123,7 @@ export function LetterSealConfirmation({
               onClick={() => setShowInviteModal(true)}
               className="text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
-              + Also invite someone by email
+              <Trans>+ Also invite someone by email</Trans>
             </button>
           </div>
         )}
@@ -126,7 +131,9 @@ export function LetterSealConfirmation({
         {/* Private flow: "you'll see responses" */}
         {!isPublicDoc && (
           <p className="text-sm text-muted-foreground">
-            You&apos;ll see {mode === 'one-to-one' ? `${receiverName}'s` : 'responses as readers'} read.
+            {mode === 'one-to-one'
+              ? <Trans>You'll see {receiverName}'s read.</Trans>
+              : <Trans>You'll see responses as readers read.</Trans>}
           </p>
         )}
 
@@ -136,7 +143,7 @@ export function LetterSealConfirmation({
             variant="outline"
             onClick={backToDoc}
           >
-            Back to Doc
+            <Trans>Back to Doc</Trans>
           </Button>
         )}
       </div>

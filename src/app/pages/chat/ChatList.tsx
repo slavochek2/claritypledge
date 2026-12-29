@@ -7,6 +7,9 @@
  * Search looks across your own chats by title, exact @handle (findProfileByHandle), connected
  * people + admin (searchPeople), and message text (searchMessages) via ChatListSearch.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { plural, t } from '@lingui/core/macro';
 import { ChatListCallMark } from './call/ChatListCallMark';
 import { listPreview } from './chat-preview';
 import { useMemo, useRef, useState } from 'react';
@@ -36,17 +39,19 @@ import { CHAT_TABS, chatPath, chatTitle, listTime, mirrorRole, splitChats, unrea
 const SELECTED_ROW = 'bg-blue-50 shadow-[inset_3px_0_0_0_#2563eb]';
 
 function ChatMark({ chat, active }: { chat: ChatSummary; active: boolean }) {
+  useLanguage();
   if (chat.kind === 'mirror') return <MirrorMark size="list" />;
-  if (chat.kind === 'dm') return <PersonMark person={chat.other ?? { name: 'Deleted user', deleted: true }} size="list" />;
+  if (chat.kind === 'dm') return <PersonMark person={chat.other ?? { name: t`Deleted user`, deleted: true }} size="list" />;
   return <ChannelMark kind={chat.kind} size="list" selected={active} />;
 }
 
 /** P1521: an @ beside the count while a tag of the viewer is unseen. */
 function UnreadBadge({ chat }: { chat: ChatSummary }) {
+  useLanguage();
   return (
     <>
       {!!chat.unseenMentions?.length && (
-        <span role="img" aria-label="You were tagged" data-testid="mention-badge" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white">
+        <span role="img" aria-label={t`You were tagged`} data-testid="mention-badge" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white">
           <AtSign className="h-3 w-3" strokeWidth={3} aria-hidden="true" />
         </span>
       )}
@@ -56,8 +61,9 @@ function UnreadBadge({ chat }: { chat: ChatSummary }) {
 }
 
 function UnreadCount({ chat }: { chat: ChatSummary }) {
+  useLanguage();
   if (chat.unreadCount > 0) return <CountBadge n={chat.unreadCount} />;
-  if (chat.manualUnread) return <span role="img" aria-label="Marked unread" className="h-2.5 w-2.5 shrink-0 rounded-full bg-blue-600" />;
+  if (chat.manualUnread) return <span role="img" aria-label={t`Marked unread`} className="h-2.5 w-2.5 shrink-0 rounded-full bg-blue-600" />;
   return null;
 }
 
@@ -65,6 +71,7 @@ function UnreadCount({ chat }: { chat: ChatSummary }) {
 // One row
 // ---------------------------------------------------------------------------
 function ChatRow({ chat, active, viewerId, onOpen, onClarify }: { chat: ChatSummary; active: boolean; viewerId: string; onOpen: (c: ChatSummary) => void; onClarify: (conversationId: string) => void }) {
+  useLanguage();
   const [menu, setMenu] = useState(false);
   const longPress = useRowLongPress(() => setMenu(true));
   const title = chatTitle(chat);
@@ -113,7 +120,7 @@ function ChatRow({ chat, active, viewerId, onOpen, onClarify }: { chat: ChatSumm
               <span className="min-w-0 truncate">
                 {/* Gray like the rest of a read row; only an unread row emphasises the name, in bold (never blue). */}
                 {preview.prefix && <span className={unread ? 'font-semibold text-foreground' : undefined}>{preview.prefix}</span>}
-                {preview.text || (chat.lastMessage ? '' : 'No messages yet')}
+                {preview.text || (chat.lastMessage ? '' : t`No messages yet`)}
               </span>
             </span>
             <UnreadBadge chat={chat} />
@@ -131,11 +138,12 @@ function ChatRow({ chat, active, viewerId, onOpen, onClarify }: { chat: ChatSumm
 /** What stands in for the rows until the chats are read; null once they are. */
 function listStandIn({ status, refresh }: Pick<ReturnType<typeof useChat>, 'status' | 'refresh'>) {
   if (status === 'loading') return <ListSkeleton />;
-  if (status === 'error') return <InlineError what="your chats" onRetry={() => void refresh()} />;
+  if (status === 'error') return <InlineError message={t`Could not load your chats. Try again.`} onRetry={() => void refresh()} />;
   return null;
 }
 
 export function ChatList({ activeId }: { activeId: string | null }) {
+  useLanguage();
   const chat = useChat();
   const go = useChatNavigate();
   // one call for every row: a row that called it would re-render on each navigation (it reads the location)
@@ -149,8 +157,11 @@ export function ChatList({ activeId }: { activeId: string | null }) {
   const meetingButton = useRef<HTMLButtonElement>(null);
 
   const { chats } = chat;
-  const split = useMemo(() => splitChats(chats, tab), [chats, tab]);
-  const archived = useMemo(() => archivedChats(chats), [chats]);
+  const language = useLanguage();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the words made inside follow it
+  const split = useMemo(() => splitChats(chats, tab), [chats, tab, language]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the words made inside follow it
+  const archived = useMemo(() => archivedChats(chats), [chats, language]);
   const unreadTotal = useMemo(() => unreadChatCount(chats), [chats]);
   // The mirror is always there, so "no chats" means no chat besides it.
   const hasOtherChat = chats.some((c) => c.kind !== 'mirror');
@@ -171,14 +182,14 @@ export function ChatList({ activeId }: { activeId: string | null }) {
   if (archive.shown) {
     return (
       <ArchivedPage pressedAt={archive.pressedAt} onBack={archive.close} ready={!notReady} empty={archived.length === 0}>
-        {notReady ?? <ul aria-label="Archived chats">{rows(archived)}</ul>}
+        {notReady ?? <ul aria-label={t`Archived chats`}>{rows(archived)}</ul>}
       </ArchivedPage>
     );
   }
 
   return (
-    <section aria-label="Chats" className="flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="chat-list">
-      <h1 className="sr-only">Chats</h1>
+    <section aria-label={t`Chats`} className="flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="chat-list">
+      <h1 className="sr-only"><Trans>Chats</Trans></h1>
       <div className="shrink-0 bg-background">
         <div className="flex items-center gap-2 px-3 pb-2 pt-3">
           <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-muted px-3 text-muted-foreground focus-within:ring-2 focus-within:ring-ring max-[400px]:gap-1 max-[400px]:pr-1">
@@ -188,12 +199,12 @@ export function ChatList({ activeId }: { activeId: string | null }) {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search, @handle"
-              aria-label="Search chats and people"
+              placeholder={t`Search, @handle`}
+              aria-label={t`Search chats and people`}
               className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm [&::-webkit-search-cancel-button]:hidden"
             />
             {query && (
-              <button type="button" aria-label="Clear search" onClick={() => setQuery('')} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-accent">
+              <button type="button" aria-label={t`Clear search`} onClick={() => setQuery('')} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-accent">
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
@@ -204,35 +215,35 @@ export function ChatList({ activeId }: { activeId: string | null }) {
                 <button
                   ref={newMessageButton}
                   type="button"
-                  aria-label="New message"
+                  aria-label={t`New message`}
                   onClick={() => setComposing(true)}
                   className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full border', SECONDARY_PILL_COLOURS, FOCUS_RING)}
                 >
                   <Plus className="h-5 w-5" aria-hidden="true" />
                 </button>
               </TooltipTrigger>
-              <TooltipContent>New message</TooltipContent>
+              <TooltipContent><Trans>New message</Trans></TooltipContent>
             </Tooltip>
           </TooltipProvider>
           <NewMeetingButton ref={meetingButton} outlined={emptyScreen} onClick={() => setMeetingOpen(true)} />
         </div>
         {!q && (
-          <div role="tablist" aria-label="Folders" className="flex min-w-0 gap-0.5 overflow-x-auto border-b px-2 [scrollbar-width:none]">
-            {CHAT_TABS.map((t) => (
+          <div role="tablist" aria-label={t`Folders`} className="flex min-w-0 gap-0.5 overflow-x-auto border-b px-2 [scrollbar-width:none]">
+            {CHAT_TABS.map((entry) => (
               <button
-                key={t.id}
+                key={entry.id}
                 type="button"
                 role="tab"
-                aria-selected={tab === t.id}
-                onClick={() => setTab(t.id)}
+                aria-selected={tab === entry.id}
+                onClick={() => setTab(entry.id)}
                 className={cn(
                   'inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-sm font-medium',
                   FOCUS_RING,
-                  tab === t.id ? 'border-blue-600 text-blue-700' : 'border-transparent text-muted-foreground hover:text-foreground',
+                  tab === entry.id ? 'border-blue-600 text-blue-700' : 'border-transparent text-muted-foreground hover:text-foreground',
                 )}
               >
-                {t.label}
-                {t.id === 'unread' && <CountBadge n={unreadTotal} className="h-[18px] min-w-[18px] px-1 text-[10px]" label={`${unreadTotal} unread chats`} />}
+                {entry.label}
+                {entry.id === 'unread' && <CountBadge n={unreadTotal} className="h-[18px] min-w-[18px] px-1 text-[10px]" label={t`${plural(unreadTotal, { one: '# unread chats', other: '# unread chats' })}`} />}
               </button>
             ))}
           </div>
@@ -245,14 +256,14 @@ export function ChatList({ activeId }: { activeId: string | null }) {
         ) : (
           notReady ?? <>
             {tab === 'inbox' && archived.length > 0 && <ArchivedRow ref={archive.row} count={archived.length} onOpen={archive.open} />}
-            <ul aria-label="Chats">{rows(split.active)}</ul>
+            <ul aria-label={t`Chats`}>{rows(split.active)}</ul>
             {/* P1801: only once the list has loaded (this branch), so a returning person never sees it flash. */}
             {emptyScreen ? (
               <ChatsEmptyState onNewMeeting={() => setMeetingOpen(true)} />
             ) : (
               split.active.length === 0 && (
                 <p className="px-6 py-10 text-center text-sm text-muted-foreground" data-testid="tab-empty">
-                  {tab === 'unread' ? 'You are all caught up.' : tab === 'partners' ? 'No chats with Clarity Partners yet.' : tab === 'channels' ? 'No channels yet.' : 'No chats yet.'}
+                  {tab === 'unread' ? t`You are all caught up.` : tab === 'partners' ? t`No chats with Clarity Partners yet.` : tab === 'channels' ? t`No channels yet.` : t`No chats yet.`}
                 </p>
               )
             )}

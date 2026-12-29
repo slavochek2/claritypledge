@@ -1,3 +1,7 @@
+import { uiLocale } from "@/i18n/format";
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -66,6 +70,7 @@ export function PledgerCard({
   className = "",
   style,
 }: PledgerCardProps) {
+  useLanguage();
   const isMemberCard = variant === "member";
   // A member without a pledge has no pledge certificate: /p/:slug/pledge renders
   // "not found" for them (pledge-page.tsx guards on profile.hasPledged). Their
@@ -148,11 +153,11 @@ export function PledgerCard({
                     <p className="text-2xl font-bold text-foreground">
                       {witnessCount}
                     </p>
-                    <p className="text-xs text-muted-foreground">Witnessed By</p>
+                    <p className="text-xs text-muted-foreground"><Trans>Witnessed By</Trans></p>
                   </div>
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p className="text-xs">People who witnessed their pledge</p>
+                  <p className="text-xs"><Trans>People who witnessed their pledge</Trans></p>
                 </TooltipContent>
               </Tooltip>
             </div>
@@ -163,11 +168,11 @@ export function PledgerCard({
                     <p className="text-2xl font-bold text-foreground">
                       {reciprocations}
                     </p>
-                    <p className="text-xs text-muted-foreground">Pledged After</p>
+                    <p className="text-xs text-muted-foreground"><Trans>Pledged After</Trans></p>
                   </div>
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p className="text-xs">People who pledged after them</p>
+                  <p className="text-xs"><Trans>People who pledged after them</Trans></p>
                 </TooltipContent>
               </Tooltip>
             </div>
@@ -179,12 +184,11 @@ export function PledgerCard({
       {showDate && (
         <div className="mt-4 pt-4 border-t border-border">
           <p className="text-xs text-muted-foreground">
-            Signed on{" "}
-            {new Date(signedAt).toLocaleDateString("en-US", {
+            {((date: string) => t`Signed on ${date}`)(new Date(signedAt).toLocaleDateString(uiLocale(), {
               year: "numeric",
               month: "long",
               day: "numeric",
-            })}
+            }))}
           </p>
         </div>
       )}
@@ -196,7 +200,7 @@ export function PledgerCard({
           on hover where a pointer can hover. Must name the same
           destination `href` points at. */}
       <div className="flex items-center justify-end mt-4 text-sm text-muted-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity">
-        <span>{isMemberCard ? "Open Profile" : "Open Pledge"}</span>
+        <span>{isMemberCard ? t`Open Profile` : t`Open Pledge`}</span>
       </div>
     </Link>
   );

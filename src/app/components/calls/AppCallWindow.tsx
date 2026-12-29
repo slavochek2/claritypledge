@@ -9,6 +9,7 @@
  * (`content-visibility`), so the engine pauses the pictures nobody sees and the page is as it was on the way back.
  * It adds no track and attaches only what this page already receives (P1796).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MicOff } from 'lucide-react';
@@ -47,6 +48,7 @@ function Person({ tile, author }: { tile: CallTile; author?: ChatAuthor }) {
 
 /** P1909's rule: nobody is muted, transcribed or recorded without a sign of it. The same marks as on the call screen. */
 function Marks({ ctx, person }: { ctx: CallContextValue; person: CallTile | null }) {
+  useLanguage();
   const { barVisible } = useRoomCapture();
   const { warn } = useCaptureStatus();
   const muted = ctx.call.muted || ctx.call.tiles.some((t) => t.isLocal && t.micMuted);
@@ -63,6 +65,7 @@ function Marks({ ctx, person }: { ctx: CallContextValue; person: CallTile | null
 }
 
 function Small({ ctx, shown }: { ctx: CallContextValue; shown: Shown }) {
+  useLanguage();
   const chat = useContext(ChatContext);
   const { share, person } = shown;
   // The page's own scroll position does not survive its content not being laid out (every inner list keeps its own), so it is

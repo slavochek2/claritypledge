@@ -153,7 +153,7 @@ final class CallRing {
 
     static void ensureChannels(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        NotificationChannel ring = new NotificationChannel(CHANNEL_RING, c.getString(R.string.channel_calls), NotificationManager.IMPORTANCE_HIGH);
+        NotificationChannel ring = new NotificationChannel(CHANNEL_RING, Words.of(c, R.string.channel_calls), NotificationManager.IMPORTANCE_HIGH);
         ring.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -161,8 +161,8 @@ final class CallRing {
         ring.enableVibration(true);
         ring.setVibrationPattern(new long[] {0, 800, 600, 800, 600});
         nm.createNotificationChannel(ring);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL_NOTICE, c.getString(R.string.channel_missed), NotificationManager.IMPORTANCE_DEFAULT));
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL_ONGOING, c.getString(R.string.channel_ongoing), NotificationManager.IMPORTANCE_LOW));
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL_NOTICE, Words.of(c, R.string.channel_missed), NotificationManager.IMPORTANCE_DEFAULT));
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL_ONGOING, Words.of(c, R.string.channel_ongoing), NotificationManager.IMPORTANCE_LOW));
     }
 
     /** One notification id per call: the ring and the notice that replaces it share it. */
@@ -185,12 +185,12 @@ final class CallRing {
         Intent declineI = new Intent(c, CallActionReceiver.class).setAction(CallActionReceiver.ACTION_DECLINE);
         r.putInto(declineI);
         PendingIntent decline = PendingIntent.getBroadcast(c, 3 ^ r.callId.hashCode(), declineI, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Person person = new Person.Builder().setName(r.caller).setImportant(true).build();
+        Person person = new Person.Builder().setName(Words.caller(c, r.caller)).setImportant(true).build();
         long left = Math.max(1000, r.deadline - System.currentTimeMillis());
         Notification n = new NotificationCompat.Builder(c, CHANNEL_RING)
             .setSmallIcon(R.drawable.ic_call)
-            .setContentTitle(r.caller)
-            .setContentText(c.getString(r.video ? R.string.incoming_video : R.string.incoming_voice))
+            .setContentTitle(Words.caller(c, r.caller))
+            .setContentText(Words.of(c, r.video ? R.string.incoming_video : R.string.incoming_voice))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -415,7 +415,6 @@ final class CallRing {
             if (token == null || !RING_TOKEN.matcher(token).matches()) return null;
             if (deadline <= 0) return null;
             String name = caller == null ? "" : caller.trim();
-            if (name.isEmpty()) name = "Someone";
             if (name.length() > 60) name = name.substring(0, 60);
             String pic = photoAllowed(photo) ? photo : null;
             return new Ring(call, conv, forUser, name, pic, video, deadline, token);

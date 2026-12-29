@@ -1,8 +1,9 @@
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef } from 'react';
 
 /** P1729 [FOUNDER DECISION: confirmation wording]: asked before Regenerate replaces a banner. */
 export function confirmReplaceBanner(): boolean {
-  return window.confirm('Replace your current banner with a new generated one?');
+  return window.confirm(t`Replace your current banner with a new generated one?`);
 }
 
 type LazyProfile = { id: string; bannerUrl?: string; bannerGenerationAttempted?: boolean } | null;

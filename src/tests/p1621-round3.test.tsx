@@ -35,7 +35,8 @@ import { CanvasWorkspaceContext, type CanvasWorkspaceValue } from '@/app/compone
 import { PanelPointEdit } from '@/app/components/canvas/canvas-panel-point-edit';
 import { PointPanel } from '@/app/components/canvas/canvas-point-panel';
 import type { EnsureDraft } from '@/app/components/canvas/canvas-hand-draft';
-import { BUSY_POINT_TEXT, STALE_POINT_TEXT, type PointEditConfig } from '@/app/components/canvas/canvas-point-edit';
+import { type PointEditConfig } from '@/app/components/canvas/canvas-point-edit';
+import { BUSY_POINT_TEXT, STALE_POINT_TEXT } from '@/app/components/canvas/canvas-point-edit-copy';
 import { resetNewCards } from '@/app/components/canvas/canvas-new-card-store';
 import { resetPointEdits } from '@/app/components/canvas/canvas-point-edit-store';
 import { dropFocusRequest } from '@/app/components/canvas/canvas-focus-request';

@@ -248,7 +248,7 @@ export function useEventRoomSelf(event: EventWithHost | null, granted: boolean):
       const name = user?.name || (viewerId ? await withDeadline(readProfileName(viewerId), NAME_DEADLINE_MS, 'profile name read') : null);
       // P1718 review round 9 (Codex): the tab can be hidden while the name is read, so the join waits for it again.
       if (signal && !(await untilVisible(signal))) return false;
-      const joined = await joinEventRoom(event.id, name || 'Guest');
+      const joined = await joinEventRoom(event.id, name || 'Guest'); // i18n-ignore: saved as the name
       offer(ticket, joined);
       // P1369 Scope v2 item 5: a first visit's check-in (the row the join just created) is the
       // last-seen state too — without this, only a SECOND visit left anything to show offline.

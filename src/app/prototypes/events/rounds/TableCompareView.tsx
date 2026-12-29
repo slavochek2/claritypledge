@@ -8,6 +8,10 @@
  * one of the three. Shows the round on now, or the last one once the host has ended it, so the
  * slide still reads after the showcase round is over. `&table=N` picks a table (default 1).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import { copyOf } from '@/i18n/copy';
 import { useMemo } from 'react';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { buildCompareRows } from '@/lib/compare-positions';
@@ -20,7 +24,7 @@ import { useTagPositions } from './use-tag-positions';
 import { RoleBadge } from './RoleBadge';
 import { eventTopic } from '../prep/prep-plan';
 
-const ROLE_WORD = { first: 'speaker', second: 'listener', observer: 'observer' } as const;
+const ROLE_WORD = copyOf(() => ({ first: t`speaker`, second: t`listener`, observer: t`observer` }));
 const ROLE_LIVE = { first: 'speaker', second: 'listener', observer: 'observer' } as const;
 
 function asPerson(member: EventRoomMember | undefined): Person {
@@ -47,6 +51,7 @@ export function TableCompareView({
   statementTag: string | null | undefined;
   eventTitle: string;
 }) {
+  useLanguage();
   const table = seats.filter(s => s.table === tableNo);
   const first = byId.get(table.find(s => s.role === 'first')?.id ?? '');
   const second = byId.get(table.find(s => s.role === 'second')?.id ?? '');
@@ -56,17 +61,18 @@ export function TableCompareView({
     [first?.profileId, second?.profileId],
   );
   const positions = useTagPositions(tag, profiles);
+  const language = useLanguage();
   const rows = useMemo(() => {
     const a = first?.profileId ? positions.byProfile.get(first.profileId) : undefined;
     const b = second?.profileId ? positions.byProfile.get(second.profileId) : undefined;
     return a && b ? buildCompareRows(positions.statements, a, b) : [];
-  }, [positions, first?.profileId, second?.profileId]);
+  }, [positions, first?.profileId, second?.profileId, language]);
   const setName = tag ? setLabel(tag, statementTag ? { [statementTag]: eventTopic(eventTitle) } : null) : null;
 
   if (!round || table.length === 0) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background p-8 text-center" data-testid="table-compare-waiting">
-        <p className="text-2xl text-muted-foreground">Table {tableNo} appears here once the round starts.</p>
+        <p className="text-2xl text-muted-foreground"><Trans>Table {tableNo} appears here once the round starts.</Trans></p>
       </main>
     );
   }
@@ -105,7 +111,7 @@ export function TableCompareView({
             </ul>
           ) : (
             <p className="text-center text-lg text-muted-foreground">
-              {first && second ? 'Nothing answered by both yet.' : 'The speaker and listener appear here.'}
+              {first && second ? t`Nothing answered by both yet.` : t`The speaker and listener appear here.`}
             </p>
           )}
         </div>

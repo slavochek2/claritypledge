@@ -5,6 +5,8 @@
  * is in (primary "Create next version": makes a draft; the owner stays in the room); making it (from the tap on); ready (P1686: the draft's changes, then Publish and Open full draft, NextVersionChanges); published (with "Open it"); and, only for a real failure, "Could not make your next version" with a secondary Try again. Publish on this card appears only under the draft's changes (never blind, decisions.md 2026-11-13 [product]); the workspace's Publish returns to the room.
  * Never shown during a running round (the card decides that). Stances are never asked for here (D7).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { OpenYourCanvas } from './OpenYourCanvas';
 import { Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
@@ -56,6 +58,7 @@ export function MastermindUpdateTask({
   /** "Create next version": makes the draft (never published by the tap); the owner stays in the room. */
   onMake: () => void;
 }) {
+  useLanguage();
   const { busy, note } = owner;
   // Under the evening's heading the card's own title is subordinate: smaller and a lighter weight, a level lower.
   const Title = heading ? 'h3' : 'h2';
@@ -68,10 +71,10 @@ export function MastermindUpdateTask({
   // The way to the draft is never missing: the link when its address is known, else (after the bounded retries) Try again.
   const draftLink = tweakHref ? (
     <Button asChild className={face === 'ready' ? PRIMARY : 'min-h-11 px-6'} variant={face === 'ready' ? 'default' : 'outline'}>
-      <Link to={tweakHref} state={draftState} data-testid="mastermind-tweak">Open your draft</Link>
+      <Link to={tweakHref} state={draftState} data-testid="mastermind-tweak"><Trans>Open your draft</Trans></Link>
     </Button>
   ) : owner.draftFailed && (
-    <Button type="button" variant="outline" className="min-h-11 px-6" onClick={owner.retryDraft} data-testid="mastermind-draft-retry">Try again</Button>
+    <Button type="button" variant="outline" className="min-h-11 px-6" onClick={owner.retryDraft} data-testid="mastermind-draft-retry"><Trans>Try again</Trans></Button>
   );
   return (
     <section className="rounded-xl border border-blue-200 bg-card p-5 shadow-sm" data-testid="mastermind-task" data-face={face}>
@@ -83,7 +86,7 @@ export function MastermindUpdateTask({
           <p className="mt-1 text-sm text-muted-foreground" data-testid="mastermind-task-body">{TASK_MAKE_BODY}</p>
           <div className={CENTRED}>
             <Button type="button" className={PRIMARY} onClick={onMake} data-testid="mastermind-make">
-              Create next version
+              <Trans>Create next version</Trans>
             </Button>
           </div>
         </>
@@ -108,7 +111,7 @@ export function MastermindUpdateTask({
           {!tweakHref && owner.draftFailed && (
             <div className={CENTRED}>
               {draftLink}
-              <p className="mt-2 text-sm text-muted-foreground" data-testid="mastermind-draft-unreadable">Could not open your draft yet.</p>
+              <p className="mt-2 text-sm text-muted-foreground" data-testid="mastermind-draft-unreadable"><Trans>Could not open your draft yet.</Trans></p>
             </div>
           )}
         </>
@@ -119,7 +122,7 @@ export function MastermindUpdateTask({
           <p className="text-sm" data-testid="mastermind-task-failed">{TASK_FAILED}</p>
           <div className={CENTRED}>
             <Button type="button" variant="outline" className="min-h-11 px-6" onClick={() => void owner.retry()} disabled={busy} data-testid="mastermind-retry">
-              Try again
+              <Trans>Try again</Trans>
             </Button>
           </div>
         </>
@@ -128,23 +131,23 @@ export function MastermindUpdateTask({
       {face === 'published' && (
         <p className="inline-flex flex-wrap items-center gap-x-1.5 text-sm" data-testid="mastermind-task-published">
           <Check className="h-4 w-4 text-green-600" aria-hidden="true" /> {publishedLine(null)}
-          {openHref && <Link to={openHref} state={plainCanvasState(linkState)} className="font-medium text-blue-600" data-testid="mastermind-task-open">Open it</Link>}
+          {openHref && <Link to={openHref} state={plainCanvasState(linkState)} className="font-medium text-blue-600" data-testid="mastermind-task-open"><Trans>Open it</Trans></Link>}
         </p>
       )}
 
-      {face === 'no_recording' && <p className="text-sm" data-testid="mastermind-task-no-recording">No recording from this round</p>}
+      {face === 'no_recording' && <p className="text-sm" data-testid="mastermind-task-no-recording"><Trans>No recording from this round</Trans></p>}
       {face === 'not_understood' && <p className="text-sm" data-testid="mastermind-task-not-understood">{WORDS_NOT_UNDERSTOOD}</p>}
 
       {face === 'no_canvas' && (
         <p className="text-sm" data-testid="mastermind-task-no-canvas">
-          You have no Clarity Canvas shared with this event, so there is nothing to update.
+          <Trans>You have no Clarity Canvas shared with this event, so there is nothing to update.</Trans>
         </p>
       )}
 
       {face === 'draft_open' && (
         <>
-          <p className="text-sm" data-testid="mastermind-task-draft-open">You already have a draft open. Publish it or discard it first.</p>
-          <Link to={ARTIFACTS_CANVASES_DRAFTS} className={LINK}>Open your drafts</Link>
+          <p className="text-sm" data-testid="mastermind-task-draft-open"><Trans>You already have a draft open. Publish it or discard it first.</Trans></p>
+          <Link to={ARTIFACTS_CANVASES_DRAFTS} className={LINK}><Trans>Open your drafts</Trans></Link>
         </>
       )}
 

@@ -1,0 +1,22 @@
+{
+  "keepEnglish": ["ClarityPledge", "Clarity Pledge", "Guided start", "Premium", "Pricing", "Pay by card", "Work with the founder", "Google", "WhatsApp", "Telegram", "Signal", "LinkedIn", "AllTrails", "Android", "Chrome", "Safari", "Gemini", "ChatGPT", "Claude"],
+  "terms": {
+    "clarity": "Two people know they understood each other, because it was checked. Not 'transparency' and not 'sharpness'.",
+    "explain back": "The listener says in their own words what they understood, so the speaker can check it. Not 'repeat' and not 'report'.",
+    "explain-back": "The same, as a thing: one such check.",
+    "point": "One claim people can agree or disagree with. Not a score, not a dot on a map, not an item on an agenda.",
+    "story": "The reason or experience behind a point, told by its author. Not an Instagram story.",
+    "position": "Where someone stands on a point: agree, disagree or not sure. Not a job and not a place.",
+    "calibration": "How close someone's belief about being understood is to what the check showed.",
+    "pledge": "A public promise. Not a deposit.",
+    "agreement": "The written Clarity Partner agreement between two people. Not 'I agree with you'.",
+    "listener": "The one who listens and explains back in this round.",
+    "speaker": "The one whose point is being understood in this round. Not a loudspeaker; the device is 'speaker' only in sound settings.",
+    "host": "The person who runs the meeting or event.",
+    "letter": "A Clarity Letter: stories and points sent to one person to read and answer. Not an email and not a character.",
+    "canvas": "Clarity Canvas: a business on one page, in nine boxes. Not a painting.",
+    "mirror": "An AI helper that says back what you meant so you can put it better.",
+    "round": "One turn in which one person speaks and the other explains back.",
+    "guest": "Someone in a call without an account."
+  }
+}

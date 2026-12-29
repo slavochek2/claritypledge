@@ -4,6 +4,7 @@
  * cross-mic pass produce for the jobs THIS caller was a seat of in this room? The server (get_my_clean_transcript) only
  * returns those jobs, so history never shows another table's words. Kept out of api.ts, which may not grow.
  */
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { mergeConsecutiveSpeakerRows } from '@/app/components/session/transcript-merge';
 import type { RoomTranscript, RoomTranscriptSegment } from './api';
@@ -76,7 +77,7 @@ export async function fetchCleanRoomTranscript(roomId: string): Promise<Sectione
       segments: rows.map((r) => ({
         memberId: r.member_id,
         jobId: r.job_id,
-        speakerLabel: r.display_name?.trim() || 'Someone',
+        speakerLabel: r.display_name?.trim() || t`Someone`,
         startMs: Math.max(0, r.at - origin),
         text: r.text,
         alsoHeardBy: [],
@@ -118,7 +119,7 @@ export async function fetchRoomTranscript(roomId: string): Promise<(RoomTranscri
     const incomplete = new Set((saved.incomplete_member_ids ?? []) as string[]);
     const rows = (saved.segments ?? []) as Array<{ member_id: string; start_ms: number; text: string; also_heard_by?: string[] }>;
     const origin = rows[0]?.start_ms ?? 0;
-    const label = (memberId: string) => speakerMap[memberId] ?? 'Someone';
+    const label = (memberId: string) => speakerMap[memberId] ?? t`Someone`;
     return {
       source: 'final',
       segments: rows.map((row) => ({
@@ -159,7 +160,7 @@ export async function fetchRoomTranscript(roomId: string): Promise<(RoomTranscri
   return {
     source: 'live',
     segments: merged.map((row) => ({
-      speakerLabel: names.get(row.memberId) ?? 'Someone',
+      speakerLabel: names.get(row.memberId) ?? t`Someone`,
       startMs: Math.max(0, new Date(row.spokenAt).getTime() - origin),
       text: row.text,
       alsoHeardBy: [],

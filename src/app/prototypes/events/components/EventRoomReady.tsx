@@ -29,6 +29,10 @@
  * so the gate sends the person on to /meet next time. The step bar is the room's own (ReadyStepBar.tsx), and a
  * person seated at a running round is forwarded to /meet (use-seated-at-running-round.ts).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf, follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -54,18 +58,19 @@ import { forgetReadySkipped, rememberReadySkipped } from './ready-skip-memory';
 import { useSeatedAtRunningRound } from './use-seated-at-running-round';
 import { settleWithin } from './settle-within';
 
-const QUESTION = 'How up for thinking are you right now?';
-const MIDPOINT_LABEL = 'Neutral';
+let QUESTION = follow(() => t`How up for thinking are you right now?`, (words) => { QUESTION = words; });
+let MIDPOINT_LABEL = follow(() => t`Neutral`, (words) => { MIDPOINT_LABEL = words; });
 const MIDPOINT_VALUE = 5;
 /** P1718: a save that has not answered by then lets the person in anyway (remembered as a skip, R4). */
 export const READY_SAVE_MS = 5000;
-const POLE_LABELS = { low: 'Stay on the surface', high: 'Go deep' };
+const POLE_LABELS = copyOf(() => ({ low: t`Stay on the surface`, high: t`Go deep` }));
 /** Deliberately the same sentence the general /ready uses for its own marks — this is the
  * screen-reader-only description of the `others` dots, and the two surfaces render the
  * identical thing. Scoped to this event's room rather than the whole site. */
-const DISTRIBUTION_LABEL = 'How up for thinking others in this room are right now';
+let DISTRIBUTION_LABEL = follow(() => t`How up for thinking others in this room are right now`, (words) => { DISTRIBUTION_LABEL = words; });
 
 export function EventRoomReady() {
+  useLanguage();
   const access = useEventRoomAccess();
   const { slug, event, granted } = access;
   const isOnline = isOnlineEvent(event);
@@ -251,7 +256,7 @@ export function EventRoomReady() {
       data-testid="room-ready"
       className="flex min-h-[calc(100vh-4rem)] flex-col px-4 pb-10 lg:min-h-[calc(100vh-5rem)]"
     >
-      <h1 className="sr-only">Before you meet</h1>
+      <h1 className="sr-only"><Trans>Before you meet</Trans></h1>
 
       {/* max-w-2xl, NOT the max-w-sm of the question column below it (founder, 2026-08-21:
           "for desktop not sure if this is a good place to put it? you tell me .. let's be
@@ -314,7 +319,7 @@ export function EventRoomReady() {
               className={cn(PRIMARY_BUTTON_CLASS, 'w-full')}
               data-testid="room-ready-continue"
             >
-              Continue
+              <Trans>Continue</Trans>
             </Button>
             {/* P1718 R2 (founder 2026-11-23: label "Skip"): blue-bordered, never a second primary (P955). */}
             <Button
@@ -325,7 +330,7 @@ export function EventRoomReady() {
               className={cn(ANSWER_BUTTON_CLASS, 'w-full')}
               data-testid="room-ready-skip"
             >
-              Skip
+              <Trans>Skip</Trans>
             </Button>
           </div>
         </div>

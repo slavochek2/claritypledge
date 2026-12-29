@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro';
 import type { EventsService, CreateEventInput, UpdateEventInput } from './events-service.interface';
 import type { EventWithHost, EventAttendee, EventPracticeRoom, SeriesContent, PersonRef } from '@/app/types';
 import { supabase } from '@/lib/supabase';
@@ -183,7 +184,7 @@ function mapEventFromDb(row: DbEventWithHost): EventWithHost {
     createdAt: row.created_at,
     status: row.status,
     // Host info from joined profile
-    hostName: row.host?.full_name ?? 'Unknown',
+    hostName: row.host?.full_name ?? t`Unknown`,
     hostSlug: row.host?.slug ?? '',
     hostRole: row.host?.headline ?? undefined,
     hostAvatarColor: row.host?.avatar_color ?? '#3B82F6',
@@ -305,6 +306,25 @@ async function loadUpcoming(orgFilter?: string | string[], options?: ListReadOpt
 }
 
 
+/** A practice room row with its embedded creator. The session code is given by the caller (P1057). */
+function mapPracticeRoomRow(row: Record<string, unknown>, sessionCode: string | null): EventPracticeRoom {
+  const creator = row.creator as { name: string | null; slug: string | null; avatar_color: string | null; avatar_url: string | null } | null;
+  return {
+    id: row.id as string,
+    eventId: row.event_id as string,
+    creatorId: row.creator_id as string,
+    sessionId: row.session_id as string | null,
+    sessionCode: sessionCode ?? null,
+    status: row.status as 'waiting' | 'active' | 'closed',
+    createdAt: row.created_at as string,
+    expiresAt: row.expires_at as string,
+    creatorName: creator?.name ?? t`Unknown`,
+    creatorSlug: creator?.slug ?? '',
+    creatorAvatarColor: creator?.avatar_color ?? '#3B82F6',
+    creatorAvatarUrl: creator?.avatar_url ?? null,
+  };
+}
+
 export const realEventsService: EventsService = {
   async getUpcomingEvents(orgId?: string, options?: ListReadOptions): Promise<EventWithHost[]> {
     log(' getUpcomingEvents', orgId ?? '(unscoped)');
@@ -384,7 +404,7 @@ export const realEventsService: EventsService = {
 
     return (data as DbRsvpWithProfile[]).map(rsvp => ({
       profileId: rsvp.profile_id,
-      name: rsvp.profile?.full_name ?? 'Unknown',
+      name: rsvp.profile?.full_name ?? t`Unknown`,
       slug: rsvp.profile?.slug ?? '',
       avatarColor: rsvp.profile?.avatar_color ?? '#3B82F6',
       avatarUrl: rsvp.profile?.avatar_url ?? undefined,
@@ -949,7 +969,7 @@ export const realEventsService: EventsService = {
 
     const attendees: EventAttendee[] = (rsvps as DbRsvpWithProfile[]).map(rsvp => ({
       profileId: rsvp.profile_id,
-      name: rsvp.profile?.full_name ?? 'Unknown',
+      name: rsvp.profile?.full_name ?? t`Unknown`,
       slug: rsvp.profile?.slug ?? '',
       avatarColor: rsvp.profile?.avatar_color ?? '#3B82F6',
       avatarUrl: rsvp.profile?.avatar_url ?? undefined,
@@ -962,7 +982,7 @@ export const realEventsService: EventsService = {
     if (eventWithHost.host_id !== excludeProfileId && eventWithHost.host) {
       attendees.unshift({
         profileId: eventWithHost.host_id,
-        name: eventWithHost.host.full_name ?? 'Unknown',
+        name: eventWithHost.host.full_name ?? t`Unknown`,
         slug: eventWithHost.host.slug ?? '',
         avatarColor: eventWithHost.host.avatar_color ?? '#3B82F6',
         avatarUrl: eventWithHost.host.avatar_url ?? undefined,
@@ -1017,24 +1037,9 @@ export const realEventsService: EventsService = {
       ((codeRows ?? []) as { room_id: string; code: string }[]).map(r => [r.room_id, r.code]),
     );
 
-    return (data ?? []).map((row: Record<string, unknown>) => {
-      const creator = row.creator as { name: string | null; slug: string | null; avatar_color: string | null; avatar_url: string | null } | null;
-      const session = { code: codeByRoomId.get(row.id as string) ?? null };
-      return {
-        id: row.id as string,
-        eventId: row.event_id as string,
-        creatorId: row.creator_id as string,
-        sessionId: row.session_id as string | null,
-        sessionCode: session?.code ?? null,
-        status: row.status as 'waiting' | 'active' | 'closed',
-        createdAt: row.created_at as string,
-        expiresAt: row.expires_at as string,
-        creatorName: creator?.name ?? 'Unknown',
-        creatorSlug: creator?.slug ?? '',
-        creatorAvatarColor: creator?.avatar_color ?? '#3B82F6',
-        creatorAvatarUrl: creator?.avatar_url ?? null,
-      };
-    });
+    return (data ?? []).map((row: Record<string, unknown>) =>
+      mapPracticeRoomRow(row, codeByRoomId.get(row.id as string) ?? null),
+    );
   },
 
   async openPracticeRoom(eventId: string, creatorId: string, sessionId: string, sessionCode: string): Promise<EventPracticeRoom> {
@@ -1068,23 +1073,7 @@ export const realEventsService: EventsService = {
       throwDbError('openPracticeRoom', error, `Failed to open practice room: ${error?.message}`);
     }
 
-    const creator = (data as Record<string, unknown>).creator as { name: string | null; slug: string | null; avatar_color: string | null; avatar_url: string | null } | null;
-    const session = { code: sessionCode };
-    const row = data as Record<string, unknown>;
-    return {
-      id: row.id as string,
-      eventId: row.event_id as string,
-      creatorId: row.creator_id as string,
-      sessionId: row.session_id as string | null,
-      sessionCode: session?.code ?? null,
-      status: row.status as 'waiting' | 'active' | 'closed',
-      createdAt: row.created_at as string,
-      expiresAt: row.expires_at as string,
-      creatorName: creator?.name ?? 'Unknown',
-      creatorSlug: creator?.slug ?? '',
-      creatorAvatarColor: creator?.avatar_color ?? '#3B82F6',
-      creatorAvatarUrl: creator?.avatar_url ?? null,
-    };
+    return mapPracticeRoomRow(data as Record<string, unknown>, sessionCode);
   },
 
   async closePracticeRoom(roomId: string): Promise<void> {

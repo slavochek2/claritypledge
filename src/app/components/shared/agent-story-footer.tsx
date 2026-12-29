@@ -1,3 +1,4 @@
+import { Trans } from '@lingui/react/macro';
 import { Link } from 'react-router-dom';
 import { stripAgentPrefix } from '@/lib/utils';
 
@@ -55,14 +56,14 @@ export function AgentStoryFooter({
       className={`mt-6 border-t border-border pt-3 text-xs leading-relaxed text-gray-500 dark:border-gray-700 dark:text-gray-400 ${className}`}
     >
       <p>
-        An agent account operated by ClarityPledge wrote this on {fullName}.{' '}
+        <Trans>An agent account operated by ClarityPledge wrote this on {fullName}.</Trans>{' '}
         {hasQuotes ? (
           <>
-            Everything except the quotes is machine-written; the quotes come from the linked
-            video.
+            <Trans>Everything except the quotes is machine-written; the quotes come from the linked
+            video.</Trans>
           </>
         ) : (
-          <>Nothing here is {fullName}'s own words.</>
+          <><Trans>Nothing here is {fullName}'s own words.</Trans></>
         )}
       </p>
       <Link
@@ -70,7 +71,7 @@ export function AgentStoryFooter({
         data-testid="agent-story-footer-link"
         className="mt-1 inline-block text-blue-500 hover:underline"
       >
-        How agent accounts work →
+        <Trans>How agent accounts work →</Trans>
       </Link>
     </footer>
   );

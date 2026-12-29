@@ -3,6 +3,8 @@
  * spot and the send slot read "Updating…" while it goes (`busy`), and a refusal or a failure is said once, as a toast (the old tray
  * rows that said it are gone with W0).
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { sendCanvasWorkspaceMessage, uploadCanvasMaterial, type CanvasDraft, type CanvasDraftErrorCode, type CanvasRefusalCode } from '@/app/data/canvas-draft-service';
@@ -23,12 +25,12 @@ export interface CanvasUploads {
  * run's id. `onSettled` re-reads the draft; it resolves once that read is in.
  */
 /** [FOUNDER DECISION: wording] */
-export const UPLOAD_WAIT_TEXT = 'The file did not go through. Wait a minute, then try again.';
+export let UPLOAD_WAIT_TEXT = follow(() => t`The file did not go through. Wait a minute, then try again.`, (words) => { UPLOAD_WAIT_TEXT = words; });
 
 /** What a file that was announced but not read says: the wait sentence for a post that never landed, the refusal's own sentence otherwise. */
 export function uploadRefusalText(code: CanvasDraftErrorCode): string {
   if (code === 'FAILED') return UPLOAD_WAIT_TEXT;
-  return UPLOAD_ERROR_TEXT[code] ?? DRAFT_ERROR_TEXT[code] ?? 'That did not go through. Try again.';
+  return UPLOAD_ERROR_TEXT[code] ?? DRAFT_ERROR_TEXT[code] ?? t`That did not go through. Try again.`;
 }
 
 /** Posts the file; a failed post (the network) is tried once more after a short random pause, because the announced run is already waiting for it. */
@@ -72,7 +74,7 @@ export function useCanvasUploads(draft: Pick<CanvasDraft, 'id' | 'canvasId' | 'r
         unresolved.settle(key);
         if (!sent.ok) {
           // the screen is behind (stale_view) or a run is going: say so, and re-read so the next file carries the draft's current revision
-          toast.error(DRAFT_ERROR_TEXT[refusedCode(sent.refused)] ?? 'That did not go through. Try again.');
+          toast.error(DRAFT_ERROR_TEXT[refusedCode(sent.refused)] ?? t`That did not go through. Try again.`);
           void onSettled().catch(() => undefined);
           return;
         }
@@ -83,7 +85,7 @@ export function useCanvasUploads(draft: Pick<CanvasDraft, 'id' | 'canvasId' | 'r
         }
         await onSettled().catch(() => undefined);
       } catch {
-        toast.error('That did not go through. Try again.');
+        toast.error(t`That did not go through. Try again.`);
         void onSettled().catch(() => undefined);
       } finally {
         inFlight.current = false;

@@ -1,14 +1,15 @@
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import type { ReactNode } from "react";
 import { BrainIcon, EyeOffIcon, UsersIcon } from "lucide-react";
 import { motion } from "framer-motion";
 import { SectionHeader } from "@/app/components/landing/section-header";
 import { Reveal } from "./reveal";
+import { HOSPITAL_HIERARCHY_TEXT } from "./landing-reason-copy";
 import { MUTED, SECTION, STAGGER_CONTAINER, STAGGER_ITEM, VIEWPORT_ONCE } from "./landing-motion";
 
 export type ReasonSource = "ha" | "newton" | "camerer";
-export const HOSPITAL_HIERARCHY_TEXT =
-  "Asking how much someone really understood feels awkward, especially across seniority. Read-back covers clinical orders, not everyday talk.";
-export const NEUTRAL_HIERARCHY_TEXT = "Asking how much someone really understood feels awkward, especially across seniority.";
 
 /**
  * "Why almost nobody verifies understanding": the three reasons. Citations are rendered by the
@@ -18,7 +19,7 @@ export const NEUTRAL_HIERARCHY_TEXT = "Asking how much someone really understood
 export function WhyNobodyVerifiesSection({
   cite,
   hierarchyText = HOSPITAL_HIERARCHY_TEXT,
-  hierarchyTitle = "Hierarchy",
+  hierarchyTitle = t`Hierarchy`,
   muted = false,
 }: {
   cite: (source: ReasonSource) => ReactNode;
@@ -27,16 +28,17 @@ export function WhyNobodyVerifiesSection({
   hierarchyTitle?: string;
   muted?: boolean;
 }) {
+  useLanguage();
   const reasons = [
     { icon: UsersIcon, title: hierarchyTitle, text: hierarchyText, source: "ha" as const },
-    { icon: EyeOffIcon, title: "Illusion of transparency", text: "We think our meaning is obvious. People tapping a song expect half of listeners to name it; 2.5% do.", source: "newton" as const },
-    { icon: BrainIcon, title: "Curse of knowledge", text: "Once you know something, it is hard to feel what the other person is missing.", source: "camerer" as const },
+    { icon: EyeOffIcon, title: t`Illusion of transparency`, text: t`We think our meaning is obvious. People tapping a song expect half of listeners to name it; 2.5% do.`, source: "newton" as const },
+    { icon: BrainIcon, title: t`Curse of knowledge`, text: t`Once you know something, it is hard to feel what the other person is missing.`, source: "camerer" as const },
   ];
   return (
     <section className={`${SECTION} ${muted ? MUTED : ""}`}>
       <div className="container mx-auto max-w-4xl">
         <Reveal>
-          <SectionHeader title={<span className="inline-block text-balance">Why almost nobody <span className="text-blue-500">verifies</span> understanding</span>} />
+          <SectionHeader title={<span className="inline-block text-balance"><Trans>Why almost nobody <span className="text-blue-500">verifies</span> understanding</Trans></span>} />
         </Reveal>
         <motion.ul className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 text-left" variants={STAGGER_CONTAINER} initial="hidden" whileInView="show" viewport={VIEWPORT_ONCE}>
           {reasons.map((r) => (

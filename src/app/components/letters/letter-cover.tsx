@@ -3,6 +3,10 @@
  * @description P581 Task 7 + P683: Letter cover with GDPR-compliant TOS consent for unauthenticated recipients.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { plural, t } from '@lingui/core/macro';
+import { countSteps } from '@/app/components/shared/count-labels';
 import { Mail, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Link } from 'react-router-dom';
@@ -52,6 +56,7 @@ export function LetterCover({
   errorMessage = null,
   microcopy,
 }: LetterCoverProps) {
+  useLanguage();
   // P715: TOS consent fires for any email delivery (token present) to an unauthenticated
   // recipient, regardless of letter privacy type. Previously gated on mode === 'one-to-one'
   // which skipped TOS for public letters delivered by email.
@@ -71,13 +76,13 @@ export function LetterCover({
 
       <div className={`space-y-2 transition-opacity duration-300 ${isAuthenticating ? 'opacity-50 pointer-events-none' : ''}`}>
         <p className="text-xs uppercase tracking-widest text-[#1A1A1A]/40 font-medium">
-          A Clarity Letter
+          <Trans>A Clarity Letter</Trans>
         </p>
         <h1
           className="text-2xl md:text-3xl font-serif text-[#1A1A1A]"
           style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
         >
-          For {receiverName}
+          <Trans>For {receiverName}</Trans>
         </h1>
         {/* P725: identity row replaces plain-text "From {senderName}" line — links to /p/:slug when available. */}
         <LetterParticipantRow
@@ -86,7 +91,7 @@ export function LetterCover({
           avatarUrl={senderAvatarUrl}
           avatarColor={senderAvatarColor}
           hasPledged={senderHasPledged}
-          roleLabel="From"
+          roleLabel={t`From`}
           className="justify-center"
         />
       </div>
@@ -101,8 +106,8 @@ export function LetterCover({
 
       <span id={HINT_ID} className="sr-only">
         {needsConsent
-          ? 'By clicking you accept the Terms of Service and Privacy Policy and create an account'
-          : 'Click to begin reading'}
+          ? t`By clicking you accept the Terms of Service and Privacy Policy and create an account`
+          : t`Click to begin reading`}
       </span>
 
       <Button
@@ -113,17 +118,17 @@ export function LetterCover({
           isDisabled ? 'opacity-60 cursor-not-allowed' : ''
         }`}
         aria-busy={isAuthenticating}
-        aria-label={isAuthenticating ? 'Opening the letter, please wait' : undefined}
+        aria-label={isAuthenticating ? t`Opening the letter, please wait` : undefined}
       >
         {isAuthenticating ? (
           <>
             <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
-            Opening...
+            <Trans>Opening...</Trans>
           </>
         ) : (
           <>
             <Mail className="w-5 h-5" aria-hidden="true" />
-            Open the Letter
+            <Trans>Open the Letter</Trans>
           </>
         )}
       </Button>
@@ -131,18 +136,18 @@ export function LetterCover({
       {/* P852 Phase-3: meta line moves BELOW the button — technical footnote
           ("here's what you're getting into") after the CTA decision is visible. */}
       <p className="text-sm text-[#1A1A1A]/50">
-        {storyCount} {storyCount === 1 ? 'chapter' : 'chapters'} &middot; {storyCount + pointCount} {storyCount + pointCount === 1 ? 'step' : 'steps'} &middot; ~{estimatedMinutes} {estimatedMinutes === 1 ? 'minute' : 'minutes'}
+        {plural(storyCount, { one: '# chapter', other: '# chapters' })} &middot; {countSteps(storyCount + pointCount)} &middot; {plural(estimatedMinutes, { one: '~# minute', other: '~# minutes' })}
       </p>
 
       {authDelayed && (
         <p className="text-xs text-[#1A1A1A]/40 animate-pulse">
-          Setting up your access...
+          <Trans>Setting up your access...</Trans>
         </p>
       )}
 
       {needsConsent && (
         <p className="text-xs text-[#1A1A1A]/50 leading-relaxed max-w-md">
-          By opening, you agree to the{' '}
+          <Trans>By opening, you agree to the{' '}
           <Link
             to="/terms-of-service"
             className="underline hover:text-blue-600"
@@ -158,7 +163,7 @@ export function LetterCover({
           >
             Privacy Policy
           </Link>
-          . We&rsquo;ll create an account so you can save your responses.
+          . We&rsquo;ll create an account so you can save your responses.</Trans>
         </p>
       )}
 

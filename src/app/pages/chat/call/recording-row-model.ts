@@ -3,6 +3,7 @@
  * @description P1799 (founder 2026-12-14): the words of the Recording row under a call line: its date and length, the size
  * of a video, whose a separate video is, and the name a file is saved under.
  */
+import { t } from '@lingui/core/macro';
 import type { CallRecordingListing, RecordingOutput } from '@/app/data/call-recordings';
 import { RECORDING_COPY } from '@/app/components/calls/recording-copy';
 import { viewerShortDate, viewerTime, type ViewerFormat } from '@/lib/viewer-time';
@@ -13,13 +14,13 @@ export function lengthText(ms: number): string {
   if (sec < 60) return `${sec} sec`;
   const min = Math.round(sec / 60);
   if (min < 60) return `${min} min`;
-  return min % 60 === 0 ? `${min / 60} h` : `${Math.floor(min / 60)} h ${min % 60} min`;
+  return min % 60 === 0 ? `${min / 60} h` : t`${Math.floor(min / 60)} h ${min % 60} min`;
 }
 
 /** "84 MB", "1.8 GB"; under a megabyte "1 MB". */
 export function sizeText(bytes: number): string {
   const mb = bytes / 1_000_000;
-  return mb < 999.5 ? `${Math.max(1, Math.round(mb))} MB` : `${(mb / 1000).toFixed(1)} GB`;
+  return mb < 999.5 ? t`${Math.max(1, Math.round(mb))} MB` : t`${(mb / 1000).toFixed(1)} GB`;
 }
 
 /** "14 Dec, 12:38 · 2 min"; no length while it still records. */
@@ -63,5 +64,5 @@ export function videosOf(r: CallRecordingListing, nameOf: (id: string) => string
 export function fileNameFor(chatName: string | undefined, startedAt: string, who?: string): string {
   const d = new Date(startedAt);
   const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-  return [chatName?.trim() || 'Call recording', day, who].filter(Boolean).join(' ');
+  return [chatName?.trim() || t`Call recording`, day, who].filter(Boolean).join(' ');
 }

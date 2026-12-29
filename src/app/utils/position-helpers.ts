@@ -6,6 +6,7 @@
  * Extracted from prototypes/shared/types.ts during P507.
  */
 
+import { t } from '@lingui/core/macro';
 import { POSITION_LABELS, type PositionType, type PositionButtonGroup } from '@/app/types';
 import type { SevenPointCounts } from '@/app/components/shared/presentational/position-buttons';
 import { ADD_STORY_COPY } from '@/app/components/shared/presentational/card-footer';
@@ -36,9 +37,9 @@ export function getPositionGroup(position: PositionType): PositionButtonGroup {
 /** Map position button group to story CTA copy (P456, unified in P487; P1366: "+ Add a story" on every surface) */
 export function getPositionCTACopy(group: PositionButtonGroup): PositionCTACopy {
   const symbols: Record<PositionButtonGroup, { symbol: string; label: string }> = {
-    agree: { symbol: '\u2713', label: 'Agree' },
-    disagree: { symbol: '\u2717', label: 'Disagree' },
-    unsure: { symbol: '~', label: 'Unsure' },
+    agree: { symbol: '\u2713', label: t`Agree` },
+    disagree: { symbol: '\u2717', label: t`Disagree` },
+    unsure: { symbol: '~', label: t`Unsure` },
   };
   return {
     ...symbols[group],
@@ -89,14 +90,14 @@ export function adjustPositionCounts(
 
 /** "Explain why you agree" / "Explain why you're unsure" / etc. */
 export function explainWhyLabel(position: PositionType): string {
-  if (position === 'unsure') return "Explain why you're unsure";
-  return `Explain why you ${POSITION_LABELS[position].toLowerCase()}`;
+  if (position === 'unsure') return t`Explain why you're unsure`;
+  return t`Explain why you ${POSITION_LABELS[position].toLowerCase()}`;
 }
 
 /** "Why do you agree?" / "Why are you unsure?" / etc. */
 export function explainPlaceholder(position: PositionType): string {
-  if (position === 'unsure') return 'Why are you unsure?';
-  return `Why do you ${POSITION_LABELS[position].toLowerCase()}?`;
+  if (position === 'unsure') return t`Why are you unsure?`;
+  return t`Why do you ${POSITION_LABELS[position].toLowerCase()}?`;
 }
 
 /**

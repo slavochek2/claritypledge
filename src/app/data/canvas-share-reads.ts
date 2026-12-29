@@ -8,6 +8,7 @@
  * Tests mock canvas-service, not this module.
  */
 
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { throwDbError } from './db-error-logger';
 import type { ProfileSearchResult } from './agreements-service.interface';
@@ -36,7 +37,7 @@ export async function getSharePeople(): Promise<ProfileSearchResult[]> {
   if (!Array.isArray(data)) return [];
   return (data as Json[]).map(row => ({
     profileId: row.profile_id,
-    name: row.name ?? 'Unknown',
+    name: row.name ?? t`Unknown`,
     slug: row.slug ?? null,
     avatarUrl: row.avatar_url ?? null,
     avatarColor: row.avatar_color ?? '#3B82F6',

@@ -4,6 +4,7 @@
  * /pricing (the period kept). Plain wording only; the caller supplies the message.
  * P1840, P1899: in the Android store app the approved line stands in for the button (P1738 D7: no payment offer inside the app).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { isStoreApp } from '@/lib/store-app';
@@ -33,6 +34,7 @@ export function UpgradePrompt({
   /** Runs as the link is followed, so a floating notice does not stay over /pricing. */
   onUpgrade?: () => void;
 }) {
+  useLanguage();
   return (
     <div
       role="status"

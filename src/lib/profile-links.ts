@@ -25,6 +25,8 @@
  */
 
 /** One entry of `profiles.links`. `label` is optional — the host is the fallback. */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 export interface ProfileLink {
   url: string;
   label?: string;
@@ -127,17 +129,17 @@ const HOST_KINDS: ReadonlyArray<readonly [string, ProfileLinkKind]> = [
 ];
 
 /** The default visible name per platform, used when the operator supplied no label. */
-const KIND_LABELS: Record<ProfileLinkKind, string | null> = {
-  wikipedia: 'Wikipedia',
+const KIND_LABELS: Record<ProfileLinkKind, string | null> = copyOf(() => ({
+  wikipedia: t`Wikipedia`,
   x: 'X',
   youtube: 'YouTube',
-  instagram: 'Instagram',
+  instagram: t`Instagram`,
   linkedin: 'LinkedIn',
-  facebook: 'Facebook',
+  facebook: t`Facebook`,
   github: 'GitHub',
   // A personal site has no platform name to fall back on — the host is the honest label.
   website: null,
-};
+}));
 
 /**
  * Which platform a link points at. `website` for anything unrecognised, which is the

@@ -7,6 +7,8 @@
  * Other chats' composers get NewPointMenu instead (the conversation pane passes this one only for the mirror, and not in a private ask, where the paperclip is hidden too).
  * Letters join this menu in their own spec.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Copy, LayoutGrid, Plus } from 'lucide-react';
@@ -31,12 +33,13 @@ import { useStartCanvas } from './use-start-canvas';
 
 /** The pick: a dialog over the published versions. Its title is the menu item's label. */
 function CloneVersionDialog({ onPick, onClose }: { onPick: (v: CanvasVersionOption) => void; onClose: () => void }) {
+  useLanguage();
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className={cn(SHEET, 'sm:max-w-md')}>
         <DialogHeader className={SHEET_HEAD}>
           <DialogTitle className="text-base">{CLONE_VERSION_LABEL}</DialogTitle>
-          <DialogDescription className="sr-only">Pick one of your published canvas versions. Nothing changes for readers until you publish.</DialogDescription>
+          <DialogDescription className="sr-only"><Trans>Pick one of your published canvas versions. Nothing changes for readers until you publish.</Trans></DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <CanvasVersionPicker onPick={onPick} />
@@ -47,6 +50,7 @@ function CloneVersionDialog({ onPick, onClose }: { onPick: (v: CanvasVersionOpti
 }
 
 export function CanvasPlusMenu({ conversationId }: { conversationId: string }) {
+  useLanguage();
   const clarifyChat = useClarifyChat();
   const clarify = useClarifyDraftAvailability(true) === true;
   const chat = useChat();

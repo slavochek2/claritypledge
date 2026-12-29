@@ -7,6 +7,7 @@
  * and reloads the list. A canvas without an open draft gets neither. A canvas never published gets no "Open draft": its row and
  * its Open already go to the draft (artifacts-view-model ownCanvasRow).
  */
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -50,25 +51,25 @@ export function useCanvasDraftMenu(
         if (r.refused === 'stale_view') onChanged(); // the list re-reads, so the next attempt carries the draft's new revision
         // busy: a run is going (the reply is already worded); anything else, including stale_view, reads as a failed discard
         toast.error(r.refused === 'busy' || r.refused === 'busy_elsewhere'
-          ? 'That draft is being written right now. Try again in a minute.'
-          : "Couldn't discard the draft.");
+          ? t`That draft is being written right now. Try again in a minute.`
+          : t`Couldn't discard the draft.`);
         return;
       }
-      toast.success('Draft discarded');
+      toast.success(t`Draft discarded`);
       setConfirming(false);
       onChanged();
     } catch (e) {
       toast.error(e instanceof CanvasDraftRefusal && e.code === 'RUN_ACTIVE'
-        ? 'That draft is being written right now. Try again in a minute.'
-        : "Couldn't discard the draft.");
+        ? t`That draft is being written right now. Try again in a minute.`
+        : t`Couldn't discard the draft.`);
     } finally {
       setDiscarding(false);
     }
   };
 
   return {
-    open: userSlug && !draft.only ? [{ id: 'open-draft', label: 'Open draft', run: () => navigate(draftCanvasHref(userSlug, canvasName, draft)) }] : [],
-    discard: [{ id: 'discard-draft', label: 'Discard draft', danger: true, run: () => setConfirming(true) }],
+    open: userSlug && !draft.only ? [{ id: 'open-draft', label: t`Open draft`, run: () => navigate(draftCanvasHref(userSlug, canvasName, draft)) }] : [],
+    discard: [{ id: 'discard-draft', label: t`Discard draft`, danger: true, run: () => setConfirming(true) }],
     dialog: {
       open: confirming,
       title: row.title,

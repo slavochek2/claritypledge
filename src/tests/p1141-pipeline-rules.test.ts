@@ -77,7 +77,7 @@ describe('p1141 DW-11 — the voice rules live in exactly one skill', () => {
     expect(LABEL.startsWith('Supporting quotes from')).toBe(true);
     const component = read('src/app/components/shared/story-video-quotes.tsx');
     expect(component).not.toContain('Supporting quotes from {subjectName}');
-    expect(component).toContain("supporting {count === 1 ? 'quote' : 'quotes'}");
+    expect(component).toContain("{plural(count, { one: '# supporting quote', other: '# supporting quotes' })}");
   });
 });
 
@@ -154,7 +154,7 @@ describe('p1141 — every UI Contract and RD-1 string appears verbatim where it 
     // checked twice and the second slot doing nothing. A deletion that leaves a copy of
     // its neighbour behind looks like coverage and is not.
     // P1296 item 8 / P1348 — the heading is a plain label: the count, not the name.
-    ['src/app/components/shared/story-video-quotes.tsx', "{count} supporting {count === 1 ? 'quote' : 'quotes'}"],
+    ['src/app/components/shared/story-video-quotes.tsx', "{plural(count, { one: '# supporting quote', other: '# supporting quotes' })}"],
     ['src/app/components/shared/agent-story-footer.tsx', 'An agent account operated by ClarityPledge wrote this on {fullName}.'],
     ['src/app/components/shared/agent-story-footer.tsx', 'How agent accounts work →'],
   ];

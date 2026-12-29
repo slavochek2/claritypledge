@@ -3,6 +3,10 @@
  * @description P1555: ClarityPledge Support at /support, a focus page. Signed-in members who can see Support only; the
  * database decides who that is, and everyone else gets the ordinary not-found page.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp } from 'lucide-react';
 import { useAuth } from '@/auth';
@@ -23,8 +27,8 @@ import { analytics } from '@/lib/mixpanel';
 import { cn } from '@/lib/utils';
 
 /** Founder-approved, word for word (P1555, founder decisions). */
-const OPENING_LINE =
-  "I'm ClarityPledge's AI support. Ask me anything about how to use ClarityPledge or where to start. The ClarityPledge team can read this chat, so we can help and improve.";
+let OPENING_LINE =
+  follow(() => t`I'm ClarityPledge's AI support. Ask me anything about how to use ClarityPledge or where to start. The ClarityPledge team can read this chat, so we can help and improve.`, (words) => { OPENING_LINE = words; });
 
 /** Nothing of the chat is drawn before the session recording is off, as on the chat pages. */
 function useRecordingStopped(): boolean {
@@ -38,16 +42,17 @@ function useRecordingStopped(): boolean {
 
 /** The chat's message box with the field and Send only: nothing from another chat, and no voice, can enter this one (P1555, P1888). */
 function SupportComposer({ draft, onDraft, waiting, onSend }: { draft: string; onDraft: (v: string) => void; waiting: boolean; onSend: () => void }) {
+  useLanguage();
   const field = useRef<HTMLTextAreaElement>(null);
   useFieldFit(field, draft);
   return (
     <form className={cn(COMPOSER_FRAME, COMPOSER_BORDER)} onSubmit={(e) => { e.preventDefault(); onSend(); }}>
       <div className="flex items-end gap-0.5">
         <div className="relative min-w-0 flex-1">
-          {draft === '' && <span aria-hidden="true" className={COMPOSER_HINT}>Ask a question</span>}
+          {draft === '' && <span aria-hidden="true" className={COMPOSER_HINT}><Trans>Ask a question</Trans></span>}
           <textarea
             ref={field}
-            aria-label="Ask ClarityPledge Support"
+            aria-label={t`Ask ClarityPledge Support`}
             rows={1}
             value={draft}
             maxLength={MAX_QUESTION_CHARS}
@@ -62,7 +67,7 @@ function SupportComposer({ draft, onDraft, waiting, onSend }: { draft: string; o
           />
         </div>
         {draft.trim() && !waiting && (
-          <button type="submit" aria-label="Send" title="Send" className={cn(ROUND, SEND_LOOK, FOCUS_RING)}><ArrowUp className="h-[18px] w-[18px]" aria-hidden="true" /></button>
+          <button type="submit" aria-label={t`Send`} title={t`Send`} className={cn(ROUND, SEND_LOOK, FOCUS_RING)}><ArrowUp className="h-[18px] w-[18px]" aria-hidden="true" /></button>
         )}
       </div>
     </form>
@@ -70,6 +75,7 @@ function SupportComposer({ draft, onDraft, waiting, onSend }: { draft: string; o
 }
 
 function SupportChat({ email, memberId, member, aiEnabled }: { email: string | null; memberId: string; member: PersonLike; aiEnabled: boolean }) {
+  useLanguage();
   const { messages, loadFailed, notice, waiting, ask, reload } = useSupportChat(true);
   const [draft, setDraft] = useState('');
   const [teamOpen, setTeamOpen] = useState(false);
@@ -108,11 +114,11 @@ function SupportChat({ email, memberId, member, aiEnabled }: { email: string | n
     <>
       <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2">
         <div className="flex min-w-0 items-center gap-1 [&_button]:mb-0"><FocusHeader fallback="/chats" /></div>
-        <h1 className="min-w-0 flex-1 truncate text-base font-semibold">Help</h1>
-        <Button type="button" variant="outline" className="min-h-10 shrink-0" onClick={askTeam}>Ask the team</Button>
+        <h1 className="min-w-0 flex-1 truncate text-base font-semibold"><Trans>Help</Trans></h1>
+        <Button type="button" variant="outline" className="min-h-10 shrink-0" onClick={askTeam}><Trans>Ask the team</Trans></Button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-2">
-        <ol ref={log} role="log" aria-label="Support chat" className="mx-auto w-full max-w-3xl">
+        <ol ref={log} role="log" aria-label={t`Support chat`} className="mx-auto w-full max-w-3xl">
           <li data-testid="support-opening"><SupportSays body={OPENING_LINE} /></li>
           {messages?.map((m) => (
             <SupportMessageRow key={m.clientId ? `${m.role}-${m.clientId}` : m.id} message={m} author={member} viewerId={memberId} answerTo={email} onAskTeam={askTeam} onRetry={(q) => { if (q.clientId) void ask(q.body, q.clientId); }} />
@@ -120,16 +126,16 @@ function SupportChat({ email, memberId, member, aiEnabled }: { email: string | n
         </ol>
         {loadFailed && (
           <div role="alert" className="mx-auto mt-4 max-w-3xl px-4 text-sm">
-            <p>Your earlier messages could not be loaded.</p>
-            <Button type="button" variant="outline" className="mt-2 min-h-10" onClick={() => void reload()}>Try again</Button>
+            <p><Trans>Your earlier messages could not be loaded.</Trans></p>
+            <Button type="button" variant="outline" className="mt-2 min-h-10" onClick={() => void reload()}><Trans>Try again</Trans></Button>
           </div>
         )}
       </div>
       <div className={COMPOSER_FOOTER}>
         <div className="mx-auto max-w-3xl">
-          {notice === 'terms' && <p role="status" className="mb-2 px-2 text-sm text-muted-foreground">The AI can answer once you have accepted the current terms. The team can help you either way.</p>}
+          {notice === 'terms' && <p role="status" className="mb-2 px-2 text-sm text-muted-foreground"><Trans>The AI can answer once you have accepted the current terms. The team can help you either way.</Trans></p>}
           {aiOff
-            ? <SupportSays body="The AI can't answer right now. You can write to the ClarityPledge team instead." onAskTeam={askTeam} />
+            ? <SupportSays body={t`The AI can't answer right now. You can write to the ClarityPledge team instead.`} onAskTeam={askTeam} />
             : <SupportComposer draft={draft} onDraft={setDraft} waiting={waiting} onSend={send} />}
         </div>
       </div>

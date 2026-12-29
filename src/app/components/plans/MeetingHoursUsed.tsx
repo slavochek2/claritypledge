@@ -4,6 +4,7 @@
  * is also offered Premium (in the store app: the approved line, P1899). Anyone else reads only that the host is out of hours. Both actions are
  * blue-bordered: where this shows, the filled button is OK or Join.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/auth';
 import { Button } from '@/components/ui/button';
@@ -19,11 +20,13 @@ import { useMyPlan } from './use-my-plan';
 export type HoursRefusal = 'own' | 'host';
 
 export function MeetingHoursUsed(props: { who: HoursRefusal; dark?: boolean; onFollow?: () => void }) {
+  useLanguage();
   if (props.who === 'host') return <p role="alert" data-testid="meeting-hours-host">{ROOM_CALL_COPY.ends.host_hours_used}</p>;
   return <OwnHours {...props} />;
 }
 
 function OwnHours({ dark = false, onFollow }: { dark?: boolean; onFollow?: () => void }) {
+  useLanguage();
   const { user } = useAuth();
   const plan = useMyPlan(user?.id);
   const helps = upgradeHelps(plan, 'meeting');

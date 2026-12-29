@@ -34,7 +34,8 @@ vi.mock('@/app/components/feed/feed-skeleton', () => ({ FeedSkeleton: () => <div
 vi.mock('@/app/components/seo', () => ({ SEO: () => null }));
 
 import { StakePage } from '@/app/pages/stake-page';
-import { MeetingPrincipleView, UNDERSTANDING_QUESTION } from '@/app/components/agreements/meeting-principle-view';
+import { MeetingPrincipleView } from '@/app/components/agreements/meeting-principle-view';
+import { UNDERSTANDING_QUESTION } from '@/app/components/agreements/meeting-principle-copy';
 
 const pt = (id: string): PointWithUserPosition =>
   ({ id, statement: `Statement ${id}`, totalPositions: 1, positionCounts: {}, tags: ['cmp7'] }) as unknown as PointWithUserPosition;

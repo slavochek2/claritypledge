@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { cn } from "@/lib/utils";
 
 interface ClarityLogoProps {
@@ -51,7 +52,7 @@ export function ClarityLogo({
 
       {!iconOnly && (
         <span className={cn("font-bold tracking-tight", text)}>
-          ClarityPledge
+          <Trans>ClarityPledge</Trans>
         </span>
       )}
     </span>

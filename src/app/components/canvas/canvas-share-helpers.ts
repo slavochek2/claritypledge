@@ -3,6 +3,7 @@
  * @description Helpers for CanvasShareControl (canvas-share-control.tsx): the sheet/popover switch, the short
  * date, and P1545's outside-open signal and invisible trigger.
  */
+import { uiLocale } from '@/i18n/format';
 import { useEffect, useId, useRef, useState } from 'react';
 
 /** The ids the panel's parts point at (list, state line, title, invite field, people section, general access), one hook so the panel's own body stays short. */
@@ -21,7 +22,7 @@ const SHEET_QUERY = '(max-width: 639px)';
 
 export function shortDate(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(uiLocale('device'), { month: 'short', day: 'numeric' });
 }
 
 /** Below 640px the panel is a bottom sheet; above, a popover under the button. */

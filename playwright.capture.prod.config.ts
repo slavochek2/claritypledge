@@ -35,6 +35,7 @@ export default defineConfig({
   timeout: 360_000, // human-paced full-letter walk runs long by design
   reporter: [['list']],
   use: {
+    locale: 'en-US', // P1945: the app follows the browser's language; tests read it in English on any machine
     baseURL: 'https://claritypledge.com',
     viewport: SIZE,
     video: { mode: 'on', size: SIZE },

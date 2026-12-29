@@ -1,3 +1,5 @@
+import { copyOf } from "@/i18n/copy";
+import { t } from "@lingui/core/macro";
 import {
   PLEDGE_VERSIONS,
   CURRENT_PLEDGE_VERSION,
@@ -68,7 +70,7 @@ const PLEDGE_SOURCE: Record<2 | 3, PledgeVersion> = {
  * MY PROMISE slots so the ladder reads as the same two things getting stronger,
  * and it states "none" honestly rather than dressing up the absence of a commitment.
  */
-export const MEETING_TERMS_OWN_COPY = {
+export const MEETING_TERMS_OWN_COPY = copyOf(() => ({
   1: {
     1: {
       // No MY PROMISE block by design. Level 1 grants a right and commits to
@@ -81,14 +83,14 @@ export const MEETING_TERMS_OWN_COPY = {
           // is ONE-DIRECTIONAL, unlike rungs 2 and 3: it grants the participant a right
           // against the host rather than stating a mutual commitment. Do not rewrite it
           // into a mutual pledge to match the rungs above it.
-          heading: "YOUR RIGHT",
-          text: "When we speak, please feel free to ask how well I assume I cognitively understand the intended meaning behind what you say.",
-          boldPhrases: ["feel free to ask"],
+          heading: t`YOUR RIGHT`,
+          text: t`When we speak, please feel free to ask how well I assume I cognitively understand the intended meaning behind what you say.`,
+          boldPhrases: [t`feel free to ask`],
         },
       ],
     },
   },
-} as const;
+} as const));
 
 export const CURRENT_MEETING_TERMS_VERSION: keyof typeof MEETING_TERMS_OWN_COPY = 1;
 
@@ -102,23 +104,23 @@ export const MEETING_TERMS_LADDER: readonly {
   level: MeetingTermsLevel;
   label: string;
   tradeoff: string;
-}[] = [
+}[] = copyOf(() => ([
   {
     level: 1,
-    label: "You may ask",
-    tradeoff: "Asking is allowed. Answering is not promised.",
+    label: t`You may ask`,
+    tradeoff: t`Asking is allowed. Answering is not promised.`,
   },
   {
     level: 3,
-    label: "Reveal the gap",
-    tradeoff: "We put a number on it and take the lower one.",
+    label: t`Reveal the gap`,
+    tradeoff: t`We put a number on it and take the lower one.`,
   },
   {
     level: 2,
-    label: "Explain back",
-    tradeoff: "You hear what I understood, so you can correct it.",
+    label: t`Explain back`,
+    tradeoff: t`You hear what I understood, so you can correct it.`,
   },
-];
+]));
 
 /**
  * Emphasis for level 2 only.
@@ -129,22 +131,18 @@ export const MEETING_TERMS_LADDER: readonly {
  * match that frozen JSX, while the TEXT itself is still read from the constant and
  * never copied. v3 is closed history, so this cannot drift.
  */
-const LEVEL_2_BOLD: Record<string, readonly string[]> = {
-  "YOUR RIGHT": ["mirror back"],
-  "MY PROMISE": ["explain back", "withholding judgment or criticism", "won't pretend to understand"],
-  "THE EXCEPTION": [],
-};
+const LEVEL_2_BOLD: Record<"yourRight" | "myPromise" | "exception", readonly string[]> = copyOf(() => ({
+  yourRight: [t`mirror back`],
+  myPromise: [t`explain back`, t`withholding judgment or criticism`, t`won't pretend to understand`],
+  exception: [],
+}));
 
 /** Sections for a pledge-sourced level (2 and 3), read straight from PLEDGE_VERSIONS. */
 function pledgeSourcedSections(version: PledgeVersion): OathSection[] {
   const v = PLEDGE_VERSIONS[version];
-  const blocks = [v.yourRight, v.myPromise, ...("exception" in v ? [v.exception] : [])];
-  return blocks.map((b) => ({
-    heading: b.heading,
-    text: b.text,
-    boldPhrases:
-      "boldPhrases" in b ? b.boldPhrases : (LEVEL_2_BOLD[b.heading] ?? []),
-  }));
+  const section = (part: keyof typeof LEVEL_2_BOLD, b: { heading: string; text: string; boldPhrases?: readonly string[] }): OathSection =>
+    ({ heading: b.heading, text: b.text, boldPhrases: b.boldPhrases ?? LEVEL_2_BOLD[part] });
+  return [section("yourRight", v.yourRight), section("myPromise", v.myPromise), ...("exception" in v ? [section("exception", v.exception)] : [])];
 }
 
 export function sectionsForLevel(level: MeetingTermsLevel): OathSection[] {

@@ -3,6 +3,7 @@
  * @description P1763: what is removed or restricted now, with Undo. A report is deleted 12 months after its
  * decision; this list is how its effect is still undone.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -16,6 +17,7 @@ const keyOf = (i: InForce) => `${i.kind}:${i.id}`;
 
 /** `version` changes after each decision, so the list is read again. */
 export function InForceSection({ version }: { version: number }) {
+  useLanguage();
   const [items, setItems] = useState<InForce[] | null>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);

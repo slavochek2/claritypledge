@@ -4,8 +4,10 @@
  * remove, and the sentences of system lines. Every call goes through a server function that decides who may do
  * what; nothing here decides access.
  */
+import { t } from '@lingui/core/macro';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
+import { groupEventLine } from './stored-words';
 import { throwDbError } from './db-error-logger';
 
 /** One person to add, in the order chosen. A handle is carried for a person found by exact @handle. */
@@ -106,17 +108,10 @@ export async function circleEventTexts(bodies: string[]): Promise<Map<string, st
       if (n) names.set(r.id, n);
     }
   }
-  const nameOf = (id: string | undefined) => (id && names.get(id)) || 'Someone';
+  const nameOf = (id: string | undefined) => (id && names.get(id)) || t`Someone`;
   const out = new Map<string, string>();
   for (const [body, j] of parsed) {
-    const actor = nameOf(j.actor);
-    const text =
-      j.e === 'added' ? `${actor} added ${nameOf(j.target)}`
-      : j.e === 'left' ? `${actor} left`
-      : j.e === 'removed' ? `${actor} removed ${nameOf(j.target)}`
-      : j.e === 'renamed' ? `${actor} renamed the group to ${j.title ?? ''}`
-      : j.e === 'unnamed' ? `${actor} removed the group name`
-      : null;
+    const text = groupEventLine(j.e, nameOf(j.actor), nameOf(j.target), j.title ?? '');
     if (text) out.set(body, text);
   }
   return out;

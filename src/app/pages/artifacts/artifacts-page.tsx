@@ -8,6 +8,9 @@
  * secondary and a primary; see artifact-row-actions.tsx) and a sent row opens in place to show who it went to. Old `tab=yours|shared&type=` links are rewritten in place. The data and every rule live in
  * artifacts-view-model.ts and use-artifacts-data.ts; this file is layout and wiring.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Video } from 'lucide-react';
@@ -89,6 +92,7 @@ interface ViewProps {
 }
 
 function ArtifactsView({ userId, tab, list, userSlug, setParams }: ViewProps) {
+  useLanguage();
   const navigate = useNavigate();
   const { invite } = useOpenLiveInvite();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -138,7 +142,7 @@ function ArtifactsView({ userId, tab, list, userSlug, setParams }: ViewProps) {
       const doc = await docsService.createDoc(visibility);
       navigate(`/letters/drafts/${doc.id}`);
     } catch {
-      toast.error("Couldn't create draft.");
+      toast.error(t`Couldn't create draft.`);
       setCreating(false);
     }
   };
@@ -167,7 +171,7 @@ function ArtifactsView({ userId, tab, list, userSlug, setParams }: ViewProps) {
           next.delete(row.key);
           return next;
         });
-        toast.error('Failed to mark as read');
+        toast.error(t`Failed to mark as read`);
       },
     );
   };
@@ -219,7 +223,7 @@ function ArtifactsView({ userId, tab, list, userSlug, setParams }: ViewProps) {
   );
 
   return (
-    <main aria-label="Artifacts" className="min-h-screen">
+    <main aria-label={t`Artifacts`} className="min-h-screen">
       {/* The bottom padding clears the phone tab bar (4rem) plus the home-indicator inset, with air to spare. */}
       <PageFrame size="reading" className="pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8">
         {/* Capped so the unread dot at each row's right edge stays near the content on wide screens. */}
@@ -305,15 +309,16 @@ function Dot({ testId }: { testId: string }) {
 }
 
 function dotLabel(list: ArtifactList): string {
-  return list === 'sent' ? `${LIST_LABEL[list]}, new activity` : `${LIST_LABEL[list]}, unread`;
+  return list === 'sent' ? t`${LIST_LABEL[list]}, new activity` : t`${LIST_LABEL[list]}, unread`;
 }
 
 /** The lists of the current tab, one at a time. */
 function ListFilter({
   tab, value, model, onChange,
 }: { tab: ArtifactTab; value: ArtifactList; model: ArtifactsModel; onChange: (v: ArtifactList) => void }) {
+  useLanguage();
   return (
-    <div role="group" aria-label={`${TAB_LABEL[tab]} lists`} className="flex flex-wrap gap-2 py-3">
+    <div role="group" aria-label={t`${TAB_LABEL[tab]} lists`} className="flex flex-wrap gap-2 py-3">
       {TAB_LISTS[tab].map(l => {
         const on = l === value;
         const dot = listHasDot(l, model[l]);
@@ -348,6 +353,7 @@ interface ListProps {
 }
 
 function ListBody({ list, data, userSlug, onOpen, onRefresh }: ListProps) {
+  useLanguage();
   const refresh = () => { void onRefresh(); };
 
   if (data.status === 'loading' || data.status === 'error') {
@@ -359,10 +365,10 @@ function ListBody({ list, data, userSlug, onOpen, onRefresh }: ListProps) {
           <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
             <p className="text-sm text-muted-foreground">
               {list === 'received' || list === 'shared'
-                ? 'Something went wrong loading what was shared with you.'
-                : 'Something went wrong loading your artifacts.'}
+                ? t`Something went wrong loading what was shared with you.`
+                : t`Something went wrong loading your artifacts.`}
             </p>
-            <Button variant="outline" onClick={refresh} className="min-h-10">Retry</Button>
+            <Button variant="outline" onClick={refresh} className="min-h-10"><Trans>Retry</Trans></Button>
           </div>
         )}
       </div>
@@ -375,15 +381,15 @@ function ListBody({ list, data, userSlug, onOpen, onRefresh }: ListProps) {
     <div>
       {data.partial && (
         <p role="status" className="flex flex-wrap items-center gap-x-3 pb-2 text-sm text-muted-foreground">
-          Some items could not be loaded.
+          <Trans>Some items could not be loaded.</Trans>
           <button type="button" onClick={refresh} className="inline-flex min-h-10 items-center font-medium text-blue-600 hover:underline">
-            Retry
+            <Trans>Retry</Trans>
           </button>
         </p>
       )}
       {data.pending && (
         // [FOUNDER DECISION: "Loading more…" copy is a placeholder.]
-        <p role="status" className="pb-2 text-sm text-muted-foreground">Loading more…</p>
+        <p role="status" className="pb-2 text-sm text-muted-foreground"><Trans>Loading more…</Trans></p>
       )}
       {rows.length === 0 ? (
         data.pending ? null : <EmptyLine list={list} />
@@ -404,18 +410,18 @@ function EmptyLine({ list }: { list: ArtifactList }) {
   switch (list) {
     case 'received':
     case 'shared':
-      return <p className={box}>Nothing has been shared with you yet.</p>;
+      return <p className={box}><Trans>Nothing has been shared with you yet.</Trans></p>;
     case 'sent':
-      return <p className={box}>No letters sent yet.</p>;
+      return <p className={box}><Trans>No letters sent yet.</Trans></p>;
     case 'mine':
-      return <p className={box}>No canvases here yet.</p>;
+      return <p className={box}><Trans>No canvases here yet.</Trans></p>;
     case 'canvas-drafts':
-      return <p className={box}>No canvas drafts.</p>;
+      return <p className={box}><Trans>No canvas drafts.</Trans></p>;
     case 'drafts':
       return (
         <p className={box}>
-          Nothing here yet. Use <span className="sm:hidden">New</span>
-          <span className="hidden sm:inline">New letter</span> to start a letter.
+          <Trans>Nothing here yet. Use <span className="sm:hidden">New</span>
+          <span className="hidden sm:inline">New letter</span> to start a letter.</Trans>
         </p>
       );
   }
@@ -423,20 +429,21 @@ function EmptyLine({ list }: { list: ArtifactList }) {
 
 /** P703: the open live invite, above both tabs; it disappears when the session closes. */
 function LiveInviteRow({ invite }: { invite: OpenLiveInvite }) {
+  useLanguage();
   const navigate = useNavigate();
   return (
     <div data-testid="live-invite-row" className="mb-2 flex items-center gap-3 rounded-lg border bg-blue-500/5 p-3">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white" aria-hidden="true">
         <Video className="h-[18px] w-[18px]" />
       </span>
-      <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-blue-600" role="img" aria-label="Unread" />
+      <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-blue-600" role="img" aria-label={t`Unread`} />
       <p className="min-w-0 flex-1 text-sm font-semibold text-foreground line-clamp-2">
-        <span className="font-medium">{invite.authorName || 'Someone'}</span>
-        {' invited you to verify '}
-        <span className="italic">{invite.storyTitle || 'a story'}</span>
+        <span className="font-medium">{invite.authorName || t`Someone`}</span>
+        {t` invited you to verify `}
+        <span className="italic">{invite.storyTitle || t`a story`}</span>
       </p>
       <Button size="sm" className="min-h-10 shrink-0" onClick={() => navigate(`/live/${invite.code}`)}>
-        Join
+        <Trans>Join</Trans>
       </Button>
     </div>
   );

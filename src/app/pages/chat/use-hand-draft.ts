@@ -12,6 +12,8 @@
  * revision read fresh. `open_elsewhere` (the canvas already has an open draft): when that draft was started from this same version it is resumed (a lost
  * answer on the first open); otherwise nothing is made, the writer shows a sentence and keeps the text.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useEffect, useMemo, useRef } from 'react';
 import { OPEN_ELSEWHERE_TEXT, type EnsureDraft, type HandDraftResult } from '@/app/components/canvas/canvas-hand-draft';
 import { CanvasDraftRefusal, getCanvasDraftRevision, listMyCanvasVersions, openCanvasDraftReplacing } from '@/app/data/canvas-draft-service';
@@ -24,7 +26,7 @@ interface Made { clone: string; version: string; draftId: string; versionName: s
 export interface HandReplace { id: string; revision: number }
 
 // A refusal of Start over because the draft changed: the sentence the editors already use.
-const STALE_TEXT = 'This draft changed while you were editing. Save again to apply your text.';
+let STALE_TEXT = follow(() => t`This draft changed while you were editing. Save again to apply your text.`, (words) => { STALE_TEXT = words; });
 
 export function useHandDraft(pending: { version: string; replace?: HandReplace | null } | null, projectTag: string | null | undefined, onOpened: (versionName: string) => void): EnsureDraft | null {
   const inflight = useRef<{ clone: string; promise: Promise<HandDraftResult> } | null>(null);
@@ -42,6 +44,7 @@ export function useHandDraft(pending: { version: string; replace?: HandReplace |
   // The clone the page is on NOW: a result for another one is stale.
   const current = useRef(clone);
   current.current = clone;
+  // i18n-ignore: the words are read when the returned function runs, never while the memo does
   return useMemo<EnsureDraft | null>(() => {
     if (!version || !projectTag || !clone) return null;
     // Once per draft: two writes that finish together navigate once. Without a version name there is nowhere to go, so the draft stays known and the next write reuses it.

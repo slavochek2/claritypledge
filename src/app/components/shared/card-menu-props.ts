@@ -3,11 +3,12 @@
  * @description P1763: the parts of a card's `⋯` menu that depend on whose card it is: the share text, and who may
  * report it. Kept here so the big card files pass one line.
  */
+import { t } from '@lingui/core/macro';
 type Id = string | null | undefined;
 
 export function storyMenuProps(story: { content: string; authorId: string }, authorName: string, viewerId: Id) {
   return {
-    title: `${authorName}'s story`,
+    title: t`${authorName}'s story`,
     description: story.content.slice(0, 100),
     report: { authorId: story.authorId, viewerId },
   };

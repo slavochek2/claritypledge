@@ -4,6 +4,8 @@
  * Split out of feed-page.tsx (P1586).
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 
 interface FeedTagRowProps {
@@ -18,6 +20,7 @@ interface FeedTagRowProps {
 }
 
 export function FeedTagRow({ loading, tagCloud, limit, activeTags, showAllTags, onToggleShowAll, onTagClick }: FeedTagRowProps) {
+  useLanguage();
   return (
     <>
       {/* P1406: while loading, hold the tag row's height so the tabs don't jump down. */}
@@ -49,7 +52,7 @@ export function FeedTagRow({ loading, tagCloud, limit, activeTags, showAllTags, 
               onClick={onToggleShowAll}
               className="inline-flex items-center rounded-full px-2.5 py-0.5 text-sm text-blue-600 hover:underline"
             >
-              {showAllTags ? 'Fewer tags' : `More tags (${tagCloud.length - limit})`}
+              {showAllTags ? t`Fewer tags` : t`More tags (${tagCloud.length - limit})`}
             </button>
           )}
         </div>

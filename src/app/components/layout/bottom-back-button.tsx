@@ -12,11 +12,13 @@
  * P1364 — like FocusHeader, it takes `fallback` and calls `useGoBack(fallback)` itself, so a
  * page that renders both gets one behaviour. `onBack` remains for allowlisted in-flow cases.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { ArrowLeft } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useGoBack } from '@/app/hooks/use-go-back';
+import { DEFAULT_BOTTOM_BACK_LABEL } from './bottom-back-copy';
 
-export const DEFAULT_BOTTOM_BACK_LABEL = 'Go back from the end of the page';
 
 type BottomBackButtonProps = {
   testId?: string;
@@ -35,6 +37,7 @@ export function BottomBackButton({
   className,
   ariaLabel = DEFAULT_BOTTOM_BACK_LABEL,
 }: BottomBackButtonProps) {
+  useLanguage();
   const goBack = useGoBack(fallback ?? '/');
   return (
     <div className={cn('mt-8 flex justify-center', className)} data-testid={testId}>
@@ -45,7 +48,7 @@ export function BottomBackButton({
         className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-blue-200 bg-card px-5 text-sm font-medium text-blue-600 transition-colors hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-blue-900 dark:text-blue-400 dark:hover:bg-blue-950/40"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        Go back
+        <Trans>Go back</Trans>
       </button>
     </div>
   );

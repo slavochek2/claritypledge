@@ -51,6 +51,12 @@ android {
             resValue "string", "asset_statements", '[{\\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], \\"target\\": {\\"namespace\\": \\"web\\", \\"site\\": \\"https://app-test.claritypledge.com\\"}}]'
         }
     }
+    // P1945: Play otherwise leaves out every language that is not one of the phone's, and the language is chosen in the app.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
     // P1738: the Google Play upload key. Both values come from the environment only when a release is built
     // (android/proof/build-store-bundle.sh reads the password from the locked keychain); nothing is in the repo.
     signingConfigs {

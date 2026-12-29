@@ -5,6 +5,10 @@
  * Slate left border. Opens /point/:id through its `Details →` button only (P1415).
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import { countStories } from '@/app/components/shared/count-labels';
 import { StartStorySlot } from '@/app/pages/chat/StartStoryControls';
 import { pointPress } from '@/app/pages/chat/story-press';
 import { useState, useMemo, useEffect, useRef, useId, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
@@ -14,6 +18,7 @@ import { toast } from 'sonner';
 import { linkifyText } from '@/app/utils/linkify';
 import { stripHashtags } from '@/lib/utils';
 import { TagPills } from '@/app/components/shared/tag-pills';
+import { Translatable } from '@/app/components/shared/Translatable';
 import {
   PositionButtons,
 } from '@/app/components/shared';
@@ -147,9 +152,10 @@ interface FeedPointCardProps {
 
 /** The compact form shares the card's frame (PointCardShell) and drops everything that acts. */
 function CompactPointCard({ point }: { point: PointWithUserPosition }) {
+  useLanguage();
   return (
     <PointCardShell
-      aria-label={`Point: ${point.statement}`}
+      aria-label={t`Point: ${point.statement}`}
       data-testid={`feed-point-card-${point.id}`}
       data-card="point"
       statement={
@@ -208,6 +214,7 @@ function usePositionRef(position: PositionType | null | undefined, onChange: ((p
 }
 
 function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, surface = 'feed', decideOnly = false, hideAnonSignupCta = false, onPositionSaved, onPositionChange, owner, spread, collapseStoriesOnEscape = false, onAddStory, canvas, shareOnly }: FeedPointCardProps) {
+  useLanguage();
   // P1336: in-app paths open in a new tab when the host flow says so (onboarding's embedded stake).
   const openPath = useOpenPath();
   const { session } = useAuth();
@@ -345,8 +352,8 @@ function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, su
   const isOwnView = !!owner && viewerId === owner.id;
   const shownStories = owner ? linkedStories?.filter(linked => linked.authorId === owner.id) : linkedStories;
   const storyLabel = owner
-    ? (isOwnView ? 'Your story' : 'Their story')
-    : `${shownStories?.length ?? 0} ${shownStories?.length === 1 ? 'story' : 'stories'}`;
+    ? (isOwnView ? t`Your story` : t`Their story`)
+    : countStories(shownStories?.length ?? 0);
 
   const menu = <PointCardMenu viewerId={viewerId} shareOnly={shareOnly} point={point} surface={surface} owner={owner} hidden={!!canvas?.reader || (!!shareOnly && point.visibility !== 'public')} />;
 
@@ -366,7 +373,7 @@ function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, su
       // Same queue as a save: a withdrawal must not overtake a save still in flight.
       await saveInOrder(`position:${point.id}`, () => bindings.removePosition());
     } catch {
-      toast.error('Failed to withdraw position.');
+      toast.error(t`Failed to withdraw position.`);
       // A failed or timed-out write may still have landed: the page re-reads, so the card shows the server's truth.
       notifySaved();
       return;
@@ -405,7 +412,7 @@ function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, su
         notifySaved();
       } catch {
         setLocalPosition(savedLocal.current);
-        toast.error('Failed to save position.');
+        toast.error(t`Failed to save position.`);
         // The write may have landed even though the request failed or timed out: the page re-reads,
         // so the card ends on what the server holds, not on the revert.
         notifySaved();
@@ -438,7 +445,7 @@ function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, su
         if (!isNetworkWriteFailure(err, sentAt)) {
           if (!isLatest()) return;
           setLocalPosition(savedLocal.current);
-          toast.error('Failed to save position.');
+          toast.error(t`Failed to save position.`);
           return;
         }
         // P1420: sent, never answered — it may have landed. Ask the server.
@@ -457,7 +464,7 @@ function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, su
           return;
         }
         setLocalPosition(savedLocal.current);
-        toast.error(outcome.kind === 'rejected' ? 'Your position was not saved. Try again.' : UNRESOLVED_WRITE_MESSAGE); // copy approved by founder 2026-10-05
+        toast.error(outcome.kind === 'rejected' ? t`Your position was not saved. Try again.` : UNRESOLVED_WRITE_MESSAGE); // copy approved by founder 2026-10-05
       }
     } finally {
       endPositionWrite(userId, point.id); // bounded bookkeeping (P1420 round 3)
@@ -481,17 +488,19 @@ function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, su
       /* P1212 — see feed-story-card.tsx. Without a name this root is announced as its whole
          subtree, and §5 put an expandable list of QuotedStory cards inside it, so the
          concatenation now includes every linked story's author and prose. */
-      aria-label={`Point: ${point.statement}`}
+      aria-label={t`Point: ${point.statement}`}
       /* P1364: a stable per-card handle for the Back-position e2e (first card fully in view). */
       data-testid={`feed-point-card-${point.id}`}
       data-card="point"
       /* P1391: the preparation scrolls to the first unanswered card by this id. */
       data-point-id={point.id}
-      statement={
+      // A canvas reader may see a private point only through the canvas, which the server cannot read it through.
+      statement={(row) => (
+        <Translatable of={canvas?.reader && point.visibility !== 'public' ? null : { kind: 'point', id: point.id }} text={point.statement}>{(words) => row(
         <>
           {/* P1415: the card's name, referenced by `Details →` (aria-describedby). `hidden`: read only
               through that reference, never in the page flow. */}
-          <span id={cardId} hidden>{`Point: ${point.statement}`}</span>
+          <span id={cardId} hidden>{t`Point: ${point.statement}`}</span>
               <p
                 ref={statementRef}
                 className={`min-w-0 flex-1 text-base font-medium text-foreground break-words ${statementExpanded ? '' : 'line-clamp-[40]'}`}
@@ -501,10 +510,11 @@ function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, su
                 {canvas
                   ? canvas.sharedLabel && <><SharedIcon label={canvas.sharedLabel} />{' '}</>
                   : <><InlineVisibilityIcon visibility={point.visibility} />{' '}</>}
-                {linkifyText(stripHashtags(point.statement, point.tags))}
+                {linkifyText(stripHashtags(words, point.tags))}
               </p>
         </>
-      }
+        )}</Translatable>
+      )}
       corner={owner || decideOnly ? undefined : menu}
       footer={decideOnly ? undefined : (
         <>
@@ -547,7 +557,7 @@ function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, su
             <StartStorySlot copy={addStoryCopy} onClick={onAddStory} press={pointPress(point.id, 'point_card')} />
           )}
           {/* With an owner the count is theirs, so zero shows nothing (the profile's rule). */}
-          {!owner && linkedStories?.length === 0 && !viewerStory && !addStoryCopy && <CardCountText>0 stories</CardCountText>}
+          {!owner && linkedStories?.length === 0 && !viewerStory && !addStoryCopy && <CardCountText><Trans>0 stories</Trans></CardCountText>}
         </CardFooterActions>
 
         {/* The SAME QuotedStory the profile point card and live sessions render, not a local
@@ -564,6 +574,7 @@ function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, su
               <ThreadLineItem key={linked.id} isLast={index === shownStories.length - 1}>
                 <QuotedStory
                   scopeId={point.id}
+                  noTranslate={!!canvas?.reader && linked.visibility !== 'public'}
                   // Production -> prototype shape, the same conversion
                   // point-detail-page.tsx performs. `linkedPointIds` is unused by QuotedStory
                   // (it renders author, text and media only) and the feed has not fetched the
@@ -625,7 +636,7 @@ function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, su
                 onClick={(e) => { e.stopPropagation(); setStatementExpanded(true); }}
                 className="text-sm text-blue-600 font-medium mt-1"
               >
-                show more
+                <Trans>show more</Trans>
               </button>
             )}
             {statementExpanded && (
@@ -633,7 +644,7 @@ function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, su
                 onClick={(e) => { e.stopPropagation(); setStatementExpanded(false); }}
                 className="text-sm text-muted-foreground mt-1"
               >
-                show less
+                <Trans>show less</Trans>
               </button>
             )}
 
@@ -642,7 +653,7 @@ function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, su
             {/* A replaced wording, shown when the feed lists every version: without this the old
                 and new wording of one st sit side by side, indistinguishable (the #v pill is hidden). */}
             {point.supersededBy && (
-              <p className="mt-1 text-sm text-muted-foreground" data-testid="earlier-wording">Earlier wording</p>
+              <p className="mt-1 text-sm text-muted-foreground" data-testid="earlier-wording"><Trans>Earlier wording</Trans></p>
             )}
 
             {/* P1508 R3–R5: how everyone stands, then the reader's own position — the spread row

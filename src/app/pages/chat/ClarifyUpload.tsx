@@ -3,26 +3,35 @@
  * @description P1632: the upload control of the Mirror's composer: the canvas upload button and its limits. The server reads the file to text, the text starts a thread
  * of its own, and that thread opens.
  */
+import { canvasSaid, withoutCanvas } from '@/app/data/canvas-words';
+import { WORDS } from '../../../../supabase/functions/_shared/canvas-reply-table.ts';
+import { useLanguage } from '@/i18n/use-language';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { readClarifyFile, startClarifyFile } from '@/app/data/clarify-story-service';
 import { UploadSpot } from './CanvasUploadButton';
-import { DRAFT_ERROR_TEXT, MAX_UPLOAD_BYTES, UPLOAD_ERROR_TEXT } from './canvas-thread-copy';
+import { DRAFT_ERROR_TEXT, MAX_UPLOAD_BYTES } from './canvas-thread-copy';
 import { useChatNavigate } from './chat-hooks';
 import { chatPath } from './chat-view-model';
 import { notePress, trackFileFailed, trackFileUploaded } from './clarify-analytics';
 import { CAPPED_TEXT, CLARIFY_BUSY_TOAST, CLARIFY_FAILED_TOAST } from './clarify-copy';
 import { runClarifyDraft, touchClarifyThread, trackClarifyStart } from './clarify-run';
 
-/** The canvas upload's own sentences, without the one that speaks of a canvas. */
+/** The canvas upload's own sentences, without the one that speaks of a canvas (cut from the English, then translated whole). */
+const FILE_WORDS: Record<string, string> = {
+  LIMIT: WORDS.fileLimit, TOO_LARGE: WORDS.fileTooLarge, UNSUPPORTED: WORDS.unsupported, UNREADABLE: WORDS.unreadable,
+  TIMEOUT: WORDS.fileTimeout, READING_LIMITED: WORDS.fileCapped, READING_FAILED: WORDS.fileModelError,
+};
 function fileRefusalText(code: string): string {
   if (code === 'CAPPED') return CAPPED_TEXT;
   if (code === 'DISABLED' || code === 'UNAVAILABLE') return CLARIFY_FAILED_TOAST;
-  const text = UPLOAD_ERROR_TEXT[code] ?? DRAFT_ERROR_TEXT[code] ?? DRAFT_ERROR_TEXT.FAILED ?? CLARIFY_FAILED_TOAST;
-  return text.replace(' Nothing changed on the canvas.', '');
+  const file = FILE_WORDS[code];
+  if (file) return canvasSaid(withoutCanvas(file));
+  return DRAFT_ERROR_TEXT[code] ?? DRAFT_ERROR_TEXT.FAILED ?? CLARIFY_FAILED_TOAST;
 }
 
 export function ClarifyUpload({ waiting = false }: { waiting?: boolean }) {
+  useLanguage();
   const goTo = useChatNavigate();
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);

@@ -7,6 +7,8 @@
  * row 1 (the owner bar's row 1 is its positioned parent): from after the back button to the row's right edge, so the picker and tag are
  * not squeezed to make room and the owner sees what they type.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { Pencil } from 'lucide-react';
 import { CANVAS_TITLE_MAX } from '@/lib/canvas-boxes';
@@ -16,6 +18,7 @@ const NAME = 'min-w-0 truncate text-base font-semibold text-foreground';
 const OVERLAY = 'max-xl:absolute max-xl:inset-y-0 max-xl:my-auto max-xl:left-10 max-sm:left-8 max-xl:right-0 max-xl:z-10';
 
 export function CanvasNameEdit({ title, canEdit, onSave }: { title: string; canEdit: boolean; onSave: (next: string) => void }) {
+  useLanguage();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
   // Escape ends the edit without saving, and the blur that follows must not save either.
@@ -38,7 +41,7 @@ export function CanvasNameEdit({ title, canEdit, onSave }: { title: string; canE
     <input
       value={draft}
       maxLength={CANVAS_TITLE_MAX}
-      aria-label="Canvas name"
+      aria-label={t`Canvas name`}
       autoFocus
       // select-all with the caret at the START (a backward selection), so a long name reads from its first letter instead of scrolling to its tail
       onFocus={e => { const el = e.currentTarget; el.setSelectionRange(0, el.value.length, 'backward'); requestAnimationFrame(() => { el.scrollLeft = 0; }); }}
@@ -52,10 +55,10 @@ export function CanvasNameEdit({ title, canEdit, onSave }: { title: string; canE
     <span className="relative flex min-w-0 items-center gap-0.5 max-[359px]:min-h-10">
       <h1 className={NAME} title={title} data-testid="canvas-title">{title}</h1>
       {/* Below 360px the pencil gives way (the row has no room for it): the name itself is the way to rename. */}
-      <button type="button" aria-label="Edit name" onClick={begin} className="absolute inset-0 min-[360px]:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" data-testid="canvas-rename-name" />
+      <button type="button" aria-label={t`Edit name`} onClick={begin} className="absolute inset-0 min-[360px]:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" data-testid="canvas-rename-name" />
       <button
         type="button"
-        aria-label="Rename canvas"
+        aria-label={t`Rename canvas`}
         onClick={begin}
         className="flex h-10 w-8 shrink-0 max-[359px]:hidden items-center justify-center rounded-full text-muted-foreground sm:w-10 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         data-testid="canvas-rename"

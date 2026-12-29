@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -9,7 +11,8 @@ import {
 } from '@/components/ui/dialog';
 import { useRef } from 'react';
 import type { TermsChangeSummary } from '@/app/content/terms-changes';
-import { TermsChangeList, TermsFinePrint, TermsMissedChanges, TermsTitle, TERMS_CONSENT_LINE } from '@/app/components/legal/terms-change-list';
+import { TermsChangeList, TermsFinePrint, TermsMissedChanges, TermsTitle } from '@/app/components/legal/terms-change-list';
+import { TERMS_CONSENT_LINE } from '@/app/components/legal/terms-consent-copy';
 
 interface TermsUpdateDialogProps {
   open: boolean;
@@ -40,9 +43,10 @@ export function TermsUpdateDialog({
   isLoading = false,
   dismissible = true,
   errorMessage = null,
-  cancelLabel = 'Cancel',
+  cancelLabel = t`Cancel`,
   missed,
 }: TermsUpdateDialogProps) {
+  useLanguage();
   const acceptRef = useRef<HTMLButtonElement>(null);
   return (
     <Dialog
@@ -95,7 +99,7 @@ export function TermsUpdateDialog({
             {cancelLabel}
           </Button>
           <Button ref={acceptRef} onClick={onAccept} disabled={isLoading}>
-            {isLoading ? 'Saving...' : 'Agree and continue'}
+            {isLoading ? t`Saving...` : t`Agree and continue`}
           </Button>
         </DialogFooter>
       </DialogContent>

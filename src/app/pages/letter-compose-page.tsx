@@ -7,6 +7,9 @@
  * Route: /letter/:docId/compose
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -39,6 +42,7 @@ import { useSealedLetter } from '@/app/hooks/use-sealed-letter';
 type ComposePhase = 'modal' | 'predict' | 'review' | 'seal-confirm' | 'sealing' | 'confirmation';
 
 export function LetterComposePage() {
+  useLanguage();
   const { docId } = useParams<{ docId: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -133,7 +137,7 @@ export function LetterComposePage() {
   // Edge case: doc has no stories
   useEffect(() => {
     if (fetchState === 'done' && doc && stories.length === 0) {
-      toast.error('Add stories before composing a letter');
+      toast.error(t`Add stories before composing a letter`);
       navigate(`/d/${docId}`, { replace: true });
     }
   }, [fetchState, doc, stories.length, docId, navigate]);
@@ -237,7 +241,7 @@ export function LetterComposePage() {
       const result = await lettersService.sealLetter(letter.id, predictionsArray, deliveriesArray, responsesMode);
 
       if (!result.success) {
-        toast.error(result.error || 'Failed to seal letter');
+        toast.error(result.error || t`Failed to seal letter`);
         sealingRef.current = false;
         setSealing(false);
         return;
@@ -257,11 +261,11 @@ export function LetterComposePage() {
 
       markSealed(letter.id, result.skipped);
       // The not-sent-to-chat line stays on the confirmation screen only (it persists there); the toast is the plain message.
-      toast.success(mode === 'one-to-many' ? 'Letter sealed!' : 'Letter sealed and sent!');
+      toast.success(mode === 'one-to-many' ? t`Letter sealed!` : t`Letter sealed and sent!`);
       setPhase('confirmation');
     } catch (err) {
       console.error('Seal failed:', err);
-      toast.error('Something went wrong. Please try again.');
+      toast.error(t`Something went wrong. Please try again.`);
       sealingRef.current = false;
       setSealing(false);
     }
@@ -291,9 +295,9 @@ export function LetterComposePage() {
     return (
       <main className="min-h-screen flex items-center justify-center p-4">
         <div className="text-center space-y-4">
-          <p className="text-muted-foreground">Doc not found or you don&apos;t have access.</p>
+          <p className="text-muted-foreground"><Trans>Doc not found or you don&apos;t have access.</Trans></p>
           <Button variant="link" onClick={() => navigate(ARTIFACTS_LETTERS_DRAFTS)}>
-            Back to Docs
+            <Trans>Back to Docs</Trans>
           </Button>
         </div>
       </main>
@@ -356,7 +360,7 @@ export function LetterComposePage() {
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-blue-50">
             <Sparkles className="h-6 w-6 text-blue-500 animate-pulse" />
           </div>
-          <p className="text-muted-foreground">Sealing your letter...</p>
+          <p className="text-muted-foreground"><Trans>Sealing your letter...</Trans></p>
         </div>
       </div>
     );

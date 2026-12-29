@@ -115,8 +115,9 @@ public class IncomingCallActivity extends Activity {
     }
 
     private void show() {
-        setTitle(getString(R.string.incoming_from, ring.caller)); // what a screen reader says as the screen opens
-        screen = new CallScreen(this, ring.caller, ring.video, this::decline, this::answer);
+        String caller = Words.caller(this, ring.caller);
+        setTitle(Words.of(this, R.string.incoming_from, caller)); // what a screen reader says as the screen opens
+        screen = new CallScreen(this, caller, ring.video, this::decline, this::answer);
         setContentView(screen);
         loadPhoto(ring.photo, ring.callId, screen);
     }

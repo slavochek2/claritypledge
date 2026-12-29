@@ -3,6 +3,7 @@
  * @description The 10/10 view of a round: the good news, the numbers and what it did for the badge (P1857, D9). Ending is
  * the next step here: the panel's End round, at its bottom edge, is the filled button meanwhile (D53).
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { ReactNode } from 'react';
 import { BadgeEarnedHeadline } from '@/app/components/partners/badge-earned-headline';
 import { getFirstName } from '@/app/components/partners/utils';
@@ -20,6 +21,7 @@ export function RoundGoodNews({ round, viewerId, speakerName, listenerName, chil
   /** The numbers. */
   children: ReactNode;
 }) {
+  useLanguage();
   const isSpeaker = round.speakerId === viewerId;
   const listener = getFirstName(listenerName);
   // Nothing to read before the server says 10/10 (`verified10At`); read again when the Listener's agreement earned it.

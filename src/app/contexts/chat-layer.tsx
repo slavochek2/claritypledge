@@ -5,6 +5,7 @@
  * every page while the call screen is minimised (drawn in the layout's slot; here only where a route has none), the call
  * screen and the incoming call (P1711 D21, D24).
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { ReactNode } from 'react';
 import { ChatProvider } from '@/app/pages/chat/chat-provider';
 import { CallBarFallback } from '@/app/components/calls/call-bar-slot';
@@ -14,6 +15,7 @@ import { useTranscriptStopsWithCall } from './use-call-end-notices';
 
 /** P1711 (founder, 2026-11-26): the transcript stops with the call, and both people are told. */
 function CallEndNotices() {
+  useLanguage();
   useTranscriptStopsWithCall();
   return null;
 }
@@ -24,6 +26,7 @@ function CallEndNotices() {
  * the first render. Loading starts at once, not when the page goes quiet: a call can already be ringing.
  */
 function DeferredCallOverlays() {
+  useLanguage();
   const Overlays = useDeferredComponent(() => import('./call-layer-overlays'), { now: true });
   return Overlays ? <Overlays /> : null;
 }

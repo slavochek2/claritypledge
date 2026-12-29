@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 466
 workstream: product
 created_date: '2026-12-27'
 tags: [localization, i18n, calls, content]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -119,6 +119,10 @@ choices are made below; the open ones are in Open Questions.
   of the app like emails, support guide, the preparation flow, maybe not needed."* The preparation
   flow's screen text is interface and is covered by D1; its dubbed audio stays in P1409.
 
+- **D14 Rollout (founder, 2026-12-28).** Finished folders land bit by bit while the language switch stays
+  hidden (`LANGUAGES_LIVE = false`); it is turned on when every language is ready. Until then everyone sees
+  English. Installing Lingui: approved the same day.
+
 ## Solution
 
 Three parts. Part A can ship alone; Part B needs Part A's language choice.
@@ -144,6 +148,32 @@ without a model. Agents handle the rest, each with a named pattern:
 - Helmet titles and other string-only props use `t`, not `<Trans>`.
 - `src/app/content/` files are classified one by one: see the inventory.
 
+**As built (2026-12-28), where it differs from the plan above:**
+- `scripts/i18n/wrap.mjs` wraps without a model far more than expected: 8,058 of 8,350 texts. On a trial
+  copy with the whole app wrapped, 24,731 of 24,795 unit tests passed unchanged. About 450 places need
+  judgment (plurals, sentences built from pieces, words that are also values).
+- `*_COPY` modules use `copyOf(() => ({ close: t`Close` }))` (`src/i18n/copy.ts`), not `msg` descriptors:
+  it makes the words again after a language change, and every place that reads `X_COPY.close` stays as it is.
+- Text is always `t` from `@lingui/core/macro`, and a component that shows it calls `useLanguage()` once.
+  Lingui's `const { t } = useLingui()` is not used: that `t` changes with the language, so an effect that
+  shows a message would run again on a change, which in a call means joining again.
+- No provider: `<Trans>` reads one object directly (`src/i18n/trans.tsx`), so a component also works in a
+  test that renders it alone and in the call's floating window.
+- The check (A5) judges only files a production build can reach (`scripts/i18n/reach.mjs`), so the
+  prototypes are out of scope by fact, not by folder name.
+- Real size: 5,695 messages, about 205,000 letters. The opening download grows from 467.0 KB to 475.8 KB
+  against its 480 KB limit (production build, all of the app wrapped).
+- The code-shape gate (`scripts/lib/quality-ratchet/size.cjs`) does not count the translation imports,
+  `useLanguage()`, and the `copyOf`/`follow` wrappers; what is inside them still counts.
+- Translated words are never a value (compared, a key, searched for): that works in English only, and it was the
+  cause of most defects of the first review. State keeps a code; the commit check refuses the rest
+  (`scripts/i18n/compared.mjs`, shown failing on 9 forms and passing on 6).
+- App files are also loaded without the app's build: by browser tests and by scripts run with `tsx`. For those,
+  `tsconfig.json` points the macros at `scripts/i18n/plain-macros.ts` (English). The site's own server (`api/`) and
+  the edge functions reach no macro. `src/tests/p1945-i18n-outside-build.test.ts` holds all three.
+- Dates that followed the device's own habits (`toLocaleDateString()` without a language) keep doing so while the
+  languages are hidden; once they are live they follow the app's language.
+
 **Bake-off before the full run**, on 10 files from `src/app/components/calls/`: Haiku and Sonnet each
 do the agent half on the same files, scored on three checks:
 1. The English e2e and unit suites pass unchanged.
@@ -152,6 +182,10 @@ do the agent half on the same files, scored on three checks:
 3. The static check (A5) reports zero unwrapped text in those files.
 
 The cheaper model that passes all three does the remaining folders.
+
+**Result (2026-12-28): Sonnet.** Both passed the three checks (0 findings; Haiku 64 of 64 test files, 1,228
+tests). Haiku left sentences glued from pieces ("Ada and 3 others" + "joined"), which the checks cannot see and
+which cannot be translated; Sonnet wrote them as whole sentences. Most cases needed no model (`wrap.mjs`).
 
 **Scope of `src/app/tree/`:** the DEV-gated prototype routes are excluded. The production route
 `/meeting-types` (`publicTreeRoutes`, `tree-routes.tsx:172`) and any tree module imported from
@@ -175,6 +209,19 @@ Times still show in the viewer's time zone as today (decisions.md 2026-12-11, P1
   them.
 - Link previews (`api/og.ts`) stay English: crawlers send no reader language.
 
+**As built (2026-12-28):**
+- **Errors.** Servers keep their English and no code is added: the client knows the sentences a server can say
+  (`src/i18n/shown-error.ts`) and says them in the reader's language; an unknown one falls back to the
+  screen's own message. This needs no change to any deployed function or old app.
+- **Sentences stored by the server** (chat events, stand-in names, canvas headings) stay English in the
+  database and are said by the client (`src/app/data/stored-words.ts`, `canvas-words.ts`), so messages
+  already written are covered too. No SQL function changed.
+- **A caller without a name** is sent to phones as an empty name and called "Someone" by the phone, in its language.
+  Apps already installed do the same in English.
+- **`index.html`** says its three words (loading, slow, reload) in the person's language: the build puts them
+  into the page from the translations.
+- **Push** words come from `supabase/functions/_shared/push-words.generated.ts` (`npm run i18n:push`).
+
 **A5. Keeping it translated.**
 - A check on commit refuses new unwrapped user-visible text in `src/`, and a literal locale argument
   (A3). Excluded by name: the DEV-gated tree routes, tests, and the files left untranslated on purpose
@@ -188,6 +235,12 @@ Times still show in the viewer's time zone as today (decisions.md 2026-12-11, P1
   translated, whoever adds the text.
 - The translate script (A6) translates new and changed messages only. A message whose English
   changed is re-translated, never kept.
+
+**As built (2026-12-28):** the commit check is `scripts/i18n/check.mjs` (words, locale arguments) and
+`scripts/i18n/server-check.mjs` (new server sentences). The completeness gate is
+`scripts/i18n/push-gate.mjs`, run by `scripts/pre-push-checks.sh`, so it holds for every way of pushing, not
+only the `/push` skill. It checks nothing while `LANGUAGES_LIVE` is false. Escape for an urgent fix:
+`I18N_ENGLISH_ONLY="<why>"`; the next push is refused again.
 
 **A6. Translating the catalogs.** A script on the founder's machine sends new and changed messages to
 Gemini through `~/.agents/bin/delegate-gemini`, in batches, each with:
@@ -208,6 +261,11 @@ other two. The winner translates everything.
 Languages someone the founder trusts can read get a human read-through of the glossary and the call
 screens before they go live. The others go live on the automatic checks (D4).
 
+**As built (2026-12-28):** a language is one small file, `src/locales/<tag>.json`, with the id and the
+translation of each message, one per line. The English is not repeated in it, and a missing translation is a
+missing line. The library's own catalog files held every message, its English and every place it is used, in 22
+copies: 609,000 lines before a single translation, enough to stop the privacy scan of a commit.
+
 **A7. Language choice, detection and storage.**
 - First visit: the phone or browser language, normalised to a supported tag (`in`→`id`,
   `tl`→`fil`, `zh-*`→`zh-Hans`, `de-AT`→`de`), else English.
@@ -219,12 +277,19 @@ screens before they go live. The others go live on the automatic checks (D4).
 - The four places in D3 open the same list, each language written in its own script.
 - Switching re-renders the interface in place. A switch inside a call must not reconnect the call.
 
+**As built (2026-12-28):** the profile column is written through `sync_my_language` and read by servers through
+`languages_of` (service role only); no client role can read or write the column itself.
+
 **A8. Loading.** Only the active language's catalog is loaded. Long texts (pledge, agreements, terms
 of groups and meetings) are separate per-route catalogs. The app's first frame waits for the catalog
 for up to 3 seconds behind the wordless loading screen; past that it shows English and switches when
 the catalog arrives, which happens only on a stalled network. The precache drops every JS chunk the
 shell does not import (`workbox-config.ts:313`), so catalogs get a runtime cache rule: the active
 language's catalog is kept for an offline start of the installed app.
+
+**As built (2026-12-28):** the long texts are **not** split off. Measured, all signed texts together are 9,800 of
+205,000 letters (under 5%, about 3 KB of a 90 KB language file), so a second file per route would save almost
+nothing and add a second wait on the screens where people sign.
 
 **A9. Fonts.** The self-hosted fonts are Latin subsets only (`public/fonts`). Add the Cyrillic,
 latin-ext and Vietnamese subsets of Inter and Playfair Display (Caveat stays Latin, P1453) and a Noto
@@ -234,10 +299,20 @@ face per script (Thai, Myanmar, Khmer, Devanagari, Simplified Chinese, Japanese,
 file (`workbox-config.ts:313`), so its filter changes to leave the new non-Latin faces out; they are
 cached at runtime on first use, and nobody downloads every script.
 
+**As built (2026-12-28):** Chinese, Japanese and Korean use the phone's own font. One Noto face for them is
+several megabytes, and every phone and computer sold for those languages has a good one.
+The Inter and Playfair Display files the app already had hold every Latin, Vietnamese and Cyrillic letter these
+languages use (checked letter by letter in a browser), so only Thai, Burmese, Khmer and Hindi have new files.
+
 **A10. Android native screens.** The Android strings move into resources (Java literals included) and
 are translated by the same script into `values-<lang>/strings.xml`. The in-app choice reaches the
 native side through the existing `StoreShellPlugin` (per-app language), so the incoming-call screen
 follows the app's language, not only the phone's.
+
+**As built (2026-12-28):** the app keeps its language itself (`Words.java`) and does not use Android's per-app
+language: that also changes the browser language the page reads, so a person who never chose one would be
+followed wrongly. The page tells the app its language (`StoreShellPlugin.setLanguage`); an older app ignores it.
+The files come from `npm run i18n:android`. Needs an app release.
 
 ### Part B: stories, points, letters, chat and other content, translated on tap
 
@@ -299,6 +374,38 @@ service is the nearest alternative, but its free 500,000 characters a month is a
 account, so it charges past that: never switched to without the founder's yes. The service sits behind
 the one edge function, so a later switch changes nothing else.
 
+**As built (2026-12-28), where it differs from the plan above:**
+- **Kinds:** story, point, chat message, agreement, and the copies of stories and points inside a letter. No table stores a
+  goal, so there is nothing to translate there. A voice message offers its transcript.
+- **No meeting-scoped read function.** `_held_tables()` already lets a meeting's guest read stories, points and messages under
+  the same row security as everyone, so the function reads with the guest's own token and gets exactly what their screen shows.
+- **A guest in no meeting counts as signed out** (by address, in the shared signed-out share): a guest account costs nothing to make, so a
+  member's share each would let one person use up the month for everyone.
+- **An answer to a letter** ("View Anna's story") is private to the two people of that delivery, so it has its own kind, `letter_reply`, read by
+  the function that shows it (`get_letter_position_stories`). A private story under a point on somebody else's canvas has no Translate.
+- **Signed-out readers** can also translate a letter or agreement whose invitation they hold: the token goes with the request, and the
+  database function that shows the page decides.
+- **The device keeps public translations too**, so opening one again asks nobody. At most 300 texts, 30 days.
+  They belong to the login on the device: another login, a sign-out or 30 days removes them, and an answer that comes after a sign-out is not kept.
+- **Visibility of a story or point never changes** (P586's trigger), so the removal triggers cover edits and deletions; the
+  condition on visibility stays as a safety net.
+- **Two migrations, not one:** creating a policy locks `auth.users` and adding a trigger locks `stories`; one transaction with both
+  deadlocked with ordinary traffic on TEST.
+- **Limits:** 20,000 characters a day per person, 10,000 per signed-out address, 20,000 for all signed-out readers together, and 1.9
+  million a month for everyone, so ours stops before Microsoft's. A failed translation gives its characters back.
+  Microsoft does not say whether an emoji is one character or two; ours counts two. **Known limits:** characters given back just after
+  midnight UTC stay charged to the day before; deleting an account takes its characters out of the month's count (Microsoft's own stop
+  still holds, nothing is billed); the clearing of rows older than 30 days could in theory collide with an edit at the same moment; on a page left open while its author edits the text, Translate gives the newer text
+  in the reader's language although the original on the page is still the older one, until the page is opened again; the name a
+  screen reader gives a point's card ("Point: ...") keeps the writer's words after Translate, only the text itself changes.
+  **To check with the real key:** that the free tier answers this version, and what it answers when the month is used up.
+- **What the app shows apart is not sent:** the hashtags of a story or point, and the closing line "Supporting quotes from ..." (the app finds
+  both by their English letters, so a translated one would stay in the text). They are not counted either.
+- **No Translate on a canvas card:** a canvas can show a private point to people who may not read the point itself, and the server
+  function has no read of its own for that. Opening a public point from the canvas offers it. A card that is one button (search hits,
+  pickers, compact previews) offers none; the full card does.
+- **An English reader sees "Translate" under every text in Latin letters** until its first check says "already English" (B1's rule). **[FOUNDER DECISION: keep, or hide the button for English readers unless the text is in another script?]**
+
 ### Part C: AI answers in the reader's language
 
 - Mirror replies, clarify and canvas drafts answer in the member's effective language (A7), read from
@@ -311,6 +418,15 @@ the one edge function, so a later switch changes nothing else.
   guide writes them" changes to: use those names as the member's interface shows them, from that map;
   names of plans, payments and the pricing page exactly as the guide writes them. **Plan, payment and
   pricing names and `STORE_APP_PLAN_LINE` stay English in every language** (Invariants).
+
+**As built (2026-12-28):** one sentence after the rules names the member's language and lets the conversation win
+(`_shared/answer-language.ts`; mirror, clarify, canvas). An English member's request is unchanged, and a failed or slow lookup (1
+second) means English, never a lost answer. Support gets the names of the buttons its guide mentions
+(`_shared/support-names.generated.ts`, written by `npm run i18n:push`, held to the catalogs by the push gate); only those in the
+guide it is given, so the store app's shorter guide brings fewer. Names the store-app filter matches are never in the list. The
+names come on top of the 15,000-token limit, at most 3,000 (a test holds them to it): counted in, they alone would have refused
+every question from a member who does not use English. The reservation per answer still covers them, because the rules and guide are 6,363
+tokens by Gemini's own count (2026-12-28), where the estimate says 13,009.
 
 ## Language list (default; the founder may edit)
 
@@ -438,14 +554,14 @@ The service codes are re-checked against Microsoft's language list at `/dev`.
 
 ## Done-When
 
-- [ ] Bake-off result (Haiku vs Sonnet on 10 call files, three checks) recorded in this spec, with the model chosen
+- [x] Bake-off result (Haiku vs Sonnet on 10 call files, three checks) recorded in this spec, with the model chosen
 - [ ] Translation model comparison recorded: the founder's blind Russian verdict and back-translation scores for German and Thai
-- [ ] The static check reports 0 unwrapped texts in `src/` outside its named exclusions (A5)
-- [ ] The commit check is shown failing on a planted unwrapped string and on a literal `'en-US'`, and passing on a normal commit (exit codes pasted)
-- [ ] The `/push` completeness gate is shown failing on a new untranslated message (exit code pasted)
-- [ ] Every Playwright config pins `locale: 'en-US'`
+- [x] The static check reports 0 unwrapped texts in `src/` outside its named exclusions (A5) (2026-12-29: `i18n check: 1942 files, 0 findings`, exit 0)
+- [x] The commit check is shown failing on a planted unwrapped string and on a literal `'en-US'`, and passing on a normal commit (exit codes pasted) (2026-12-29, planted in `app-version-line.tsx`: the string exit 1, `'en-US'` exit 1, the file as it is exit 0)
+- [x] The `/push` completeness gate is shown failing on a new untranslated message (exit code pasted) (2026-12-29: with the switch on and nothing translated exit 1; one new message in a complete commit exit 1, `p1945-i18n-push-gate.test.ts`)
+- [x] Every Playwright config pins `locale: 'en-US'` (`p1945-i18n-playwright-locale.test.ts` finds the configs by itself)
 - [ ] Glossary filed for every live language, with plan and product names marked do-not-translate
-- [ ] `privacy.md` describes content translation (which content, Microsoft's translation service, no server copy of private content, public translations removed on edit and delete)
+- [ ] `privacy.md` describes content translation (which content, Microsoft's translation service, no server copy of private content, public translations removed on edit and delete): written and held back, see "Privacy wording" below
 - [ ] The check before release (B4) recorded: the founder's Russian verdict and Gemini's scores for Thai, Burmese and German, and the service kept or switched
 - [ ] [FOUNDER DECISION] answers recorded below
 
@@ -473,6 +589,14 @@ Catalog E ≈ 3,500 messages × 13 tokens = 45,500 tokens, plus the `src/app/con
 + 21 × 5,000 = 105,000 → 152,775 × $1.50/1M = $0.23; output 50 × 32.5 × 21 = 34,125 × $7.50/1M = $0.26;
 ≈ $0.49.
 
+**Language lookups for notifications** (one indexed read of `profiles` each, no paid service): one per call that rings
+in browsers, one when that ringing ends, one per batch of claimed message notifications. With R such calls and C
+batches a day: 2R + C reads. A lookup gets 1 second; after that the notification goes out in English.
+
+**AI answers (Part C):** one more indexed read of `profiles` per mirror, clarify, canvas or Support answer. The language
+sentence is at most 200 tokens (added after the canvas's size check, so a run at that limit can go 200 tokens, $0.0003, over its reservation; the cost recorded is the real one); Support's button names at most 3,000 tokens by our own estimate (× $1.50/1M = $0.0045 an answer), for members who do not
+use English only.
+
 **Model comparison** (at most 3 models × 3 languages = 9 runs): per run, input 1,300 + 1,300 + 5,000 +
 1,950 = 9,550 and output 1,950 + 1,300 = 3,250; × 9 = 85,950 in ($0.13) and 29,250 out ($0.22); ≈ $0.35.
 
@@ -480,10 +604,10 @@ Catalog E ≈ 3,500 messages × 13 tokens = 45,500 tokens, plus the `src/app/con
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | T taps/month × (1 edge invocation + 1 source read + 1 cache read for public content + on a miss 1 insert + 1 usage check-and-add) = ≤ 5T Supabase operations; on a miss 1 translation call | On demand only; no timers or polling | e2e: k taps × 5 operations with the service stubbed; one live smoke tap = 1 call |
+| Requests | T taps/month × (1 edge invocation + 1 look at who asks + 1 source read + 1 cache read for public content + on a miss 1 usage check-and-add + 1 insert) = ≤ 6T Supabase operations, one more for a guest account (is it in a meeting) and one more when the service fails (characters given back); on a miss 1 translation call | On demand only; no timers or polling | Button spec: every answer stubbed in the browser, 0 calls. Database test (`e2e/integration/p1945-translate-content.spec.ts`), run by hand or with the integration project, never on a timer: about 35 requests to the function × 6 = about 210 operations, 3 members and 1 guest account created and deleted. One live smoke tap = 1 call |
 | Egress (bytes) | Typical response 800 tokens ≈ 3,200 chars × up to 3 bytes ≈ 10 KB: T × 10 KB. Worst (10,000-char story, × 1.5, × 3 bytes) ≈ 45 KB | n/a | k × 10 KB |
 | Log lines | T × 1 invocation line; failures add 1 each | n/a | k |
-| Translation characters × price | Typical miss 1,600 characters, worst 10,000; at T = 50 all misses: 50 × 1,600 = 80,000 characters a month. Free tier: 2,000,000 a month at $0, then refusals (no bill) | n/a | 1 live smoke ≈ 1,600 characters |
+| Translation characters × price | Typical miss 1,600 characters, worst 10,000; at T = 50 all misses: 50 × 1,600 = 80,000 characters a month. Free tier: 2,000,000 a month at $0, then refusals (no bill) | n/a | 0 while TEST has no key. With one: at most 35 short sentences, under 3,000 characters a run (0.15% of the month); live smoke ≈ 1,600 |
 | Database storage | Public content only: P public texts × L languages × ~10 KB, bounded by the 30-day expiry | n/a | 0 (rows removed with the test content) |
 
 1. **Fits the plan limit today?** Edge invocations: active readers × T against the Free plan's
@@ -503,14 +627,77 @@ Catalog E ≈ 3,500 messages × 13 tokens = 45,500 tokens, plus the `src/app/con
    that, and the button then says "try again tomorrow" until the next month.
 3. **Upgrade:** Supabase Pro from $25/month (registry), needed before about 5,000 active readers at
    T = 50 alongside today's traffic. Translation past the free allowance: Microsoft's paid tier
-   (re-read its price at `/dev`; not in the registry yet), a founder decision when it is reached.
-   The registry gets a row for Microsoft's translation service in the same change.
+   (the price is still unread; the registry row says so), a founder decision when it is reached.
 
+
+## Landed and left
+
+**On main, switched off** ([P1954](p1954_languages_code_lands_hidden.md)): Parts A, B and C as code, with `LANGUAGES_LIVE = false`.
+
+**Left, in this order:**
+
+1. The founder's blind verdict on the Russian samples. It picks the model that translates.
+2. All texts into 21 languages, with a glossary each; then the overflow check in the three longest languages.
+3. The Microsoft account and its key on TEST only, then the 5-story check (B4).
+4. The privacy wording below, read by the founder, put into `privacy.md`, with `LEGAL_LAST_UPDATED`, and live on production. Only
+   then the key on production: the function does not know the switch, and with a key it sends what it is asked to.
+5. The phone checks, and an Android release with the translated native screens.
+6. `LANGUAGES_LIVE = true` (in `language-store.ts` and `index.html`; a test holds the two equal).
+
+### Privacy wording, held back until the switch
+
+The privacy page must not describe a button nobody has. The founder has not read this yet. `git apply` takes it.
+
+```diff
+diff --git a/src/app/content/privacy.md b/src/app/content/privacy.md
+index 298371ef0..8fc83684e 100644
+--- a/src/app/content/privacy.md
++++ b/src/app/content/privacy.md
+@@ -39,2 +39,5 @@ When you create an account (by magic link or by signing in with Google):
+   (see Events and groups).
++- **The language you use Clarity in**: the one you pick or, until you pick one, your browser's language. When you are
++  signed in it is saved with your account, for the app's own text, the notifications we send you, and the answers of AI
++  features. When you are not signed in, it stays on your device.
+ - **Terms acceptance record** — the version you accepted, when, your browser's user-agent
+@@ -304,2 +307,13 @@ Reporting, below).
+ 
++**Translations.** When you press Translate under a story, a point, a letter, an agreement or a chat message, our server
++reads that text with your own access and sends it to **Microsoft's translation service**. We do not add your name or the
++author's, but a name inside the text is sent with it. So a message you wrote can be sent there by someone who can read it. Microsoft states that it does not keep
++the text. Nothing is sent before someone presses Translate. The translation of a public story or point is kept on our
++server, so that it need not be sent again. It is removed when the story or point is edited or deleted; after 30 days it is no
++longer used, and it is deleted when the next translation of a public text is saved. The browser of the person who pressed the
++button keeps the latest translations they asked for, for up to 30 days, until they sign out or the text changes. Translations of anything that is
++not public are kept only there. To keep the service within its limits we record how many characters were translated per
++person and day; for someone who is not signed in, or a guest who is not in a meeting, we use a salted one-way hash of the IP
++address. Counts older than 35 days are deleted when the next text is sent to Microsoft, and yours are deleted with your account.
++
+ **Speaking instead of typing.** Signed-in people can use the microphone in any chat composer.
+@@ -573,2 +587,3 @@ requested. These records are deleted automatically within about 75 minutes.
+ | What you write to ClarityPledge Support, the AI's answers, and "Ask the team" emails | Contract — Art. 6(1)(b): answering you |
++| Texts sent for translation, including texts other people wrote, and the count of characters per person | Legitimate interest — Art. 6(1)(f): letting you read what you can already see in your own language, within the service's limits. You can object (see Your Rights) |
+ | The team reading support chats to improve the product, and the record of who opened them | Legitimate interest — Art. 6(1)(f): finding out what is unclear, in a chat whose first line says the team can read it. You can object (see Your Rights) |
+@@ -624,2 +639,3 @@ by the person's name, never the bare name on its own.
+ | Google Gemini API | AI story guide (`/create`) replies; generated banners; live and saved transcription in transcribe rooms; mirror agent answers and portraits; canvas drafts; ClarityPledge Support answers | AI story-guide text; event/story titles and descriptions; recorded voice segments; chat messages and copies, with authors' names, sent to a mirror agent; files, web page text and messages given to draft a canvas; files, pasted conversations and messages given to draft a point or story; your question, recent support messages and name | Google's global infrastructure |
++| Microsoft (Azure Translator) | Translations you ask for with the Translate button | The text of the story, point, letter, agreement or message, with any name inside it; not who wrote it or who asked | Microsoft's global infrastructure, not stored |
+ | Mailgun | Letters, agreement, event, newsletter, sign-in and message alert emails; messages you send with "Ask the team" | Email address, sender name, links; the text you send to the team; for message alerts, who wrote and the first ~140 characters of each message | European Union |
+@@ -680,2 +696,5 @@ We do not use advertising cookies or cross-site tracking. We use:
+   notifications was closed, so it does not show again; it is kept for this browser, whichever account signs in.
++- **Language and translations**: the app's language on this device, picked or taken from your browser, and the account it was
++  last saved to (its identifier); these stay after you sign out. The translations you asked for, with your account identifier
++  (up to 30 days, removed when you sign out).
+ - **Mixpanel** — a device identifier and session state, to connect events and session
+@@ -790,2 +809,4 @@ any of it whenever you want, and all of it by deleting your account.
+   permission or delete your account.
++- **Translations** — a public story's or point's is used for 30 days and the count of translated characters is kept for 35
++  days; older ones are deleted as new ones come in (see Translations).
+ - **Rate-limit records for AI features** (user ID and timestamp) — deleted with your account.
+```
 
 ## Pre-deploy Checklist
 
 ### Secrets to provision
-- [ ] A Microsoft cloud account under the ops email, a translation resource on the free tier, and its key set as an edge function secret on test and prod; the key's name and value kept private, the account added to the private account registry
+- [ ] A Microsoft cloud account under the ops email, a translation resource on the free tier, and its key set as an edge function secret on test, and on prod only after the privacy wording is live there; the key's name and value kept private, the account added to the private account registry
 - [ ] `/day` reports the month's translation character use against the free allowance
 
 ### Deploy commands

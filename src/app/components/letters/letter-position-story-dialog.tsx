@@ -11,6 +11,9 @@
  *   view — Read-only content, author name, and close button.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import {
@@ -24,6 +27,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { VisibilityLine } from '@/app/components/shared/visibility-line';
+import { Translatable } from '@/app/components/shared/Translatable';
 import { SharedIcon } from '@/app/components/canvas/canvas-audience';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { stripHashtags } from '@/lib/utils';
@@ -64,6 +68,10 @@ interface ViewMode {
 
 export type PositionStoryDialogState = AddMode | EditMode | ViewMode;
 
+/** Private to the letter's two people, so it is read through the delivery. One's own words need no translation. */
+const replyRef = (story: LetterPositionStory) =>
+  story.deliveryId && !story.isOwn ? { kind: 'letter_reply' as const, id: story.storyId, letter: story.deliveryId } : null;
+
 interface LetterPositionStoryDialogProps {
   state: PositionStoryDialogState | null;
   onClose: () => void;
@@ -79,6 +87,7 @@ export function LetterPositionStoryDialog({
   onClose,
   onSaved,
 }: LetterPositionStoryDialogProps) {
+  useLanguage();
   const [content, setContent] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -101,17 +110,17 @@ export function LetterPositionStoryDialog({
       if (state.mode === 'edit') {
         const ok = await updateLetterPositionStory(state.story.storyId, trimmed);
         if (!ok) {
-          toast.error('Failed to update story. Please try again.');
+          toast.error(t`Failed to update story. Please try again.`);
           return;
         }
-        toast.success('Story updated');
+        toast.success(t`Story updated`);
       } else {
         const result = await createLetterPositionStory(state.pointId, trimmed, state.visibility);
         if (!result) {
-          toast.error('Failed to save story. Please try again.');
+          toast.error(t`Failed to save story. Please try again.`);
           return;
         }
-        toast.success('Story added');
+        toast.success(t`Story added`);
       }
       setContent('');
       onSaved();
@@ -134,7 +143,7 @@ export function LetterPositionStoryDialog({
           <>
             <DialogHeader>
               <DialogTitle>
-                {state.position ? explainWhyLabel(state.position) : (state.mode === 'edit' ? 'Update your story' : 'Add a story')}
+                {state.position ? explainWhyLabel(state.position) : (state.mode === 'edit' ? t`Update your story` : t`Add a story`)}
               </DialogTitle>
             </DialogHeader>
             {/* P1508: a story that will be public says so before Save, as /create does (P610). */}
@@ -145,11 +154,11 @@ export function LetterPositionStoryDialog({
                   <span>{state.audienceNote}</span>
                 </div>
               ) : (
-                <VisibilityLine visibility={state.visibility} source="Matches point visibility" />
+                <VisibilityLine visibility={state.visibility} source={t`Matches point visibility`} />
               )
             )}
             <Textarea
-              placeholder={state.position ? explainPlaceholder(state.position) : 'Share your position or reasoning…'}
+              placeholder={state.position ? explainPlaceholder(state.position) : t`Share your position or reasoning…`}
               value={content}
               onChange={(e) => setContent(e.target.value)}
               rows={5}
@@ -162,13 +171,13 @@ export function LetterPositionStoryDialog({
                 onClick={() => { setContent(''); onClose(); }}
                 disabled={saving}
               >
-                Cancel
+                <Trans>Cancel</Trans>
               </Button>
               <Button
                 onClick={handleSave}
                 disabled={saving || content.trim().length === 0}
               >
-                {saving ? 'Saving…' : 'Save'}
+                {saving ? t`Saving…` : t`Save`}
               </Button>
             </DialogFooter>
           </>
@@ -178,11 +187,11 @@ export function LetterPositionStoryDialog({
           <>
             <DialogHeader>
               <DialogTitle>
-                {state.story.isOwn ? 'My story' : `${state.story.authorName}'s story`}
+                {state.story.isOwn ? t`My story` : t`${state.story.authorName}'s story`}
               </DialogTitle>
               {state.pointTitle && (
                 <DialogDescription className="text-sm text-muted-foreground">
-                  On: {state.pointTitle}
+                  <Trans>On: {state.pointTitle}</Trans>
                 </DialogDescription>
               )}
             </DialogHeader>
@@ -201,13 +210,15 @@ export function LetterPositionStoryDialog({
                   {state.story.authorName}
                 </span>
               </div>
-              <p className="text-sm text-foreground whitespace-pre-wrap">
-                {stripHashtags(state.story.content, state.story.tags)}
-              </p>
+              <Translatable of={replyRef(state.story)} text={state.story.content}>{(words) => (
+                <p className="text-sm text-foreground whitespace-pre-wrap">
+                  {stripHashtags(words, state.story.tags)}
+                </p>
+              )}</Translatable>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={onClose}>
-                Close
+                <Trans>Close</Trans>
               </Button>
             </DialogFooter>
           </>

@@ -7,6 +7,7 @@
  * cached until shortly before it expires.
  */
 
+import { t } from '@lingui/core/macro';
 import { clearListReturnCache } from '@/lib/list-return-cache';
 import { supabase } from '@/lib/supabase';
 import { mapMessageRow, type ChatMessage, type ChatMessageRow } from './chat-mappers';
@@ -36,7 +37,7 @@ async function mediaError(error: { message: string; context?: unknown }, receipt
   const res = error.context instanceof Response ? error.context : null;
   const status = res?.status ?? null;
   if (status === 429) return new MediaError('daily_limit', status, DAILY_LIMIT_MESSAGE);
-  if (status === 403) return new MediaError('not_member', status, 'You cannot send photos to this chat.');
+  if (status === 403) return new MediaError('not_member', status, t`You cannot send photos to this chat.`);
   if (status === 413) return new MediaError('too_large', status, TOO_LARGE_MESSAGE);
   return new MediaError('failed', status, SEND_FAILED_MESSAGE, receipt);
 }

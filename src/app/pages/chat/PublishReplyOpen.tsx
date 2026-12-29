@@ -4,6 +4,7 @@
  * version the thread's own draft became (3c S3c.15: read through the thread, since a clone's root attaches its BASE version). Inside the canvas workspace's thread panel there is no Open at all (the canvas is the
  * other pane), so ThreadPanel draws this only outside it.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { CANVAS_SECONDARY_PILL } from '@/app/components/canvas/canvas-pill-styles';
@@ -11,6 +12,7 @@ import { getCanvasRootCard } from '@/app/data/canvas-draft-service';
 import { OPEN_CANVAS_LABEL } from './canvas-publish-reply';
 
 export function PublishReplyOpen({ rootId, versionId, viewerId }: { rootId: string; versionId: string; viewerId: string }) {
+  useLanguage();
   const { pathname, search } = useLocation();
   const [href, setHref] = useState<string | null>(null);
   useEffect(() => {

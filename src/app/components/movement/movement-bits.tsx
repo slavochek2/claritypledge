@@ -5,6 +5,9 @@
  * drawn twice (first positions, then now), and an info button that holds the explanation so the card
  * carries no sentence.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { forwardRef, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Info } from 'lucide-react';
 import { ContestedLabel, PositionSpread } from '@/app/components/shared/position-spread';
@@ -64,8 +67,9 @@ function ChipButton({ label, hint, children, testId }: { label: string; hint: Re
  * A side nobody moved to is dimmed, never hidden, so the chip keeps one shape.
  */
 export function MovedChip({ arrows, authorName }: { arrows: Arrows; authorName: string }) {
+  useLanguage();
   return (
-    <ChipButton testId="moved-chip" label={`${arrows.left} moved toward disagree, ${arrows.right} moved toward agree. What this counts`} hint={chipHint(arrows, authorName)}>
+    <ChipButton testId="moved-chip" label={t`${arrows.left} moved toward disagree, ${arrows.right} moved toward agree. What this counts`} hint={chipHint(arrows, authorName)}>
       <span className={`inline-flex items-center gap-0.5 ${arrows.left === 0 ? 'text-foreground/70' : ''}`}>
         <ArrowLeft size={12} aria-hidden />{arrows.left}
       </span>
@@ -73,14 +77,14 @@ export function MovedChip({ arrows, authorName }: { arrows: Arrows; authorName: 
       <span className={`inline-flex items-center gap-0.5 ${arrows.right === 0 ? 'text-foreground/70' : ''}`}>
         {arrows.right}<ArrowRight size={12} aria-hidden />
       </span>
-      <span className="font-normal text-foreground/80" aria-hidden>moved</span>
+      <span className="font-normal text-foreground/80" aria-hidden><Trans>moved</Trans></span>
     </ChipButton>
   );
 }
 
 /** What the story's chip shows, wherever it is and whatever it opens. */
 export function CountFace({ moved }: { moved: number }) {
-  return <span aria-hidden>{moved} <span className="font-normal text-foreground/80">moved</span></span>;
+  return <span aria-hidden>{moved} <span className="font-normal text-foreground/80"><Trans>moved</Trans></span></span>;
 }
 
 /**
@@ -88,10 +92,11 @@ export function CountFace({ moved }: { moved: number }) {
  * verified, how many changed position. Nothing at all when nobody moved.
  */
 export function StoryCountChip({ movement, authorName, pointCount }: { movement: StoryMovement; authorName: string; pointCount: number }) {
+  useLanguage();
   if (movement.moved === 0) return null;
   const share = { verified: movement.verifiedCount, moved: movement.moved };
   return (
-    <ChipButton testId="count-chip" label={`${share.moved} of ${share.verified} verified people moved. What this counts`} hint={storyHint(share, authorName, pointCount)}>
+    <ChipButton testId="count-chip" label={t`${share.moved} of ${share.verified} verified people moved. What this counts`} hint={storyHint(share, authorName, pointCount)}>
       <CountFace moved={share.moved} />
     </ChipButton>
   );
@@ -102,10 +107,11 @@ const CENTRE = 3;
 
 /** The first positions, in the shape of the product's spread but outlined. */
 function OutlineSpread({ counts }: { counts: LevelCounts }) {
+  useLanguage();
   const bars = POSITION_ORDER.map(position => counts[position] ?? 0);
   const max = Math.max(1, ...bars);
   return (
-    <span role="img" aria-label="First positions" className="relative inline-flex h-5 shrink-0 items-end gap-0.5 pb-px" data-testid="position-spread-first">
+    <span role="img" aria-label={t`First positions`} className="relative inline-flex h-5 shrink-0 items-end gap-0.5 pb-px" data-testid="position-spread-first">
       {bars.map((n, i) => (
         <span key={i} className="relative flex h-full w-1.5 items-end justify-center">
           {i === CENTRE && <span aria-hidden className="absolute -bottom-1 h-2 w-px bg-border" />}
@@ -122,6 +128,7 @@ function OutlineSpread({ counts }: { counts: LevelCounts }) {
  * spread the product shows today. When nobody has changed, only today's spread is drawn.
  */
 export function SpreadShift({ first, now, className = '' }: { first: LevelCounts; now: LevelCounts; className?: string }) {
+  useLanguage();
   const changed = JSON.stringify(first) !== JSON.stringify(now);
   const contested = isContested(now);
   return (
@@ -135,7 +142,7 @@ export function SpreadShift({ first, now, className = '' }: { first: LevelCounts
       <PositionSpread counts={now} />
       <span className="inline-flex items-center gap-2">
         {contested && <ContestedLabel />}
-        <Hint label="How to read the spread">{spreadHint(changed, contested)}</Hint>
+        <Hint label={t`How to read the spread`}>{spreadHint(changed, contested)}</Hint>
       </span>
     </div>
   );

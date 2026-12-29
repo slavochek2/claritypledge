@@ -5,11 +5,10 @@
  * (system_kind 'outside_rounds') and the client turns that into a title when it maps a message.
  */
 
+import { t } from '@lingui/core/macro';
 import { INCOMPLETE_TITLE_SUFFIX } from '@/app/components/session/capture-copy';
+import { storedTitle } from './stored-words';
 import { viewerShortDate, viewerTime } from '@/lib/viewer-time';
-
-/** [FOUNDER DECISION: copy, proposed] The thread title: "Transcript 3 Nov, 14:05", and ", Part 2" when the session rolled. */
-export const TITLE_PREFIX = 'Transcript';
 
 export interface SessionRoot {
   /** P1908: a breakout room's thread carries the room's name; a transcript's has none. */
@@ -49,16 +48,24 @@ export interface TitleOptions {
 
 /** P1624: what follows the word in the title: the start, then the part and the incomplete mark when they apply. */
 export function sessionRootMeta(root: SessionRoot, opts: TitleOptions = {}): string {
-  if (root.room) return `opened ${viewerTime(root.startIso, opts)}`;
+  if (root.room) {
+    const openedAt = viewerTime(root.startIso, opts);
+    return t`opened ${openedAt}`;
+  }
   // the viewer's own locale and zone, the same formatter as the chat header's event time
   const date = viewerShortDate(root.startIso, opts);
   const time = viewerTime(root.startIso, opts);
-  return `${date}, ${time}${root.partNo > 1 ? `, Part ${root.partNo}` : ''}${root.incomplete ? ` (${INCOMPLETE_TITLE_SUFFIX})` : ''}`;
+  const partNo = root.partNo;
+  const start = partNo > 1 ? t`${date}, ${time}, Part ${partNo}` : `${date}, ${time}`;
+  return root.incomplete ? `${start} (${INCOMPLETE_TITLE_SUFFIX})` : start;
 }
 
+/** [FOUNDER DECISION: copy, proposed] "Transcript 3 Nov, 14:05", and ", Part 2" when the session rolled. */
 export function sessionThreadTitle(body: string | null | undefined, opts: TitleOptions = {}): string | null {
   const root = parseSessionRoot(body);
-  return root ? `${TITLE_PREFIX} ${sessionRootMeta(root, opts)}` : null;
+  if (!root) return null;
+  const start = sessionRootMeta(root, opts);
+  return t`Transcript ${start}`;
 }
 
 /** The body to SHOW: the title for a session root, a breakout room's name with the time its thread began (P1908), every
@@ -66,6 +73,6 @@ export function sessionThreadTitle(body: string | null | undefined, opts: TitleO
 export function displaySystemBody(body: string | null, systemKind: string | null | undefined, createdAt?: string | null): string | null {
   const room = systemKind === 'breakout_room' ? parseRoomRoot(body, createdAt) : null;
   if (room) return `${room.room} · ${sessionRootMeta(room)}`;
-  if (systemKind !== 'outside_rounds') return body;
-  return sessionThreadTitle(body) ?? body;
+  if (body === null || (systemKind !== 'outside_rounds' && systemKind !== 'round_thread')) return body;
+  return sessionThreadTitle(body) ?? storedTitle(body);
 }

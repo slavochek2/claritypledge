@@ -13,6 +13,12 @@
  * /topics' whole list; events are the EventCard (static here — information, not a way out); the
  * "people who came" line is the prep screen's SocialProof; the reserved-place block is EventBox.
  */
+import { uiLocale } from '@/i18n/format';
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf, follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { plural, t } from '@lingui/core/macro';
+import { TranslatedNote } from '@/i18n/translated-note';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Check, Linkedin } from 'lucide-react';
@@ -88,20 +94,20 @@ type Step = 'intro' | ResolvedCloseStep | 'end' | 'join' | 'welcome';
 
 /** Each step's name: the start screen's agenda and the header above it say the same thing
  *  (founder, round 9). The two feedback screens are one agenda line. */
-const STEP_NAME: Record<Exclude<Step, 'intro' | 'end' | 'join' | 'welcome' | PersonalAsk>, string> = {
-  score: 'How was it?',
-  topics: 'Vote on the next event topic',
+const STEP_NAME: Record<Exclude<Step, 'intro' | 'end' | 'join' | 'welcome' | PersonalAsk>, string> = copyOf(() => ({
+  score: t`How was it?`,
+  topics: t`Vote on the next event topic`,
   // Founder D1 (round 10): the deck's own wording, so people recognise it from the projector.
-  positions: 'Reflect on your value perception of CMP',
-  stance: 'Reflect on your value perception of CMP',
-  improve: 'Feedback: what to improve, what was good',
-  appreciate: 'Feedback: what to improve, what was good',
-};
+  positions: t`Reflect on your value perception of CMP`,
+  stance: t`Reflect on your value perception of CMP`,
+  improve: t`Feedback: what to improve, what was good`,
+  appreciate: t`Feedback: what to improve, what was good`,
+}));
 /** The personal ask is named for what it is, never "one last question" (founder, round 7). */
-const ASK_NAME: Record<PersonalAsk, string> = {
-  community: 'Decide on joining the community',
-  connect: 'Connect on LinkedIn',
-};
+const ASK_NAME: Record<PersonalAsk, string> = copyOf(() => ({
+  community: t`Decide on joining the community`,
+  connect: t`Connect on LinkedIn`,
+}));
 const isAsk = (s: Step): s is PersonalAsk => s === 'community' || s === 'connect';
 /** A question step's name in the header (a recipe may rename the score and appreciate steps). */
 const headerTitle = (step: Step, recipe: SeriesRecipe, split: boolean) =>
@@ -111,8 +117,8 @@ const headerTitle = (step: Step, recipe: SeriesRecipe, split: boolean) =>
 
 const stepName = (s: Exclude<Step, 'intro' | 'end' | 'join' | 'welcome'>, split = false) =>
   isAsk(s) ? ASK_NAME[s]
-  : split && s === 'improve' ? 'Feedback: what to improve'
-  : split && s === 'appreciate' ? 'Feedback: what was good'
+  : split && s === 'improve' ? t`Feedback: what to improve`
+  : split && s === 'appreciate' ? t`Feedback: what was good`
   : STEP_NAME[s];
 
 /** Example text inside a box: clearly lighter and italic, so nobody mistakes it for an answer. */
@@ -126,6 +132,10 @@ function Question({ children, className }: { children: ReactNode; className?: st
   return <h1 className={cn('mx-auto max-w-xl text-center text-2xl font-bold leading-tight text-foreground sm:text-3xl', className)} data-testid="step-question">{children}</h1>;
 }
 /** A small context line above or under the question (never a second heading). */
+function JoinName({ name }: { name: string }) {
+  return <Trans>Join {name}</Trans>;
+}
+
 function Context({ children, className }: { children: ReactNode; className?: string }) {
   return <p className={cn('mx-auto max-w-xl text-center text-base text-muted-foreground', className)}>{children}</p>;
 }
@@ -135,6 +145,7 @@ const TOPICS_TARGET = 5;
 // ─── page: access + data ───────────────────────────────────────────────────────────────
 
 export function EventClosePage() {
+  useLanguage();
   const { slug } = useParams<{ slug: string }>();
   const { user, session, isLoading, sessionChecked } = useAuth();
   const authLoading = isLoading || !sessionChecked;
@@ -169,7 +180,7 @@ export function EventClosePage() {
   if (failed) {
     return (
       <main className="mx-auto max-w-2xl px-4 py-16 text-center">
-        <p className="text-base text-muted-foreground">We could not load this page. Please reload it.</p>
+        <p className="text-base text-muted-foreground"><Trans>We could not load this page. Please reload it.</Trans></p>
       </main>
     );
   }
@@ -197,6 +208,7 @@ export type CloseRoom = {
 };
 
 export function CloseFlow({ event, initial, viewerId, room }: { event: EventWithHost; initial: CloseState; viewerId: string; room?: CloseRoom }) {
+  useLanguage();
   // The intro's Back: a POP when the event page (or the room) opened this, so the event's own Back does not land
   // here again; a cold arrival (the QR code: /close is the only entry) goes to the event, replaced.
   const recipe = recipeForEvent(event);
@@ -463,7 +475,7 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
     });
     setSaving(false);
     if (ok) draft.markSaved(sent); // D4: what was sent is saved — its draft goes
-    else toast.error('Could not save. Please check your connection.');
+    else toast.error(t`Could not save. Please check your connection.`);
     return ok;
   };
 
@@ -491,7 +503,7 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
   const answer = (which: PersonalAsk) => async (a: AskAnswer) => {
     const ok = await once(() => answerPersonalAsk(event.id, which, a));
     if (ok === undefined) return;
-    if (!ok) return toast.error('Could not save. Please check your connection.');
+    if (!ok) return toast.error(t`Could not save. Please check your connection.`);
     setAnswered((x) => [...x, which]);
     go(after(which));
   };
@@ -573,12 +585,12 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
       <div className="flex justify-center">
       <ActionRow
         primary={
-          <div className="w-full max-w-sm" title={dim ? 'Write a sentence first.' : undefined}>
+          <div className="w-full max-w-sm" title={dim ? t`Write a sentence first.` : undefined}>
             <LetterPrimaryCta
-              label="Submit"
+              label={t`Submit`}
               disabled={saving}
               onClick={async () => {
-                if (!opts.text.trim()) return opts.optional ? skip() : setHint('Write a sentence first, or continue without it.');
+                if (!opts.text.trim()) return opts.optional ? skip() : setHint(t`Write a sentence first, or continue without it.`);
                 if (await saveFeedback()) go(after(opts.from));
               }}
               className={dim ? 'opacity-50 hover:bg-blue-600' : undefined}
@@ -605,9 +617,9 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
 
   const tonightLine =
     seriesPeople !== null && seriesPeople > 0 && recipe.next
-      ? `${seriesPeople} ${seriesPeople === 1 ? 'person has' : 'people have'} come ${recipe.next.seriesPeople} so far`
+      ? recipe.next.seriesLine(seriesPeople)
       : tonightPeople.length > 0
-      ? `${tonightPeople.length} ${tonightPeople.length === 1 ? 'person' : 'people'} came tonight`
+      ? plural(tonightPeople.length, { one: '# person came tonight', other: '# people came tonight' })
       : null;
 
   return (
@@ -637,8 +649,8 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
           // Founder (round 8): a bookend, so centred; "takes 2 minutes", never a step count.
           <section className="flex min-h-[calc(100dvh-var(--chrome,0px))] flex-col items-center justify-center gap-5 text-center" data-testid="step-intro">
             <div className="space-y-1">
-              <div data-testid="intro-thanks"><Question>We need your feedback</Question></div>
-              <p className="text-base text-muted-foreground">It takes 2 minutes.</p>
+              <div data-testid="intro-thanks"><Question><Trans>We need your feedback</Trans></Question></div>
+              <p className="text-base text-muted-foreground"><Trans>It takes 2 minutes.</Trans></p>
             </div>
             <ol className="w-fit space-y-2 text-left" data-testid="intro-agenda">
               {agenda.map((s, i) => (
@@ -649,7 +661,7 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
               ))}
             </ol>
             <StepActions ref={barRef}>
-              <LetterPrimaryCta label="Start feedback" onClick={() => go(after('intro'))} />
+              <LetterPrimaryCta label={t`Start feedback`} onClick={() => go(after('intro'))} />
             </StepActions>
           </section>
         )}
@@ -662,16 +674,16 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
           <section className={cn(STACK, 'items-center gap-4 max-[519px]:justify-start max-[519px]:gap-3')} data-testid="step-score">
             {/* Founder 2026-10-26: before a hike has started nobody has participated yet — no thanks line then (the
                 early-feedback line below explains). After the start, and for Clarity Night, unchanged. */}
-            {!beforeStart && <Context>Thank you for participating</Context>}
+            {!beforeStart && <Context><Trans>Thank you for participating</Trans></Context>}
             <div className="w-full max-w-md"><EventReminder event={event} card /></div>
-            <Question>How likely would you recommend this event to a friend or colleague?</Question>
+            <Question><Trans>How likely would you recommend this event to a friend or colleague?</Trans></Question>
             {/* Round 10b: the scale sits under the question like every other answer; the bar keeps
                 Submit. The card's own button is hidden — the bar's Submit sends the same number. */}
             <div className="mx-auto w-full max-w-xl">
               <ComprehensionRatingCard
                 initialValue={score}
-                lowLabel="Not at all likely"
-                highLabel="Extremely likely"
+                lowLabel={t`Not at all likely`}
+                highLabel={t`Extremely likely`}
                 onSelect={(n) => void chooseScore(n)}
                 onSelectionChange={setPicked}
                 disabled={saving}
@@ -688,7 +700,7 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
                   {/* Founder 2026-10-26 (P955: no dead primary): Submit is never disabled for want of a number — the
                       stance step's pattern, enabled with a hint on the tap. Disabled only while a save is in flight. */}
                   <LetterPrimaryCta
-                    label="Submit"
+                    label={t`Submit`}
                     disabled={saving}
                     onClick={() => (picked !== null ? void chooseScore(picked) : setHint(SCORE_HINT))}
                   />
@@ -705,7 +717,7 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
 
         {step === 'positions' && (
           <section className="space-y-4" data-testid="step-positions">
-            <Question>Did your value perception of CMP change?</Question>
+            <Question><Trans>Did your value perception of CMP change?</Trans></Question>
             {/* A position is saved on the tap; re-read after it to know whether anything changed. */}
             <div onClickCapture={() => { setTimeout(recheckPositions, 600); setTimeout(recheckPositions, 1500); }}>
               <StakePage tag={CMP7_TAG} embedded pointsOnly onlyIds={positionIds} linksInNewTab />
@@ -713,7 +725,7 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
             {/* P1542 UAT 2026-10-23: a recipe with the CMP re-check as one step shows the stance here, not on a screen of its own. */}
             {recipe.cmpOneStep && stanceIds && stanceIds.length > 0 && (
               <div className="space-y-4 pt-4" data-testid="positions-stance">
-                <h2 className="mx-auto max-w-xl text-center text-xl font-bold leading-tight text-foreground">Where do you stand on CMP in your important conversations?</h2>
+                <h2 className="mx-auto max-w-xl text-center text-xl font-bold leading-tight text-foreground"><Trans>Where do you stand on CMP in your important conversations?</Trans></h2>
                 <div onClickCapture={() => { setTimeout(recheckStance, 600); setTimeout(recheckStance, 1500); }}>
                   <StakePage tag={CMP3_TAG} embedded pointsOnly onlyIds={stanceIds} linksInNewTab />
                 </div>
@@ -721,7 +733,7 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
             )}
             <StepActions ref={barRef}>
               {/* Founder: the button says what happens — nothing changed, or the changes are kept. */}
-              <LetterPrimaryCta label={positionsChanged ? 'Save changes' : recipe.cmpOneStep ? 'Continue' : 'No changes'} onClick={() => go(after('positions'))} />
+              <LetterPrimaryCta label={positionsChanged ? t`Save changes` : recipe.cmpOneStep ? t`Continue` : t`No changes`} onClick={() => go(after('positions'))} />
             </StepActions>
           </section>
         )}
@@ -729,7 +741,7 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
         {step === 'stance' && stanceIds && (
           // Founder (round 10b): the three about opting in — their stance after the evening.
           <section className="space-y-4" data-testid="step-stance">
-            <Question>Where do you stand on CMP in your important conversations?</Question>
+            <Question><Trans>Where do you stand on CMP in your important conversations?</Trans></Question>
             {/* A position is saved on the tap; re-read after it to count what is set. */}
             <div onClickCapture={() => { setTimeout(recheckStance, 600); setTimeout(recheckStance, 1500); }}>
               <StakePage tag={CMP3_TAG} embedded pointsOnly onlyIds={stanceIds} linksInNewTab />
@@ -743,7 +755,7 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
                   totalChapters={1}
                   stepCount={stanceIds.length}
                   committedSteps={Math.min(stanceSet, stanceIds.length)}
-                  label={`${Math.min(stanceSet, stanceIds.length)} of ${stanceIds.length} set`}
+                  label={t`${Math.min(stanceSet, stanceIds.length)} of ${stanceIds.length} set`}
                   tone="subtle"
                 />
               </div>
@@ -751,13 +763,13 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
                 primary={
                   <div className="w-full max-w-sm" title={stanceSet >= stanceIds.length ? undefined : STANCE_HINT}>
                     <LetterPrimaryCta
-                      label="Continue"
+                      label={t`Continue`}
                       onClick={() => (stanceSet >= stanceIds.length ? go(after('stance')) : setHint(STANCE_HINT))}
                       className={stanceSet >= stanceIds.length ? undefined : 'opacity-50 hover:bg-blue-600'}
                     />
                   </div>
                 }
-                secondary={<LetterPrimaryCta label="Skip" variant="secondary" onClick={() => go(after('stance'))} />}
+                secondary={<LetterPrimaryCta label={t`Skip`} variant="secondary" onClick={() => go(after('stance'))} />}
               />
               {stanceSet < stanceIds.length && hint && (
                 <p role="status" className="pt-1 text-center text-sm text-foreground" data-testid="stance-hint">{hint}</p>
@@ -768,11 +780,11 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
 
         {step === 'improve' && (
           textAsk({
-              question: 'How can we improve our next event?',
+              question: t`How can we improve our next event?`,
               text: improve,
               setText: setImprove,
-              placeholder: 'We welcome your critical feedback. Even one sentence helps.',
-              skipLabel: 'Continue without feedback',
+              placeholder: t`We welcome your critical feedback. Even one sentence helps.`,
+              skipLabel: t`Continue without feedback`,
               from: 'improve',
             })
         )}
@@ -784,7 +796,7 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
               setText: setLiked,
               placeholder: appreciate.placeholder,
               helper: appreciate.helper,
-              skipLabel: 'Continue without sharing',
+              skipLabel: t`Continue without sharing`,
               from: 'appreciate',
               optional: appreciate.optional,
               extra: hasQuoteBox ? (
@@ -831,8 +843,8 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
             quietJoin
             context={joinViaLearning ? (
               <div data-testid="join-context">
-                <p className="text-sm font-semibold text-foreground" data-testid="step-name">Joining {shortCommunityName(community.org.name)}</p>
-                <p className="text-xs text-muted-foreground">Part 2 of 2 · Group terms</p>
+                <p className="text-sm font-semibold text-foreground" data-testid="step-name"><Trans>Joining {shortCommunityName(community.org.name)}</Trans></p>
+                <p className="text-xs text-muted-foreground"><Trans>Part 2 of 2 · Group terms</Trans></p>
               </div>
 ) : undefined /* Founder round 9: no "Group terms" eyebrow above "Join …". */}
             saving={saving}
@@ -864,8 +876,8 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
           // No "Not now": a destination is left by its Back; a control that only hides something is gone.
           <section className="flex flex-col items-center pt-6 text-center min-[520px]:min-h-[calc(100dvh-var(--chrome,0px))] min-[520px]:justify-center min-[520px]:pt-2" data-testid="step-end">
             <Check className="h-8 w-8 text-green-600" aria-hidden="true" data-testid="end-success" />
-            <h1 className="mt-2 text-2xl font-bold leading-tight text-foreground [text-wrap:balance]" data-testid="step-question">Thank you for your feedback</h1>
-            {joined && <p className="mt-2 text-base text-muted-foreground" data-testid="end-joined">You joined {shortCommunityName(joined)}.</p>}
+            <h1 className="mt-2 text-2xl font-bold leading-tight text-foreground [text-wrap:balance]" data-testid="step-question"><Trans>Thank you for your feedback</Trans></h1>
+            {joined && <p className="mt-2 text-base text-muted-foreground" data-testid="end-joined"><Trans>You joined {shortCommunityName(joined)}.</Trans></p>}
             {/* Round 7g (2): the action area (Join + group chat) waits for the membership answer, so the Join block is
                 never inserted above a group-chat link already under a thumb. The thanks above shows at once; what
                 arrives later (the chat link has its own two reads) only ever appends below. */}
@@ -901,18 +913,18 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
                 so the invitation is the title and the thanks the small line above it. (A hike's thank-you is above.) */}
             {nextEvent && offerNext ? (
               <>
-                <Context>Thank you for your feedback</Context>
+                <Context><Trans>Thank you for your feedback</Trans></Context>
                 <Question>{recipe.next?.heading}</Question>
               </>
             ) : nextEvent && reserved ? (
               <>
-                <Context>Thank you for your feedback</Context>
-                <Question>Your place is reserved</Question>
+                <Context><Trans>Thank you for your feedback</Trans></Context>
+                <Question><Trans>Your place is reserved</Trans></Question>
               </>
             ) : (
-              <Question>Thank you for your feedback</Question>
+              <Question><Trans>Thank you for your feedback</Trans></Question>
             )}
-            {joined && <Context><span data-testid="end-joined">You joined {joined}.</span></Context>}
+            {joined && <Context><span data-testid="end-joined"><Trans>You joined {joined}.</Trans></span></Context>}
             {/* P1542 UAT 2026-10-23: only a place reserved HERE is announced; someone already registered for the next
                 event just finished this one, so the thank-you claims no reservation. */}
             {nextEvent && reserved && (
@@ -931,7 +943,7 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
                 <SocialProof testId="series-people" people={tonightPeople} line={tonightLine} />
                 <div className="w-full max-w-sm">
                   <LetterPrimaryCta
-                    label="Reserve my place"
+                    label={t`Reserve my place`}
                     disabled={saving}
                     onClick={async () => {
                       // P1675 section 4b: an event that asks before the seat (a hike, the mastermind) is registered for on its own
@@ -948,7 +960,7 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
                       if (result === undefined) return;
                       if (result === 'full') return setNextFilled(true); // P1927: the line below links to the list
                       if (result === 'closed') return toast.error(REMOVED_NOTICE); // P1700, P1927: removed, never "full"
-                      if (!isSeated(result)) return toast.error('Could not register. Please try again.');
+                      if (!isSeated(result)) return toast.error(t`Could not register. Please try again.`);
                       if (result === 'ok') trackRsvpCompleted(nextEvent, 'close_page');
                       setReserved(true);
                       setNextRegistered(true);
@@ -973,10 +985,10 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
 
 // ─── pieces ────────────────────────────────────────────────────────────────────────────
 
-const TOPICS_HINT = `Rate at least ${TOPICS_TARGET} topics, or add your own.`;
-const STANCE_HINT = 'Set all three, or skip.';
+let TOPICS_HINT = follow(() => t`Rate at least ${TOPICS_TARGET} topics, or add your own.`, (words) => { TOPICS_HINT = words; });
+let STANCE_HINT = follow(() => t`Set all three, or skip.`, (words) => { STANCE_HINT = words; });
 // [FOUNDER DECISION: copy — PROPOSED] the score step's hint when Submit is tapped with no number picked.
-const SCORE_HINT = 'Pick a number from 0 to 10.';
+let SCORE_HINT = follow(() => t`Pick a number from 0 to 10.`, (words) => { SCORE_HINT = words; });
 
 /** /topics' whole list, with the statements step's progress bar in the drawer (founder, /prepare). */
 function TopicsStep({
@@ -994,6 +1006,7 @@ function TopicsStep({
   onContinue: () => void;
   onSkip: () => void;
 }) {
+  useLanguage();
   const [progress, setProgress] = useState({ ratedCount: 0, added: false });
   const onProgress = useCallback(({ ratedCount, added }: { ratedCount: number; added: boolean }) => {
     setProgress({ ratedCount, added });
@@ -1007,7 +1020,7 @@ function TopicsStep({
           scroll, and "Show more" adds as many rows as fit this screen. */}
       <TopicVotingList
         onProgress={onProgress}
-        title={<Question>Help us pick a more interesting topic for the next event</Question>}
+        title={<Question><Trans>Help us pick a more interesting topic for the next event</Trans></Question>}
         stickyTop={headerHeight}
       />
       <StepActions ref={barRef}>
@@ -1017,7 +1030,7 @@ function TopicsStep({
             totalChapters={1}
             stepCount={TOPICS_TARGET}
             committedSteps={shown}
-            label={`${shown} of ${TOPICS_TARGET} rated`}
+            label={t`${shown} of ${TOPICS_TARGET} rated`}
             tone="subtle"
           />
         </div>
@@ -1026,13 +1039,13 @@ function TopicsStep({
           primary={
             <div className="w-full max-w-sm" title={canGo ? undefined : TOPICS_HINT}>
               <LetterPrimaryCta
-                label="Continue"
+                label={t`Continue`}
                 onClick={() => (canGo ? onContinue() : onHint(TOPICS_HINT))}
                 className={canGo ? undefined : 'opacity-50 hover:bg-blue-600'}
               />
             </div>
           }
-          secondary={<LetterPrimaryCta label="Skip" variant="secondary" onClick={onSkip} />}
+          secondary={<LetterPrimaryCta label={t`Skip`} variant="secondary" onClick={onSkip} />}
         />
         {!canGo && hint && (
           <p role="status" className="pt-1 text-center text-sm text-foreground" data-testid="topics-hint">{hint}</p>
@@ -1093,6 +1106,7 @@ function CommunityAsk({
   backRef: React.MutableRefObject<(() => boolean) | null>;
   onPart: (p: { at: number; of: number }) => void;
 }) {
+  useLanguage();
   const { org } = community;
   const [stage, setStage] = useState<'card' | 'terms'>(startAtTerms ? 'terms' : 'card');
   const [joining, setJoining] = useState(false);
@@ -1113,11 +1127,11 @@ function CommunityAsk({
       const ok = await join();
       if (ok === undefined) return setJoining(false);
       if (!ok) {
-        toast.error("Couldn't complete your join. Please try again.");
+        toast.error(t`Couldn't complete your join. Please try again.`);
         return setJoining(false);
       }
       analytics.track('org_joined', { org_slug: org.slug, terms_version: CURRENT_COA_VERSION });
-      if (!quietJoin) toast.success(`You've joined ${org.name}`);
+      if (!quietJoin) toast.success(t`You've joined ${org.name}`);
       onJoined();
     };
     return (
@@ -1126,13 +1140,13 @@ function CommunityAsk({
           {context && <div className="text-center">{context}</div>}
           {/* The join page's own wording (/groups/:slug/join): joining first, the terms explained. */}
           {/* Round 6b: a hike's heading and line are balanced (no single word stranded on a phone). */}
-          <Question className={named ? '[text-wrap:balance]' : undefined}>Join {named ? shortCommunityName(org.name) : org.name}</Question>
+          <Question className={named ? '[text-wrap:balance]' : undefined}><JoinName name={named ? shortCommunityName(org.name) : org.name} /></Question>
           {/* Visual review round 5: a hike's join says it in plain words (the COA's own intro stays on /groups/:slug/join). */}
           {/* Round 6c/6e: "non‑binding" never splits — a non-breaking hyphen (U+2011) in plain text, so text-wrap: balance
               can still balance the line (it could not around the earlier inline no-wrap span). */}
-          <Context className={named ? '[text-wrap:balance]' : undefined}>{named ? 'Members accept these non‑binding terms as a shared intention.' : coa.intro}</Context>
+          <Context className={named ? '[text-wrap:balance]' : undefined}>{named ? t`Members accept these non‑binding terms as a shared intention.` : coa.intro}</Context>
         </div>
-        <CertificateFrame ariaLabel="Clarity Group Terms" title={coa.title} kicker="A commitment to every member" epigraph="We all crave being understood. Let's commit to listen." balanced={named}>
+        <CertificateFrame ariaLabel={t`Clarity Group Terms`} title={coa.title} kicker={t`A commitment to every member`} epigraph={t`We all crave being understood. Let's commit to listen.`} balanced={named}>
           <CertificateOathBody sections={[coa.yourRight, coa.myPromise, coa.exception]} prettyWrap={named} />
         </CertificateFrame>
         {/* Round 6e: the end of the terms, for the fade above the pinned bar. */}
@@ -1148,22 +1162,24 @@ function CommunityAsk({
           <StepActions ref={barRef} className={cn(PINNED_FADE_CLASS, atEnd && PINNED_FADE_OFF_CLASS, PINNED_FLAT_DESKTOP_CLASS)}>
           <div className="flex w-full justify-center" data-testid="terms-actions">
             <ActionRow
-              primary={<LetterPrimaryCta label={joining ? 'Joining…' : 'Accept and join'} disabled={joining || saving} onClick={() => void accept()} />}
+              primary={<LetterPrimaryCta label={joining ? t`Joining…` : t`Accept and join`} disabled={joining || saving} onClick={() => void accept()} />}
               // Round 6c (I): opened from the thank-you's Join, the way out is the shell top bar's "Back" (to the
               // thank-you, no refusal recorded — decision 45), so the pinned footer holds "Accept and join" alone.
-              secondary={startAtTerms && !inRoom ? undefined : <LetterPrimaryCta label="Not now" variant="secondary" disabled={joining || saving} onClick={() => onAnswer('no')} />}
+              secondary={startAtTerms && !inRoom ? undefined : <LetterPrimaryCta label={t`Not now`} variant="secondary" disabled={joining || saving} onClick={() => onAnswer('no')} />}
             />
           </div>
+          <TranslatedNote />
           </StepActions>
         )}
         {!named && (
         <StepActions ref={barRef}>
           {(
           <ActionRow
-            primary={<LetterPrimaryCta label={joining ? 'Joining…' : 'Accept terms & join'} disabled={joining || saving} onClick={() => void accept()} />}
-            secondary={<LetterPrimaryCta label="Back" variant="secondary" onClick={() => setStage('card')} />}
+            primary={<LetterPrimaryCta label={joining ? t`Joining…` : t`Accept terms & join`} disabled={joining || saving} onClick={() => void accept()} />}
+            secondary={<LetterPrimaryCta label={t`Back`} variant="secondary" onClick={() => setStage('card')} />}
           />
           )}
+          <TranslatedNote />
         </StepActions>
         )}
       </section>
@@ -1175,8 +1191,8 @@ function CommunityAsk({
     // About text is gone (D2): the card already says what the group is.
     <section className={cn(STACK, 'items-center gap-4')} data-testid="ask-community">
       {/* P1542 (founder 2026-10-23): a hike names its organising group (this card's own group), never a fixed name. */}
-      <Question>{named ? `Join ${shortCommunityName(org.name)}` : `Join the ${shortCommunityName(org.name)}`}</Question>
-      <Context>Practise clarity together. Build trust that holds.</Context>
+      <Question>{named ? t`Join ${shortCommunityName(org.name)}` : t`Join the ${shortCommunityName(org.name)}`}</Question>
+      <Context><Trans>Practise clarity together. Build trust that holds.</Trans></Context>
       <div className="w-full max-w-md" data-testid="community-card">
         <OrgCard org={org} memberCount={community.members} participation={community.participation} isMine={false} asStatic />
       </div>
@@ -1185,8 +1201,8 @@ function CommunityAsk({
         <StepActions ref={barRef}>
           <div className="flex w-full justify-center" data-testid="ask-answers">
             <ActionRow
-              primary={<LetterPrimaryCta label="Review group terms" disabled={saving} onClick={() => setStage('terms')} />}
-              secondary={<LetterPrimaryCta label="Not now" variant="secondary" disabled={saving} onClick={() => onAnswer('no')} />}
+              primary={<LetterPrimaryCta label={t`Review group terms`} disabled={saving} onClick={() => setStage('terms')} />}
+              secondary={<LetterPrimaryCta label={t`Not now`} variant="secondary" disabled={saving} onClick={() => onAnswer('no')} />}
             />
           </div>
         </StepActions>
@@ -1195,10 +1211,10 @@ function CommunityAsk({
         {/* Equal choices get equal buttons (founder, P1336: "otherwise it feels rigged"). */}
         <div className="grid w-full grid-cols-2 gap-2" data-testid="ask-answers">
           <Button size="lg" disabled={saving} onClick={() => (learnFirst ? learnFirst() : setStage('terms'))} className="h-12 min-w-0 rounded-full bg-blue-600 text-base font-bold text-white hover:bg-blue-700">
-            Join as member
+            <Trans>Join as member</Trans>
           </Button>
           <Button size="lg" variant="outline" disabled={saving} onClick={() => onAnswer('no')} className="h-12 min-w-0 rounded-full text-base">
-            Not now
+            <Trans>Not now</Trans>
           </Button>
         </div>
       </Drawer>
@@ -1226,7 +1242,7 @@ function ConnectAsk({
 }) {
   return (
     <section className={cn(STACK, 'items-center gap-4')} data-testid="ask-connect">
-      <Question>Let's connect on LinkedIn</Question>
+      <Question><Trans>Let's connect on LinkedIn</Trans></Question>
       {/* The card is the same link as Connect (founder: people tap the middle as often as the button). */}
       <a
         href={href}
@@ -1253,11 +1269,11 @@ function ConnectAsk({
               aria-disabled={saving || undefined}
               onClick={(e) => { if (saving) return e.preventDefault(); onAnswer('yes'); }}
             >
-              Connect
+              <Trans>Connect</Trans>
             </a>
           </Button>
           <Button size="lg" variant="outline" disabled={saving} onClick={() => onAnswer('no')} className="h-12 min-w-0 rounded-full px-3 text-base">
-            Not now
+            <Trans>Not now</Trans>
           </Button>
         </div>
       </Drawer>
@@ -1280,9 +1296,10 @@ function Drawer({ barRef, children }: { barRef: (node: HTMLDivElement | null) =>
 
 /** Which evening: a thumbnail, the title, the date (and place). Information, not a link. */
 function EventReminder({ event, withPlace = false, card = false }: { event: EventWithHost; withPlace?: boolean; card?: boolean }) {
-  const date = new Date(event.datetime).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  useLanguage();
+  const date = new Date(event.datetime).toLocaleDateString(uiLocale('device'), { weekday: 'short', month: 'short', day: 'numeric' });
   // 24-hour, like the registration block on the next screen (round-10b review: one time format).
-  const time = withPlace ? new Date(event.datetime).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : null;
+  const time = withPlace ? new Date(event.datetime).toLocaleTimeString(uiLocale('device'), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : null;
   const place = withPlace ? event.location?.split(',')[0]?.trim() : null;
   return (
     <div className={cn('flex items-center gap-3', card && 'rounded-lg border border-border bg-card p-3')} data-testid={withPlace ? undefined : 'close-event-box'}>

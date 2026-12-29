@@ -1,3 +1,4 @@
+import { useLanguage } from '@/i18n/use-language';
 import { renderMarkdownSafe } from '@/lib/markdown';
 
 interface OrgFooterNoteProps {
@@ -27,6 +28,7 @@ interface OrgFooterNoteProps {
  * promote it to the rank of "What to bring".
  */
 export function OrgFooterNote({ note }: OrgFooterNoteProps) {
+  useLanguage();
   if (!note || note.trim().length === 0) return null;
 
   return (

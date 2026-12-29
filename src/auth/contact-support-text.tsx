@@ -1,18 +1,23 @@
+import { useLanguage } from '@/i18n/use-language';
+import { wordingsOf } from '@/i18n/copy';
 import { AlertCircleIcon } from 'lucide-react';
+import { CONTACT_SUPPORT } from './contact-support-copy';
 
 /** P1555: an account-setup message whose words "contact support" are an email link, so nobody is sent to an address they don't have. */
 // The address the privacy policy already gives for "Can't sign in?".
 const CONTACT = 'privacy@claritypledge.com';
-const WORDS = 'contact support';
 
 export function ContactSupportText({ text }: { text: string }) {
-  const at = text.indexOf(WORDS);
+  useLanguage();
+  // The text may have been made before a change of language.
+  const words = wordingsOf(CONTACT_SUPPORT).find((w) => text.includes(w)) ?? CONTACT_SUPPORT;
+  const at = text.indexOf(words); // i18n-ignore: found above in any language shown before
   if (at === -1) return <>{text}</>;
   return (
     <>
       {text.slice(0, at)}
-      <a className="font-medium text-blue-700 underline dark:text-blue-300" href={`mailto:${CONTACT}`}>{WORDS}</a>
-      {text.slice(at + WORDS.length)}
+      <a className="font-medium text-blue-700 underline dark:text-blue-300" href={`mailto:${CONTACT}`}>{words}</a>
+      {text.slice(at + words.length)}
     </>
   );
 }

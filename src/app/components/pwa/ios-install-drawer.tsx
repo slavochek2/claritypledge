@@ -4,6 +4,7 @@
  * Shown on iOS Safari where beforeinstallprompt is not available. P1593: the `generic` variant is the
  * browser-neutral fallback when no native prompt was captured (Android/desktop).
  */
+import { Trans } from '@lingui/react/macro';
 import { Button } from '@/components/ui/button';
 import {
   Drawer,
@@ -26,13 +27,13 @@ export function IosInstallDrawer({ open, onClose, variant = 'ios' }: IosInstallD
       <DrawerContent>
         <DrawerHeader className="text-center">
           <DrawerTitle className="text-lg font-semibold">
-            Add ClarityPledge to your Home Screen
+            <Trans>Add ClarityPledge to your Home Screen</Trans>
           </DrawerTitle>
         </DrawerHeader>
 
         {variant === 'generic' ? (
           <p className="px-6 pb-2 text-center text-sm">
-            Open your browser menu and choose "Install app" or "Add to home screen".
+            <Trans>Open your browser menu and choose "Install app" or "Add to home screen".</Trans>
           </p>
         ) : (
         <div className="px-6 pb-2 space-y-4">
@@ -41,8 +42,8 @@ export function IosInstallDrawer({ open, onClose, variant = 'ios' }: IosInstallD
               <Share className="w-4 h-4 text-blue-600" />
             </div>
             <div>
-              <p className="text-sm font-medium">1. Tap the Share button</p>
-              <p className="text-xs text-muted-foreground">In Safari's bottom toolbar</p>
+              <p className="text-sm font-medium"><Trans>1. Tap the Share button</Trans></p>
+              <p className="text-xs text-muted-foreground"><Trans>In Safari's bottom toolbar</Trans></p>
             </div>
           </div>
 
@@ -51,7 +52,7 @@ export function IosInstallDrawer({ open, onClose, variant = 'ios' }: IosInstallD
               <Plus className="w-4 h-4 text-blue-600" />
             </div>
             <div>
-              <p className="text-sm font-medium">2. Scroll down and tap "Add to Home Screen"</p>
+              <p className="text-sm font-medium"><Trans>2. Scroll down and tap "Add to Home Screen"</Trans></p>
             </div>
           </div>
 
@@ -60,7 +61,7 @@ export function IosInstallDrawer({ open, onClose, variant = 'ios' }: IosInstallD
               <CheckCircle2 className="w-4 h-4 text-blue-600" />
             </div>
             <div>
-              <p className="text-sm font-medium">3. Tap "Add" to confirm</p>
+              <p className="text-sm font-medium"><Trans>3. Tap "Add" to confirm</Trans></p>
             </div>
           </div>
         </div>
@@ -68,7 +69,7 @@ export function IosInstallDrawer({ open, onClose, variant = 'ios' }: IosInstallD
 
         <DrawerFooter>
           <Button onClick={onClose} className="w-full">
-            Got it
+            <Trans>Got it</Trans>
           </Button>
         </DrawerFooter>
       </DrawerContent>

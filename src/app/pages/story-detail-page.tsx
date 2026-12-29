@@ -13,6 +13,9 @@
  * - Author can add points (inline form) and unlink points (with undo toast)
  * - justCreated flow shows educational empty state with expanded form
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useAddPointPress } from './use-add-point-press';
 import { StoryDetailSkeleton } from './story-detail-skeleton';
 import { DeleteStoryDialog } from './DeleteStoryDialog';
@@ -50,6 +53,7 @@ import {
 } from '@/components/ui/dialog';
 import { analytics } from '@/lib/mixpanel';
 import { uploadStoryImage } from '@/app/data/story-image-service';
+import { imageProblem } from '@/lib/image-upload';
 import { readThrough } from '@/lib/offline-read-cache';
 import { useConnectivity, useOfflinePageReport } from '@/app/contexts/offline-status-context';
 import { useReconnectKey } from '@/app/hooks/use-reconnect-key';
@@ -60,23 +64,7 @@ import { networkMark } from '@/lib/network-outcome';
 import { StoryImage } from '@/app/components/shared/story-image';
 import { PositionButtons, type SevenPointCounts } from '@/app/components/shared';
 import type { StoryWithPoints, StoryWithAuthor, PointSummary, PointPosition, PositionType, ContentVisibility } from '@/app/types';
-
-/** Soft character marker — nudge to keep points concise */
-const POINT_CHAR_SOFT = 140;
-/** Hard character max */
-const POINT_CHAR_MAX = 1000;
-
-/** Story edit soft nudge */
-const STORY_CHAR_SOFT = 2000;
-/** Story edit hard max (mirrors DB CHECK constraint) */
-const STORY_CHAR_MAX = 10000;
-
-/** Display length: count only visible text, excluding URL portions of [text](url) links. */
-const LINK_RE = /\[([^\]]*)\]\(https?:\/\/[^)]+\)/g;
-function displayLength(text: string): number {
-  // Replace each [label](url) with just the label, then measure
-  return text.replace(LINK_RE, '$1').length;
-}
+import { POINT_CHAR_SOFT, POINT_CHAR_MAX, STORY_CHAR_SOFT, STORY_CHAR_MAX, displayLength } from './story-detail-limits';
 
 const EMPTY_COUNTS: SevenPointCounts = {
   strongly_agree: 0,
@@ -110,6 +98,7 @@ function AddPointForm({
   /** P551/P590: Show privacy/public banner and contextual label based on doc visibility */
   docVisibility?: ContentVisibility;
 }) {
+  useLanguage();
   const [statement, setStatement] = useState('');
   const [selectedPosition, setSelectedPosition] = useState<PositionType | null>(null);
   const [isAdding, setIsAdding] = useState(false);
@@ -138,7 +127,7 @@ function AddPointForm({
     try {
       const linked = await storiesService.linkPointToStory(storyId, orphanPoint.id, currentUserId);
       if (!linked) {
-        toast.error('Linking failed again. Please try later.');
+        toast.error(t`Linking failed again. Please try later.`);
         setIsAdding(false);
         return;
       }
@@ -168,7 +157,7 @@ function AddPointForm({
 
       textareaRef.current?.focus();
     } catch {
-      toast.error('Failed to link point. Please try again.');
+      toast.error(t`Failed to link point. Please try again.`);
       setIsAdding(false);
     }
   };
@@ -183,7 +172,7 @@ function AddPointForm({
       // Create point — P607: inherit story visibility
       const point = await pointsService.createPoint(trimmed, extractHashtags(trimmed), docVisibility);
       if (!point) {
-        toast.error('Failed to create point. Please try again.');
+        toast.error(t`Failed to create point. Please try again.`);
         setIsAdding(false);
         return;
       }
@@ -225,9 +214,9 @@ function AddPointForm({
       // P551: Cross-visibility error — DB trigger rejects linking private point to public story
       const message = err instanceof Error ? err.message : String(err);
       if (message.toLowerCase().includes('visibility')) {
-        toast.error('This point is private and cannot be linked to a public story. To discuss this topic publicly, create a new public point.');
+        toast.error(t`This point is private and cannot be linked to a public story. To discuss this topic publicly, create a new public point.`);
       } else {
-        toast.error('Failed to add point. Please try again.');
+        toast.error(t`Failed to add point. Please try again.`);
       }
       setIsAdding(false);
     }
@@ -240,11 +229,11 @@ function AddPointForm({
       {/* P610: Visibility banner when adding points */}
       <VisibilityLine
         visibility={docVisibility ?? 'public'}
-        source={docVisibility === 'private' ? 'Matches story visibility' : 'Visible on your profile'}
+        source={docVisibility === 'private' ? t`Matches story visibility` : t`Visible on your profile`}
       />
       {orphanPoint && (
         <div className="bg-muted border border-border rounded-lg p-3 text-sm">
-          <p className="text-foreground mb-2">Point created but linking failed. Retry to link it to your story.</p>
+          <p className="text-foreground mb-2"><Trans>Point created but linking failed. Retry to link it to your story.</Trans></p>
           <Button
             type="button"
             onClick={handleRetryLink}
@@ -254,10 +243,10 @@ function AddPointForm({
             {isAdding ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Retrying...
+                <Trans>Retrying...</Trans>
               </>
             ) : (
-              'Retry Link'
+              t`Retry Link`
             )}
           </Button>
         </div>
@@ -267,7 +256,7 @@ function AddPointForm({
           ref={textareaRef}
           value={statement}
           onChange={handleChange}
-          placeholder="State your point..."
+          placeholder={t`State your point...`}
           disabled={isAdding || !!orphanPoint}
           className="min-h-[100px] resize-y border-0 bg-transparent p-0 shadow-none focus-visible:ring-0"
           onKeyDown={(e) => {
@@ -278,7 +267,7 @@ function AddPointForm({
         />
         {orphanPoint && (
           <p className="text-sm text-muted-foreground">
-            Please retry linking "{orphanPoint.statement}" or cancel before adding new points.
+            <Trans>Please retry linking "{orphanPoint.statement}" or cancel before adding new points.</Trans>
           </p>
         )}
         {statement.length > 0 && (() => {
@@ -287,13 +276,15 @@ function AddPointForm({
           return (
             <p className={`text-xs ${dl >= POINT_CHAR_MAX ? 'text-destructive font-medium' : dl >= POINT_CHAR_SOFT ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>
               {dl >= POINT_CHAR_SOFT
-                ? <>Under 140 is punchiest · {dl}/{POINT_CHAR_MAX}{hasLinks && ' (links excluded)'}</>
-                : <>{dl}/{POINT_CHAR_MAX}{hasLinks && ' (links excluded)'}</>}
+                ? (hasLinks
+                    ? <Trans>Under 140 is punchiest · {dl}/{POINT_CHAR_MAX} (links excluded)</Trans>
+                    : <Trans>Under 140 is punchiest · {dl}/{POINT_CHAR_MAX}</Trans>)
+                : <>{dl}/{POINT_CHAR_MAX}{hasLinks && t` (links excluded)`}</>}
             </p>
           );
         })()}
         <p className="text-xs text-muted-foreground">
-          Paste URLs or write <code className="text-xs bg-muted px-1 py-0.5 rounded">[click here](https://...)</code> for named links
+          <Trans>Paste URLs or write <code className="text-xs bg-muted px-1 py-0.5 rounded">[click here](https://...)</code> for named links</Trans>
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <PositionButtons
@@ -306,7 +297,7 @@ function AddPointForm({
           <div className="flex items-center gap-2 ml-auto">
             {showCancel && onCancel && (
               <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-                Cancel
+                <Trans>Cancel</Trans>
               </Button>
             )}
             <TooltipProvider delayDuration={300}>
@@ -322,22 +313,22 @@ function AddPointForm({
                       {isAdding ? (
                         <>
                           <Loader2 className="w-4 h-4 animate-spin" />
-                          Adding...
+                          <Trans>Adding...</Trans>
                         </>
                       ) : docVisibility === 'private' ? (
                         <>
                           <LockIcon className="w-4 h-4" />
-                          Add Private Point
+                          <Trans>Add Private Point</Trans>
                         </>
                       ) : docVisibility === 'public' ? (
                         <>
                           <Globe className="w-4 h-4" />
-                          Add Public Point
+                          <Trans>Add Public Point</Trans>
                         </>
                       ) : (
                         <>
                           <Globe className="w-4 h-4" />
-                          Add Public Point
+                          <Trans>Add Public Point</Trans>
                         </>
                       )}
                     </Button>
@@ -346,10 +337,10 @@ function AddPointForm({
                 {(!statement.trim() || !selectedPosition) && (
                   <TooltipContent side="top">
                     {!statement.trim() && !selectedPosition
-                      ? 'Write a point and pick your position first'
+                      ? t`Write a point and pick your position first`
                       : !selectedPosition
-                        ? 'Pick your position first'
-                        : 'Write your point first'}
+                        ? t`Pick your position first`
+                        : t`Write your point first`}
                   </TooltipContent>
                 )}
               </Tooltip>
@@ -447,6 +438,7 @@ function EditStoryCard({
   onSave: () => void;
   onCancel: () => void;
 }) {
+  useLanguage();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -484,9 +476,9 @@ function EditStoryCard({
             variant="ghost"
             onClick={onCancel}
             disabled={isSaving}
-            aria-label="Cancel editing"
+            aria-label={t`Cancel editing`}
           >
-            Cancel
+            <Trans>Cancel</Trans>
           </Button>
           <TooltipProvider delayDuration={300}>
             <Tooltip>
@@ -496,22 +488,22 @@ function EditStoryCard({
                     type="button"
                     onClick={onSave}
                     disabled={!canSave}
-                    aria-label="Save story"
+                    aria-label={t`Save story`}
                     aria-busy={isSaving ? 'true' : 'false'}
                   >
                     {isSaving ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin mr-1" />
-                        Saving…
+                        <Trans>Saving…</Trans>
                       </>
                     ) : (
-                      'Save'
+                      t`Save`
                     )}
                   </Button>
                 </span>
               </TooltipTrigger>
               {!content.trim() && (
-                <TooltipContent side="top">Story can&apos;t be empty.</TooltipContent>
+                <TooltipContent side="top"><Trans>Story can&apos;t be empty.</Trans></TooltipContent>
               )}
             </Tooltip>
           </TooltipProvider>
@@ -532,6 +524,7 @@ function EditStoryCard({
 // ---------------------------------------------------------------------------
 
 export function StoryDetailPage() {
+  useLanguage();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -542,7 +535,9 @@ export function StoryDetailPage() {
   // P551: Doc context — passed from doc detail or create-story page
   const locationState = location.state as { justCreated?: boolean; docId?: string; docTitle?: string } | null;
   const justCreated = !!locationState?.justCreated;
-  const docContext = useMemo(() => locationState?.docId ? { docId: locationState.docId, docTitle: locationState.docTitle ?? 'Doc' } : null, [locationState?.docId, locationState?.docTitle]);
+  const language = useLanguage();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the words made inside follow it
+  const docContext = useMemo(() => locationState?.docId ? { docId: locationState.docId, docTitle: locationState.docTitle ?? t`Doc` } : null, [locationState?.docId, locationState?.docTitle, language]);
   // Counter — each bump opens the add-point form via KeyPointsSection; the press starts the Mirror first (P1632)
   const { addPointTrigger, addPoint } = useAddPointPress();
 
@@ -867,13 +862,13 @@ export function StoryDetailPage() {
         setUserPositions(prev => { const m = new Map(prev); m.delete(removedId); return m; });
         setStoryAuthorPositions(prev => { const m = new Map(prev); m.delete(removedId); return m; });
         setLinkedStoriesForPoints(prev => { const m = new Map(prev); m.delete(removedId); return m; });
-        toast.success('Point unlinked from story.');
+        toast.success(t`Point unlinked from story.`);
       } else {
-        toast.error('Failed to unlink point. Please try again.');
+        toast.error(t`Failed to unlink point. Please try again.`);
         setRetryKey(k => k + 1);
       }
     } catch {
-      toast.error('Failed to unlink point. Please try again.');
+      toast.error(t`Failed to unlink point. Please try again.`);
       setRetryKey(k => k + 1);
     } finally {
       setIsUnlinking(false);
@@ -903,14 +898,14 @@ export function StoryDetailPage() {
         setStory(prev => prev ? { ...prev, content: editContent } : prev);
         setIsEditMode(false);
         setEditContent('');
-        toast.success('Story updated');
+        toast.success(t`Story updated`);
         analytics.track('story_edited', { story_id: story.id, char_count: editContent.length });
         setTimeout(() => editButtonRef.current?.focus(), 50);
       } else {
-        toast.error('Failed to save. Try again.');
+        toast.error(t`Failed to save. Try again.`);
       }
     } catch {
-      toast.error('Failed to save. Try again.');
+      toast.error(t`Failed to save. Try again.`);
     } finally {
       setIsSaving(false);
     }
@@ -931,14 +926,14 @@ export function StoryDetailPage() {
       const success = await storiesService.deleteStory(story.id);
       if (success) {
         setDeleteDialogOpen(false);
-        toast.success('Story deleted');
+        toast.success(t`Story deleted`);
         analytics.track('story_deleted', { story_id: story.id, linked_point_count: story.points.length });
         navigate(profilePath(authorSlug));
       } else {
-        toast.error('Failed to delete. Try again.');
+        toast.error(t`Failed to delete. Try again.`);
       }
     } catch {
-      toast.error('Failed to delete. Try again.');
+      toast.error(t`Failed to delete. Try again.`);
     } finally {
       setIsDeleting(false);
     }
@@ -957,10 +952,10 @@ export function StoryDetailPage() {
     setStory(prev => prev ? { ...prev, imageUrl: undefined } : prev);
     try {
       await storiesService.updateStory(story.id, { imageUrl: null });
-      toast('Image removed', {
+      toast(t`Image removed`, {
         duration: 5000,
         action: {
-          label: 'Undo',
+          label: t`Undo`,
           onClick: async () => {
             // Restore previous image URL
             setStory(prev => prev ? { ...prev, imageUrl: previousUrl } : prev);
@@ -972,7 +967,7 @@ export function StoryDetailPage() {
     } catch {
       // Revert optimistic update
       setStory(prev => prev ? { ...prev, imageUrl: previousUrl } : prev);
-      toast.error('Failed to remove image. Please try again.');
+      toast.error(t`Failed to remove image. Please try again.`);
     }
   }, [story, canWrite]);
 
@@ -987,14 +982,13 @@ export function StoryDetailPage() {
       const publicUrl = await uploadStoryImage(story.id, file, session.access_token);
       await storiesService.updateStory(story.id, { imageUrl: publicUrl });
       setStory(prev => prev ? { ...prev, imageUrl: publicUrl } : prev);
-      toast.success('Image updated');
+      toast.success(t`Image updated`);
       analytics.track('story_image_changed', { story_id: story.id });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Upload failed';
-      if (message.includes('format') || message.includes('5MB')) {
-        toast.error('Please use JPEG, PNG, or WebP format (max 5MB)');
+      if (imageProblem(err) === 'format') {
+        toast.error(t`Please use JPEG, PNG, or WebP format (max 5MB)`);
       } else {
-        toast.error('Failed to upload image. Please try again.');
+        toast.error(t`Failed to upload image. Please try again.`);
       }
     }
   }, [story, session?.access_token, canWrite]);
@@ -1053,7 +1047,7 @@ export function StoryDetailPage() {
   // P132: Position recording handler
   const handlePositionClick = useCallback(async (pointId: string, position: PositionType) => {
     // P396: checkVerified handles both unauthenticated (toast) and authenticated paths
-    if (!checkVerified('set a position on this point')) return;
+    if (!checkVerified(t`Sign in to set a position on this point.`)) return;
     if (!user?.id) return;
     if (!canWrite()) return;
 
@@ -1107,7 +1101,7 @@ export function StoryDetailPage() {
         return updated;
       });
 
-      toast.error(writeFailureMessage(error, 'Failed to save position. Please try again.', sentAt));
+      toast.error(writeFailureMessage(error, t`Failed to save position. Please try again.`, sentAt));
     }
   }, [user?.id, checkVerified, story?.id, userPositions, guardedRemovePosition, canWrite]);
 
@@ -1139,7 +1133,7 @@ export function StoryDetailPage() {
         <FocusHeader onBack={handleBack} />
         <div className="text-center py-12 space-y-3">
           <LockIcon className="w-8 h-8 text-muted-foreground mx-auto" />
-          <p className="text-muted-foreground">This story is private</p>
+          <p className="text-muted-foreground"><Trans>This story is private</Trans></p>
         </div>
       </div>
     );
@@ -1244,13 +1238,13 @@ export function StoryDetailPage() {
     <div className="max-w-2xl mx-auto">
       {/* P504: SEO meta tags */}
       <SEO
-        title={`Story by ${story.authorName}`}
-        description={storyExcerpt || `A story shared on ClarityPledge by ${story.authorName}.`}
+        title={t`Story by ${story.authorName}`}
+        description={storyExcerpt || t`A story shared on ClarityPledge by ${story.authorName}.`}
         url={`/story/${story.id}`}
         image={story.bannerUrl || undefined}
         type="article"
         article={{
-          headline: `Story by ${story.authorName}`,
+          headline: t`Story by ${story.authorName}`,
           author: story.authorName,
           authorUrl: story.authorSlug ? profilePath(story.authorSlug) : undefined,
           datePublished: story.createdAt,
@@ -1289,7 +1283,7 @@ export function StoryDetailPage() {
         <Dialog open={!!unlinkTargetPoint} onOpenChange={(open) => { if (!open) { setUnlinkTargetPoint(null); setIsUnlinking(false); } }}>
           <DialogContent hideCloseButton>
             <DialogHeader>
-              <DialogTitle>Unlink point from story?</DialogTitle>
+              <DialogTitle><Trans>Unlink point from story?</Trans></DialogTitle>
               <DialogDescription asChild>
                 <div>
                   {unlinkTargetPoint && (
@@ -1299,14 +1293,14 @@ export function StoryDetailPage() {
                         : unlinkTargetPoint.statement}&rdquo;
                     </p>
                   )}
-                  <p>The point will remain visible to others who have taken positions on it.</p>
+                  <p><Trans>The point will remain visible to others who have taken positions on it.</Trans></p>
                 </div>
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
-              <Button variant="ghost" onClick={() => setUnlinkTargetPoint(null)} disabled={isUnlinking}>Cancel</Button>
+              <Button variant="ghost" onClick={() => setUnlinkTargetPoint(null)} disabled={isUnlinking}><Trans>Cancel</Trans></Button>
               <Button variant="destructive" onClick={handleUnlinkConfirm} disabled={isUnlinking}>
-                {isUnlinking ? 'Unlinking...' : 'Unlink'}
+                {isUnlinking ? t`Unlinking...` : t`Unlink`}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -1317,11 +1311,11 @@ export function StoryDetailPage() {
       <Dialog open={showUnsavedPrompt} onOpenChange={(open) => { if (!open) setShowUnsavedPrompt(false); }}>
         <DialogContent hideCloseButton>
           <DialogHeader>
-            <DialogTitle>Unsaved changes</DialogTitle>
-            <DialogDescription>You have unsaved changes. Leave anyway?</DialogDescription>
+            <DialogTitle><Trans>Unsaved changes</Trans></DialogTitle>
+            <DialogDescription><Trans>You have unsaved changes. Leave anyway?</Trans></DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button autoFocus onClick={() => setShowUnsavedPrompt(false)}>Stay</Button>
+            <Button autoFocus onClick={() => setShowUnsavedPrompt(false)}><Trans>Stay</Trans></Button>
             <Button
               variant="outline"
               onClick={() => {
@@ -1341,7 +1335,7 @@ export function StoryDetailPage() {
                 goBack();
               }}
             >
-              Leave
+              <Trans>Leave</Trans>
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1369,7 +1363,7 @@ export function StoryDetailPage() {
               className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
               <ImagePlus size={18} />
-              Add image
+              <Trans>Add image</Trans>
             </button>
           )}
           <EditStoryCard
@@ -1400,7 +1394,7 @@ export function StoryDetailPage() {
                 ref={editButtonRef}
                 type="button"
                 onClick={handleEditStart}
-                aria-label="Edit story"
+                aria-label={t`Edit story`}
                 disabled={isDeleting}
                 className="min-w-11 min-h-11 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted rounded-full transition-colors disabled:opacity-50"
               >
@@ -1410,7 +1404,7 @@ export function StoryDetailPage() {
                 ref={deleteButtonRef}
                 type="button"
                 onClick={() => setDeleteDialogOpen(true)}
-                aria-label="Delete story"
+                aria-label={t`Delete story`}
                 disabled={isDeleting}
                 className="min-w-11 min-h-11 flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-muted rounded-full transition-colors disabled:opacity-50"
               >

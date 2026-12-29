@@ -3,6 +3,7 @@
  * tab, once, for as long as the call is up, whether its screen is open or minimised (review round 115, Gemini 3: run from
  * the screens, it stopped while the screen was minimised and ran twice when the chat and the screen were both up).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { lazy, Suspense, useContext, useEffect, useRef } from 'react';
 import { callBusy, useRoomCall } from '@/app/contexts/call-context';
 import { claimCallState, forgetCallStint } from '@/app/contexts/call-auto-transcribe';
@@ -13,6 +14,7 @@ import { CallPartBoundary } from './call-part-boundary';
 const CallAutoTranscribePart = lazy(() => import('@/app/pages/chat/ChatTranscribe').then((m) => ({ default: m.CallAutoTranscribePart })));
 
 export function CallAutoTranscribe() {
+  useLanguage();
   const ctx = useRoomCall();
   const chats = useContext(ChatContext)?.chats;
   const conversationId = ctx && callBusy(ctx.call.status) ? ctx.conversationId : null;

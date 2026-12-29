@@ -57,7 +57,8 @@ export function useNextVersionChanges(args: {
   const { ownerId, canvasName, versionName, onSettled } = args;
   const getCanvas = args.getCanvas ?? canvasService.getCanvas;
   const [view, setView] = useState<ChangesView>({ phase: 'loading' });
-  const [note, setNote] = useState<string | null>(null);
+  /** Which sentence, not its words: they follow the language. */
+  const [note, setNote] = useState<'failed' | 'moved' | 'busy' | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [round, setRound] = useState(0);
   const inFlight = useRef(false);
@@ -69,7 +70,7 @@ export function useNextVersionChanges(args: {
     let live = true;
     setView({ phase: 'loading' });
     readNextVersionChanges(getCanvas, ownerId, canvasName, versionName)
-      .then(r => { if (!live) return; if (r) setView(r); else { setView({ phase: 'failed', reason: 'draft not open' }); settled.current(); } })
+      .then(r => { if (!live) return; if (r) setView(r); else { setView({ phase: 'failed', reason: 'draft not open' }); settled.current(); } }) // i18n-ignore: a log's reason
       .catch((e: unknown) => {
         const reason = e instanceof Error ? e.message : String(e);
         console.warn('[P1686] could not read the next version changes:', reason);
@@ -97,11 +98,11 @@ export function useNextVersionChanges(args: {
         // The answer belongs to the draft it was sent for: if the card has moved to another draft meanwhile, only the offer is read again.
         if (currentKey.current !== shown.key) { settled.current(); return; }
         if (r.ok) { setView({ phase: 'published' }); settled.current(); return; }
-        if (!REREAD.has(r.refused)) { setNote(CHANGES_COPY.failed); return; }
-        setNote(r.refused === 'stale_view' ? CHANGES_COPY.moved : r.refused === 'busy' || r.refused === 'busy_elsewhere' ? CHANGES_COPY.busy : null);
+        if (!REREAD.has(r.refused)) { setNote('failed'); return; }
+        setNote(r.refused === 'stale_view' ? 'moved' : r.refused === 'busy' || r.refused === 'busy_elsewhere' ? 'busy' : null);
         setRound(n => n + 1); // Publish leaves the screen until the new list is in
       } catch {
-        if (currentKey.current === shown.key) setNote(CHANGES_COPY.failed);
+        if (currentKey.current === shown.key) setNote('failed');
       } finally {
         inFlight.current = false;
         setPublishing(false);
@@ -111,6 +112,6 @@ export function useNextVersionChanges(args: {
 
   // "Your draft changed / is still being worked on" introduces a new list: shown only above one. A note never outlives its draft.
   const listShown = !!shown && shown.changes.length > 0;
-  const shownNote = note && note !== CHANGES_COPY.failed && !listShown ? null : note;
+  const shownNote = !note || (note !== 'failed' && !listShown) ? null : CHANGES_COPY[note];
   return { view: view.phase === 'ready' && !shown ? { phase: 'loading' } : view, note: shownNote, publishing, publish: shown && shown.changes.length > 0 ? publish : null, reload };
 }

@@ -8,6 +8,9 @@
  * Each part says what is known (RoundInfo, at the top) and what to do (RoundActions, at the bottom edge) (P1857, D67);
  * End round is under them (ListeningRoundPanel.tsx).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -50,6 +53,7 @@ export function PendingView({ round, viewerId, busy, nameOf, onCancel, onNotNow,
   onNotNow: () => void;
   topic: ReactNode;
 }) {
+  useLanguage();
   const waitedLong = useWaitedLong(round);
   const line = 'text-base font-semibold text-foreground';
   if (round.partnerId === viewerId) {
@@ -68,7 +72,7 @@ export function PendingView({ round, viewerId, busy, nameOf, onCancel, onNotNow,
   if (round.speakerId !== viewerId) {
     return (
       <RoundInfo>
-        <p data-testid="listening-pending-waiting" className="text-sm text-muted-foreground">{`${nameOf(round.speakerId)} asked ${nameOf(round.partnerId)} to listen`}</p>
+        <p data-testid="listening-pending-waiting" className="text-sm text-muted-foreground">{t`${nameOf(round.speakerId)} asked ${nameOf(round.partnerId)} to listen`}</p>
         {topic}
       </RoundInfo>
     );
@@ -117,6 +121,7 @@ export function ActivePreRevealSection({ round, check1, viewerId, busy, nameOf, 
   /** The same point or story as it stands inside a phone's rating card (round 8, D109). */
   cardTopic?: ReactNode;
 }) {
+  useLanguage();
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const isSpeaker = round.speakerId === viewerId;
   const isPair = isInRoundPair(round, viewerId);
@@ -198,7 +203,7 @@ function LegacyExtraChecksCard({ checks, nameOf }: { checks: readonly ListeningC
     <div className="space-y-2 rounded-lg border bg-white p-3.5" data-testid="listening-legacy-checks">
       {extra.map((c) => (
         <div key={c.id} className="space-y-1 border-t pt-2 first:border-t-0 first:pt-0">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Check {c.checkIndex}</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"><Trans>Check {c.checkIndex}</Trans></p>
           <JourneyRow label={nameOf(c.speakerId)} start={c.speakerRating ?? 0} now={c.speakerRating ?? 0} />
           <JourneyRow label={nameOf(c.listenerId)} start={c.listenerRating ?? 0} now={c.listenerRating ?? 0} />
         </div>
@@ -217,6 +222,7 @@ function OwnSlider({ question, kind, value, failing, onChange, onCommit }: {
   onChange: (v: number) => void;
   onCommit: () => void;
 }) {
+  useLanguage();
   return (
     <div data-testid="listening-live-sliders" className="space-y-2 [@media(max-height:700px)]:space-y-0">
       <p className={questionClass(kind)}>{question}</p>
@@ -224,9 +230,9 @@ function OwnSlider({ question, kind, value, failing, onChange, onCommit }: {
         <div className="relative order-2 flex min-h-8 shrink-0 items-center justify-end" data-testid="listening-own-slider-row">
           <span className={cn('text-xl font-light tabular-nums text-gray-900 min-w-[3.25rem] text-right', failing && '[@media(max-height:700px)]:pb-3 [@media(max-height:700px)]:text-base [@media(max-height:700px)]:leading-5')}>{value}/10</span>
           {/* P1950: out of the flow, so the slider never moves under a finger when it comes or goes. Under the number; a short
-              screen has no room there (End round's edge cuts it), so the number gets smaller and the two share its place. */}
+              screen has no room there (End round's edge cuts it), so the number gets smaller, "yet" is left out and the two share its place. */}
           <span role="status" className="pointer-events-none absolute right-0 top-full whitespace-nowrap text-xs font-medium text-amber-700 [@media(max-height:700px)]:bottom-0 [@media(max-height:700px)]:top-auto [@media(max-height:700px)]:text-[10px] [@media(max-height:700px)]:leading-3" data-testid="listening-slider-unsaved">
-            {failing && <>{LISTENING_GAME_UI.sliderNotSaved}<span className="[@media(max-height:700px)]:hidden"> {LISTENING_GAME_UI.sliderNotSavedYet}</span></>}
+            {failing && <Trans>Not saved<span className="[@media(max-height:700px)]:hidden"> yet</span></Trans>}
           </span>
         </div>
         <div className="min-w-0 flex-1">
@@ -236,9 +242,9 @@ function OwnSlider({ question, kind, value, failing, onChange, onCommit }: {
       {/* D126: under the slider. Short screens (a phone with the pinned pair above) drop them, so the journey keeps a visible strip.
           They end where the slider does: the number beside it takes 3.25rem and the gap 0.75rem. */}
       <div className="mr-16 flex justify-between text-xs text-muted-foreground [@media(max-height:700px)]:hidden" data-testid="listening-slider-ends">
-        <span>Not at all</span>
+        <span><Trans>Not at all</Trans></span>
         {/* "Not saved yet" comes over its end: it gives way, and keeps its room. */}
-        <span className={cn(failing && 'invisible')}>Complete cognitive understanding</span>
+        <span className={cn(failing && 'invisible')}><Trans>Complete cognitive understanding</Trans></span>
       </div>
     </div>
   );
@@ -265,6 +271,7 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
   /** It was running while this view showed it. */
   ran?: boolean;
 }) {
+  useLanguage();
   const isSpeaker = round.speakerId === viewerId;
   const isPair = isInRoundPair(round, viewerId);
   const viewer = roundViewer(isSpeaker, isPair);

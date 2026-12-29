@@ -20,6 +20,8 @@
  * would mind most (who can see it, what happens to someone who does not use it) belong in `headline`,
  * visible without opening anything. The rest goes in `highlights`. The "updated Terms" line and "you agree" sit below, added by the component.
  */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 export interface TermsChangeSummary {
   requiresConsent: boolean;
   /** 'feature': the version brings something new, and the title must start with "New". */
@@ -32,52 +34,52 @@ export interface TermsChangeSummary {
 }
 
 /** Newest first: termsPrompt reads this order to find what someone has not seen. */
-export const TERMS_CHANGES: Record<string, TermsChangeSummary> = {
+export const TERMS_CHANGES: Record<string, TermsChangeSummary> = copyOf(() => ({
   'v2.3': {
     // Notice, not re-acceptance (founder, 2026-12-19, P1879; words approved the same day): Support opens to every member.
     requiresConsent: false,
     kind: 'feature',
-    title: 'New: ask ClarityPledge Support',
-    headline: 'Open Help in the menu to ask an AI how to use ClarityPledge or where to start. Our team can read these support chats, so we can answer your requests and improve support.',
+    title: t`New: ask ClarityPledge Support`,
+    headline: t`Open Help in the menu to ask an AI how to use ClarityPledge or where to start. Our team can read these support chats, so we can answer your requests and improve support.`,
     highlights: [
-      'We read support chats only. This does not give us access to your other chats or your mirror agent.',
-      "Your question, the recent messages in that chat and your name go to Google's Gemini to write the answer.",
-      'If you tap "Ask the team" and then Send, your message reaches us by email. We delete it 12 months after we answer.',
+      t`We read support chats only. This does not give us access to your other chats or your mirror agent.`,
+      t`Your question, the recent messages in that chat and your name go to Google's Gemini to write the answer.`,
+      t`If you tap "Ask the team" and then Send, your message reaches us by email. We delete it 12 months after we answer.`,
     ],
   },
   'v2.2': {
     // Notice, not re-acceptance (P1632, as v1.9 for P1631): Clarify drafts stories as well as points, also from files.
     requiresConsent: false,
     kind: 'feature',
-    title: 'New feature: your mirror agent can draft your story, not only your point',
-    headline: "Clarify can now draft the story behind your point from a chat, a file or a pasted conversation, using Google's Gemini. A draft is private to you until you publish it. If you publish it as public, anyone can read it.",
+    title: t`New feature: your mirror agent can draft your story, not only your point`,
+    headline: t`Clarify can now draft the story behind your point from a chat, a file or a pasted conversation, using Google's Gemini. A draft is private to you until you publish it. If you publish it as public, anyone can read it.`,
     highlights: [
-      'Your agent asks which lines in a file or pasted conversation are yours before it writes a story from them.',
-      'We keep the text of a file, not the file, and delete it after about 30 days. A conversation you paste also stays in your chat until you delete that message.',
-      'If your material names other people, their details go to Google too, so only share what you have the right to share.',
+      t`Your agent asks which lines in a file or pasted conversation are yours before it writes a story from them.`,
+      t`We keep the text of a file, not the file, and delete it after about 30 days. A conversation you paste also stays in your chat until you delete that message.`,
+      t`If your material names other people, their details go to Google too, so only share what you have the right to share.`,
     ],
   },
   'v2.1': {
     // Notice, not re-acceptance (P1815): event reminders and message alerts are optional notification emails, on by default.
     requiresConsent: false,
     kind: 'feature',
-    title: 'New: choose which emails you get',
-    headline: 'Event reminders and message alerts are on by default, and you can now turn each of them off, in Settings or from the link in any of those emails.',
+    title: t`New: choose which emails you get`,
+    headline: t`Event reminders and message alerts are on by default, and you can now turn each of them off, in Settings or from the link in any of those emails.`,
     highlights: [
-      'You can also mute a single chat.',
-      'Sign-in links, registration confirmations and changes to your events are always sent.',
+      t`You can also mute a single chat.`,
+      t`Sign-in links, registration confirmations and changes to your events are always sent.`,
     ],
   },
   'v2.0': {
     // Notice, not re-acceptance (founder, 2026-12-03): the list has been public since P1226; the documents now say so.
     requiresConsent: false,
     kind: 'terms-only',
-    title: 'Your name shows on the page of an event you register for',
-    headline: 'Anyone who opens the event page can see your name, picture and a link to your profile, also after the event. Our Privacy Policy used to say only the host and other attendees could. Cancelling takes you off the list.',
+    title: t`Your name shows on the page of an event you register for`,
+    headline: t`Anyone who opens the event page can see your name, picture and a link to your profile, also after the event. Our Privacy Policy used to say only the host and other attendees could. Cancelling takes you off the list.`,
     highlights: [
-      'At a hidden event, only the host and registered attendees can see who is coming.',
-      'Only the host and registered attendees can see a waiting list. If the host gives you a place, you move to the list of people coming.',
-      'Your picture may also appear next to the event in lists of events and on the page of the group that runs it.',
+      t`At a hidden event, only the host and registered attendees can see who is coming.`,
+      t`Only the host and registered attendees can see a waiting list. If the host gives you a place, you move to the list of people coming.`,
+      t`Your picture may also appear next to the event in lists of events and on the page of the group that runs it.`,
     ],
   },
   'v1.9': {
@@ -86,23 +88,23 @@ export const TERMS_CHANGES: Record<string, TermsChangeSummary> = {
     // privacy.md carries the full text.
     requiresConsent: false,
     kind: 'feature',
-    title: 'New feature: your mirror agent can draft a point from a chat',
-    headline: "With Clarify, your mirror agent can draft a point from a message, a conversation, a whole chat or what is being said live (at an event, only your own table's speech). The text goes to Google's Gemini without the authors' names. The draft is private to you until you publish it, and a published point is a card that only that chat's readers can read and take a position on.",
+    title: t`New feature: your mirror agent can draft a point from a chat`,
+    headline: t`With Clarify, your mirror agent can draft a point from a message, a conversation, a whole chat or what is being said live (at an event, only your own table's speech). The text goes to Google's Gemini without the authors' names. The draft is private to you until you publish it, and a published point is a card that only that chat's readers can read and take a position on.`,
     highlights: [
-      'Nobody can forward a published point card out of its chat. A story written from a card is readable by exactly the same readers as the card.',
-      'If you delete your account, a point card you published stays, without your name, when someone else has taken a position on it.',
-      "The text you give Clarify goes to Google without the authors' names, so only share what you have the right to share.",
+      t`Nobody can forward a published point card out of its chat. A story written from a card is readable by exactly the same readers as the card.`,
+      t`If you delete your account, a point card you published stays, without your name, when someone else has taken a position on it.`,
+      t`The text you give Clarify goes to Google without the authors' names, so only share what you have the right to share.`,
     ],
   },
   'v1.8': {
     // P1529 D13, D23. Wording and notice (not re-acceptance) reviewed by Gemini 4 Argon at the founder's request: consent is also taken at registration and in the room.
     requiresConsent: false,
     kind: 'feature',
-    title: 'New feature: your canvas can get better after each conversation at an event',
-    headline: "At events built around Clarity Canvases, what you say at a table can be used by the Clarity Canvas owner's AI mirror to draft their next version. An automated filter works to remove your names and numbers, and the owner reviews the draft before deciding whether to publish it to their canvas's audience.",
+    title: t`New feature: your canvas can get better after each conversation at an event`,
+    headline: t`At events built around Clarity Canvases, what you say at a table can be used by the Clarity Canvas owner's AI mirror to draft their next version. An automated filter works to remove your names and numbers, and the owner reviews the draft before deciding whether to publish it to their canvas's audience.`,
     highlights: [
-      "When the owner asks for a next version, the transcript lines from that table that they can read are copied into their private mirror chat and sent to Google's Gemini to write the draft.",
-      "Deleting your account removes your words from those chat copies, though not from canvases already published.",
+      t`When the owner asks for a next version, the transcript lines from that table that they can read are copied into their private mirror chat and sent to Google's Gemini to write the draft.`,
+      t`Deleting your account removes your words from those chat copies, though not from canvases already published.`,
     ],
   },
   'v1.7': {
@@ -112,12 +114,12 @@ export const TERMS_CHANGES: Record<string, TermsChangeSummary> = {
     // further canvas is offered. Original files are not kept; privacy.md carries the full text.
     requiresConsent: false,
     kind: 'feature',
-    title: 'New feature: your mirror agent can draft or update your canvas',
-    headline: "Give your mirror agent files, links or text and it writes draft points for a canvas, using Google's Gemini. What you give it, and the canvas so far, goes to Google. The draft stays private to you until you publish it.",
+    title: t`New feature: your mirror agent can draft or update your canvas`,
+    headline: t`Give your mirror agent files, links or text and it writes draft points for a canvas, using Google's Gemini. What you give it, and the canvas so far, goes to Google. The draft stays private to you until you publish it.`,
     highlights: [
-      'If your material names other people, their details go to Google too, so only share what you have the right to share.',
-      'We keep the text of your uploads, not the files. Publishing deletes it, or keeps it for at most 30 days while your agent offers another canvas from the same material. Discarding the draft, or deleting the canvas or your account, deletes it too.',
-      'Our policy now has one rule for every AI feature: we announce a new AI provider, a new kind of data or a new purpose before it starts.',
+      t`If your material names other people, their details go to Google too, so only share what you have the right to share.`,
+      t`We keep the text of your uploads, not the files. Publishing deletes it, or keeps it for at most 30 days while your agent offers another canvas from the same material. Discarding the draft, or deleting the canvas or your account, deletes it too.`,
+      t`Our policy now has one rule for every AI feature: we announce a new AI provider, a new kind of data or a new purpose before it starts.`,
     ],
   },
   'v1.6': {
@@ -125,12 +127,12 @@ export const TERMS_CHANGES: Record<string, TermsChangeSummary> = {
     // channel. The person transcribing still switches it on themselves (D7).
     requiresConsent: false,
     kind: 'feature',
-    title: 'New feature: keep your event conversations in writing',
-    headline: "At events that offer it, you can save what you say as text in the event's chat. The host and attendees can read and forward it, and someone nearby with it on may pick up your voice and post it under their name.",
+    title: t`New feature: keep your event conversations in writing`,
+    headline: t`At events that offer it, you can save what you say as text in the event's chat. The host and attendees can read and forward it, and someone nearby with it on may pick up your voice and post it under their name.`,
     highlights: [
-      "It appears under your name after each part of the event, and anything said in between is posted at the end. People who weren't there can read it too.",
-      "We keep your audio. Google's Gemini turns it into text, and we may use it, with names removed (a voice can still identify someone), to improve our AI.",
-      'If people talk over each other, some words may be missing.',
+      t`It appears under your name after each part of the event, and anything said in between is posted at the end. People who weren't there can read it too.`,
+      t`We keep your audio. Google's Gemini turns it into text, and we may use it, with names removed (a voice can still identify someone), to improve our AI.`,
+      t`If people talk over each other, some words may be missing.`,
     ],
   },
   'v1.5': {
@@ -138,12 +140,12 @@ export const TERMS_CHANGES: Record<string, TermsChangeSummary> = {
     // sends recent chat text, other members' messages included, to the Gemini API (privacy.md).
     requiresConsent: true,
     kind: 'feature',
-    title: 'New: your mirror agent can answer you',
-    headline: "Your mirror agent can now answer you, using Google's Gemini. It reads your recent chat messages, and other members' agents may read what you post.",
+    title: t`New: your mirror agent can answer you`,
+    headline: t`Your mirror agent can now answer you, using Google's Gemini. It reads your recent chat messages, and other members' agents may read what you post.`,
     highlights: [
-      'It reads recent messages from your chats, up to a limit, and only you see its answer.',
-      "Other members' mirror agents may read what you post in a chat you share with them.",
-      'To object, delete your messages or your account. Leaving a chat does not remove what you posted.',
+      t`It reads recent messages from your chats, up to a limit, and only you see its answer.`,
+      t`Other members' mirror agents may read what you post in a chat you share with them.`,
+      t`To object, delete your messages or your account. Leaving a chat does not remove what you posted.`,
     ],
   },
   'v1.4': {
@@ -152,12 +154,12 @@ export const TERMS_CHANGES: Record<string, TermsChangeSummary> = {
     // explicit acceptance. Later versions default to the banner unless they need consent.
     requiresConsent: true,
     kind: 'terms-only',
-    title: "We've updated our Terms and Privacy Policy",
-    headline: 'We now say clearly who handles your data, including voice and analytics.',
+    title: t`We've updated our Terms and Privacy Policy`,
+    headline: t`We now say clearly who handles your data, including voice and analytics.`,
     highlights: [
-      'Our analytics can replay how you move around the site.',
-      "We list every service that handles your data, and where it's stored (US or EU).",
-      'We explain how we use your voice audio and transcripts.',
+      t`Our analytics can replay how you move around the site.`,
+      t`We list every service that handles your data, and where it's stored (US or EU).`,
+      t`We explain how we use your voice audio and transcripts.`,
     ],
   },
-};
+}));

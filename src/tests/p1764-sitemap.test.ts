@@ -4,6 +4,7 @@
  * the shared source count.
  */
 import { readFileSync } from 'node:fs';
+import { plainSource } from './helpers/plain-source';
 import path from 'node:path';
 import { createElement } from 'react';
 import { describe, it, expect } from 'vitest';
@@ -16,7 +17,7 @@ import { LANDING_REDIRECTS } from '@/app/routes/landing-redirects';
 import { ROUTE_VISIBILITY } from '../../scripts/lib/search-visibility';
 import { CALENDAR_SOURCE_COUNT } from '@/lib/calendar-source-count';
 
-const read = (rel: string) => readFileSync(path.join(process.cwd(), rel), 'utf8');
+const read = (rel: string) => plainSource(readFileSync(path.join(process.cwd(), rel), 'utf8'));
 
 const APPROVED = [
   '/builders', '/communities', '/hiring', '/founder', '/coach', '/pricing', '/manifesto', '/about',

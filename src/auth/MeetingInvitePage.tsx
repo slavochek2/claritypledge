@@ -9,6 +9,9 @@
  * sign-in link into the meeting. Someone with no account gives a name first. When the invite cannot be used
  * (used, expired, restricted, gone) the page says so and offers the normal sign-in the server named.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { analytics } from '@/lib/mixpanel';
@@ -37,10 +40,10 @@ function MissingState() {
   const navigate = useNavigate();
   return (
     <Shell testId="meeting-invite-missing">
-      <h1 className="text-2xl font-bold text-foreground">This link is incomplete</h1>
-      <p className="text-muted-foreground">Open the button in your email again, or sign in.</p>
+      <h1 className="text-2xl font-bold text-foreground"><Trans>This link is incomplete</Trans></h1>
+      <p className="text-muted-foreground"><Trans>Open the button in your email again, or sign in.</Trans></p>
       <Button size="lg" className="w-full" onClick={() => navigate('/login')}>
-        Sign in
+        <Trans>Sign in</Trans>
       </Button>
     </Shell>
   );
@@ -49,25 +52,26 @@ function MissingState() {
 function OfflineState() {
   return (
     <Shell testId="meeting-invite-offline">
-      <h1 className="text-2xl font-bold text-foreground">We couldn&apos;t reach the server</h1>
-      <p className="text-muted-foreground">Check your connection and reload this page.</p>
+      <h1 className="text-2xl font-bold text-foreground"><Trans>We couldn&apos;t reach the server</Trans></h1>
+      <p className="text-muted-foreground"><Trans>Check your connection and reload this page.</Trans></p>
       <Button size="lg" className="w-full" onClick={() => window.location.reload()}>
-        Try again
+        <Trans>Try again</Trans>
       </Button>
     </Shell>
   );
 }
 
 function LoginState({ peek }: { peek: InvitePeek }) {
+  useLanguage();
   const navigate = useNavigate();
   const reason = peek.state === 'used' || peek.state === 'expired' || peek.state === 'restricted' ? peek.state : 'unknown';
   const to = safeAppPath(peek.to) ?? '/login';
   return (
     <Shell testId="meeting-invite-login">
-      <h1 className="text-2xl font-bold text-foreground">Sign in to continue</h1>
+      <h1 className="text-2xl font-bold text-foreground"><Trans>Sign in to continue</Trans></h1>
       <p className="text-muted-foreground" data-testid="meeting-invite-reason">{loginReasonText(reason)}</p>
       <Button size="lg" className="w-full" onClick={() => navigate(to, { replace: true })}>
-        Sign in
+        <Trans>Sign in</Trans>
       </Button>
     </Shell>
   );
@@ -76,7 +80,7 @@ function LoginState({ peek }: { peek: InvitePeek }) {
 function NameField({ name, onChange, showError }: { name: string; onChange: (v: string) => void; showError: boolean }) {
   return (
     <div className="flex flex-col gap-1.5 text-left">
-      <Label htmlFor="meeting-invite-name">Your name</Label>
+      <Label htmlFor="meeting-invite-name"><Trans>Your name</Trans></Label>
       <Input
         id="meeting-invite-name"
         value={name}
@@ -87,7 +91,7 @@ function NameField({ name, onChange, showError }: { name: string; onChange: (v: 
       />
       {showError && (
         <p id="meeting-invite-name-missing" className="text-sm text-red-600" role="alert">
-          Please enter your name.
+          <Trans>Please enter your name.</Trans>
         </p>
       )}
     </div>
@@ -95,16 +99,18 @@ function NameField({ name, onChange, showError }: { name: string; onChange: (v: 
 }
 
 function InviteHost({ host }: { host: InvitePeek['host'] }) {
+  useLanguage();
+  const hostName = host?.name?.trim() || t`Someone`;
   return (
     <div className="flex flex-col items-center gap-3">
       <GravatarAvatar
-        name={host?.name ?? 'Host'}
+        name={host?.name ?? t`Host`}
         photoUrl={host?.avatarUrl ?? undefined}
         avatarColor={host?.avatarColor ?? undefined}
         isPledger={host?.hasPledged ?? false}
         size="xl"
       />
-      <h1 className="text-lg font-semibold text-foreground" data-testid="meeting-invite-host">{host?.name?.trim() || 'Someone'} invited you to a meeting</h1>
+      <h1 className="text-lg font-semibold text-foreground" data-testid="meeting-invite-host"><Trans>{hostName} invited you to a meeting</Trans></h1>
     </div>
   );
 }
@@ -158,14 +164,14 @@ function InviteForm({ peek, ticket, failed, setFailed }: { peek: InvitePeek; tic
             />
           )}
           <Button type="submit" size="lg" className="w-full" disabled={busy}>
-            Join
+            <Trans>Join</Trans>
           </Button>
           <ConsentNotice />
         </form>
       </div>
       {failed && (
         <p className="text-sm text-red-600" role="alert" data-testid="meeting-invite-error">
-          We couldn&apos;t reach the server. Check your connection and press Join again.
+          <Trans>We couldn&apos;t reach the server. Check your connection and press Join again.</Trans>
         </p>
       )}
     </Shell>
@@ -173,6 +179,7 @@ function InviteForm({ peek, ticket, failed, setFailed }: { peek: InvitePeek; tic
 }
 
 export function MeetingInvitePage() {
+  useLanguage();
   const ticket = new URLSearchParams(window.location.search).get('ticket') ?? '';
   const [peek, setPeek] = useState<InvitePeek | null>(null);
   const [failed, setFailed] = useState(false);

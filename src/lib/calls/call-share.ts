@@ -9,6 +9,8 @@
  *   LocalTrackUnpublished event refreshes the call's state.
  * - D2: the newer share replaces the older; `shareOf` tells the sharer's own page to stop when it sees a newer one.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { ScreenSharePresets, Track, type VideoTrack } from 'livekit-client';
 import type { CallRoom, CallShare, Session } from './call-config';
 import { RELEASE_TIMEOUT_MS } from './call-config';
@@ -16,7 +18,7 @@ import { RELEASE_TIMEOUT_MS } from './call-config';
 /** h720fps5: 1280x720, 5 pictures a second, 800 kbit/s. */
 export const SHARE_PRESET = ScreenSharePresets.h720fps5;
 
-const UNNAMED_SHARER = 'Someone'; // [copy] same as an unnamed tile
+let UNNAMED_SHARER = follow(() => t`Someone`, (words) => { UNNAMED_SHARER = words; }); // [copy] same as an unnamed tile
 
 /** What one start ended in. 'refused': the browser or the server would not let it be sent. */
 export type ShareStart = 'started' | 'cancelled' | 'refused';

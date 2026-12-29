@@ -1,3 +1,4 @@
+import { useLanguage } from '@/i18n/use-language';
 import { lazy, Suspense, type ComponentProps } from 'react';
 import type { PositionType } from '@/app/types';
 import { getPositionGroup } from '@/app/utils/position-helpers';
@@ -66,6 +67,7 @@ export function PositionButton({
   onClick,
   count,
 }: PositionButtonProps) {
+  useLanguage();
   const group = getPositionGroup(position);
   const config = BUTTON_GROUPS[group];
 

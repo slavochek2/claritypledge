@@ -9,6 +9,10 @@
  * for the four approved strings verbatim — EventRoomReady.tsx and EventRoomMeet.tsx
  * import it from here rather than duplicating the copy.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -26,9 +30,9 @@ import { readySkipped } from './ready-skip-memory';
 import { safeLinkHref } from '../location-utils';
 import { EventMeetingRoom, isOnlineEvent } from './EventMeetingRoom';
 
-const GATE_HEADING = 'This is for people coming to the event';
-const GATE_BODY =
-  'Register for the event to see the Clarity Meeting Principle and who has opted in.';
+let GATE_HEADING = follow(() => t`This is for people coming to the event`, (words) => { GATE_HEADING = words; });
+let GATE_BODY =
+  follow(() => t`Register for the event to see the Clarity Meeting Principle and who has opted in.`, (words) => { GATE_BODY = words; });
 
 /** The register-or-sign-in wall. Deliberately shows nothing else about the room —
  * an acceptance criterion, not a styling choice: no roster, no readiness, no
@@ -50,6 +54,7 @@ export function EventRoomGateScreen({
   isLoggedIn: boolean;
   returnTo?: string;
 }) {
+  useLanguage();
   const registerTo = returnTo
     ? `/events/${slug}?returnTo=${encodeURIComponent(returnTo)}`
     : `/events/${slug}`;
@@ -67,11 +72,11 @@ export function EventRoomGateScreen({
       <p className="text-muted-foreground">{GATE_BODY}</p>
       <div className="flex w-full flex-col gap-3">
         <Button asChild size="lg" className={PRIMARY_BUTTON_CLASS} data-testid="room-gate-register">
-          <Link to={registerTo}>Register for this event</Link>
+          <Link to={registerTo}><Trans>Register for this event</Trans></Link>
         </Button>
         {!isLoggedIn && (
           <Button asChild size="lg" className={ANSWER_BUTTON_CLASS} data-testid="room-gate-signin">
-            <Link to={`/login?redirect=/events/${slug}/room`}>Sign in</Link>
+            <Link to={`/login?redirect=/events/${slug}/room`}><Trans>Sign in</Trans></Link>
           </Button>
         )}
       </div>
@@ -91,7 +96,7 @@ function ExternalMeetingCard({ event }: { event: EventWithHost }) {
       )}
     >
       <h1 className="text-xl font-semibold leading-snug text-foreground sm:text-2xl">{event.title}</h1>
-      <p className="text-sm text-muted-foreground">This event takes place on an external link.</p>
+      <p className="text-sm text-muted-foreground"><Trans>This event takes place on an external link.</Trans></p>
       {href ? (
         <Button asChild size="lg" className={PRIMARY_BUTTON_CLASS} data-testid="external-meeting-link">
           <a href={href} target="_blank" rel="noopener noreferrer">{raw}</a>
@@ -102,7 +107,7 @@ function ExternalMeetingCard({ event }: { event: EventWithHost }) {
         </p>
       )}
       <Link to={`/events/${event.slug}`} className="text-sm text-muted-foreground underline underline-offset-4">
-        Back to event
+        <Trans>Back to event</Trans>
       </Link>
     </div>
   );
@@ -145,6 +150,7 @@ export function isMastermindHost(event: EventWithHost | null | undefined, profil
 }
 
 export function EventRoomGate() {
+  useLanguage();
   const { slug, event, loading, granted, isLoggedIn, offline } = useEventRoomAccess();
   // P1542 round 5: the route state (the step the learning returns to) passes through to the room.
   const location = useLocation();

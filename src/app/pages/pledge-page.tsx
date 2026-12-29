@@ -8,6 +8,9 @@
  * Owners see a preview banner and share tools, while visitors see the public-facing certificate
  * and have the option to "witness" the pledge themselves.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect, useState, useRef } from "react";
 import { useParams, useSearchParams, Link } from "react-router-dom";
 import { FocusHeader } from "@/app/components/layout/focus-header";
@@ -23,6 +26,7 @@ import { analytics } from "@/lib/mixpanel";
 import { profilePath } from "@/lib/profile-path";
 
 export function PledgePage() {
+  useLanguage();
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const firstTime = searchParams.get("firstTime") === "true";
@@ -118,14 +122,14 @@ export function PledgePage() {
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center space-y-4">
           <h1 className="text-3xl font-bold text-foreground">
-            Pledge Not Found
+            <Trans>Pledge Not Found</Trans>
           </h1>
           <p className="text-muted-foreground">
-            This pledge doesn't exist or has been removed.
+            <Trans>This pledge doesn't exist or has been removed.</Trans>
           </p>
           <Link to="/">
             <Button>
-              Go to Home
+              <Trans>Go to Home</Trans>
             </Button>
           </Link>
         </div>
@@ -139,14 +143,14 @@ export function PledgePage() {
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center space-y-4">
           <h1 className="text-3xl font-bold text-foreground">
-            Pledge Not Found
+            <Trans>Pledge Not Found</Trans>
           </h1>
           <p className="text-muted-foreground">
-            This user hasn't signed the Clarity Pledge yet.
+            <Trans>This user hasn't signed the Clarity Pledge yet.</Trans>
           </p>
           <Link to={profilePath(profile.slug)}>
             <Button variant="outline">
-              View Profile
+              <Trans>View Profile</Trans>
             </Button>
           </Link>
         </div>
@@ -180,7 +184,7 @@ export function PledgePage() {
     <>
       <SEO
         title={profile.name}
-        description={profile.reason || `${profile.name} has signed the Clarity Pledge, committing to clear, honest communication.`}
+        description={profile.reason || t`${profile.name} has signed the Clarity Pledge, committing to clear, honest communication.`}
         url={`${profilePath(profile.slug)}/pledge`}
         type="profile"
         profile={{
@@ -215,17 +219,17 @@ export function PledgePage() {
               <CheckCircleIcon className="w-6 h-6 text-green-600 dark:text-green-400" />
             </div>
             <DialogTitle className="text-center text-2xl">
-              Pledge Sealed
+              <Trans>Pledge Sealed</Trans>
             </DialogTitle>
             <DialogDescription className="text-center space-y-4 pt-4">
               <p>
-                Your public promise is live!
+                <Trans>Your public promise is live!</Trans>
               </p>
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3 mt-4">
             <Button variant="outline" onClick={handleCloseWelcome} className="w-full">
-              OK
+              <Trans>OK</Trans>
             </Button>
           </div>
         </DialogContent>

@@ -7,7 +7,6 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { micPermission, type MicPermission } from '@/lib/calls/mic-permission';
-import { HINT_ALLOW_MIC } from './guest-waiting-copy';
 import { wasRefused, type GuestPreview } from './use-guest-preview';
 
 export interface MicQuestion {
@@ -87,7 +86,7 @@ export function useMicQuestion(preview: GuestPreview, step: MicStep) {
     setAsking(false);
     knowMic(now);
     setMic(said === 'yes');
-    hintMic(now === 'denied' ? HINT_ALLOW_MIC : null);
+    hintMic(now === 'denied' ? 'allow-mic' : null);
     return now;
   }, [knowMic, setMic, hintMic]);
 
@@ -156,7 +155,7 @@ export function useMicQuestion(preview: GuestPreview, step: MicStep) {
   /** The tile's microphone. Where the browser was not asked, or said no, the press asks it. */
   const toggleMic = useCallback(() => {
     if (micLive) return setMic(false);
-    if (micHint && micHint !== HINT_ALLOW_MIC) return; // there is none
+    if (micHint && micHint !== 'allow-mic') return; // there is none
     if (allowed.current) return micOn ? retryMic() : setMic(true);
     void ask(false).then((now) => {
       if (now && now !== 'ask') answer(); // it answered the page's own question as well

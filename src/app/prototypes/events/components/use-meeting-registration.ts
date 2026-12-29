@@ -7,6 +7,7 @@
  * P1927: when the event is full, the same form joins the waiting list with the answers, checked like a registration (a
  * refused answer marks its question the same way). A place that went meanwhile keeps the answers for the list.
  */
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { myProfileHasLinkedin, registerWithMeetingAnswers } from '@/app/data/meeting-registration';
@@ -68,7 +69,7 @@ export function useMeetingRegistration(opts: {
     if (!event) return false;
     if (!opts.userId) {
       // P1819 review: a browser that refuses storage (private mode, full) loses the answers on sign-up; say so first.
-      if (!saveMeetingDraft(event.slug, answers)) toast.error("This browser couldn't keep your answers. You'll answer again after signing in.");
+      if (!saveMeetingDraft(event.slug, answers)) toast.error(t`This browser couldn't keep your answers. You'll answer again after signing in.`);
       setAsking(false);
       opts.onSignIn();
       return true;
@@ -113,11 +114,11 @@ export function useMeetingRegistration(opts: {
         return true;
       }
       if (result === 'closed') { setAsking(false); opts.onClosed(); return true; }
-      toast.error(result === 'not_found' ? "Couldn't find this event." : "Couldn't register you. Please try again.");
+      toast.error(result === 'not_found' ? t`Couldn't find this event.` : t`Couldn't register you. Please try again.`);
       return false;
     } catch (err) {
       if (isSessionMismatch(err)) { opts.onSessionLost(); return true; }
-      toast.error("Couldn't register you. Please try again.");
+      toast.error(t`Couldn't register you. Please try again.`);
       return false;
     } finally {
       setBusy(false);

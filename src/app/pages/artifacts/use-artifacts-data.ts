@@ -18,6 +18,7 @@
  * response can never bring back a row a newer refresh already removed.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLanguage } from '@/i18n/use-language';
 import { docsService } from '@/app/data/docs-service';
 import { getAllReceivedLetters, getAllSentLettersOrThrow, getDeliveriesForLettersOrThrow, getInboxItems, getUnreadExplainBackCountsByDelivery } from '@/app/data/letters-service';
 import { canvasService, type CanvasSharedWithMe, type MyCanvasRow } from '@/app/data/canvas-service';
@@ -163,6 +164,7 @@ export function useArtifactsData(userId: string, userSlug: string | null, canvas
     if (opened && document.visibilityState === 'visible') void load(true, 'canvases');
   }, [canvasesOpen, load]);
 
+  const language = useLanguage();
   const model = useMemo(
     () =>
       buildArtifacts({
@@ -179,7 +181,8 @@ export function useArtifactsData(userId: string, userSlug: string | null, canvas
         userSlug,
         userId,
       }),
-    [sources, userSlug, userId],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the words made inside follow it
+    [sources, userSlug, userId, language],
   );
 
   // `soft`: sources that only decorate the rows (the canvases' open drafts). The list waits for them to settle before it

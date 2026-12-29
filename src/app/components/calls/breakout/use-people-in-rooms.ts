@@ -5,6 +5,7 @@
  * here, so Mute is offered.
  */
 import { useMemo } from 'react';
+import { useLanguage } from '@/i18n/use-language';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { roomOf } from '@/lib/calls/breakout';
 import type { CallPerson } from '../use-call-people';
@@ -14,6 +15,7 @@ import { useBreakoutPeople } from './use-breakout-people';
 const NOBODY: CallContextValue['call']['tiles'] = [];
 
 export function usePeopleInRooms(people: CallPerson[], ctx: CallContextValue | null | undefined): CallPerson[] {
+  const language = useLanguage(); // the list below holds the words for the main room
   const b = ctx?.breakouts;
   const copy = b?.open ? b.copy : null;
   const all = useBreakoutPeople((copy && ctx?.call.tiles) || NOBODY, copy, copy !== null);
@@ -24,5 +26,6 @@ export function usePeopleInRooms(people: CallPerson[], ctx: CallContextValue | n
       identity: p.id, name: p.name, isLocal: false, micMuted: false, slug: null, avatarUrl: p.avatarUrl, avatarColor: p.avatarColor, hasPledged: p.hasPledged,
       where: roomOf(copy, copy.people[p.id]?.current)?.name ?? BREAKOUT_COPY.mainRoom,
     }))];
-  }, [people, all, copy]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `language`: the words in the list are made again on a change
+  }, [people, all, copy, language]);
 }

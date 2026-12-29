@@ -3,6 +3,8 @@
  * @description P1621: the boxes and points mentioned in the message, one pill each above the text field. A box pill: the box icon, the title and a remove button (a 40px hit area).
  * Round 2: a point pill reads the box icon, then "Box · point text", the text cut with an ellipsis by CSS and in full in a tooltip (hover, and keyboard focus on the label).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { X } from 'lucide-react';
 import { BoxIcon } from '@/app/components/canvas/canvas-box-icon';
 import { CANVAS_CHIP } from '@/app/components/canvas/canvas-pill-styles';
@@ -16,6 +18,7 @@ import { keyBox, keyText, tagTitle } from './composer-tags';
 const isBoxTag = (tag: string): tag is CanvasBoxTag => CANVAS_BOXES.some(b => b.tag === tag);
 
 export function ComposerTagPills({ tags, onRemove }: { tags: string[]; onRemove: (tag: string) => void }) {
+  useLanguage();
   if (tags.length === 0) return null;
   return (
     <TooltipProvider delayDuration={200}>
@@ -37,7 +40,7 @@ export function ComposerTagPills({ tags, onRemove }: { tags: string[]; onRemove:
                   <TooltipContent side="top" className="max-w-xs break-words">{name}</TooltipContent>
                 </Tooltip>
               ) : <span className="min-w-0 truncate" data-testid="composer-tag-pill-label">{name}</span>}
-              <button type="button" aria-label={`Remove ${name}`} onClick={() => onRemove(key)} className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full', FOCUS_RING)}>
+              <button type="button" aria-label={t`Remove ${name}`} onClick={() => onRemove(key)} className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full', FOCUS_RING)}>
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </li>

@@ -6,6 +6,8 @@
  * The `createProfile` function here is an "Initiator" - it only sends the email.
  * It DOES NOT write to the database. Do not add database writes to the signup flow here.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { clearListReturnCache } from '@/lib/list-return-cache';
 import { holdRoomCode, heldSeatSecrets } from '@/lib/room-capability';
@@ -549,7 +551,7 @@ function mapProfileSummaryFromDb(
   return {
     id: dbProfile.id,
     slug: safeSlug,
-    name: dbProfile.name || 'Anonymous',
+    name: dbProfile.name || t`Anonymous`,
     role: dbProfile.role,
     linkedinUrl: dbProfile.linkedin_url,
     reason: dbProfile.reason,
@@ -586,7 +588,7 @@ export function mapProfileFromDb(dbProfile: DbProfile, reciprocations: number = 
   return {
     id: dbProfile.id,
     slug,
-    name: dbProfile.name || 'Anonymous',
+    name: dbProfile.name || t`Anonymous`,
     // P877: email is omitted by the public accessors (only the owner's own row carries
     // it). Coalesce to '' so list/other-user profiles satisfy the required string type.
     email: dbProfile.email ?? '',
@@ -1336,8 +1338,8 @@ export function isGuestSeatLost(err: unknown): err is GuestSeatLostError {
  * the seat (someone else holds it). Shared by the live and demo pages.
  * [FOUNDER DECISION: copy — proposed in features/p1224_guest_live_state_patch_keyed_only_by_session_id.md]
  */
-export const GUEST_SEAT_LOST_MESSAGE =
-  'You are no longer in this session. Open the session link again to rejoin.';
+export let GUEST_SEAT_LOST_MESSAGE =
+  follow(() => t`You are no longer in this session. Open the session link again to rejoin.`, (words) => { GUEST_SEAT_LOST_MESSAGE = words; });
 
 /**
  * P1224: a direct row UPDATE that the row policy filters out is not an error to PostgREST — it
@@ -3853,7 +3855,7 @@ function mapEventWithHostFromDb(
 ): EventWithHost {
   return {
     ...mapEventFromDb(dbEvent),
-    hostName: dbEvent.profiles?.name || 'Unknown',
+    hostName: dbEvent.profiles?.name || t`Unknown`,
     hostSlug: dbEvent.profiles?.slug || '',
     hostRole: dbEvent.profiles?.role,
     hostAvatarColor: dbEvent.profiles?.avatar_color,
@@ -3946,7 +3948,7 @@ export async function getEventAttendees(eventId: string): Promise<EventAttendee[
     const p = rsvp.profiles as { name?: string; slug?: string; avatar_color?: string; avatar_url?: string; has_pledged?: boolean; ears_count?: number | null } | null;
     return {
       profileId: rsvp.profile_id,
-      name: p?.name || 'Unknown',
+      name: p?.name || t`Unknown`,
       slug: p?.slug || '',
       avatarColor: p?.avatar_color,
       avatarUrl: p?.avatar_url,

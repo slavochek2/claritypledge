@@ -13,6 +13,9 @@
  * 254) — so a second seeded org needs no routing change. `champions` was seeded here
  * originally and cut before it reached prod (founder decision, 2026-07-29).
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -44,6 +47,7 @@ const ORG_TAB_CLASS =
   "data-[state=active]:text-blue-600 data-[state=active]:shadow-none";
 
 export function OrgPage() {
+  useLanguage();
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -287,7 +291,7 @@ export function OrgPage() {
       await reloadRoster();
     } catch (err) {
       console.error("Failed to leave organization", err);
-      toast.error("Couldn't complete leaving. Please try again.");
+      toast.error(t`Couldn't complete leaving. Please try again.`);
       // Rethrow so the confirm dialog knows the leave failed and stays open —
       // OrgHeader awaits this. Swallowing it here closed the dialog on failure,
       // which reads as "left" while the membership row is still there.
@@ -308,6 +312,7 @@ export function OrgPage() {
     [members],
   );
 
+  const language = useLanguage();
   const rosterItems = useMemo(
     () => (members ?? []).map((m) => ({
       id: m.profileId,
@@ -317,10 +322,11 @@ export function OrgPage() {
       signedAt: m.acceptedAt,
       avatarColor: m.avatarColor ?? undefined,
       avatarUrl: m.avatarUrl ?? undefined,
-      badge: m.role === "organizer" ? "Organizer" : undefined,
+      badge: m.role === "organizer" ? t`Organizer` : undefined,
       isPledger: m.hasPledged,
     })),
-    [members],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the words made inside follow it
+    [members, language],
   );
 
   // P1586: nothing of the page is drawn yet, so the one page loader.
@@ -329,13 +335,13 @@ export function OrgPage() {
   if (loadError) {
     return (
       <div className="min-h-screen px-4 py-20 text-center">
-        <SEO title="Couldn't load group" description="A temporary error occurred loading this page." />
-        <h1 className="text-2xl font-bold">Something went wrong</h1>
+        <SEO title={t`Couldn't load group`} description={t`A temporary error occurred loading this page.`} />
+        <h1 className="text-2xl font-bold"><Trans>Something went wrong</Trans></h1>
         <p className="mt-3 text-muted-foreground">
-          We couldn't load this page. Please try again.
+          <Trans>We couldn't load this page. Please try again.</Trans>
         </p>
         <Button className="mt-6 min-h-11" onClick={() => setReloadKey((k) => k + 1)}>
-          Retry
+          <Trans>Retry</Trans>
         </Button>
       </div>
     );
@@ -344,10 +350,10 @@ export function OrgPage() {
   if (notFound || !org) {
     return (
       <div className="min-h-screen px-4 py-20 text-center">
-        <SEO title="Group not found" description="This Clarity Group does not exist." noIndex={notFound} />
-        <h1 className="text-2xl font-bold">Group not found</h1>
+        <SEO title={t`Group not found`} description={t`This Clarity Group does not exist.`} noIndex={notFound} />
+        <h1 className="text-2xl font-bold"><Trans>Group not found</Trans></h1>
         <p className="mt-3 text-muted-foreground">
-          Check the link and try again.
+          <Trans>Check the link and try again.</Trans>
         </p>
       </div>
     );
@@ -355,22 +361,22 @@ export function OrgPage() {
 
   return (
     <div className="min-h-screen">
-      <SEO title={org.name} description={org.blurb ?? `The ${org.name} community on ClarityPledge.`} url={`/groups/${org.slug}`} />
+      <SEO title={org.name} description={org.blurb ?? t`The ${org.name} community on ClarityPledge.`} url={`/groups/${org.slug}`} />
       {/* P1512: same content edge as every framed page (shell and public nav alike). */}
       <PageFrame className="space-y-8">
         {/* P1204 / P1512: Back to the parent. FocusHeader, not a fixed link to /groups: it returns to where
             the reader came from (chat -> group -> Back is chat) and only a cold arrival goes to /groups. Inside
             the shell it renders in the top bar, so it sits where every other page's Back sits. */}
-        <FocusHeader fallback="/groups" parentName="Groups" />
+        <FocusHeader fallback="/groups" parentName={t`Groups`} />
 
         {showJustJoinedBanner && (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
-            <span>Welcome! Know someone who might want to join too?</span>
+            <span><Trans>Welcome! Know someone who might want to join too?</Trans></span>
             <button
               type="button"
               onClick={() => setShowJustJoinedBanner(false)}
               className="shrink-0 rounded p-1 text-blue-700 hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label="Dismiss"
+              aria-label={t`Dismiss`}
             >
               <XIcon className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -396,9 +402,9 @@ export function OrgPage() {
               is reserved for in-content filters (Upcoming/Past inside Events) —
               two levels of navigation must not share one visual language. */}
           <TabsList className="h-auto w-full justify-start gap-6 overflow-x-auto rounded-none border-b border-border bg-transparent p-0">
-            {org.hasEvents && <TabsTrigger value="events" className={ORG_TAB_CLASS}>Events</TabsTrigger>}
-            <TabsTrigger value="members" className={ORG_TAB_CLASS}>Members</TabsTrigger>
-            <TabsTrigger value="about" className={ORG_TAB_CLASS}>About</TabsTrigger>
+            {org.hasEvents && <TabsTrigger value="events" className={ORG_TAB_CLASS}><Trans>Events</Trans></TabsTrigger>}
+            <TabsTrigger value="members" className={ORG_TAB_CLASS}><Trans>Members</Trans></TabsTrigger>
+            <TabsTrigger value="about" className={ORG_TAB_CLASS}><Trans>About</Trans></TabsTrigger>
           </TabsList>
 
           <TabsContent value="about" className="pt-4">
@@ -430,7 +436,7 @@ export function OrgPage() {
                  "Be the first to join" to someone looking at a failed fetch invents a
                  fact about the group. */
               <p className="py-8 text-center text-sm text-muted-foreground">
-                Couldn't load members. Reload to try again.
+                <Trans>Couldn't load members. Reload to try again.</Trans>
               </p>
             ) : rosterItems.length > 0 ? (
               // variant="member": these are MEMBERS, not pledgers. Cards open the
@@ -440,7 +446,7 @@ export function OrgPage() {
             ) : (
               <div className="text-center py-12">
                 {org.blurb && <p className="mb-4 text-muted-foreground">{org.blurb}</p>}
-                <p className="text-lg font-semibold">Be the first to join</p>
+                <p className="text-lg font-semibold"><Trans>Be the first to join</Trans></p>
               </div>
             )}
           </TabsContent>
@@ -488,6 +494,7 @@ function AboutSection({
   isMember: boolean;
   onJoin: () => void;
 }) {
+  useLanguage();
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       {/* No "About {org.name}" heading: the org name is already the page H1 two
@@ -496,14 +503,14 @@ function AboutSection({
           screenshot). The tab itself is the heading. */}
       <div className="space-y-4 rounded-lg border border-border bg-card p-6 md:p-8">
         <p className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm leading-relaxed dark:border-blue-900 dark:bg-blue-950/40">
-          This group runs on the{" "}
+          <Trans>This group runs on the{" "}
           <Link
             to={isMember ? `/groups/${org.slug}/join` : `/groups/${org.slug}/join?view=terms`}
             className="font-medium text-blue-600 underline underline-offset-2 hover:text-blue-700 dark:text-blue-400"
           >
             Clarity Group Terms
           </Link>
-          . Every member accepts them on joining.
+          . Every member accepts them on joining.</Trans>
         </p>
         {isMember && (
           <p className="text-sm">
@@ -513,7 +520,7 @@ function AboutSection({
               className="font-medium text-blue-600 underline underline-offset-2 hover:text-blue-700 dark:text-blue-400"
               data-testid="review-how-we-talk"
             >
-              Review how we talk
+              <Trans>Review how we talk</Trans>
             </Link>
           </p>
         )}
@@ -529,7 +536,7 @@ function AboutSection({
           ))
         ) : (
           <p className="text-base leading-relaxed text-muted-foreground">
-            {org.blurb ?? "A Clarity Group."}
+            {org.blurb ?? t`A Clarity Group.`}
           </p>
         )}
       </div>
@@ -547,7 +554,7 @@ function AboutSection({
           onClick={onJoin}
           className="min-h-11 w-full"
         >
-          Join this group
+          <Trans>Join this group</Trans>
         </Button>
       )}
     </div>

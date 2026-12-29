@@ -3,13 +3,15 @@
  * @description P1061: helpers of the Changes filter that are not components: the day labels the graphs write,
  * the level counts of a set of readings, the toggling of a target and the one-line summary of a filter.
  */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { positionOfLevel, isEveryone, hasDates, readingsOf, type MovementScope, type Reading } from '@/lib/position-movement';
 import { POSITION_ORDER } from '@/lib/compare-positions';
 import type { LevelCounts } from '@/lib/position-spread';
 import type { PointMovementRows } from '@/app/data/movement-service';
 
 /** Month names fixed here, so every browser writes the same ("13 Sep"). */
-export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+export const MONTHS = copyOf(() => ([t`Jan`, t`Feb`, t`Mar`, t`Apr`, t`May`, t`Jun`, t`Jul`, t`Aug`, t`Sep`, t`Oct`, t`Nov`, t`Dec`] as const));
 
 /** A moment as the graphs write it: day and short month, in the viewer's local time ("13 Sep"). */
 export function dayLabelOf(at: string): string {
@@ -60,7 +62,7 @@ export interface ChosenTarget { kind: TargetKind; id: string; label: string }
 /** The chosen targets with their names: people first, then events, then groups. */
 export function chosenTargets(scope: MovementScope, data: PointMovementRows): ChosenTarget[] {
   return [
-    ...scope.people.map(id => ({ kind: 'person' as const, id, label: data.people.get(id)?.name ?? 'Someone' })),
+    ...scope.people.map(id => ({ kind: 'person' as const, id, label: data.people.get(id)?.name ?? t`Someone` })),
     ...scope.events.map(id => ({ kind: 'event' as const, id, label: data.events.find(e => e.id === id)?.title ?? id })),
     ...scope.groups.map(id => ({ kind: 'group' as const, id, label: data.groups.find(g => g.id === id)?.name ?? id })),
   ];
@@ -70,14 +72,14 @@ const NAMED_IN_SUMMARY = 3;
 
 /** The filter in a few words: who and when. Names joined by " + ", up to three, the rest a number. */
 export function describeScope(scope: MovementScope, data: PointMovementRows): string {
-  if (isEveryone(scope)) return 'Everyone';
+  if (isEveryone(scope)) return t`Everyone`;
   const targets = chosenTargets(scope, data);
   const named = targets.slice(0, NAMED_IN_SUMMARY).map(t => t.label);
   const rest = targets.length - named.length;
-  const who = targets.length === 0 ? 'Everyone' : [...named, ...(rest > 0 ? [`${rest} more`] : [])].join(' + ');
+  const who = targets.length === 0 ? t`Everyone` : [...named, ...(rest > 0 ? [t`${rest} more`] : [])].join(' + ');
   const when = !hasDates(scope) ? ''
-    : scope.from !== '' && scope.to !== '' ? `${shortIso(scope.from)} to ${shortIso(scope.to)}`
-    : scope.from !== '' ? `from ${shortIso(scope.from)}` : `until ${shortIso(scope.to)}`;
+    : scope.from !== '' && scope.to !== '' ? t`${shortIso(scope.from)} to ${shortIso(scope.to)}`
+    : scope.from !== '' ? t`from ${shortIso(scope.from)}` : t`until ${shortIso(scope.to)}`;
   return [who, when].filter(part => part !== '').join(' · ');
 }
 

@@ -3,6 +3,9 @@
  * @description P1746: location display and gating for EventDetail,
  * kept in a sibling module so EventDetail.tsx (over the P1566 size limit) does not grow.
  */
+import { copyOf } from '@/i18n/copy';
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Link } from 'react-router-dom';
 import { MapPin, Video } from 'lucide-react';
 import type { EventWithHost } from '@/app/types';
@@ -30,11 +33,13 @@ export function eventLocationState(
 
 /** P1819 (founder 2026-12-09): every online event's location row reads this, next to the video icon, where an in-person
  *  event shows its place. Registered people and the host get it as the link to the call; the link itself is never shown. */
-export const ONLINE_LOCATION_LABEL = 'Online video call';
-/** P1819: the one line under the registration button of an online event, for someone not registered yet. */
-export const ONLINE_LINK_AFTER_REGISTER = "You'll get the meeting link after you register.";
-/** P1819: the same fact after the places count, on one line: "20 of 20 places left · meeting link after you register". */
-export const ONLINE_LINK_AFTER_REGISTER_SHORT = 'meeting link after you register';
+export const ONLINE_COPY = copyOf(() => ({
+  location: t`Online video call`,
+  /** P1819: the one line under the registration button of an online event, for someone not registered yet. */
+  linkAfterRegister: t`You'll get the meeting link after you register.`,
+  /** P1819: the same fact after the places count, on one line: "20 of 20 places left · meeting link after you register". */
+  linkAfterRegisterShort: t`meeting link after you register`,
+}));
 
 function resolveDisplayRoomUrl(slug: string, eventId?: string): string {
   if (typeof getEventRoomUrl === 'function') {
@@ -57,11 +62,12 @@ export function EventLocationRow({
   locationGated,
   hikeMeetName,
 }: EventLocationRowProps) {
+  useLanguage();
   if (locationGated) {
     return (
       <div className="flex items-center gap-3 mb-4 text-muted-foreground" data-testid="location-gated">
         <Video className="w-5 h-5 flex-shrink-0" />
-        <span>{ONLINE_LOCATION_LABEL}</span>
+        <span>{ONLINE_COPY.location}</span>
       </div>
     );
   }
@@ -77,7 +83,7 @@ export function EventLocationRow({
       >
         <Video className="w-5 h-5 flex-shrink-0" />
         <span className="group-hover:underline truncate min-w-0" title={roomUrl}>
-          {ONLINE_LOCATION_LABEL}
+          {ONLINE_COPY.location}
         </span>
       </Link>
     );
@@ -101,7 +107,7 @@ export function EventLocationRow({
         : <MapPin className="w-5 h-5 flex-shrink-0" />
       }
       <span className={`group-hover:underline${locationIsUrl ? ' truncate min-w-0' : ''}`}>
-        {hikeMeetName ? `Meet at ${hikeMeetName}` : isVirtualDisplay ? ONLINE_LOCATION_LABEL : getLocationDisplayLabel(locationInfo, event.location)}
+        {hikeMeetName ? t`Meet at ${hikeMeetName}` : isVirtualDisplay ? ONLINE_COPY.location :getLocationDisplayLabel(locationInfo, event.location)}
       </span>
     </a>
   );

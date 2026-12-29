@@ -4,6 +4,10 @@
  * Shows received letters, recipient responses, and link respondent completions.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Mail, ArrowDownLeft, ArrowUpRight, Inbox, Eye, Video } from 'lucide-react';
@@ -19,7 +23,7 @@ import { profilePath } from '@/lib/profile-path';
 
 // P1011: one string for one condition. The toast and the persistent banner fire
 // from the same failure, so two near-identical wordings read as two problems.
-const STALE_NOTICE = "Can't reach the server — showing your last update, retrying…";
+let STALE_NOTICE = follow(() => t`Can't reach the server — showing your last update, retrying…`, (words) => { STALE_NOTICE = words; });
 
 interface InboxTabProps {
   userId: string;
@@ -28,6 +32,7 @@ interface InboxTabProps {
 }
 
 export function InboxTab({ userId, onUnreadCountChange, openInvite }: InboxTabProps) {
+  useLanguage();
   const navigate = useNavigate();
   const [items, setItems] = useState<InboxItem[]>([]);
   // 'stale' = we have items on screen but the latest poll failed (P1011).
@@ -90,7 +95,7 @@ export function InboxTab({ userId, onUnreadCountChange, openInvite }: InboxTabPr
       if (!hasToastedFailure.current) {
         hasToastedFailure.current = true;
         toast.error(
-          hasLoadedOnce.current ? STALE_NOTICE : 'Failed to load inbox'
+          hasLoadedOnce.current ? STALE_NOTICE : t`Failed to load inbox`
         );
       }
     }
@@ -134,7 +139,7 @@ export function InboxTab({ userId, onUnreadCountChange, openInvite }: InboxTabPr
         ).length;
         onUnreadCountChange?.(newUnreadCount);
       } catch {
-        toast.error('Failed to mark as read');
+        toast.error(t`Failed to mark as read`);
         setMarkingRead(null);
         return;
       }
@@ -160,9 +165,9 @@ export function InboxTab({ userId, onUnreadCountChange, openInvite }: InboxTabPr
   if (fetchState === 'error') {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center gap-3">
-        <p className="text-sm text-muted-foreground">Something went wrong loading your inbox.</p>
+        <p className="text-sm text-muted-foreground"><Trans>Something went wrong loading your inbox.</Trans></p>
         <Button variant="outline" size="sm" onClick={fetchItems}>
-          Retry
+          <Trans>Retry</Trans>
         </Button>
       </div>
     );
@@ -174,7 +179,7 @@ export function InboxTab({ userId, onUnreadCountChange, openInvite }: InboxTabPr
         <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center">
           <Inbox className="w-8 h-8 text-muted-foreground" />
         </div>
-        <p className="text-sm text-muted-foreground">No letters or responses yet.</p>
+        <p className="text-sm text-muted-foreground"><Trans>No letters or responses yet.</Trans></p>
       </div>
     );
   }
@@ -200,7 +205,7 @@ export function InboxTab({ userId, onUnreadCountChange, openInvite }: InboxTabPr
           className="rounded-lg border p-4 bg-blue-500/5 hover:bg-accent/50 transition-colors"
         >
           <div className="flex items-center gap-3">
-            <span className="sr-only">Unread. </span>
+            <span className="sr-only"><Trans>Unread.</Trans> </span>
             <div className="flex-shrink-0 w-2 flex items-center justify-center">
               <span className="block w-2 h-2 rounded-full bg-blue-500" aria-hidden="true" />
             </div>
@@ -209,9 +214,9 @@ export function InboxTab({ userId, onUnreadCountChange, openInvite }: InboxTabPr
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-foreground line-clamp-2">
-                <span className="font-medium">{openInvite.authorName || 'Someone'}</span>
-                {' invited you to verify '}
-                <span className="italic">{openInvite.storyTitle || 'a story'}</span>
+                <span className="font-medium">{openInvite.authorName || t`Someone`}</span>
+                {t` invited you to verify `}
+                <span className="italic">{openInvite.storyTitle || t`a story`}</span>
               </p>
             </div>
             <div className="flex-shrink-0">
@@ -220,7 +225,7 @@ export function InboxTab({ userId, onUnreadCountChange, openInvite }: InboxTabPr
                 className="min-h-11"
                 onClick={() => navigate(`/live/${openInvite.code}`)}
               >
-                Join
+                <Trans>Join</Trans>
               </Button>
             </div>
           </div>
@@ -239,7 +244,7 @@ export function InboxTab({ userId, onUnreadCountChange, openInvite }: InboxTabPr
             data-unread={isUnread ? 'true' : undefined} /* stable e2e selector — do not remove */
           >
             <div className="flex items-center gap-3 max-[399px]:flex-wrap">
-              {isUnread && <span className="sr-only">Unread. </span>}
+              {isUnread && <span className="sr-only"><Trans>Unread.</Trans> </span>}
               <div className="flex-shrink-0 w-2 flex items-center justify-center">
                 <span
                   className={`block w-2 h-2 rounded-full bg-blue-500 transition-opacity ${
@@ -260,19 +265,19 @@ export function InboxTab({ userId, onUnreadCountChange, openInvite }: InboxTabPr
                   <ItemMessage item={item} />
                 </p>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  {formatTimeAgo(item.timestamp)} ago
+                  <Trans>{formatTimeAgo(item.timestamp)} ago</Trans>
                 </p>
                 {/* P699: step progress — all rows where fields are present (received + all sender variants) */}
                 {item.steps_completed !== undefined &&
                   item.total_steps !== undefined && (
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    {Math.min(item.steps_completed, item.total_steps)} of {item.total_steps} steps
+                    <Trans>{Math.min(item.steps_completed, item.total_steps)} of {item.total_steps} steps</Trans>
                   </p>
                 )}
                 {/* P904: return signal — unread explain-backs on this letter */}
                 {(explainBackCounts[item.delivery_id] ?? 0) > 0 && (
                   <p className="text-xs text-blue-600 mt-0.5 font-medium">
-                    • {explainBackCounts[item.delivery_id]} new from {item.actor_name}
+                    • <Trans>{explainBackCounts[item.delivery_id]} new from {item.actor_name}</Trans>
                   </p>
                 )}
               </div>
@@ -285,9 +290,9 @@ export function InboxTab({ userId, onUnreadCountChange, openInvite }: InboxTabPr
                   onClick={() => handleAction(item)}
                 >
                   {item.type === 'received' && !item.completed_at ? (
-                    <><Mail className="w-4 h-4 mr-1.5" /> Open</>
+                    <><Mail className="w-4 h-4 mr-1.5" /> <Trans>Open</Trans></>
                   ) : (
-                    <><Eye className="w-4 h-4 mr-1.5" /> Results</>
+                    <><Eye className="w-4 h-4 mr-1.5" /> <Trans>Results</Trans></>
                   )}
                 </Button>
               </div>
@@ -338,30 +343,28 @@ function ItemMessage({ item }: { item: InboxItem }) {
     case 'received':
       return (
         <>
-          <ActorName name={item.actor_name} slug={item.actor_slug} /> sent you{' '}
-          <span className="italic">{item.title}</span>
+          <Trans><ActorName name={item.actor_name} slug={item.actor_slug} /> sent you <span className="italic">{item.title}</span></Trans>
         </>
       );
     case 'recipient_responded':
       return (
         <>
-          <ActorName name={item.actor_name} slug={item.actor_slug} /> completed{' '}
-          <span className="italic">{item.title}</span>
+          <Trans><ActorName name={item.actor_name} slug={item.actor_slug} /> completed <span className="italic">{item.title}</span></Trans>
         </>
       );
     case 'link_respondent':
       return (
         <>
-          Someone responded to <span className="italic">{item.title}</span>
+          <Trans>Someone responded to <span className="italic">{item.title}</span></Trans>
         </>
       );
     case 'recipient_in_progress':
       return (
-        <><ActorName name={item.actor_name} slug={item.actor_slug} /> is reading <span className="italic">{item.title}</span></>
+        <><Trans><ActorName name={item.actor_name} slug={item.actor_slug} /> is reading <span className="italic">{item.title}</span></Trans></>
       );
     case 'link_respondent_in_progress':
       return (
-        <>Someone is responding to <span className="italic">{item.title}</span></>
+        <><Trans>Someone is responding to <span className="italic">{item.title}</span></Trans></>
       );
   }
 }

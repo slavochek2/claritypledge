@@ -6,12 +6,14 @@
  * ⓘ again, returns focus to the ⓘ, and flips it to the side with more room; it scrolls inside
  * itself when the longer text does not fit.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useState } from 'react';
 import { Info } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 
 export function SharedUnderstandingInfo() {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const onOpenChange = (next: boolean) => {

@@ -11,6 +11,7 @@
  * P1909: while a phone's controls are hidden (`bare`) the buttons are not drawn; the marks and the Join line move to the top
  * edge, in one row.
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { ReactNode } from 'react';
 import { ChevronDown, MicOff, Users } from 'lucide-react';
 import { PersonAvatar } from '@/components/ui/person-avatar';
@@ -39,6 +40,7 @@ const PILL = 'pointer-events-auto flex h-11 min-w-0 items-center gap-1.5 rounded
 const PEOPLE_BESIDE = { button: 'hidden shrink-0 px-3 [@container(min-width:8.5rem)]:flex', count: 'hidden [@container(min-width:10.5rem)]:inline' };
 
 function PeoplePill({ model, people, isDesktop, faces, bare = false, beside = false }: { model: ScreenModel; people: PeopleWiring; isDesktop: boolean; faces: CallContextValue['call']['tiles']; bare?: boolean; beside?: boolean }) {
+  useLanguage();
   const count = people.list.length;
   const label = people.open ? CALL_SCREEN_COPY.closePeople : CALL_SCREEN_COPY.peopleInCall(count);
   return (
@@ -79,6 +81,7 @@ function Title({ model, className }: { model: ScreenModel; className: string }) 
 
 /** P1809 D11: `onClick` null (a guest's call) means no way out of the call screen, so no button. */
 function MinimiseRound({ onClick }: { onClick: (() => void) | null }) {
+  useLanguage();
   if (!onClick) return null;
   return <button type="button" data-testid="call-minimise" aria-label={CALL_SCREEN_COPY.minimise} title={CALL_SCREEN_COPY.minimise} onClick={onClick} className={ROUND}><ChevronDown size={20} aria-hidden="true" /></button>;
 }
@@ -108,6 +111,7 @@ export interface BareBar { show: () => void; ownMuted: boolean }
 /** Your muted mark at the top, when the pictures on the screen carry none (P1909). Not a button: a tap on it is a tap on the
  *  picture under it. */
 function OwnMutedMark({ bare }: { bare?: BareBar }) {
+  useLanguage();
   if (!bare?.ownMuted) return null;
   return (
     <span role="img" data-testid="call-own-muted" data-top-mark aria-label={ROOM_CALL_COPY.mutedMark} title={ROOM_CALL_COPY.mutedMark} className="flex h-11 shrink-0 items-center">
@@ -149,6 +153,7 @@ export function RoomTopBar({ model, header, tr, barVisible, minimise, people, ti
   bare?: BareBar;
   rooms?: RoomsWiring;
 }) {
+  useLanguage();
   const { roomId, endMyCapture } = useRoomCapture();
   const stopOther = roomId ? () => endMyCapture(roomId, { stop: true }) : undefined;
   const labels: ReactNode = (

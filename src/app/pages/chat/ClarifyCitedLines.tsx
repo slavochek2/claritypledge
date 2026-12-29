@@ -2,6 +2,7 @@
  * @file ClarifyCitedLines.tsx
  * @description The lines a Clarify draft cites, under the draft in the Mirror (moved out of ClarifyDrafts.tsx unchanged).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useId } from 'react';
 import type { ClarifyDraft } from '@/app/data/clarify-service';
 import { CITED_LEAD } from './clarify-copy';
@@ -11,6 +12,7 @@ import { CITED_LEAD } from './clarify-copy';
  * no count, under a lead that marks them as possibly wrong (live text is rough). A published card in the chat carries none of this.
  */
 export function CitedLines({ draft }: { draft: ClarifyDraft }) {
+  useLanguage();
   const leadId = useId();
   const lines = draft.cited.filter((l) => l.text.trim() !== ''); // a row with no words would draw an empty bordered line
   if (lines.length === 0) return null;

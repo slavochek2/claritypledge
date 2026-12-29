@@ -7,6 +7,8 @@
  * "Undecided" (or "Opted out") in the same grey as everyone's, and only your "Opted in" is blue-bordered. Nothing shows until the list of answers has loaded (`state` null), so nobody flashes "Undecided" on a reload.
  * A small picture has no room for a word: someone else's shows the icon alone.
  */
+import { copyOf } from '@/i18n/copy';
+import { useLanguage } from '@/i18n/use-language';
 import { Check, CircleHelp, X } from 'lucide-react';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { cn } from '@/lib/utils';
@@ -20,11 +22,11 @@ function Dot() {
   );
 }
 
-const WORD: Record<OptInState, string> = {
+const WORD = copyOf((): Record<OptInState, string> => ({
   in: LISTENING_GAME_UI.optedInMark,
   out: LISTENING_GAME_UI.optedOutMark,
   undecided: LISTENING_GAME_UI.undecidedMark,
-};
+}));
 
 /** D106: the mark's icon, in the quiet colour of its word; opted in keeps the blue dot. */
 function Icon({ state }: { state: OptInState }) {
@@ -33,14 +35,15 @@ function Icon({ state }: { state: OptInState }) {
   return <Glyph size={12} strokeWidth={2.5} className="shrink-0" aria-hidden="true" />;
 }
 
-const MINE: Record<OptInState, string> = {
+const MINE = copyOf((): Record<OptInState, string> => ({
   in: LISTENING_GAME_UI.optedInMarkMine,
   out: LISTENING_GAME_UI.optedOutMarkMine,
   undecided: LISTENING_GAME_UI.notOptedInMarkMine,
-};
+}));
 
 /** The word stays whole; the name beside it is cut first (the word is `shrink-0`, the name truncates). */
 function Word({ state, mine, small = false }: { state: OptInState; mine: boolean; small?: boolean }) {
+  useLanguage();
   return (
     <span
       className={cn(
@@ -65,6 +68,7 @@ export function OptInMark({ optedIn, state, small = false, checkOnly = false, on
   checkOnly?: boolean;
   onClick: (() => void) | null;
 }) {
+  useLanguage();
   const s: OptInState | null = state === undefined ? (optedIn ? 'in' : 'undecided') : state;
   if (!s) return null;
   const checkAlone = s === 'in' && (small || checkOnly);

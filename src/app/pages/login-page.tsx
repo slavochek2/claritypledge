@@ -7,6 +7,8 @@
  * manage their pledge, or view their profile.
  * It's a straightforward, single-purpose page designed to get users authenticated quickly.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { LoginForm } from "@/app/components/pledge/login-form";
@@ -20,6 +22,7 @@ import { takeSessionExpiredNotice } from "@/auth/stored-session";
 import { useHoldToOpen } from "./hold-to-open";
 
 export function LoginPage() {
+  useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
   const holdHeading = useHoldToOpen(() => navigate('/demo-login'));
@@ -76,9 +79,9 @@ export function LoginPage() {
     <div className="container mx-auto px-4 py-8 md:py-12 max-w-lg">
       <div className="bg-card border border-border rounded-lg shadow-sm p-6 md:p-8">
         {/* P1762: pressing and holding the heading opens the reviewers' sign-in page. Nothing visible changes. */}
-        <h1 className="text-2xl md:text-3xl font-bold text-center mb-2 select-none" {...holdHeading}>Welcome Back</h1>
+        <h1 className="text-2xl md:text-3xl font-bold text-center mb-2 select-none" {...holdHeading}><Trans>Welcome Back</Trans></h1>
         <p className="text-muted-foreground text-center mb-8">
-          Enter your email to access your pledge profile
+          <Trans>Enter your email to access your pledge profile</Trans>
         </p>
         <LoginForm
           onSwitchToSign={handleSwitchToSignup}

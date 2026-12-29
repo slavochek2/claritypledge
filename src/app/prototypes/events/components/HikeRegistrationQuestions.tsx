@@ -6,6 +6,9 @@
  * RegistrationQuestions. A try with answers missing marks each missing question itself and focuses the first; there is no
  * disabled submit. Closing keeps the answers and says so if any were given. Words: hike-copy.ts.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf, follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -22,23 +25,23 @@ import { IntroductionFilm } from './IntroductionFilm';
 import { RIDE_FORM_NEED_LINE, RIDE_FORM_SEATS_LINE } from '../rides/ride-offer';
 
 /** The page button's own words ("Reserve a seat", unchanged by the spec), so the form that opens from it carries the same name. PROPOSED. */
-const FORM_TITLE = 'Reserve a seat';
+let FORM_TITLE = follow(() => t`Reserve a seat`, (words) => { FORM_TITLE = words; });
 
 type QuestionKey = 'when' | 'transport' | 'seats' | 'help' | 'other';
 
-const ROLE_TEXT: Partial<Record<HikeHelp, string[]>> = {
+const ROLE_TEXT: Partial<Record<HikeHelp, string[]>> = copyOf(() => ({
   lead: [copy.HIKE_ROLE_LEAD, copy.HIKE_OFFLINE_MAPS_LINE],
   sweep: [copy.HIKE_ROLE_SWEEP, copy.HIKE_OFFLINE_MAPS_LINE],
   welcomer: [copy.HIKE_ROLE_WELCOMER],
   transport_lead: [copy.HIKE_ROLE_TRANSPORT_LEAD],
-};
+}));
 
-const ROLE_LABEL: Partial<Record<HikeHelp, string>> = {
+const ROLE_LABEL: Partial<Record<HikeHelp, string>> = copyOf(() => ({
   lead: copy.HIKE_ROLE_LABEL_LEAD,
   sweep: copy.HIKE_ROLE_LABEL_SWEEP,
   welcomer: copy.HIKE_ROLE_LABEL_WELCOMER,
   transport_lead: copy.HIKE_ROLE_LABEL_TRANSPORT_LEAD,
-};
+}));
 
 function ChoiceRow({ name, checked, label, onSelect, testId, errorId }: {
   name: string; checked: boolean; label: string; onSelect: () => void; testId?: string; errorId?: string;
@@ -100,6 +103,7 @@ export function HikeRegistrationQuestions({
   /** The server refused "later": only "now" is offered whatever the clock here says. */
   nowOnly?: boolean;
 }) {
+  useLanguage();
   const id = useId();
   const [when, setWhen] = useState<HikeWhen | null>(null);
   const [transport, setTransport] = useState<HikeTransport | null>(null);
@@ -145,7 +149,7 @@ export function HikeRegistrationQuestions({
     if (!key) return;
     const group = form.current?.querySelector<HTMLElement>(`[data-question="${key}"]`);
     // A missing role is fixed in the roles, not on the Yes/No above them.
-    const first = key === 'help' ? '[data-roles] input' : 'input, textarea';
+    const first = key === 'help' ? '[data-roles] input' : 'input, textarea'; // i18n-ignore: a selector
     group?.querySelector<HTMLElement>(first)?.focus({ preventScroll: true });
     group?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   }, [attempt]);

@@ -6,6 +6,9 @@
  * reads "No longer available" and the message stays. The chat only points to the artifact: Artifacts
  * is its one home.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LayoutGrid, Mail } from 'lucide-react';
@@ -17,6 +20,7 @@ import { loadArtifact } from './artifact-attachment-cache';
 import { AttachmentSkeleton } from './AttachmentSkeleton';
 import { useCanvasRenamed } from './use-canvas-renamed';
 import { ARTIFACT_CARD as CARD, ARTIFACT_DISC as DISC } from './artifact-card-style';
+import { couldNotLoadKind } from '@/app/components/shared/kind-labels';
 
 /**
  * P1586: how long the skeleton may show before the card says it could not load. The same 20s as the
@@ -41,8 +45,9 @@ function firstName(name: string | null): string | null {
 function shareLine(artifact: Extract<ChatArtifact, { available: true }>): string {
   const mine = artifact.kind === 'canvas' ? artifact.isOwner : artifact.isSender;
   const name = artifact.kind === 'canvas' ? artifact.ownerName : artifact.senderName;
-  const who = mine ? 'You' : (firstName(name) ?? 'Someone');
-  return `${who} shared a ${artifact.kind}`;
+  if (mine) return artifact.kind === 'canvas' ? t`You shared a canvas` : t`You shared a letter`;
+  const who = firstName(name) ?? t`Someone`;
+  return artifact.kind === 'canvas' ? t`${who} shared a canvas` : t`${who} shared a letter`;
 }
 
 /**
@@ -79,6 +84,7 @@ function takeTurn(reads: Reads): () => boolean {
 }
 
 export function ArtifactAttachmentCard({ kind, id, viewerId, compact = false }: { kind: ArtifactKind; id: string; viewerId: string; compact?: boolean }) {
+  useLanguage();
   const [state, setState] = useState<State>({ status: 'loading' });
   const reads = useRef<Reads>({ epoch: 0, issued: 0, applied: 0 });
   useEffect(() => {
@@ -110,7 +116,7 @@ export function ArtifactAttachmentCard({ kind, id, viewerId, compact = false }: 
   if (state.status === 'error') {
     return (
       <p className={cn(CARD, 'min-h-10 bg-muted/40 text-sm text-muted-foreground')} data-testid="attachment-error">
-        Couldn&apos;t load this {kind}
+        {couldNotLoadKind(kind)}
       </p>
     );
   }
@@ -118,7 +124,7 @@ export function ArtifactAttachmentCard({ kind, id, viewerId, compact = false }: 
   if (!artifact.available) {
     return (
       <p className={cn(CARD, 'min-h-10 bg-muted/40 text-sm italic text-muted-foreground')} data-testid={`attachment-${kind}-unavailable`}>
-        No longer available
+        <Trans>No longer available</Trans>
       </p>
     );
   }
@@ -127,8 +133,9 @@ export function ArtifactAttachmentCard({ kind, id, viewerId, compact = false }: 
 
 /** The drawn card of an artifact the viewer can see (also used by a pasted link's quiet card, which draws nothing until it has this). */
 export function ArtifactCardView({ kind, artifact, compact = false }: { kind: ArtifactKind; artifact: Extract<ChatArtifact, { available: true }>; compact?: boolean }) {
+  useLanguage();
   const Icon = kind === 'canvas' ? LayoutGrid : Mail; // the letter's envelope is the Artifacts list's too
-  const title = (artifact.kind === 'canvas' ? canvasDisplayTitle(artifact.title, artifact.name) : artifact.title) || (kind === 'canvas' ? 'Untitled canvas' : 'Untitled letter');
+  const title = (artifact.kind === 'canvas' ? canvasDisplayTitle(artifact.title, artifact.name) : artifact.title) || (kind === 'canvas' ? t`Untitled canvas` : t`Untitled letter`);
   const body = (
     <>
       <span className={DISC} aria-hidden="true" data-testid={`attachment-${kind}-disc`}>

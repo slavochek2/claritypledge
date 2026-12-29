@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/use-language";
 import { AdminReportsPage, AdminUsersPage, AdminTopicsPage } from "@/app/pages/admin-lazy";
 import { BrowserRouter as Router, Routes, Route, Navigate, useParams, useLocation } from "react-router-dom";
 import { lazy, Suspense, ReactNode, useEffect } from "react";
@@ -19,12 +20,14 @@ import { templateRoutes } from "@/app/routes/template-routes";
 import { ChunkErrorBoundary } from "@/components/chunk-error-boundary";
 import { RoomCaptureBarFallback } from "@/app/components/session/room-capture-bar-slot";
 import { ScrollToTop } from "@/app/components/scroll-to-top";
+import { AppErrorFallback } from "@/app/components/layout/app-error-fallback";
 import { useClearListReturnCacheOnAuthChange } from "@/lib/list-return-cache";
 import { useClearLinkTokensOnAuthChange } from "@/lib/canvas-link-token";
 import { PwaInstallProvider } from "@/hooks/use-pwa-install";
 import { OfflineStatusProvider } from "@/app/contexts/offline-status-context";
 import { useLetterCode } from "@/app/routes/use-letter-code";
 import { AppRouteEffects } from "@/app/components/layout/app-route-effects";
+import { ProfileLanguage } from "@/i18n/profile-language";
 import { AppPrompts } from "@/app/components/pwa/app-prompts";
 import { NeedsConnection } from "@/app/components/offline/needs-connection";
 import { TermsAcceptanceGate } from "@/app/components/auth/terms-acceptance-gate";
@@ -142,7 +145,18 @@ function ListReturnCacheAuthReset() {
   return null;
 }
 
+/** Draws nothing: what follows who is signed in. */
+function SessionEffects() {
+  return (
+    <>
+      <ListReturnCacheAuthReset />
+      <ProfileLanguage />
+    </>
+  );
+}
+
 export function LetterRoute() {
+  useLanguage();
   const { id = "" } = useParams<{ id: string }>();
   const { isUUID, resolved, notFound, offlineMiss } = useLetterCode(id);
 
@@ -178,6 +192,7 @@ function PageLoader() {
 // allowing the PageLoader fallback to show even inside React Router's startTransition (P938),
 // and resetting any chunk-error state so a route error doesn't bleed into the next route.
 function LazyRoute({ children, stable = false }: { children: ReactNode; stable?: boolean }) {
+  useLanguage();
   const { pathname } = useLocation();
   // `stable`: one page owns a whole path family (P1512 Chats: /chats, /chats/c/:id, /chats/c/:id/t/:id), so
   // moving inside it must not remount the page and throw away the open chat, the list's tab and the search.
@@ -192,29 +207,6 @@ function LazyRoute({ children, stable = false }: { children: ReactNode; stable?:
 
 /** The founder-only pages share one frame. */
 const adminPage = (page: ReactNode) => <ClarityLandingLayout surface="product"><LazyRoute>{page}</LazyRoute></ClarityLandingLayout>;
-
-// ErrorFallback renders OUTSIDE Router context (Sentry.ErrorBoundary wraps Router)
-// so it cannot use any router hooks like useLocation, useNavigate, etc.
-function ErrorFallback() {
-  return (
-    <div className="min-h-screen bg-background text-foreground">
-      <div className="flex flex-col items-center justify-center min-h-[50vh] px-4 text-center">
-        <h1 className="text-2xl font-bold text-gray-900 mb-4">
-          Something went wrong
-        </h1>
-        <p className="text-gray-600 mb-6">
-          We're sorry, but something unexpected happened. Please try refreshing the page.
-        </p>
-        <button
-          onClick={() => window.location.reload()}
-          className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
-        >
-          Refresh Page
-        </button>
-      </div>
-    </div>
-  );
-}
 
 // Redirect routes for old URLs. A plain function (not a component) returning a fragment of <Route>s, so
 // the route table sees the Route elements directly; route ranking makes their position in the table irrelevant.
@@ -258,7 +250,7 @@ function emailContinueRoutes() {
 export default function ClarityPledgeApp() {
   return (
     <HelmetProvider>
-    <Sentry.ErrorBoundary fallback={<ErrorFallback />} showDialog>
+    <Sentry.ErrorBoundary fallback={<AppErrorFallback />} showDialog>
     <Router>
       <ScrollToTop />
       <PwaInstallProvider>
@@ -271,7 +263,7 @@ export default function ClarityPledgeApp() {
           test locates it by first occurrence.) */}
       <RoomCaptureProvider>
       <RoomCaptureBarFallback />
-      <ListReturnCacheAuthReset />
+      <SessionEffects />
       <AppRouteEffects />
       {/* P1416: a resumed PWA never navigates; offer the new build when one is live. P1738: the store app's "please update". */}
       <AppPrompts />

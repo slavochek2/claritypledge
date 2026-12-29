@@ -204,6 +204,7 @@ export default defineConfig({
 
   // Shared settings for all tests
   use: {
+    locale: 'en-US', // P1945: the app follows the browser's language; tests read it in English on any machine
     // Base URL - dynamic based on worktree
     baseURL: `http://localhost:${PORT}`,
 

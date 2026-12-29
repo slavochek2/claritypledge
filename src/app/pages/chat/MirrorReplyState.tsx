@@ -3,6 +3,7 @@
  * @description P1520 / P1576: the line under an owner's message in the mirror that says what the mirror is doing
  * about it (thinking, could not answer, capped, terms, or a voice note it cannot transcribe).
  */
+import { Trans } from '@lingui/react/macro';
 import { Button } from '@/components/ui/button';
 import { PlanLimitPrompt } from '@/app/components/plans/PlanLimitPrompt';
 import { MirrorMark } from './chat-kit';
@@ -13,7 +14,7 @@ export function MirrorThinking({ name, testId, className = 'mt-1' }: { name: str
   return (
     <p role="status" data-testid={testId} className={`${className} flex items-center gap-1.5 text-sm text-muted-foreground`}>
       <MirrorMark size="xs" />
-      <span className="animate-pulse">{name} is thinking…</span>
+      <span className="animate-pulse"><Trans>{name} is thinking…</Trans></span>
     </p>
   );
 }
@@ -33,7 +34,7 @@ export function MirrorReplyState({ messageId, name }: { messageId: string; name:
     return (
       <p role="alert" data-testid="mirror-transcript-failed" className="mt-1 text-sm text-muted-foreground">
         {/* [FOUNDER COPY: pending approval] */}
-        Couldn't transcribe this voice message, so I can't answer it. Type it or record again.
+        <Trans>Couldn't transcribe this voice message, so I can't answer it. Type it or record again.</Trans>
       </p>
     );
   }
@@ -43,25 +44,25 @@ export function MirrorReplyState({ messageId, name }: { messageId: string; name:
   if (status === 'capped') {
     return (
       <p role="status" data-testid="mirror-capped" className="mt-1 text-sm text-muted-foreground">
-        {name} has answered as much as it can today. Try again tomorrow.
+        <Trans>{name} has answered as much as it can today. Try again tomorrow.</Trans>
       </p>
     );
   }
   if (status === 'terms') {
     return (
       <div role="alert" data-testid="mirror-terms" className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-        <span>Accept the updated terms to use your mirror agent.</span>
+        <span><Trans>Accept the updated terms to use your mirror agent.</Trans></span>
         <Button variant="ghost" className="min-h-10 text-blue-700 hover:bg-blue-50 hover:text-blue-700" onClick={() => window.location.reload()}>
-          Reload
+          <Trans>Reload</Trans>
         </Button>
       </div>
     );
   }
   return (
     <div role="alert" data-testid="mirror-failed" className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-      <span>{name} could not answer.</span>
+      <span><Trans>{name} could not answer.</Trans></span>
       <Button variant="ghost" className="min-h-10 text-blue-700 hover:bg-blue-50 hover:text-blue-700" onClick={() => mirror.requestReply(messageId)}>
-        Try again
+        <Trans>Try again</Trans>
       </Button>
     </div>
   );

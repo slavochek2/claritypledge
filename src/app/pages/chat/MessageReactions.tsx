@@ -4,6 +4,8 @@
  * Tapping a pill toggles the viewer's reaction. Hover or a long press on a pill says who reacted (the shared MobileTooltip); the click that ends a long press does NOT toggle.
  * Pills are 40px tall (touch target). People with no loaded profile show as "Unknown member".
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { REACTION_EMOJI, type ChatReaction } from '@/app/data/chat-reactions-service';
@@ -31,7 +33,7 @@ function groupReactions(reactions: readonly ChatReaction[], viewerId: string, au
       return {
         emoji,
         mine: mine.some((r) => r.profileId === viewerId),
-        people: mine.map((r) => (r.profileId === viewerId ? 'You' : authors[r.profileId]?.name ?? 'Unknown member')),
+        people: mine.map((r) => (r.profileId === viewerId ? t`You` : authors[r.profileId]?.name ?? t`Unknown member`)),
       };
     })
     .filter((g) => g.people.length > 0);
@@ -78,6 +80,7 @@ const rowFocusTarget = (messageId: string | undefined) => (): HTMLElement | null
   messageId ? document.querySelector<HTMLElement>(`[data-msg="${messageId}"] button, [data-msg="${messageId}"] a`) : null;
 
 function Picker({ at, mine, messageId, onPick, onClose }: { at: { x: number; y: number }; mine: ReadonlySet<string>; messageId: string | undefined; onPick: (emoji: string) => void; onClose: () => void }) {
+  useLanguage();
   const ref = useRef<HTMLDivElement>(null);
   const onKeyDown = useMenuBehavior(ref, onClose, rowFocusTarget(messageId));
   // A fixed picker would stay put while the message moves away: any scroll closes it.
@@ -89,13 +92,13 @@ function Picker({ at, mine, messageId, onPick, onClose }: { at: { x: number; y: 
   const x = Math.max(8, Math.min(at.x, window.innerWidth - width - 8));
   const y = Math.max(8, Math.min(at.y, window.innerHeight - 56));
   return (
-    <div ref={ref} role="menu" tabIndex={-1} aria-label="Add a reaction" onKeyDown={onKeyDown} style={{ left: x, top: y }} className="fixed z-50 flex gap-0 rounded-xl border bg-popover p-1 shadow-xl outline-none">
+    <div ref={ref} role="menu" tabIndex={-1} aria-label={t`Add a reaction`} onKeyDown={onKeyDown} style={{ left: x, top: y }} className="fixed z-50 flex gap-0 rounded-xl border bg-popover p-1 shadow-xl outline-none">
       {REACTION_EMOJI.map((emoji) => (
         <button
           key={emoji}
           type="button"
           role="menuitem"
-          aria-label={mine.has(emoji) ? `Remove ${emoji}` : `React ${emoji}`}
+          aria-label={mine.has(emoji) ? t`Remove ${emoji}` : t`React ${emoji}`}
           data-emoji={emoji}
           onClick={() => { onClose(); onPick(emoji); }}
           className={cn('flex h-10 w-10 items-center justify-center rounded-lg text-xl', mine.has(emoji) && 'bg-blue-50', HOVER, FOCUS_RING)}
@@ -108,6 +111,7 @@ function Picker({ at, mine, messageId, onPick, onClose }: { at: { x: number; y: 
 }
 
 export function MessageReactions({ rx, authors }: { rx: MessageReactionsState; authors: Record<string, ChatAuthor> }) {
+  useLanguage();
   if (!rx.enabled) return null;
   const groups = groupReactions(rx.reactions, rx.viewerId, authors);
   const mine = new Set(groups.filter((g) => g.mine).map((g) => g.emoji));

@@ -4,6 +4,7 @@
  * people, Invite link, Members and Leave group; anyone else sees Invite link, Members and Leave group (the server
  * refuses the host-only ones anyway). The dialogs live outside the menu content so they survive it closing.
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { RefObject } from 'react';
 import { Link2, LogOut, Pencil, UserPlus, Users } from 'lucide-react';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
@@ -24,6 +25,7 @@ export type MeetingDialogKind = 'link' | 'leave' | 'rename' | 'add' | 'members';
 const ITEM = 'min-h-10';
 
 export function MeetingMenuItems({ conversationId, onOpen }: { conversationId: string; onOpen: (kind: MeetingDialogKind) => void }) {
+  useLanguage();
   const { info } = useMeetingInfo(conversationId);
   const host = info?.isHost === true;
   return (
@@ -57,6 +59,7 @@ export function MeetingMenuItems({ conversationId, onOpen }: { conversationId: s
 }
 
 export function MeetingMenuDialogs({ conversationId, title, open, onClose, returnFocusRef }: { conversationId: string; title?: string | null; open: MeetingDialogKind | null; onClose: () => void; returnFocusRef?: RefObject<HTMLButtonElement | null> }) {
+  useLanguage();
   const chat = useChat();
   const leaveChat = useLeaveChat();
   if (open === 'link') return <MeetingLinkDialog conversationId={conversationId} onClose={onClose} />;

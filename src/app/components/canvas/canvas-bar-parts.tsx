@@ -3,6 +3,9 @@
  * @description P1536 3c X4/X13: the pieces of the owner's bar (canvas-owner-bar), each drawing one thing the table (canvas-header-model) says: row 1 (← · name ✎ · [vN ▾] · tag),
  * the Canvas | Thread switcher, and the right side (the items, then the spot: the one fixed box that holds Share, Publish or a status).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import type { ReactNode } from 'react';
 import { ArrowLeft, PanelRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -28,8 +31,8 @@ export function ViewSwitch({ view, onView }: { view: WorkspaceView; onView: (v: 
   return (
     <Tabs value={view} onValueChange={v => onView(v === 'chat' ? 'chat' : 'canvas')} className="order-6 xl:hidden" data-testid="workspace-view-switch">
       <TabsList className="h-11 w-32 p-0.5 max-[359px]:w-[6.5rem]">
-        <TabsTrigger value="canvas" data-testid="workspace-view-canvas" className={side}>Canvas</TabsTrigger>
-        <TabsTrigger value="chat" data-testid="workspace-view-chat" className={side}>Thread</TabsTrigger>
+        <TabsTrigger value="canvas" data-testid="workspace-view-canvas" className={side}><Trans>Canvas</Trans></TabsTrigger>
+        <TabsTrigger value="chat" data-testid="workspace-view-chat" className={side}><Trans>Thread</Trans></TabsTrigger>
       </TabsList>
     </Tabs>
   );
@@ -40,7 +43,7 @@ function ThreadButton({ onOpen }: { onOpen: () => void }) {
   return (
     <button type="button" className={CANVAS_SECONDARY_PILL} onClick={onOpen} data-testid="workspace-thread-button">
       <PanelRight className="h-4 w-4" aria-hidden />
-      Thread
+      <Trans>Thread</Trans>
     </button>
   );
 }
@@ -70,10 +73,11 @@ function ShareSpot({ ready, handle, projectTag, title, onChanged }: { ready: Can
 export function BarRow1({ ready, row, title, canRename, onRename, onPick, onBack, phoneInline, children }: {
   phoneInline?: boolean; ready: CanvasReady | null; row: HeaderRow | null; title: string; canRename: boolean; onRename: (next: string) => void; onPick: (version: string) => void; /** Left out when the page's banner above carries the one back (opened from an event). */ onBack?: () => void; children?: ReactNode;
 }) {
+  useLanguage();
   return (
     <div className={cn('order-none flex min-w-0 basis-full items-center gap-x-1.5 max-xl:relative max-sm:gap-x-1 xl:contents', phoneInline && 'max-sm:basis-0 max-sm:flex-1')} data-testid="workspace-bar-row1">
       {onBack && (
-        <Button type="button" variant="ghost" className="order-none h-11 w-10 shrink-0 p-0 max-sm:w-8" aria-label="Go back" onClick={onBack} data-testid="workspace-back">
+        <Button type="button" variant="ghost" className="order-none h-11 w-10 shrink-0 p-0 max-sm:w-8" aria-label={t`Go back`} onClick={onBack} data-testid="workspace-back">
           <ArrowLeft className="h-4 w-4" aria-hidden />
         </Button>
       )}
@@ -84,7 +88,7 @@ export function BarRow1({ ready, row, title, canRename, onRename, onPick, onBack
       {ready && row && <div className="order-2 flex shrink-0 items-center"><CanvasVersionSlot ready={ready} show={row.picker} onPick={onPick} /></div>}
       {row?.tag && (
         <div className="order-3 flex shrink-0 items-center" data-testid="canvas-state">
-          <CanvasDraftTag>{row.tag === 'new-draft' ? 'New draft' : undefined}</CanvasDraftTag>
+          <CanvasDraftTag>{row.tag === 'new-draft' ? t`New draft` : undefined}</CanvasDraftTag>
         </div>
       )}
       {children}
@@ -122,6 +126,7 @@ export function BarActions({ oneRow, phoneInline, row, ready, slots, ...spot }: 
   oneRow: boolean; phoneInline?: boolean; row: HeaderRow | null; ready: CanvasReady | null; slots: BarSlots;
   handle: string | undefined; projectTag: string | null; title: string; onChanged: () => void; spotState: PublishSpotState; publishing: boolean; onPublish: () => void;
 }) {
+  useLanguage();
   const items = (row?.items ?? []).map(item => <span key={item} className="flex shrink-0 items-center">{itemNode(item, ready, slots)}</span>);
   if (row?.spot === 'none') return null;
   return (

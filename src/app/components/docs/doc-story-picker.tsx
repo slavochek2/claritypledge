@@ -5,6 +5,10 @@
  * with search, and lets the owner add them one by one.
  */
 
+import { uiLocale } from '@/i18n/format';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Loader2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -27,8 +31,9 @@ import type { ContentVisibility, StoryWithAuthor } from '@/app/types';
 /** P1586: the results area while stories are read (the dialog and search stay drawn): rows shaped
  *  like a story row, a text line and a date line. */
 function StoryPickerSkeleton() {
+  useLanguage();
   return (
-    <div role="status" aria-label="Loading stories" data-testid="story-picker-skeleton" className="space-y-1">
+    <div role="status" aria-label={t`Loading stories`} data-testid="story-picker-skeleton" className="space-y-1">
       {[0, 1, 2].map((i) => (
         <div key={i} className="space-y-2 px-3 py-2">
           <Skeleton className="h-4 w-4/5" />
@@ -54,6 +59,7 @@ export function DocStoryPicker({
   onOpenChange,
   onStoryAdded,
 }: DocStoryPickerProps) {
+  useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [stories, setStories] = useState<StoryWithAuthor[]>([]);
@@ -125,7 +131,7 @@ export function DocStoryPicker({
       setStories((prev) => prev.filter((s) => s.id !== storyId));
       addedCountRef.current += 1;
     } catch {
-      toast.error('Failed to add story. Please try again.');
+      toast.error(t`Failed to add story. Please try again.`);
     } finally {
       setAddingStoryId(null);
     }
@@ -137,7 +143,7 @@ export function DocStoryPicker({
   }
 
   function formatDate(dateStr: string): string {
-    return new Date(dateStr).toLocaleDateString(undefined, {
+    return new Date(dateStr).toLocaleDateString(uiLocale('device'), {
       month: 'short',
       day: 'numeric',
       year: 'numeric',
@@ -151,7 +157,7 @@ export function DocStoryPicker({
     if (hasAnyStories === false && !debouncedQuery) {
       return (
         <p className="text-sm text-muted-foreground text-center py-8">
-          You haven&apos;t created any stories yet.
+          <Trans>You haven&apos;t created any stories yet.</Trans>
         </p>
       );
     }
@@ -159,7 +165,7 @@ export function DocStoryPicker({
     if (stories.length === 0 && debouncedQuery) {
       return (
         <p className="text-sm text-muted-foreground text-center py-8">
-          No stories match &apos;{debouncedQuery}&apos;
+          <Trans>No stories match &apos;&apos;{debouncedQuery}&apos;&apos;</Trans>
         </p>
       );
     }
@@ -167,7 +173,7 @@ export function DocStoryPicker({
     if (stories.length === 0 && hasAnyStories === true) {
       return (
         <p className="text-sm text-muted-foreground text-center py-8">
-          All your stories are already in this doc.
+          <Trans>All your stories are already in this doc.</Trans>
         </p>
       );
     }
@@ -179,20 +185,20 @@ export function DocStoryPicker({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="max-h-[80vh] flex flex-col"
-        aria-label="Select your story"
+        aria-label={t`Select your story`}
       >
         <DialogHeader>
-          <DialogTitle>Select your story</DialogTitle>
+          <DialogTitle><Trans>Select your story</Trans></DialogTitle>
           <DialogDescription className="sr-only">
-            Search and add your existing stories to this doc.
+            <Trans>Search and add your existing stories to this doc.</Trans>
           </DialogDescription>
         </DialogHeader>
 
         {/* Search input */}
         <Input
           type="search"
-          placeholder="Search your stories..."
-          aria-label="Search your stories"
+          placeholder={t`Search your stories...`}
+          aria-label={t`Search your stories`}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
@@ -232,7 +238,7 @@ export function DocStoryPicker({
                         ) : (
                           <>
                             <Plus className="h-3 w-3" />
-                            Add
+                            <Trans>Add</Trans>
                           </>
                         )}
                       </Button>
@@ -248,7 +254,7 @@ export function DocStoryPicker({
         {fetchState === 'done' && (
           <DialogFooter className="sm:justify-start">
             <p className="text-xs text-muted-foreground">
-              {stories.length} {stories.length === 1 ? 'story matches' : 'stories match'}
+              {stories.length} {stories.length === 1 ? t`story matches` : t`stories match`}
             </p>
           </DialogFooter>
         )}

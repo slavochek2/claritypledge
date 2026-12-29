@@ -4,6 +4,7 @@
  * too low for the strip, everyone outside the round as a thin row of small round pictures, so nobody in the call is hidden.
  * It scrolls sideways when it is full. Its height is counted in `--pair-room` (room/room-style.ts).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import type { CallTile } from '@/lib/calls/use-call';
@@ -29,6 +30,7 @@ function SmallPicture({ tile, author }: { tile: CallTile; author?: ChatAuthor })
 }
 
 export function ThinRow({ tiles, authors }: { tiles: CallTile[]; authors?: Record<string, ChatAuthor> }) {
+  useLanguage();
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls sideways: the arrow keys need a stop
     <div data-testid="call-thin-row" role="group" aria-label={LISTENING_GAME_UI.othersHere} tabIndex={0} className="flex shrink-0 gap-1.5 overflow-x-auto px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white lg:hidden [@media(min-height:720px)]:hidden">

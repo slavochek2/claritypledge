@@ -10,13 +10,15 @@
  * Founder, solo test 2026-11-02: the room's Back ALWAYS goes to the event ("← Event" on the tabs row), past every room
  * entry above it (useBackToEvent); "Back to readiness" is gone — the Ready tab (backToReady) does that job. `closeState` is what the room hands /close, so the thank-you can do the same.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useLocation } from 'react-router-dom';
 import { useBackPast, useBackToEvent } from '../use-back-to-event';
 
 /** The accessible name of the room's Back (founder, solo test 2026-11-02: "Back to readiness" is gone, the Ready tab does that job). */
-export const BACK_TO_EVENT = 'Back to the event';
+export let BACK_TO_EVENT = follow(() => t`Back to the event`, (words) => { BACK_TO_EVENT = words; });
 /** The visible label, on the tabs row: "← Event" (the arrow alone below 360px). */
-export const BACK_LABEL = 'Event';
+export let BACK_LABEL = follow(() => t`Event`, (words) => { BACK_LABEL = words; });
 
 export type RoomNavState = { fromEvent?: boolean; fromReady?: boolean; roomDepth?: number };
 

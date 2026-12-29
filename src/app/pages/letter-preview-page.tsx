@@ -7,6 +7,9 @@
  * never an author number (stored predictions for that doc are ignored).
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { AlertCircle, X } from 'lucide-react';
@@ -32,6 +35,7 @@ function closePreview(navigate: NavigateFunction): void {
 }
 
 export function LetterPreviewPage() {
+  useLanguage();
   const { docId } = useParams<{ docId: string }>();
   const navigate = useNavigate();
   const { user: currentUser } = useAuth();
@@ -100,9 +104,9 @@ export function LetterPreviewPage() {
     return (
       <main className="min-h-screen flex items-center justify-center p-4">
         <div className="text-center space-y-4">
-          <p className="text-muted-foreground">Doc not found or has no stories.</p>
+          <p className="text-muted-foreground"><Trans>Doc not found or has no stories.</Trans></p>
           <Button variant="link" onClick={() => navigate(ARTIFACTS_LETTERS)}>
-            Back to Letters
+            <Trans>Back to Letters</Trans>
           </Button>
         </div>
       </main>
@@ -114,7 +118,7 @@ export function LetterPreviewPage() {
     <div className="sticky top-0 z-40 bg-muted border-b border-border px-4 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] flex items-center gap-2">
       <AlertCircle className="h-4 w-4 text-muted-foreground flex-shrink-0" />
       <p className="text-sm text-foreground font-medium">
-        THIS IS A PREVIEW — The receiver will see this
+        <Trans>THIS IS A PREVIEW — The receiver will see this</Trans>
       </p>
       <Button
         size="sm"
@@ -122,7 +126,7 @@ export function LetterPreviewPage() {
         onClick={() => closePreview(navigate)}
       >
         <X className="h-3.5 w-3.5" />
-        Close preview
+        <Trans>Close preview</Trans>
       </Button>
     </div>
   );
@@ -161,14 +165,14 @@ export function LetterPreviewPage() {
       {previewBanner}
       <CertificatePageShell className="min-h-screen py-6 space-y-6">
         <LetterCover
-          senderName={currentUser?.name ?? 'You'}
-          receiverName="your recipient"
+          senderName={currentUser?.name ?? t`You`}
+          receiverName={t`your recipient`}
           storyCount={snapshots.length}
           pointCount={countTotalPoints(snapshots)}
           estimatedMinutes={estimateReadingMinutes(snapshots.length, countTotalPoints(snapshots))}
           mode={letterMode}
           isAuthenticated
-          microcopy="A perspective they believe you deserve to hear."
+          microcopy={t`A perspective they believe you deserve to hear.`}
           onOpen={() => setViewState('reading')}
         />
       </CertificatePageShell>
@@ -189,6 +193,7 @@ function LetterPreviewFlow({
   snapshots: LetterStorySnapshot[];
   letterMode: LetterMode;
 }) {
+  useLanguage();
   const navigate = useNavigate();
 
   // Read author's predictions from localStorage (written by compose page during prediction walk).
@@ -235,22 +240,22 @@ function LetterPreviewFlow({
     return (
       <div className="text-center space-y-4 py-6">
         <p className="text-lg font-medium text-[#1A1A1A]">
-          End of preview &#10022;
+          <Trans>End of preview &#10022;</Trans>
         </p>
         <p className="text-sm text-[#1A1A1A]/60">
-          This is what the receiver will experience.
+          <Trans>This is what the receiver will experience.</Trans>
         </p>
         <Button
           onClick={() => closePreview(navigate)}
         >
-          Close preview
+          <Trans>Close preview</Trans>
         </Button>
       </div>
     );
   }
 
   // Preview simulates the receiver's view — show sender's actual name, not "You"
-  const senderName = currentUser?.name ?? 'Someone';
+  const senderName = currentUser?.name ?? t`Someone`;
   const senderProfileOwner: PointProfileOwner = {
     id: currentUser?.id ?? '',
     name: senderName,

@@ -5,15 +5,17 @@
  * flight at a time and only the newest waiting title follows it, so the database always ends on the title on screen (two overlapping updates could
  * commit in either order). Only the owner of a canvas with a record (a canvas id) can rename; everyone else gets `canRename: false`.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { canvasService } from '@/app/data/canvas-service';
 import type { CanvasReady } from '@/app/components/canvas/canvas-page-data';
 import { canvasDisplayTitle } from '@/lib/canvas-boxes';
 
-export const RENAME_FAILED_TEXT = "Couldn't rename this canvas.";
+export let RENAME_FAILED_TEXT = follow(() => t`Couldn't rename this canvas.`, (words) => { RENAME_FAILED_TEXT = words; });
 // [FOUNDER DECISION: wording, built as written in the spec's X15 table.] A rename goes live to every reader at once, so saving says so.
-export const RENAME_SAVED_TEXT = 'Name updated for everyone.';
+export let RENAME_SAVED_TEXT = follow(() => t`Name updated for everyone.`, (words) => { RENAME_SAVED_TEXT = words; });
 
 export function useCanvasRename(ready: CanvasReady | null, projectTag: string | null): { title: string; canRename: boolean; save: (next: string) => void } {
   const canvasId = ready?.isOwner ? ready.canvasId ?? null : null;

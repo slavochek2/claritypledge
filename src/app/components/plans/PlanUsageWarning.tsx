@@ -3,6 +3,8 @@
  * @description P1845: the early warning, mounted once for the whole app. Under the recording bar, so it covers neither
  * Stop and Pause, nor the call controls, nor where the Mirror's new reply appears. Its Upgrade is the blue-bordered style: nothing has stopped yet.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useAuth } from '@/auth';
 import { isStoreApp } from '@/lib/store-app';
 import { PlanNoticeCard } from './PlanNoticeCard';
@@ -17,13 +19,14 @@ export function PlanUsageWarning() {
 }
 
 function WarningCard({ warnings }: { warnings: UsageWarning[] }) {
+  useLanguage();
   const { user } = useAuth();
   const warning = warnings.find((w) => w.userId === user?.id);
   if (!warning) return null;
   const helps = warning.plan === 'free';
   const dismiss = () => dismissUsageWarning(warning);
   return (
-    <PlanNoticeCard testId="plan-usage-warning" place="top" dismissLabel={helps && !isStoreApp() ? 'Not now' : 'OK'} onDismiss={dismiss}>
+    <PlanNoticeCard testId="plan-usage-warning" place="top" dismissLabel={helps && !isStoreApp() ? t`Not now` : t`OK`} onDismiss={dismiss}>
       <UpgradePrompt testId="mirror-plan-near" message={warningMessage(new Date())} showButton={helps} buttonVariant="outline" onUpgrade={dismiss} />
     </PlanNoticeCard>
   );

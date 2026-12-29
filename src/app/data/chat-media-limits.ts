@@ -3,6 +3,8 @@
  * database) enforces the same numbers; the client uses them to resize before upload and to refuse early.
  */
 
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 export const MAX_ITEMS_PER_MESSAGE = 10;
 /** The full image, JPEG. */
 export const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
@@ -12,14 +14,14 @@ export const MAX_THUMB_BYTES = 300 * 1024;
 export const PHOTO_LONG_SIDE = 2048;
 export const THUMB_LONG_SIDE = 480;
 
-export const DAILY_LIMIT_MESSAGE = "You've shared a lot of photos today. Try again tomorrow.";
-export const UNSUPPORTED_FORMAT_MESSAGE = "This photo's format isn't supported on this device. Try a JPEG or PNG.";
-export const TOO_MANY_MESSAGE = 'You can send up to 10 photos at a time.';
-export const REMOVED_ITEM_TEXT = 'Removed';
-export const TOO_LARGE_MESSAGE = 'This photo is too large to send.';
-export const SEND_FAILED_MESSAGE = 'Could not send your photos. Try again.';
+export let DAILY_LIMIT_MESSAGE = follow(() => t`You've shared a lot of photos today. Try again tomorrow.`, (words) => { DAILY_LIMIT_MESSAGE = words; });
+export let UNSUPPORTED_FORMAT_MESSAGE = follow(() => t`This photo's format isn't supported on this device. Try a JPEG or PNG.`, (words) => { UNSUPPORTED_FORMAT_MESSAGE = words; });
+export let TOO_MANY_MESSAGE = follow(() => t`You can send up to 10 photos at a time.`, (words) => { TOO_MANY_MESSAGE = words; });
+export let REMOVED_ITEM_TEXT = follow(() => t`Removed`, (words) => { REMOVED_ITEM_TEXT = words; });
+export let TOO_LARGE_MESSAGE = follow(() => t`This photo is too large to send.`, (words) => { TOO_LARGE_MESSAGE = words; });
+export let SEND_FAILED_MESSAGE = follow(() => t`Could not send your photos. Try again.`, (words) => { SEND_FAILED_MESSAGE = words; });
 
 /** The chat-list line of a media message with no caption. */
 export function mediaListText(count: number): string {
-  return count === 1 ? 'Photo' : `${count} photos`;
+  return count === 1 ? t`Photo` : t`${count} photos`;
 }

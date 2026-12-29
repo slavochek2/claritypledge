@@ -16,6 +16,8 @@
  * handling, which broke when Google's lh3.googleusercontent.com transient-failed).
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Link } from 'react-router-dom';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { profilePath } from '@/lib/profile-path';
@@ -44,8 +46,9 @@ export function LetterParticipantRow({
   roleLabel,
   className,
 }: LetterParticipantRowProps) {
+  useLanguage();
   // Fallback chain: full_name → slug → "Someone" (never email prefix).
-  const displayName = (name && name.trim()) || slug || 'Someone';
+  const displayName = (name && name.trim()) || slug || t`Someone`;
 
   const nameClass = 'font-medium text-foreground max-w-[24ch] sm:max-w-[40ch] truncate';
 

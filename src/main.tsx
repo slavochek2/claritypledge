@@ -20,6 +20,7 @@ import { retryPendingOfflineClear } from "@/lib/offline-read-cache";
 import { captureFirstAddress } from "@/lib/app-link-rules";
 import { removeInstalledLaunchParam } from "@/lib/installed-launch";
 import { installGoogleReturn } from "@/lib/google-return";
+import { startLanguage } from './i18n/language-store';
 import App from "./App";
 
 // P1738 Solution 11: the address the browser first opened, before any of the site's own forwarding.
@@ -136,7 +137,10 @@ if (import.meta.env.DEV && import.meta.env.VITE_SHOW_FUNCTIONS_BANNER === "1") {
 ensureHomepageCanonical();
 
 const root = createRoot(document.getElementById("root") as HTMLElement);
-root.render(<Main />);
+// P1945: in English this renders at once. In another language the first frame waits for its catalog, at most 3 seconds.
+const languageReady = startLanguage();
+if (languageReady) void languageReady.then(() => root.render(<Main />));
+else root.render(<Main />);
 
 // If you want to start measuring performance in your app, pass a function
 // to log results (for example: reportWebVitals(console.log))

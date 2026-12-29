@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/use-language";
 import { ReactNode } from "react";
 import { isCanvasPathname } from '@/lib/canvas-boxes';
 import { useLocation, useSearchParams } from "react-router-dom";
@@ -112,6 +113,7 @@ function isChatHomePath(path: string): boolean {
 }
 
 function ClarityLandingLayoutInner({ children, surface, compact, logoOnly, roomShell }: { children: ReactNode; surface: ClarityLayoutSurface; compact?: boolean; logoOnly?: boolean; roomShell?: boolean }) {
+  useLanguage();
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { showUserMenu, isProfilePending, sessionChecked, isLoading: authLoading, hasStoredSession } = useNavAuthState();

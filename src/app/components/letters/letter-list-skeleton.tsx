@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
@@ -6,10 +8,11 @@ import { Skeleton } from '@/components/ui/skeleton';
  * The tab strip above stays drawn; this fills only the list.
  */
 export function LetterListSkeleton() {
+  useLanguage();
   return (
     <div
       role="status"
-      aria-label="Loading letters"
+      aria-label={t`Loading letters`}
       data-testid="letter-list-skeleton"
       className="flex flex-col gap-3"
     >

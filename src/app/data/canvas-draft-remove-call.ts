@@ -3,6 +3,7 @@
  * @description P1621: the owner's removal of one point from their open draft (migration 20261106011000, canvas_draft_remove_point).
  * Its own file: canvas-draft-calls.ts is at its size limit. Re-exported by canvas-draft-service.ts.
  */
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { clearListReturnCache } from '@/lib/list-return-cache';
 import { failRpc, refusalOf, type Row } from './canvas-draft-calls';
@@ -25,7 +26,7 @@ export async function removeCanvasDraftPoint(
     const { data, error } = await supabase.rpc('canvas_draft_remove_point', {
       p_draft: draftId, p_point: pointId, p_expected_revision: expectedRevision,
     });
-    if (error) failRpc('removeCanvasDraftPoint', error, 'Could not remove this point');
+    if (error) failRpc('removeCanvasDraftPoint', error, t`Could not remove this point`);
     const refused = refusalOf(data as Row | null);
     if (refused) {
       // busy_elsewhere (another of the owner's drafts is being written, _canvas_draft_busy_code) reads as busy, as editCanvasDraftPoint treats it: no throw, no re-read.

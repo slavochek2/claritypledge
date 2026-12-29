@@ -3,6 +3,8 @@
  * @description P1857 (D17, D18): what the bottom row has no room for. Transcription, recording, sharing the screen where
  * a phone allows it, Pop out on a desktop, devices and finished rounds. A Stop that reaches everyone asks first here too.
  */
+import { LanguageRow } from '@/i18n/language-select';
+import { useLanguage } from '@/i18n/use-language';
 import { useState } from 'react';
 import { Captions, Circle, CircleHelp, Columns2, History, MonitorUp, MonitorX, PictureInPicture2, Settings2, Square, UsersRound } from 'lucide-react';
 import { setDuoLayout, useDuoLayout } from '../duo-layout';
@@ -34,6 +36,7 @@ import type { RoomSheets } from './use-room-sheets';
 const ICON = 'h-5 w-5';
 
 function TranscriptionRow({ transcribe, onDone }: { transcribe: TranscribeAction; onDone: () => void }) {
+  useLanguage();
   const question = useStopQuestion(transcribe.stop);
   const busy = transcribe.starting || Boolean(transcribe.stopping) || question.checking;
   return (
@@ -46,6 +49,7 @@ function TranscriptionRow({ transcribe, onDone }: { transcribe: TranscribeAction
 
 /** As Google Meet: Start recording opens the Record panel; while one runs the row stops it, and asks first. */
 function RecordingRow({ recording, transcribe, onRecord, onDone }: { recording: NonNullable<CallContextValue['recording']>; transcribe: TranscribeAction | null; onRecord: () => void; onDone: () => void }) {
+  useLanguage();
   const [unavailable, setUnavailable] = useState(false);
   const [stopping, setStopping] = useStopAsking(recording);
   const live = recording.snapshot.live !== null;
@@ -67,12 +71,14 @@ function RecordingRow({ recording, transcribe, onRecord, onDone }: { recording: 
 
 /** D35: switches this device between the other person large and side by side. */
 function SideBySideRow({ onDone }: { onDone: () => void }) {
+  useLanguage();
   const layout = useDuoLayout();
   const on = layout === 'side-by-side';
   return <SheetRow testId="more-side-by-side" icon={<Columns2 className={ICON} />} label={CALL_SCREEN_COPY.sideBySide} value={on ? CALL_SCREEN_COPY.on : CALL_SCREEN_COPY.off} onClick={() => { setDuoLayout(on ? 'spotlight' : 'side-by-side'); onDone(); }} />;
 }
 
 function MoreList({ ctx, transcribe, listening, userId, isDesktop, sheets, onRecord, onReviewPrinciple, duoSwitch, gate }: Props & { gate: BreakoutGate }) {
+  useLanguage();
   // A computer, however narrow its window: what decides is the mouse, not the width.
   const withMouse = useMediaQuery('(pointer: fine)');
   const popOut = useFloatingWindowAvailable() && (isDesktop || withMouse);
@@ -92,11 +98,13 @@ function MoreList({ ctx, transcribe, listening, userId, isDesktop, sheets, onRec
       {listening.enabled && <SheetRow testId="more-rounds" icon={<History className={ICON} />} label={LISTENING_GAME_UI.myRounds} value={String(finishedRounds(listening, userId).length)} onClick={() => sheets.show('rounds')} />}
       {/* D131: what the mark on your own picture opens, wherever that picture has none. */}
       {listening.enabled && <SheetRow testId="more-review-principle" icon={<CircleHelp className={ICON} />} label={LISTENING_GAME_UI.reviewPrinciple} onClick={() => { sheets.close(); onReviewPrinciple(); }} />}
+      <LanguageRow place="call" className="px-4" />
     </div>
   );
 }
 
 function RoundsList({ listening, userId, authorNames, onOpenRound }: Pick<Props, 'listening' | 'userId' | 'authorNames' | 'onOpenRound'>) {
+  useLanguage();
   const rounds = finishedRounds(listening, userId);
   const nameOf = (id: string) => authorNames[id] ?? LISTENING_GAME_UI.someone;
   if (rounds.length === 0) return <p className="p-4 text-sm text-muted-foreground">{LISTENING_GAME_UI.noRounds}</p>;
@@ -133,6 +141,7 @@ interface Props {
 }
 
 export function CallMoreSheet(props: Props) {
+  useLanguage();
   const { sheets, isDesktop, ctx } = props;
   const devices = callDeviceActions(ctx.call);
   const gate = useBreakoutGate(ctx.callId ?? null, props.chatKind, ctx.held === true, sheets.open === 'more');

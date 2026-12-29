@@ -19,6 +19,8 @@ export const GUEST_ALLOWED: Record<string, string> = {
     "The Mirror agent (D4). The user path answers only in the caller's own Mirror; a question about a meeting got there through mirror_ask, which checks membership of that chat. The database refuses a guest's messages and AI spend while they sit in no meeting.",
   'clarify-draft':
     "Clarify, the Mirror agent's drafting (D4). Works only on a draft the caller owns, and every function that starts a draft from a chat checks access to that chat (_chat_access_since). Publishing publicly, and AI spend while in no meeting, are refused by the database.",
+  'translate-content':
+    "The Translate button. The request names a row, never a text, and the row is read with the caller's own token under the same row security as the page: what a guest cannot read is answered 404. The daily limit of characters counts a guest in a meeting like a member, and one in no meeting like someone signed out.",
   'newsletter-subscription':
     'Treated as signed out: a held account counts as having no proven email (is_anonymous), so the function answers { member: false } and does no work.',
 };

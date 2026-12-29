@@ -3,6 +3,9 @@
  * @description P1852 D4: opens a new event in the person's own calendar with this meeting's link filled in and no time.
  * They pick the time and the guests there, and the calendar sends the invitations. Same doors and labels as the events menu.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { CalendarDays } from 'lucide-react';
 import { useAuth } from '@/auth';
 import { meetingUrl } from '@/app/data/meeting-service';
@@ -11,13 +14,14 @@ import { cn } from '@/lib/utils';
 import { FOCUS_RING, HOVER } from '../chat-kit';
 import { calendarTitle } from './meeting-copy';
 
-const CALENDARS = [
-  { label: 'Google Calendar', href: getGoogleCalendarUrl },
+const CALENDARS = copyOf(() => ([
+  { label: t`Google Calendar`, href: getGoogleCalendarUrl },
   { label: 'Outlook.com', href: getOutlookUrl },
-  { label: 'Microsoft 365', href: getOffice365Url },
-] as const;
+  { label: t`Microsoft 365`, href: getOffice365Url },
+] as const));
 
 export function MeetingCalendarLinks({ code, name }: { code: string; name: string }) {
+  useLanguage();
   const host = useAuth().user?.name ?? null;
   const url = meetingUrl(code);
   const event = { title: calendarTitle(host, name), description: url, location: url };

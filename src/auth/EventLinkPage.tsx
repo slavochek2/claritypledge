@@ -19,6 +19,9 @@
  * The ticket is never shown, logged or stored by this page; it stays in the address bar only so
  * a network failure can be retried.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
@@ -45,6 +48,7 @@ function Shell({ children, testId }: { children: ReactNode; testId: string }) {
 }
 
 export function EventLinkPage() {
+  useLanguage();
   const navigate = useNavigate();
   const ticket = new URLSearchParams(window.location.search).get('ticket') ?? '';
   const [peek, setPeek] = useState<Peek | null>(null);
@@ -94,9 +98,9 @@ export function EventLinkPage() {
   if (!ticket) {
     return (
       <Shell testId="event-link-missing">
-        <h1 className="text-2xl font-bold text-foreground">This link is incomplete</h1>
-        <p className="text-muted-foreground">Open the button in your email again, or sign in.</p>
-        <LetterPrimaryCta label="Sign in" onClick={() => navigate('/login')} />
+        <h1 className="text-2xl font-bold text-foreground"><Trans>This link is incomplete</Trans></h1>
+        <p className="text-muted-foreground"><Trans>Open the button in your email again, or sign in.</Trans></p>
+        <LetterPrimaryCta label={t`Sign in`} onClick={() => navigate('/login')} />
       </Shell>
     );
   }
@@ -104,9 +108,9 @@ export function EventLinkPage() {
   if (failed && !peek) {
     return (
       <Shell testId="event-link-offline">
-        <h1 className="text-2xl font-bold text-foreground">We couldn&apos;t reach the server</h1>
-        <p className="text-muted-foreground">Check your connection and reload this page.</p>
-        <LetterPrimaryCta label="Try again" onClick={() => window.location.reload()} />
+        <h1 className="text-2xl font-bold text-foreground"><Trans>We couldn&apos;t reach the server</Trans></h1>
+        <p className="text-muted-foreground"><Trans>Check your connection and reload this page.</Trans></p>
+        <LetterPrimaryCta label={t`Try again`} onClick={() => window.location.reload()} />
       </Shell>
     );
   }
@@ -116,9 +120,9 @@ export function EventLinkPage() {
   if (peek.mode === 'login') {
     return (
       <Shell testId="event-link-login">
-        <h1 className="text-2xl font-bold text-foreground">Sign in to continue</h1>
+        <h1 className="text-2xl font-bold text-foreground"><Trans>Sign in to continue</Trans></h1>
         <p className="text-muted-foreground" data-testid="event-link-reason">{loginReasonText(peek.reason)}</p>
-        <LetterPrimaryCta label="Sign in" onClick={() => navigate(peek.to, { replace: true })} />
+        <LetterPrimaryCta label={t`Sign in`} onClick={() => navigate(peek.to, { replace: true })} />
       </Shell>
     );
   }
@@ -129,23 +133,23 @@ export function EventLinkPage() {
       <div className="w-full rounded-2xl border border-border bg-card p-6 shadow-sm">
         <div className="flex flex-col items-center gap-3">
           <GravatarAvatar
-            name={peek.name ?? 'You'}
+            name={peek.name ?? t`You`}
             photoUrl={peek.avatarUrl ?? undefined}
             avatarColor={peek.avatarColor ?? undefined}
             isPledger={peek.hasPledged}
             size="xl"
           />
-          <p className="text-lg font-semibold text-foreground" data-testid="event-link-name">{peek.name ?? 'Your account'}</p>
+          <p className="text-lg font-semibold text-foreground" data-testid="event-link-name">{peek.name ?? t`Your account`}</p>
           <p className="text-sm text-muted-foreground" data-testid="event-link-event">{peek.eventTitle}</p>
         </div>
         <div className="mt-6 flex flex-col items-center gap-1">
-          <LetterPrimaryCta label={first ? `Continue as ${first}` : 'Continue'} onClick={go} disabled={busy} />
-          <LetterPrimaryCta label="Not you? Sign in" variant="secondary" onClick={() => navigate('/login', { replace: true })} />
+          <LetterPrimaryCta label={first ? t`Continue as ${first}` : t`Continue`} onClick={go} disabled={busy} />
+          <LetterPrimaryCta label={t`Not you? Sign in`} variant="secondary" onClick={() => navigate('/login', { replace: true })} />
         </div>
       </div>
       {failed && (
         <p className="text-sm text-red-600" role="alert" data-testid="event-link-error">
-          We couldn&apos;t reach the server. Check your connection and press Continue again.
+          <Trans>We couldn&apos;t reach the server. Check your connection and press Continue again.</Trans>
         </p>
       )}
     </Shell>

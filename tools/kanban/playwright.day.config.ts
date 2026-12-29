@@ -43,6 +43,7 @@ export default defineConfig({
   retries: 0,
   reporter: [['list']],
   use: {
+    locale: 'en-US',
     baseURL: `http://localhost:${ON.web}`,
     screenshot: 'only-on-failure',
   },

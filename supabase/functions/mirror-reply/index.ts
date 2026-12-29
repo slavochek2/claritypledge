@@ -30,6 +30,7 @@ import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders } from '../_shared/cors.ts';
 import { callerHasCurrentTerms } from '../_shared/terms-gate.ts';
 import { MIRROR_MODEL, fitMirrorRequest, geminiTokenCounter, type GeminiRequest } from '../_shared/mirror-agent.ts';
+import { languageNoteReader } from '../_shared/answer-language.ts';
 import { handleMirrorReply, INTERNAL_SECRET_OFF, type MirrorDeps } from './handler.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
@@ -97,6 +98,7 @@ Deno.serve((req: Request) => {
     // P1547: the estimate selects; Gemini's free countTokens decides (UTF-8 bytes if it fails).
     fit: async (run, now) => (await fitMirrorRequest(run, geminiTokenCounter(MIRROR_GEMINI_API_KEY), now)).request,
     callModel: callGemini,
+    languageNote: languageNoteReader((name, args) => service.rpc(name, args)),
   };
   return handleMirrorReply(req, deps);
 });

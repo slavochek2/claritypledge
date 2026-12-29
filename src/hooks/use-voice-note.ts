@@ -17,6 +17,7 @@
  * - A double tap is one send: the phase flips synchronously, before any await.
  * - A failure keeps the clip for Retry unless the server would refuse it again.
  */
+import { t } from '@lingui/core/macro';
 import { openMic, useCancelWhenHidden } from './mic-lifecycle';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAudioRecorder } from '@/hooks/use-audio-recorder';
@@ -44,14 +45,14 @@ type ToWav = (blob: Blob, maxMs?: number) => Promise<Uint8Array>;
 /** A plain sentence for a failed send; never the server's own text. */
 export function voiceErrorText(error: unknown): string {
   if (error instanceof VoiceNoteError) {
-    if (error.reason === 'rate') return 'Too many voice messages. Wait a minute and try again.';
-    if (error.reason === 'too_long') return 'That voice message is too long (2 minutes at most).';
-    if (error.reason === 'forbidden') return "You can't send voice messages in this chat.";
-    if (error.reason === 'unsupported') return "Voice messages aren't available in this chat.";
+    if (error.reason === 'rate') return t`Too many voice messages. Wait a minute and try again.`;
+    if (error.reason === 'too_long') return t`That voice message is too long (2 minutes at most).`;
+    if (error.reason === 'forbidden') return t`You can't send voice messages in this chat.`;
+    if (error.reason === 'unsupported') return t`Voice messages aren't available in this chat.`;
     if (error.reason === 'too_many_drafts') return TOO_MANY_DRAFTS_TEXT;
-    if (error.reason === 'terms') return DRAFT_ERROR_TEXT.TERMS_NOT_ACCEPTED ?? "Couldn't send the voice message.";
+    if (error.reason === 'terms') return DRAFT_ERROR_TEXT.TERMS_NOT_ACCEPTED ?? t`Couldn't send the voice message.`;
   }
-  return "Couldn't send the voice message.";
+  return t`Couldn't send the voice message.`;
 }
 
 /** Sending the same clip again can succeed: the network, a rate limit, a server hiccup. */
@@ -302,7 +303,7 @@ export function useVoiceNote(draftKey: string, send: Sender | undefined, toWav: 
     showBar: inBar && originKey === draftKey,
     elapsedMs,
     stream: recorder.stream,
-    notice: micFailed ? recorder.error ?? 'The microphone is not available.' : null,
+    notice: micFailed ? recorder.error ?? t`The microphone is not available.` : null,
     errorText: phase === 'error' ? voiceErrorText(failure) : null,
     canRetry: phase === 'error' && (clipRef.current !== null || blobRef.current !== null) && worthRetrying(failure),
     start,

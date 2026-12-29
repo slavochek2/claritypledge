@@ -2,6 +2,7 @@
  * @file RoundJourney.tsx
  * @description What a round's two people have reached: the shared number large, then one line for each person (P1857, D9).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { getFirstName } from '@/app/components/partners/utils';
 import { cn } from '@/lib/utils';
 import type { ListeningCheck } from '@/app/data/call-listening-game';
@@ -24,6 +25,7 @@ function DotBar({ start, now }: { start: number; now: number }) {
 
 /** One person on one line: who, how far they came, and their number now (P1857, D9). */
 export function JourneyRow({ label, start, now }: { label: string; start: number; now: number }) {
+  useLanguage();
   return (
     <div role="img" aria-label={LISTENING_GAME_UI.journeyRowName(label, start, now)} className="flex items-center gap-2 text-sm [@media(max-height:500px)]:!leading-4" data-testid="journey-row">
       <span aria-hidden="true" className="w-[4.5rem] shrink-0 truncate">{label}</span>
@@ -42,6 +44,7 @@ export function RoundJourneyCard({ viewer, speakerName, listenerName, check1, li
   liveBelief: number;
   liveConfidence: number;
 }) {
+  useLanguage();
   const speaker = { key: 'speaker', label: viewer === 'speaker' ? LISTENING_GAME_UI.you : getFirstName(speakerName), start: check1.speakerRating ?? 0, now: liveBelief };
   const listener = { key: 'listener', label: viewer === 'listener' ? LISTENING_GAME_UI.you : getFirstName(listenerName), start: check1.listenerRating ?? 0, now: liveConfidence };
   const rows = viewer === 'speaker' ? [listener, speaker] : [speaker, listener];

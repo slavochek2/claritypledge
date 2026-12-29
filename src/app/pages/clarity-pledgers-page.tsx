@@ -5,6 +5,9 @@
  * It fetches the profiles from the database and displays them in a grid,
  * allowing visitors to see who has taken the pledge and view their profiles.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { getVerifiedProfilesPage, PLEDGERS_PAGE_SIZE, type Profile } from "@/app/data/api";
 import { Button } from "@/components/ui/button";
@@ -17,6 +20,7 @@ import { analytics } from "@/lib/mixpanel";
 import { DualCTA } from "@/app/components/landing/dual-cta";
 
 export function ClarityPledgersPage() {
+  useLanguage();
   const [verifiedProfiles, setVerifiedProfiles] = useState<Profile[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -92,15 +96,15 @@ export function ClarityPledgersPage() {
   return (
     <div className="min-h-screen py-12 px-4">
       <SEO
-        title="Clarity Champions"
-        description="Meet the professionals who have committed to clear, honest communication. Browse the ClarityPledge community."
+        title={t`Clarity Champions`}
+        description={t`Meet the professionals who have committed to clear, honest communication. Browse the ClarityPledge community.`}
         url="/pledgers"
       />
       <div className="container mx-auto max-w-7xl">
         {/* Header */}
         <div className="text-center mb-12">
           <h1 className="text-3xl sm:text-4xl font-bold">
-            Clarity Pledgers
+            <Trans>Clarity Pledgers</Trans>
           </h1>
         </div>
 
@@ -129,15 +133,15 @@ export function ClarityPledgersPage() {
             {hasMore && (
               <div className="hidden md:flex flex-col items-center gap-2 mt-8">
                 <p className="text-sm text-muted-foreground">
-                  Showing {verifiedProfiles.length} of {totalCount} pledgers
+                  <Trans>Showing {verifiedProfiles.length} of {totalCount} pledgers</Trans>
                 </p>
                 <Button
                   variant="outline"
                   onClick={loadMore}
                   disabled={loadingMore}
-                  aria-label={`Show ${Math.min(PLEDGERS_PAGE_SIZE, totalCount - verifiedProfiles.length)} more pledgers`}
+                  aria-label={t`Show ${Math.min(PLEDGERS_PAGE_SIZE, totalCount - verifiedProfiles.length)} more pledgers`}
                 >
-                  {loadingMore ? "Loading…" : "Show more"}
+                  {loadingMore ? t`Loading…` : t`Show more`}
                 </Button>
               </div>
             )}
@@ -148,10 +152,10 @@ export function ClarityPledgersPage() {
               <UsersIcon className="w-8 h-8 text-muted-foreground" />
             </div>
             <h3 className="text-xl font-semibold mb-2">
-              No Verified Pledgers Yet
+              <Trans>No Verified Pledgers Yet</Trans>
             </h3>
             <p className="text-muted-foreground">
-              Be the first to sign the pledge and verify your commitment!
+              <Trans>Be the first to sign the pledge and verify your commitment!</Trans>
             </p>
           </div>
         )}
@@ -159,9 +163,9 @@ export function ClarityPledgersPage() {
         {/* CTA Section */}
         {!loading && !failed && (
           <div className="text-center mt-20">
-            <h2 className="text-3xl font-bold mb-4">Ready to Commit?</h2>
+            <h2 className="text-3xl font-bold mb-4"><Trans>Ready to Commit?</Trans></h2>
             <p className="text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
-              Make your public commitment to clear communication.
+              <Trans>Make your public commitment to clear communication.</Trans>
             </p>
             <DualCTA reversed={true} />
           </div>

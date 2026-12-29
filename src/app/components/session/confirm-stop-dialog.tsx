@@ -5,6 +5,7 @@
  * ConfirmDialog as an alert dialog: focus starts on Cancel; Escape or Cancel leaves it running; Stop reads
  * "Stopping…" and holds the question until the stop is done. Open state: useStopQuestion().
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useRef, useState } from 'react';
 import { ConfirmDialog } from '@/app/components/shared/confirm-dialog';
 import { runStop, STOP_CONFIRM_COPY } from './confirm-stop';
@@ -17,6 +18,7 @@ export function ConfirmStopDialog({ open, onOpenChange, onStop }: {
   onOpenChange: (open: boolean) => void;
   onStop: () => unknown;
 }) {
+  useLanguage();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
 

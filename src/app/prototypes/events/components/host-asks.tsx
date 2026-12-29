@@ -5,11 +5,11 @@
  * (EventRoomMeet) so the two never drift: a small host avatar and one line ("{host} · Your event
  * host"), then "How much do you think you understand my intended meaning behind this principle?".
  */
+import { Trans } from '@lingui/react/macro';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import type { EventWithHost } from '@/app/types';
 
-export const HOST_VOICED_UNDERSTANDING_QUESTION =
-  'How much do you think you understand my intended meaning behind this principle?';
+export { HOST_VOICED_UNDERSTANDING_QUESTION } from './host-asks-copy';
 
 type Host = Pick<EventWithHost, 'hostName' | 'hostAvatarUrl' | 'hostAvatarColor' | 'hostHasPledged'>;
 
@@ -31,7 +31,7 @@ export function HostAsksLine({ event, className }: { event: Host; className?: st
     <div className={className ?? 'flex items-center gap-2 px-2 pb-1 sm:px-5'} data-testid="rating-host">
       <HostAvatar event={event} size="sm" />
       <p className="text-sm font-semibold text-foreground">
-        {event.hostName} <span className="font-normal text-muted-foreground">· Your event host</span>
+        {event.hostName} <span className="font-normal text-muted-foreground"><Trans>· Your event host</Trans></span>
       </p>
     </div>
   );

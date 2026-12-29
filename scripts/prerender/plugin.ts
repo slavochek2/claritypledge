@@ -13,6 +13,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build, type Plugin, type ResolvedConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { i18nPlugin } from '../i18n/vite-plugin';
 import { sanitizeBodyHtml, visibleText } from './fill';
 import { FILLED_DIR, FILLED_PAGE_PATHS, filledName } from './pages';
 import { fillFixedPage, type Entry } from './steps';
@@ -27,7 +28,7 @@ async function compileEntry(config: ResolvedConfig, outDir: string): Promise<Ent
     mode: config.mode,
     logLevel: 'warn',
     publicDir: false,
-    plugins: [react()],
+    plugins: [i18nPlugin(), react()],
     resolve: { alias: config.resolve.alias, dedupe: config.resolve.dedupe },
     ssr: { noExternal: true },
     build: {

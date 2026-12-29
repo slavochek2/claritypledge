@@ -4,11 +4,13 @@
  * (a group or event call, or an answered direct call). From D20's read and live events; it goes when the call ends.
  * A direct call still ringing is not marked: the incoming card already says so.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { Phone } from 'lucide-react';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { CALL_LIST_COPY } from './call-screen-copy';
 
 export function ChatListCallMark({ conversationId }: { conversationId: string }) {
+  useLanguage();
   const ctx = useRoomCall();
   if (!ctx) return null;
   // Review round 2 (Codex 10): the running map is also fed by chat-open reads and chat events, which carry ringing direct

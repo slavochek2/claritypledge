@@ -32,7 +32,7 @@ export default defineConfig({
   timeout: 20_000,
   retries: 0,
   reporter: [['list']],
-  use: { baseURL: `http://localhost:${WEB}`, screenshot: 'only-on-failure', permissions: ['clipboard-read', 'clipboard-write'] },
+  use: { locale: 'en-US', baseURL: `http://localhost:${WEB}`, screenshot: 'only-on-failure', permissions: ['clipboard-read', 'clipboard-write'] },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }],
   webServer: [
     { command: 'npx tsx server/api.ts', url: `http://127.0.0.1:${API}/api/config`, env, reuseExistingServer: false, timeout: 30_000 },

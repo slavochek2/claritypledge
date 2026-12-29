@@ -18,6 +18,7 @@
  * predictions never renders one even if a stale response carried it.
  */
 
+import { t } from '@lingui/core/macro';
 import type { LetterMode } from '@/app/types';
 
 /**
@@ -46,7 +47,7 @@ export function sealGuardError(
 ): string | null {
   if (!letterUsesPredictions(mode)) return null;
   if (predictionCount < storyCount) {
-    return `Please predict all ${storyCount} stories before sealing`;
+    return t`Please predict all ${storyCount} stories before sealing`;
   }
   return null;
 }
@@ -93,16 +94,16 @@ function formatNumber(n: number): string {
 /** UI Contract: "{count} readers · median {m} · range {min}–{max}" / "1 reader · {n}" / "No ratings yet". */
 export function formatRatingSummary(summary: RatingSummary): string {
   if (summary.count === 0 || summary.median === null || summary.min === null || summary.max === null) {
-    return 'No ratings yet';
+    return t`No ratings yet`;
   }
-  if (summary.count === 1) return `1 reader · ${formatNumber(summary.median)}`;
-  if (summary.min === summary.max) return `${summary.count} readers · all rated ${summary.min}`;
-  return `${summary.count} readers · median ${formatNumber(summary.median)} · range ${summary.min}–${summary.max}`;
+  if (summary.count === 1) return t`1 reader · ${formatNumber(summary.median)}`;
+  if (summary.min === summary.max) return t`${summary.count} readers · all rated ${summary.min}`;
+  return t`${summary.count} readers · median ${formatNumber(summary.median)} · range ${summary.min}–${summary.max}`;
 }
 
 /** UI Contract: reader reveal / results line for a one-to-many letter. */
 export function publicRatingLine(rating: number): string {
-  return `You said ${rating} out of 10.`;
+  return t`You said ${rating} out of 10.`;
 }
 
 /**

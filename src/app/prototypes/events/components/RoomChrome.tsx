@@ -3,6 +3,7 @@
  * @description P1562: room pieces kept out of EventRoomMeet.tsx (over the size limit) — the room's sticky head, shared by /meet and /ready so the step bar sits at the same y
  * on every room view, at scroll 0 and after scrolling (§1).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useLayoutEffect } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
@@ -19,6 +20,7 @@ import { roomHeadOffset } from './room-head-offset';
  * slot), so it needs no offset of its own.
  */
 export function RoomStickyHead({ className, children }: { className?: string; children: ReactNode }) {
+  useLanguage();
   const offlineStrip = useOfflineStripShown();
   return (
     <div
@@ -40,6 +42,7 @@ export function RoomStickyHead({ className, children }: { className?: string; ch
  * an equal first column, so they stay centred whatever the Back says.
  */
 export function RoomHeadRow({ onBack, tabs, className }: { onBack: () => void; tabs: ReactNode; className?: string }) {
+  useLanguage();
   return (
     <div className={cn('grid grid-cols-[auto_minmax(0,1fr)] items-end gap-1 lg:grid-cols-[1fr_minmax(0,32rem)_1fr]', className)} data-testid="room-head-row">
       <div className="min-w-0 self-center lg:justify-self-start">

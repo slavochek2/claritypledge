@@ -6,6 +6,7 @@
  * UAT round 1 R6: a transport answer that is not stored reads as a dash; help reads "Participant" when the row's asked_help
  * is true and the person chose "Participant" (R16; help NULL), and a dash when the question was not asked when they registered.
  */
+import { t } from '@lingui/core/macro';
 import type { HikeAnswerRow } from '@/app/data/hike-answers-host';
 import {
   HIKE_HELP_OPTIONS,
@@ -34,7 +35,7 @@ export function hikeRolesLine(answers: HikeAnswerRow[]): string | null {
   }
   const order = [
     ['lead', HIKE_ROLE_LABEL_LEAD], ['sweep', HIKE_ROLE_LABEL_SWEEP], ['welcomer', HIKE_ROLE_LABEL_WELCOMER],
-    ['transport_lead', HIKE_ROLE_LABEL_TRANSPORT_LEAD], ['other', 'Other'], ['participant', HIKE_HOST_PARTICIPANT],
+    ['transport_lead', HIKE_ROLE_LABEL_TRANSPORT_LEAD], ['other', t`Other`], ['participant', HIKE_HOST_PARTICIPANT],
   ] as const;
   const parts = order.filter(([k]) => (n[k] ?? 0) > 0).map(([k, singular]) =>
     `${n[k]} ${n[k] === 1 || k === 'other' ? singular : HIKE_ROLE_PLURALS[k]}`);

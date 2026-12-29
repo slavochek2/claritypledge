@@ -5,6 +5,8 @@
  * The database writes (join_waiting_list, leave_event_waitlist); a person reads their own row. The host reads the list with
  * get_event_waitlist_public and, for answers and skip reasons, get_event_waitlist_answers.
  */
+import { SaidError } from '@/i18n/shown-error';
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { guardSeatWrite, isAnonymousRlsDenial, SessionMismatchError } from '@/lib/session-guard';
 import { logDbError, throwDbError } from './db-error-logger';
@@ -168,7 +170,7 @@ export async function hostAddFromWaitlist(eventId: string, profileId: string): P
   if (error) {
     // P1927: a refused Add names its reason to the host (the hint the server gives).
     const reason = waitlistReasonText((error as { hint?: string }).hint);
-    if (reason) throw new Error(reason);
+    if (reason) throw new SaidError(reason);
     throwDbError('hostAddFromWaitlist', error, 'Could not add this person');
   }
   if (data === 'ok') void invokeEventEmails('rsvp', eventId, profileId);
@@ -181,17 +183,17 @@ export async function hostAddFromWaitlist(eventId: string, profileId: string): P
  */
 export function waitlistReasonText(reason: string | null | undefined): string | null {
   switch (reason) {
-    case 'past': return 'This event is over.';
-    case 'cancelled': return 'This event is cancelled.';
-    case 'removed': return 'This person was removed from the event.';
-    case 'missing': return 'This person is no longer on the waiting list.';
+    case 'past': return t`This event is over.`;
+    case 'cancelled': return t`This event is cancelled.`;
+    case 'removed': return t`This person was removed from the event.`;
+    case 'missing': return t`This person is no longer on the waiting list.`;
     case 'linkedin_required':
-    case 'linkedin_invalid': return 'Their answers no longer fit this event: a LinkedIn profile link is needed.';
+    case 'linkedin_invalid': return t`Their answers no longer fit this event: a LinkedIn profile link is needed.`;
     case 'frequency':
-    case 'kinds': return 'Their answers no longer fit this event\'s questions.';
-    case 'now_only': return 'They chose to introduce themselves later, which is no longer possible.';
+    case 'kinds': return t`Their answers no longer fit this event's questions.`;
+    case 'now_only': return t`They chose to introduce themselves later, which is no longer possible.`;
     case 'answers_required':
-    case 'answers': return 'They have not answered this event\'s questions.';
+    case 'answers': return t`They have not answered this event's questions.`;
     default: return null;
   }
 }

@@ -10,6 +10,11 @@
  * Q&A is the product Dialog. Progress lives in event_preparations (resumes on any device), the
  * once-per-person parts in person_prep_parts.
  */
+import { copyOf } from '@/i18n/copy';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import { countSteps } from '@/app/components/shared/count-labels';
 import { PrepWhy } from './PrepWhy';
 import { WHY_COMMUNITY } from './prep-why';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -83,6 +88,7 @@ import { replaceIntoClose } from '../close/close-arrival';
 // ─── page: access + data ───────────────────────────────────────────────────────────────
 
 export function EventPrepPage() {
+  useLanguage();
   const { slug } = useParams<{ slug: string }>();
   const { user, session, isLoading, sessionChecked } = useAuth();
   const authLoading = isLoading || !sessionChecked;
@@ -123,7 +129,7 @@ export function EventPrepPage() {
   if (state.error) {
     return (
       <main className="mx-auto max-w-2xl px-4 py-16 text-center">
-        <p className="text-base text-muted-foreground">We could not load your preparation. Please reload the page.</p>
+        <p className="text-base text-muted-foreground"><Trans>We could not load your preparation. Please reload the page.</Trans></p>
       </main>
     );
   }
@@ -131,8 +137,8 @@ export function EventPrepPage() {
     // [FOUNDER DECISION: copy] The registration read failed: say so and offer Retry, never a plan built without the answers.
     return (
       <main className="mx-auto max-w-2xl px-4 py-16 text-center">
-        <p role="alert" className="text-base text-muted-foreground" data-testid="prep-arrival-error">Could not read your registration just now.</p>
-        <Button type="button" className="mt-4 min-h-11" onClick={state.retryArrival} data-testid="prep-arrival-retry">Retry</Button>
+        <p role="alert" className="text-base text-muted-foreground" data-testid="prep-arrival-error"><Trans>Could not read your registration just now.</Trans></p>
+        <Button type="button" className="mt-4 min-h-11" onClick={state.retryArrival} data-testid="prep-arrival-retry"><Trans>Retry</Trans></Button>
       </main>
     );
   }
@@ -198,12 +204,30 @@ function writeShown(eventId: string, viewerId: string, shown: ShownIds) {
   } catch { /* storage unavailable: the snapshot lasts until reload */ }
 }
 
-const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const NUMBER_WORDS = copyOf(() => [t`zero`, t`one`, t`two`, t`three`, t`four`, t`five`, t`six`, t`seven`, t`eight`, t`nine`, t`ten`]);
 const numberWord = (n: number) => NUMBER_WORDS[n] ?? String(n);
 
-const joinNames = (names: string[]) =>
-  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+const joinNames = (names: string[]) => {
+  if (names.length <= 1) return names[0] ?? '';
+  const first = names.slice(0, -1).join(', ');
+  const last = names[names.length - 1]!;
+  return t`${first} and ${last}`;
+};
 
+
+function AgentsPredicted({ names, count, answered }: { names: string; count: number | ''; answered: boolean }) {
+  return answered
+    ? <Trans>Our AI agents predicted how {names} would answer the {count} points you took a position on.</Trans>
+    : <Trans>Our AI agents predicted how {names} would answer the {count} points we'll discuss.</Trans>;
+}
+
+function PositionsTitle({ count, topic }: { count: number; topic: string | null | undefined }) {
+  return <Trans>Set your positions on {count} points about “{topic}”</Trans>;
+}
+
+function JoiningTitle({ community }: { community: string }) {
+  return <Trans>Joining {community}</Trans>;
+}
 
 // ─── flow ──────────────────────────────────────────────────────────────────────────────
 
@@ -227,6 +251,7 @@ export function PrepFlow({
   /** The learning drawn INSIDE the mounted room page (prep-room-embed.ts). Absent = the /prepare route. */
   room?: PrepRoomEmbed;
 }) {
+  useLanguage();
   const navigate = useNavigate();
   // The end screen's "Back to the event" must LAND on the event. When the event page opened this (its banner marks
   // the route state) the entry below is the event, so it POPS and the event's own Back does not land here again.
@@ -372,7 +397,7 @@ export function PrepFlow({
         setPrep(await savePreparation(event.id, viewerId, patch));
         return true;
       } catch {
-        toast.error('Could not save your progress. Please check your connection.');
+        toast.error(t`Could not save your progress. Please check your connection.`);
         return false;
       }
     });
@@ -645,7 +670,7 @@ export function PrepFlow({
   const hostAvatar = (size: 'sm' | 'md' | 'xl') => <HostAvatar event={event} size={size} />;
 
   const showPrincipleView = screen === 'principle' && principleIntroDone && !(answer !== null && !tryAsked);
-  const optedInLine = proof ? socialProofLine('opted in at', proof.optedInPrevious, proof.optedInThis, label) : null;
+  const optedInLine = proof ? socialProofLine('opted in at', proof.optedInPrevious, proof.optedInThis, label) : null; // i18n-ignore: a key socialProofLine switches on, never shown
   const eventAnswered = (state.eventPoints ?? []).some(isAnswered);
 
   // Round 8b: embedded in the room, the step header is portalled into the room's sticky head (pinned like the room's
@@ -659,7 +684,7 @@ export function PrepFlow({
     <div className={cn(!embedded && 'min-h-[100dvh]', 'bg-background')} data-testid="p1336-prep" data-close-shell={inRoom ? '' : undefined} data-in-room={inRoom ? '' : undefined}>
       {/* Round 6 (G): inside the room the header is the room's own: the shell's "← Back to the event" (portalled into
           the shell top bar, like the room's), then the step bar, sticky like the room's — same place on every view. */}
-      {roomRow && !embedded && <FocusHeader onBack={backToEvent} label="Back to the event" aria-label="Back to the event" />}
+      {roomRow && !embedded && <FocusHeader onBack={backToEvent} label={t`Back to the event`} aria-label={t`Back to the event`} />}
       {(embedded ? stepIndex >= 0 : stepIndex >= 0 || screen === 'plan' || inRoom) && placeHeader(
         <div
           ref={headerRef}
@@ -678,10 +703,10 @@ export function PrepFlow({
           {thenJoin && (
             // Round 5d: the back arrow inline, left of the join context (as on the group terms after it).
             <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-2" data-testid="learn-join-context">
-              <FocusHeader compact onBack={headerBack} aria-label="Back" />
+              <FocusHeader compact onBack={headerBack} aria-label={t`Back`} />
               <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-foreground" data-testid="learn-join-title">Joining {community ?? 'the community'}</p>
-              <p className="text-xs text-muted-foreground" data-testid="learn-join-step">Part 1 of 2 · Short introduction</p>
+              <p className="text-sm font-semibold text-foreground" data-testid="learn-join-title"><JoiningTitle community={community ?? t`the community`} /></p>
+              <p className="text-xs text-muted-foreground" data-testid="learn-join-step"><Trans>Part 1 of 2 · Short introduction</Trans></p>
               </div>
             </div>
           )}
@@ -708,14 +733,14 @@ export function PrepFlow({
             {!ownRow && <button
               type="button"
               onClick={headerBack}
-              aria-label="Back"
+              aria-label={t`Back`}
               data-testid="header-back"
               className="flex-shrink-0 -ml-1 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-gray-100 transition-colors"
             >
               <ArrowLeft size={20} />
             </button>}
             {screen === 'plan' ? (
-              <p className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground" data-testid="step-name">{words ? '' : 'Preparation'}</p>
+              <p className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground" data-testid="step-name">{words ? '' : t`Preparation`}</p>
             ) : (
             <div className="min-w-0 flex-1 space-y-1">
               <p className="text-sm font-semibold leading-snug text-foreground" data-testid="step-name">
@@ -726,7 +751,7 @@ export function PrepFlow({
                 totalChapters={plan.length}
                 stepCount={screen === 'principle' ? 3 : 1}
                 committedSteps={screen === 'principle' ? (principleIntroDone ? 1 : 0) + (answer !== null ? 1 : 0) : 0}
-                label={`Step ${stepIndex + 1} of ${plan.length}`}
+                label={t`Step ${stepIndex + 1} of ${plan.length}`}
               />
             </div>
             )}
@@ -744,7 +769,7 @@ export function PrepFlow({
           onAnswer={(a) => void choosePrinciple(a)}
           onRatingChange={setPrincipleRating}
           onRatingSubmit={() => void confirmRating()}
-          submitLabel="Confirm"
+          submitLabel={t`Confirm`}
           question={HOST_VOICED_UNDERSTANDING_QUESTION}
           header={
             answer === null ? (
@@ -779,7 +804,7 @@ export function PrepFlow({
                 {/* [DRAFT] */}
                 {/* Visual review round 5: the resolved name at every width (never the fallback while the name is loading). */}
                 {/* P1675 R13: on a hike that asks the questions the /prepare page continues from the form; the room keeps today's page. */}
-                <Title>{introPlan ? HIKE_PLAN_TITLE : words ? (community === undefined ? '\u00a0' : words.planTitle(community)) : 'Your preparation'}</Title>
+                <Title>{introPlan ? HIKE_PLAN_TITLE : words ? (community === undefined ? '\u00a0' : words.planTitle(community)) : t`Your preparation`}</Title>
                 {introPlan ? (
                   !nothingLeft && (
                     <p className="text-base text-muted-foreground" data-testid="plan-summary">
@@ -790,8 +815,8 @@ export function PrepFlow({
                   )
                 ) : <>
                 <p className="text-base text-muted-foreground" data-testid="plan-summary">
-                  {plan.length} {plan.length === 1 ? 'step' : 'steps'}
-                  {state.minutes !== null && <> · about {state.minutes} min</>}
+                  {countSteps(plan.length)}
+                  {state.minutes !== null && <> <Trans>· about {state.minutes} min</Trans></>}
                 </p>
                 <PrepWhy paragraphs={recipeForEvent(event).prepare.why ?? WHY_COMMUNITY} />
                 </>}
@@ -808,7 +833,7 @@ export function PrepFlow({
                         <button
                           type="button"
                           className="absolute inset-0 z-10 rounded-md hover:bg-muted/40"
-                          aria-label={`Open again: ${labelOf(s)}`}
+                          aria-label={t`Open again: ${labelOf(s)}`}
                           onClick={() => reviewStep(s)}
                           data-testid={`agenda-open-${i + 1}`}
                         />
@@ -820,7 +845,7 @@ export function PrepFlow({
                             done ? 'bg-blue-500 text-white' : 'bg-muted text-foreground/70',
                           )}
                         >
-                          {done ? <Check className="h-4 w-4" aria-label="Done" /> : i + 1}
+                          {done ? <Check className="h-4 w-4" aria-label={t`Done`} /> : i + 1}
                         </span>
                         {!last && <span className="my-1 w-px flex-1 bg-border" aria-hidden="true" />}
                       </div>
@@ -832,7 +857,7 @@ export function PrepFlow({
                             row read "1 min" while the total was still missing. Rows and total now appear together. */}
                         {state.minutes !== null && !state.totalOnly && (
                           <span className="shrink-0 pt-0.5 text-sm tabular-nums text-muted-foreground" data-testid={`agenda-minutes-${i + 1}`}>
-                            {stepMinutes(s, state.cards, state.withPrincipleIntro)} min
+                            <Trans>{stepMinutes(s, state.cards, state.withPrincipleIntro)} min</Trans>
                           </span>
                         )}
                       </div>
@@ -844,7 +869,7 @@ export function PrepFlow({
                 {reviewing && words ? (
                   <LetterPrimaryCta label={roomNext === 'close' ? words.roomEnd.toFeedback : words.roomEnd.toOptIn} onClick={() => finishInRoom(roomNext)} />
                 ) : (
-                  <LetterPrimaryCta label="Start now" onClick={start} />
+                  <LetterPrimaryCta label={t`Start now`} onClick={start} />
                 )}
                 {/* Round 6 (G): no second way out here — the header's "Back to the event" is it (the old link said
                     "Back to the event" but went to the room). */}
@@ -855,9 +880,9 @@ export function PrepFlow({
           {screen === 'welcome' && (
             <section className="space-y-5">
               <div className="space-y-2">
-                <Title>How this event is different</Title>
+                <Title><Trans>How this event is different</Trans></Title>
                 <p className="text-base leading-relaxed text-muted-foreground" data-testid="welcome-intro">
-                  In our events, we reward revealing gaps in cognitive understanding.
+                  <Trans>In our events, we reward revealing gaps in cognitive understanding.</Trans>
                 </p>
               </div>
               <Clip key={clips.attempt.welcome ?? 0} clip="welcome" pulse={!clips.played.welcome} onPlay={clips.markPlayed('welcome')} onError={clips.markFailed('welcome')} playRequest={playRequest} />
@@ -868,10 +893,10 @@ export function PrepFlow({
           {screen === 'story' && (
             <section className="space-y-5">
               <div className="space-y-2">
-                <Title>What is cognitive understanding?</Title>
+                <Title><Trans>What is cognitive understanding?</Trans></Title>
                 <p className="text-base leading-relaxed text-muted-foreground" data-testid="story-intro">
-                  I explain back your intended meaning, and you rate me 10 out of 10: verified cognitive understanding.
-                  It&apos;s not agreement, and it&apos;s not feeling what you feel.
+                  <Trans>I explain back your intended meaning, and you rate me 10 out of 10: verified cognitive understanding.
+                  It&apos;s not agreement, and it&apos;s not feeling what you feel.</Trans>
                 </p>
               </div>
               <Clip key={clips.attempt.story ?? 0} clip="story" pulse={!clips.played.story} onPlay={clips.markPlayed('story')} onError={clips.markFailed('story')} playRequest={playRequest} />
@@ -882,11 +907,11 @@ export function PrepFlow({
           {screen === 'principle' && !principleIntroDone && (
             <section className="space-y-5">
               <div className="space-y-2">
-                <Title>Introducing the Clarity Meeting Principle</Title>
+                <Title><Trans>Introducing the Clarity Meeting Principle</Trans></Title>
                 {/* [DRAFT] */}
                 <p className="text-base leading-relaxed text-muted-foreground" data-testid="principle-intro">
-                  It makes the conversations at the event more meaningful. Every attendee can opt in or opt out, both
-                  are completely fine. Watch the video, then decide.
+                  <Trans>It makes the conversations at the event more meaningful. Every attendee can opt in or opt out, both
+                  are completely fine. Watch the video, then decide.</Trans>
                 </p>
               </div>
               <Clip key={clips.attempt.principle ?? 0} clip="principle" onPlay={clips.markPlayed('principle')} onError={clips.markFailed('principle')} playRequest={playRequest} />
@@ -903,18 +928,18 @@ export function PrepFlow({
               <div className="flex flex-col items-center gap-1">
                 {hostAvatar('xl')}
                 <p className="text-base font-semibold text-foreground" data-testid="host-caption">
-                  {event.hostName} <span className="text-sm font-normal text-muted-foreground">· Your event host</span>
+                  {event.hostName} <span className="text-sm font-normal text-muted-foreground"><Trans>· Your event host</Trans></span>
                 </p>
               </div>
               <p className="text-lg leading-relaxed text-foreground">
                 {answer === 'in'
-                  ? "Thank you for opting in. You promised that anybody at the event can ask you a specific question, right? Let's try it now, to show how it works."
-                  : "Thank you. It's completely okay to opt out. It usually means something is unclear, or you disagree. Before you continue, can I ask you one question?"}
+                  ? t`Thank you for opting in. You promised that anybody at the event can ask you a specific question, right? Let's try it now, to show how it works.`
+                  : t`Thank you. It's completely okay to opt out. It usually means something is unclear, or you disagree. Before you continue, can I ask you one question?`}
               </p>
               <StepActions ref={barRef}>
                 <ActionRow
-                  primary={<LetterPrimaryCta label={answer === 'in' ? 'Try it now' : 'Yes'} onClick={() => { setTryAsked(true); window.scrollTo(0, 0); }} />}
-                  secondary={answer === 'out' ? <LetterPrimaryCta label="No, continue" onClick={() => next()} variant="secondary" /> : undefined}
+                  primary={<LetterPrimaryCta label={answer === 'in' ? t`Try it now` : t`Yes`} onClick={() => { setTryAsked(true); window.scrollTo(0, 0); }} />}
+                  secondary={answer === 'out' ? <LetterPrimaryCta label={t`No, continue`} onClick={() => next()} variant="secondary" /> : undefined}
                 />
               </StepActions>
             </section>
@@ -927,7 +952,7 @@ export function PrepFlow({
 
           {screen === 'cmp7' && (
             <section className="space-y-4">
-              <Title>What is your value perception of the Clarity Meeting Principle?</Title>
+              <Title><Trans>What is your value perception of the Clarity Meeting Principle?</Trans></Title>
               <GutFeelNudge key="cmp7" answered={cmp7Count.answered} loaded={isLoaded(state.cmp7Points, shownIds[CMP7_TAG])} />
               {state.cmp7Points && shownIds[CMP7_TAG] && (
                 <StakeStep
@@ -950,12 +975,11 @@ export function PrepFlow({
                 ) : (
                   <>
                     <Title>
-                      Set your positions on {shownIds[tag]?.length ?? (state.eventPoints ?? []).filter((p) => !isAnswered(p)).length} points
-                      about “{topic}”
+                      <PositionsTitle count={shownIds[tag]?.length ?? (state.eventPoints ?? []).filter((p) => !isAnswered(p)).length} topic={topic} />
                     </Title>
                     {/* [DRAFT] */}
                     <p className="text-base text-muted-foreground">
-                      Your positions help us pair you with someone who sees it differently at the event.
+                      <Trans>Your positions help us pair you with someone who sees it differently at the event.</Trans>
                     </p>
                   </>
                 )}
@@ -978,19 +1002,19 @@ export function PrepFlow({
             <section className="mx-auto max-w-md space-y-6 pt-4 text-center" data-testid="mic-question">
               {/* [DRAFT] founder's words (UAT 2026-10-01): why we ask, before the question. */}
               <p className="text-base leading-relaxed text-muted-foreground" data-testid="mic-why">
-                To use a recording, we need to know who is speaking. That takes your voice loud and clear, louder than
+                <Trans>To use a recording, we need to know who is speaking. That takes your voice loud and clear, louder than
                 the people around you, so the microphone has to sit close to your mouth: a clip-on lavalier mic or a
-                headset.
+                headset.</Trans>
               </p>
               {!micNeeded ? (
                 <>
-                  <Title>Do you have a microphone to bring?</Title>
+                  <Title><Trans>Do you have a microphone to bring?</Trans></Title>
                   {/* P1387: the answers are this step's actions — pinned like every step's. */}
                   <StepActions ref={barRef}>
                     <div className="grid w-full grid-cols-1 gap-2" data-testid="mic-answers">
                       {([
-                        ['own', "Yes, I'll bring my own"],
-                        ['need', 'No, I need one'],
+                        ['own', t`Yes, I'll bring my own`],
+                        ['need', t`No, I need one`],
                       ] as const).map(([value, text]) => {
                         const chosen = value === 'own' ? micSetup === 'own' : micSetup !== null && micSetup !== 'own';
                         return (
@@ -1014,7 +1038,7 @@ export function PrepFlow({
                 </>
               ) : (
                 <>
-                  <Title>Which charging port does your phone have?</Title>
+                  <Title><Trans>Which charging port does your phone have?</Trans></Title>
                   {/* P1387: pinned like every step's actions. After Lightning / Something else the bar swaps to the
                       note + Continue (+ Change my answer), as it does for the retired "no microphone" answer. */}
                   <StepActions ref={barRef}>
@@ -1022,18 +1046,18 @@ export function PrepFlow({
                       <div className="flex w-full flex-col items-center gap-3 animate-in fade-in duration-300" ref={micNoteRef}>
                         <p className="text-center text-base text-foreground" data-testid="mic-no-lend-note">
                           {micSetup === 'lightning'
-                            ? "Thanks. We don't have Lightning microphones yet, so we can't promise you one. We'll tell you if that changes. You can still take part in the discussion."
-                            : 'Thanks. We may not be able to lend you a microphone for that. You can still take part in the discussion.'}
+                            ? t`Thanks. We don't have Lightning microphones yet, so we can't promise you one. We'll tell you if that changes. You can still take part in the discussion.`
+                            : t`Thanks. We may not be able to lend you a microphone for that. You can still take part in the discussion.`}
                         </p>
-                        <LetterPrimaryCta label="Continue" onClick={() => next()} />
-                        <LetterPrimaryCta label="Change my answer" onClick={() => setMicSetup(null)} variant="secondary" />
+                        <LetterPrimaryCta label={t`Continue`} onClick={() => next()} />
+                        <LetterPrimaryCta label={t`Change my answer`} onClick={() => setMicSetup(null)} variant="secondary" />
                       </div>
                     ) : (
                       <div className="grid w-full grid-cols-1 gap-2" data-testid="mic-port-answers">
                         {([
-                          ['usbc', 'USB-C', 'iPhone 15 and newer, and most Android phones'],
-                          ['lightning', 'Lightning', 'iPhone 14 and older'],
-                          ['other', 'Something else, or I\'m not sure', null],
+                          ['usbc', 'USB-C', t`iPhone 15 and newer, and most Android phones`],
+                          ['lightning', t`Lightning`, t`iPhone 14 and older`],
+                          ['other', t`Something else, or I'm not sure`, null],
                         ] as const).map(([value, text, hint]) => (
                           <Button
                             key={value}
@@ -1071,17 +1095,17 @@ export function PrepFlow({
           {screen === 'research' && !micAsked && (
             <section className="space-y-5">
               <Title>
-                Are you open to be one of {numberWord(places)} volunteers who record their conversations at the event, to
-                contribute to our R&amp;D?
+                <Trans>Are you open to be one of {numberWord(places)} volunteers who record their conversations at the event, to
+                contribute to our R&amp;D?</Trans>
               </Title>
               <p className="text-base text-foreground">
-                We can lend you a USB-C lavalier microphone, or you can bring your own mic.
+                <Trans>We can lend you a USB-C lavalier microphone, or you can bring your own mic.</Trans>
               </p>
               <Clip clip="research" />
               <div className="flex flex-col items-center text-center">
                   {placesLeft !== null && (
                     <p className="mb-2 text-base font-medium text-foreground" data-testid="places-left">
-                      {placesLeft} of {places} volunteer places left
+                      <Trans>{placesLeft} of {places} volunteer places left</Trans>
                     </p>
                   )}
                   <div className="mb-2 flex justify-center">
@@ -1092,7 +1116,7 @@ export function PrepFlow({
                       className="inline-flex min-h-11 items-center text-sm text-blue-600 underline underline-offset-4"
                       data-testid="learn-more"
                     >
-                      Learn how we use your data
+                      <Trans>Learn how we use your data</Trans>
                     </button>
                   </div>
               </div>
@@ -1105,10 +1129,10 @@ export function PrepFlow({
                       size="lg"
                       className="h-12 min-w-0 rounded-full bg-blue-600 px-2 text-base font-bold text-white hover:bg-blue-700"
                     >
-                      Yes, sure
+                      <Trans>Yes, sure</Trans>
                     </Button>
                     <Button onClick={researchNo} size="lg" variant="outline" className="h-12 min-w-0 rounded-full px-2 text-base">
-                      No, thanks
+                      <Trans>No, thanks</Trans>
                     </Button>
                   </div>
                 </div>
@@ -1141,10 +1165,10 @@ export function PrepFlow({
             // decision is made, then Table). No calendar, share, event card or secondary: the person is in the room.
             <section className="flex flex-col items-center gap-3 pt-10 text-center" data-testid="prep-room-finish">
               <Check className="h-8 w-8 text-green-600" aria-hidden="true" />
-              <h1 className="text-2xl font-bold leading-tight text-foreground text-balance">You&apos;re ready</h1>
+              <h1 className="text-2xl font-bold leading-tight text-foreground text-balance"><Trans>You&apos;re ready</Trans></h1>
               <div className="w-full pt-3">
                 <LetterPrimaryCta
-                  label={room?.nextStep === 'table' ? 'Continue to your table' : 'Continue to Principle'}
+                  label={room?.nextStep === 'table' ? t`Continue to your table` : t`Continue to Principle`}
                   onClick={() => finishInRoom(room?.nextStep ?? 'principle')}
                 />
               </div>
@@ -1162,7 +1186,7 @@ export function PrepFlow({
               // buttons pin in ONE slim row like every step (the 2026-10-01 stacked bar covered the box).
               <section className="space-y-8 pt-4">
                 <div className="space-y-2 text-center">
-                  <Title>{words ? words.endTitle(community ?? null) : 'Thank you for preparing'}</Title>
+                  <Title>{words ? words.endTitle(community ?? null) : t`Thank you for preparing`}</Title>
                   {/* P1380: said once, where people plan their evening (founder-approved copy). P1542: a hike says
                       when and where it meets, plainly (its location is often a map link, still a real place). */}
                   {/* P1542 VQA round 5: a hike's card below already carries the time and meeting point, so the
@@ -1175,22 +1199,21 @@ export function PrepFlow({
                   {(micSetup === 'usbc' || micSetup === 'own' || micSetup === 'lightning' || micSetup === 'other') && (
                     <p className="text-sm text-muted-foreground" data-testid="volunteer-note">
                       {micSetup === 'usbc'
-                        ? "You're a recording volunteer. We'll bring a USB-C mic for you."
+                        ? t`You're a recording volunteer. We'll bring a USB-C mic for you.`
                         : micSetup === 'own'
-                        ? "You're a recording volunteer. Please bring your own microphone."
+                        ? t`You're a recording volunteer. Please bring your own microphone.`
                         : // lightning / other: not a recording place (saved eligible), so not "a volunteer".
-                          "Thanks for offering to record. We'll tell you if we can lend you a microphone."}
+                          t`Thanks for offering to record. We'll tell you if we can lend you a microphone.`}
                     </p>
                   )}
                 </div>
                 <div className="flex flex-col items-center gap-3 text-center" data-testid={fromRoom ? 'end-join-room' : 'end-actions'}>
                   {hasStories && (
                     <div className="space-y-2" data-testid="end-stories">
-                      <h2 className="text-xl font-semibold text-foreground">Interested in enriching your perspective before the event?</h2>
+                      <h2 className="text-xl font-semibold text-foreground"><Trans>Interested in enriching your perspective before the event?</Trans></h2>
                       <p className="text-base leading-relaxed text-muted-foreground">
-                        Our AI agents predicted how {joinNames(experts!.map((n) => stripAgentPrefix(n) ?? n))} would answer the{' '}
-                        {eventPointCount ?? ''} points {eventAnswered ? 'you took a position on' : "we'll discuss"}. Each position
-                        comes with a story that explains it.
+                        <AgentsPredicted names={joinNames(experts!.map((n) => stripAgentPrefix(n) ?? n))} count={eventPointCount ?? ''} answered={eventAnswered} />{' '}
+                        <Trans>Each position comes with a story that explains it.</Trans>
                       </p>
                     </div>
                   )}
@@ -1199,7 +1222,7 @@ export function PrepFlow({
                   {words && actionsReady && (
                     <div className="flex w-full max-w-sm flex-col items-center gap-1" data-testid="end-inline-actions">
                       {/* Opened from the room, the end is the in-room screen above (round 6, F); this one is the event's. */}
-                      <LetterPrimaryCta label="Back to the event" onClick={toEvent} />
+                      <LetterPrimaryCta label={t`Back to the event`} onClick={toEvent} />
                     </div>
                   )}
                   {/* P1387: pinned like every step's actions, on one row. */}
@@ -1208,14 +1231,14 @@ export function PrepFlow({
                     <ActionRow
                       primary={
                         fromRoom ? (
-                          <LetterPrimaryCta label="Join the room" onClick={() => navigate(`/events/${event.slug}/room`)} />
+                          <LetterPrimaryCta label={t`Join the room`} onClick={() => navigate(`/events/${event.slug}/room`)} />
                         ) : hasStories ? (
-                          <LetterPrimaryCta label="Read their stories" onClick={() => navigate(`/stake/${tag}?tab=stories`)} />
+                          <LetterPrimaryCta label={t`Read their stories`} onClick={() => navigate(`/stake/${tag}?tab=stories`)} />
                         ) : (
-                          <LetterPrimaryCta label="Back to the event" onClick={toEvent} />
+                          <LetterPrimaryCta label={t`Back to the event`} onClick={toEvent} />
                         )
                       }
-                      secondary={fromRoom || hasStories ? <LetterPrimaryCta label="Back to the event" onClick={toEvent} variant="secondary" /> : undefined}
+                      secondary={fromRoom || hasStories ? <LetterPrimaryCta label={t`Back to the event`} onClick={toEvent} variant="secondary" /> : undefined}
                     />
                   </StepActions>
                   )}
@@ -1230,8 +1253,8 @@ export function PrepFlow({
       <Dialog open={researchInfoOpen} onOpenChange={setResearchInfoOpen}>
         <DialogContent className="flex max-h-[85dvh] flex-col sm:max-w-md" data-testid="research-dialog">
           <DialogHeader>
-            <DialogTitle>How we use your data</DialogTitle>
-            <DialogDescription className="sr-only">Questions and answers about the voice recording.</DialogDescription>
+            <DialogTitle><Trans>How we use your data</Trans></DialogTitle>
+            <DialogDescription className="sr-only"><Trans>Questions and answers about the voice recording.</Trans></DialogDescription>
           </DialogHeader>
           <dl className="-mx-6 min-h-0 flex-1 space-y-4 overflow-y-auto border-y border-border px-6 py-4" data-testid="research-qa">
             {RESEARCH_QA.map(({ q, a }) => (
@@ -1242,12 +1265,12 @@ export function PrepFlow({
             ))}
           </dl>
           <p className="text-sm text-muted-foreground" data-testid="research-legal">
-            <a href="/terms-of-service" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Terms</a>
+            <a href="/terms-of-service" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline"><Trans>Terms</Trans></a>
             {' · '}
-            <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Privacy</a>
+            <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline"><Trans>Privacy</Trans></a>
             {' · '}
             <a href={RESEARCH_PROGRAMME_URL} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
-              Read more about our research program
+              <Trans>Read more about our research program</Trans>
             </a>
           </p>
         </DialogContent>

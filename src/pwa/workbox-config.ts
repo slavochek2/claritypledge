@@ -215,6 +215,17 @@ export const runtimeCaching: RuntimeCachingRule[] = [
       },
     },
   },
+  // P1945: the letters of other scripts (src/fonts-languages.css), kept from their first use. Inter and Playfair Display are precached.
+  {
+    urlPattern: ({ url, sameOrigin }: { url: URL; sameOrigin: boolean }) =>
+      sameOrigin && /^\/fonts\/.+\.woff2$/.test(url.pathname),
+    handler: 'CacheFirst',
+    options: {
+      cacheName: 'language-fonts',
+      cacheableResponse: { statuses: [200] },
+      expiration: { maxEntries: 30, maxAgeSeconds: 365 * 24 * 60 * 60 },
+    },
+  },
   // Google Fonts stylesheets
   {
     urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/,
@@ -245,6 +256,10 @@ export const runtimeCaching: RuntimeCachingRule[] = [
   },
   // Supabase: deliberately NO rule (invariant 5). Unmatched requests are not intercepted.
 ];
+
+/** P1945: the font files only some languages need: never in the first download, kept by the rule above once used. */
+export const isLanguageFont = (url: string): boolean =>
+  /^fonts\/noto-.+\.woff2$/.test(url);
 
 /**
  * Invariant 1: precache exactly the shell's own JS. A Vite plugin records the entry chunk and its
@@ -310,7 +325,7 @@ export function createShellPrecache(): { plugin: Plugin; manifestTransform: Mani
       // Without the shell's chunks precached, an offline boot of this build would be a blank page.
       throw new Error('p1369-shell-precache: the shell chunk set was never computed');
     }
-    const manifest = entries.filter((e) => !e.url.endsWith('.js') || shell.has(e.url));
+    const manifest = entries.filter((e) => (!e.url.endsWith('.js') || shell.has(e.url)) && !isLanguageFont(e.url));
     const missing = [...shell].filter((f) => !manifest.some((e) => e.url === f));
     if (missing.length) {
       throw new Error(`p1369-shell-precache: shell chunks absent from the precache glob: ${missing.map((f) => `${f} (${startsWith.get(f) ?? 'shared chunk'})`).join(', ')}`);

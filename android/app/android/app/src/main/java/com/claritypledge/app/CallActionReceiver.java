@@ -30,7 +30,7 @@ public class CallActionReceiver extends BroadcastReceiver {
             if (CallRing.isStopped(c, r.callId)) return;
             Log.i(CallRing.TAG, "deadline: call=" + r.callId);
             CallRing.stopRinging(c, r.callId);
-            if (r.forUser.equals(CallRing.account(c))) CallRing.postNotice(c, r.callId, c.getString(R.string.missed_from, r.caller), r.conv);
+            if (r.forUser.equals(CallRing.account(c))) CallRing.postNotice(c, r.callId, Words.of(c, R.string.missed_from, Words.caller(c, r.caller)), r.conv);
         }
     }
 

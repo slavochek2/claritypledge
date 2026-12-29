@@ -9,6 +9,9 @@
  * the point page keeps the filter in `?filter=` and the open story in useReturnState; the canvas
  * keeps both in component state, per point, and never writes the address.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { AgentByline } from '@/app/components/shared/agent-byline';
 import { useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -180,7 +183,7 @@ export function PointPositionsBlock({
             if (holdersInGroup.length === 0) {
               return (
                 <p key={positionGroup} className="text-center text-muted-foreground text-sm py-3">
-                  (no positions yet)
+                  <Trans>(no positions yet)</Trans>
                 </p>
               );
             }
@@ -230,7 +233,7 @@ export function PointPositionsBlock({
 
           {positions.length === 0 && (
             <p className="text-center text-muted-foreground text-sm py-6">
-              No one has taken a position yet
+              <Trans>No one has taken a position yet</Trans>
             </p>
           )}
         </div>
@@ -241,7 +244,7 @@ export function PointPositionsBlock({
       {positionlessStories.length > 0 && (
         <div className="bg-card border border-border rounded-lg overflow-hidden mt-4">
           <div className="px-4 py-3 border-b border-border">
-            <h3 className="text-sm font-medium text-muted-foreground">Perspectives without position</h3>
+            <h3 className="text-sm font-medium text-muted-foreground"><Trans>Perspectives without position</Trans></h3>
           </div>
           <div className="p-4 space-y-3">
             {positionlessStories.map(story => {
@@ -294,6 +297,7 @@ function PositionHolderCard({
   isExpanded?: boolean;
   onToggle?: () => void;
 }) {
+  useLanguage();
   const toggleRef = useRef<HTMLButtonElement>(null);
   const { isAgentAccountId, isLoading: identityPending } = useAgentAccountIds();
   const isAgent = isAgentAccountId(holder.userId);
@@ -302,7 +306,7 @@ function PositionHolderCard({
     <div
       role="button"
       tabIndex={0}
-      aria-label={`${holder.userName}'s profile`}
+      aria-label={t`${holder.userName}'s profile`}
       onClick={onProfileClick}
       onKeyDown={e => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -362,11 +366,11 @@ function PositionHolderCard({
             data-testid="story-toggle"
             onClick={e => { e.stopPropagation(); onToggle(); }}
             className="group/story-toggle ml-auto -my-[9px] flex shrink-0 items-center py-[9px]"
-            aria-label={isExpanded ? `Collapse story by ${holder.userName}` : `Expand story by ${holder.userName}`}
+            aria-label={isExpanded ? t`Collapse story by ${holder.userName}` : t`Expand story by ${holder.userName}`}
           >
             <span className="flex items-center gap-1 text-xs font-medium border border-blue-200 bg-blue-50 text-blue-700 group-hover/story-toggle:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300 rounded-full px-2.5 py-1 transition-colors">
               {isExpanded ? <ChevronDown size={14} className="transition-transform" /> : <ChevronRight size={14} className="transition-transform" />}
-              <span>1 story</span>
+              <span><Trans>1 story</Trans></span>
             </span>
           </button>
         )}
@@ -394,6 +398,7 @@ function ExpandableStoryRegion({
   onUnlinkPoint?: (storyId: string) => void;
   canvas?: PointPositionsBlockCanvas;
 }) {
+  useLanguage();
   const regionRef = useRef<HTMLDivElement>(null);
 
   // Build proto story and author for StoryCardWithLinks
@@ -458,7 +463,7 @@ function ExpandableStoryRegion({
     <div
       id={`story-${holder.userId}`}
       role="region"
-      aria-label={`${holder.userName}'s story`}
+      aria-label={t`${holder.userName}'s story`}
       ref={regionRef}
     >
       {canvas && <CanvasStoryMeta canvas={canvas} storyId={story.id} authorName={holder.userName} isViewer={isViewer} />}
@@ -472,7 +477,7 @@ function ExpandableStoryRegion({
             tags={storyTags}
             onUnlinkPoint={onUnlinkPoint}
             // P1515: on a canvas the story is read in place; its own page is not for readers.
-            {...(canvas ? { hideActions: true, disableNavigation: true } : {})}
+            {...(canvas ? { hideActions: true, disableNavigation: true, noTranslate: story.visibility !== 'public' } : {})}
           />
         </ThreadLineItem>
       </ThreadLineGroup>
@@ -495,6 +500,7 @@ function PositionlessStoryRow({
   onToggle: () => void;
   onProfileClick: () => void;
 }) {
+  useLanguage();
   const { isAgentAccountId, isLoading: identityPending } = useAgentAccountIds();
   const isAgent = isAgentAccountId(story.authorId);
 
@@ -502,7 +508,7 @@ function PositionlessStoryRow({
     <div
       role="button"
       tabIndex={0}
-      aria-label={`${story.authorName}'s profile`}
+      aria-label={t`${story.authorName}'s profile`}
       aria-expanded={isExpanded}
       aria-controls={`story-${story.authorId}`}
       onClick={onProfileClick}
@@ -546,11 +552,11 @@ function PositionlessStoryRow({
           data-testid="story-toggle"
           onClick={e => { e.stopPropagation(); onToggle(); }}
           className="group/story-toggle ml-auto -my-[9px] flex shrink-0 items-center py-[9px]"
-          aria-label={isExpanded ? `Collapse story by ${story.authorName}` : `Expand story by ${story.authorName}`}
+          aria-label={isExpanded ? t`Collapse story by ${story.authorName}` : t`Expand story by ${story.authorName}`}
         >
           <span className="flex items-center gap-1 text-xs font-medium border border-blue-200 bg-blue-50 text-blue-700 group-hover/story-toggle:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300 rounded-full px-2.5 py-1 transition-colors">
             {isExpanded ? <ChevronDown size={14} className="transition-transform" /> : <ChevronRight size={14} className="transition-transform" />}
-            <span>1 story</span>
+            <span><Trans>1 story</Trans></span>
           </span>
         </button>
       </div>
@@ -573,6 +579,7 @@ function PositionlessStoryRegion({
   viewerId?: string;
   canvas?: PointPositionsBlockCanvas;
 }) {
+  useLanguage();
   const regionRef = useRef<HTMLDivElement>(null);
 
   const protoStory: ProtoStory = {
@@ -624,7 +631,7 @@ function PositionlessStoryRegion({
     <div
       id={`story-${story.authorId}`}
       role="region"
-      aria-label={`${story.authorName}'s story`}
+      aria-label={t`${story.authorName}'s story`}
       ref={regionRef}
     >
       {canvas && <CanvasStoryMeta canvas={canvas} storyId={story.id} authorName={story.authorName} isViewer={viewerId === story.authorId} />}
@@ -636,7 +643,7 @@ function PositionlessStoryRegion({
             context="point-detail"
             compact
             tags={storyTags}
-            {...(canvas ? { hideActions: true, disableNavigation: true } : {})}
+            {...(canvas ? { hideActions: true, disableNavigation: true, noTranslate: story.visibility !== 'public' } : {})}
           />
         </ThreadLineItem>
       </ThreadLineGroup>
@@ -655,12 +662,13 @@ function CanvasStoryMeta({ canvas, storyId, authorName, isViewer }: {
   authorName: string;
   isViewer: boolean;
 }) {
+  useLanguage();
   const added = canvas.addedStoryIds.has(storyId);
   if (!canvas.sharedLabel && !added) return null;
   return (
     <div className="mb-1 flex items-center gap-2 pl-1 text-xs text-muted-foreground" data-testid="canvas-story-meta">
       {canvas.sharedLabel && <SharedIcon label={canvas.sharedLabel} />}
-      {added && <span>{isViewer ? 'Added by you' : `Added by ${authorName}`}</span>}
+      {added && <span>{isViewer ? t`Added by you` : t`Added by ${authorName}`}</span>}
       {added && isViewer && (
         <button
           type="button"
@@ -668,7 +676,7 @@ function CanvasStoryMeta({ canvas, storyId, authorName, isViewer }: {
           className="ml-auto min-h-10 rounded-sm px-2 text-xs font-medium text-red-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           data-testid="canvas-remove-added-story"
         >
-          Remove from this canvas
+          <Trans>Remove from this canvas</Trans>
         </button>
       )}
     </div>

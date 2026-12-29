@@ -3,6 +3,8 @@
  * @description P1746 — Schedule window, refusal copy, silent-mic fallback, call-state subscription,
  * and pre-join local camera/mic probe for EventMeetingRoom.
  */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { EventWithHost } from '@/app/types';
 import { CALL_CAMERA_CONSTRAINTS, type CallFailure } from '@/lib/calls/use-call';
@@ -25,31 +27,31 @@ export function isOnlineEvent(event: Pick<EventWithHost, 'meetingMode'> | null |
 }
 export { meetingGridRows, sliceMeetingRows } from '@/app/components/calls/call-grid-layout';
 
-const STATIC_REFUSALS: Partial<Record<MeetingFailure, string>> = {
-  month_used: 'The call service is at capacity',
-  busy: 'The call service is at capacity',
-  sweep_down: 'The call service is at capacity',
-  meeting_cancelled: 'This event was cancelled.',
-  meeting_not_open: 'Opens 45 minutes before start',
-  call_over: 'This meeting has ended.',
-  ended: 'This meeting has ended.',
-  time_limit: 'This meeting has ended.',
+const STATIC_REFUSALS: Partial<Record<MeetingFailure, string>> = copyOf(() => ({
+  month_used: t`The call service is at capacity`,
+  busy: t`The call service is at capacity`,
+  sweep_down: t`The call service is at capacity`,
+  meeting_cancelled: t`This event was cancelled.`,
+  meeting_not_open: t`Opens 45 minutes before start`,
+  call_over: t`This meeting has ended.`,
+  ended: t`This meeting has ended.`,
+  time_limit: t`This meeting has ended.`,
   share_used: ROOM_CALL_COPY.ends.share_used,
   host_hours_used: ROOM_CALL_COPY.ends.host_hours_used,
-  too_many: 'Too many tries. Wait a few minutes and try again.',
-  signed_out: 'You are signed out.',
-  taken_over: 'You joined this meeting on another device.',
-  connection_lost: 'The meeting connection was lost. Press Join meeting to reconnect.',
-  removed: 'You were removed from the meeting.',
+  too_many: t`Too many tries. Wait a few minutes and try again.`,
+  signed_out: t`You are signed out.`,
+  taken_over: t`You joined this meeting on another device.`,
+  connection_lost: t`The meeting connection was lost. Press Join meeting to reconnect.`,
+  removed: t`You were removed from the meeting.`,
   own_time_over: ROOM_CALL_COPY.ends.own_time_over,
-};
+}));
 
 /** `removedByHost` (P1865 §3): the server confirmed the host removed this person, so the page adds who can let them back in.
  *  P1892 reads a removal near this person's own end as `own_time_over`, so a host removal there is still the host's. */
 export function meetingRefusalMessage(failure: MeetingFailure, canWrite = false, removedByHost = false): string {
   if ((failure === 'removed' || failure === 'own_time_over') && removedByHost) return ROOM_CALL_COPY.removedByHost;
   if (failure === 'call_full') return callFullText(canWrite);
-  return STATIC_REFUSALS[failure] ?? 'Could not join the meeting right now. Please try again.';
+  return STATIC_REFUSALS[failure] ?? t`Could not join the meeting right now. Please try again.`;
 }
 
 export function createSilentAudioStream(): MediaStream {

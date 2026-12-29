@@ -5,6 +5,7 @@
  * people instead of under them. P1909: on a phone a tap on the pictures hides the top bar's buttons, the step and the call's
  * buttons (use-hidden-controls.ts).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { cn } from '@/lib/utils';
 import type { CallContextValue } from '@/app/contexts/call-context';
@@ -123,6 +124,7 @@ const phoneSheetUp = (covered: boolean, isDesktop: boolean, step: RoomStep) => c
 
 /** What has to be said under the pictures: the meeting's own card and the call's notices. */
 function RoomSaid({ box, ctx, model, userId, inCall, knocking, aside }: { box: RefObject<HTMLDivElement | null>; ctx: CallContextValue; model: ScreenModel; userId: string; inCall: boolean; knocking: boolean; aside: boolean }): ReactNode {
+  useLanguage();
   return (
     <div ref={box} data-testid="call-said" className="relative flex min-h-0 flex-col gap-1">
       <MeetingCallExtras active={inCall} conversationId={ctx.conversationId} chat={model.chat} knocking={knocking} aside={aside} />
@@ -147,6 +149,7 @@ function Hides({ away, children }: { away: boolean; children: ReactNode }) {
 }
 
 export function RoomColumn(p: Props) {
+  useLanguage();
   const { ctx, model, userId, game, tr, panels, isDesktop, inCall, panelOpen } = p;
   const { barVisible } = useRoomCapture();
   const { listening } = game;

@@ -4,6 +4,7 @@
  * switches by click and by keyboard; going Public first shows the warning when the server says it is needed ("Keep private" leaves it private). On an earlier version or a draft
  * that was ever posted it is the read-only badge (the lock or the globe). Public is applied at Publish; here only the owner's choice is stored.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ChevronDown, Globe, Lock } from 'lucide-react';
 import { toast } from 'sonner';
@@ -20,6 +21,7 @@ import {
 /** `returnFocusTo`: the control that opened it (it is not a Radix trigger, so focus would otherwise be lost on close). */
 /** `onKeep` is the explicit "Keep private" button; `onDismiss` (Escape, backdrop, close icon) only closes and writes nothing. */
 export function PublicWarningDialog({ source, busy, onConfirm, onKeep, onDismiss, returnFocusTo }: { source: string; busy: boolean; onConfirm: () => void; onKeep: () => void; onDismiss: () => void; returnFocusTo?: RefObject<HTMLElement | null> }) {
+  useLanguage();
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onDismiss()}>
       <DialogContent
@@ -42,6 +44,7 @@ export function PublicWarningDialog({ source, busy, onConfirm, onKeep, onDismiss
 
 /** `chat` (P1632 decision 33): a story that goes to a chat card; its "Private" reads "This chat", with the same lock icon. */
 export function ClarifyVisibilityControl({ draft, earlier, sourceName, onChanged, chat = false }: { draft: ClarifyDraft; earlier: boolean; sourceName: string; onChanged: () => void; chat?: boolean }) {
+  useLanguage();
   const privateLabel = chat ? VISIBILITY_CHAT_LABEL : VISIBILITY_PRIVATE_LABEL;
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);

@@ -1,3 +1,4 @@
+import { Trans } from '@lingui/react/macro';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Loader2 } from 'lucide-react';
@@ -33,7 +34,7 @@ export function PointSupersedeBanner({ supersededById }: PointSupersedeBannerPro
 
   return (
     <div data-testid="supersede-banner" className="mb-4 flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/30 px-4 py-3 text-sm text-blue-700 dark:text-blue-300">
-      <span className="font-medium">Superseded by</span>
+      <span className="font-medium"><Trans>Superseded by</Trans></span>
       {loading ? (
         <Loader2 size={14} className="animate-spin text-blue-500" />
       ) : (
@@ -42,7 +43,7 @@ export function PointSupersedeBanner({ supersededById }: PointSupersedeBannerPro
           onClick={() => navigate(`/point/${headId}`)}
           className="flex items-center gap-1 font-medium text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-200 underline underline-offset-2"
         >
-          View current version
+          <Trans>View current version</Trans>
           <ArrowRight size={14} />
         </button>
       )}

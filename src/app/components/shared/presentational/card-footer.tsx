@@ -11,9 +11,14 @@
  * CP's own `+ Add a story`, and its copy lives here once (`ADD_STORY_COPY`, read by
  * `getPositionCTACopy`).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import type { ReactNode } from 'react';
 import { ArrowRight, Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { CARD_FOCUS_RING, DETAILS_BUTTON_CLASS } from '../card-action-classes';
+import { detailsForKind } from '@/app/components/shared/kind-labels';
 
 const FOCUS_RING = CARD_FOCUS_RING;
 
@@ -107,7 +112,7 @@ const SLOT_LINK =
 
 /** P1366: "+ Add a story" on every surface. P1468: its one home (`getPositionCTACopy` reads it). */
 // eslint-disable-next-line react-refresh/only-export-components -- the slot link's copy lives beside the slot link (P1468)
-export const ADD_STORY_COPY = { ctaText: '+ Add a story', ariaLabel: 'Add a story for this point' } as const;
+export const ADD_STORY_COPY = copyOf(() => ({ ctaText: t`+ Add a story`, ariaLabel: t`Add a story for this point` } as const));
 
 type SlotLinkProps =
   /** P822 — a viewer holding a position on a point, with no story linked to it yet. */
@@ -119,14 +124,15 @@ type SlotLinkProps =
 
 /** The viewer's one slot in the bottom row. */
 export function CardSlotLink(props: SlotLinkProps) {
+  useLanguage();
   // add-point: the same accessible name as the story page's `+ Add a point` pills
   // (story-card-with-links.tsx, StoryCardDetail.tsx).
   const label =
     props.kind === 'add-story'
       ? props.copy.ariaLabel
       : props.kind === 'your-story'
-        ? 'Your story'
-        : 'Add a point to this story';
+        ? t`Your story`
+        : t`Add a point to this story`;
   return (
     <button
       type="button"
@@ -135,16 +141,17 @@ export function CardSlotLink(props: SlotLinkProps) {
         props.onClick();
       }}
       aria-label={label}
+      data-add-point={props.kind === 'add-point' ? '' : undefined}
       className={SLOT_LINK}
     >
       {props.kind === 'add-story' && props.copy.ctaText}
       {props.kind === 'your-story' && (
         <>
           <Check className="mr-1 h-4 w-4" aria-hidden="true" />
-          Your story
+          <Trans>Your story</Trans>
         </>
       )}
-      {props.kind === 'add-point' && '+ Add a point'}
+      {props.kind === 'add-point' && t`+ Add a point`}
     </button>
   );
 }
@@ -159,6 +166,7 @@ export function CardCountText({ children }: { children: ReactNode }) {
  * "Details for this story/point" (P1366).
  */
 export function CardDetailsButton({ type, onOpen, describedBy }: { type: CardType; onOpen: () => void; describedBy?: string }) {
+  useLanguage();
   return (
     <button
       type="button"
@@ -167,10 +175,10 @@ export function CardDetailsButton({ type, onOpen, describedBy }: { type: CardTyp
         onOpen();
       }}
       className={DETAILS_BUTTON}
-      aria-label={`Details for this ${type}`}
+      aria-label={detailsForKind(type)}
       aria-describedby={describedBy}
     >
-      Details <ArrowRight className="h-4 w-4" aria-hidden="true" />
+      <Trans>Details</Trans> <ArrowRight className="h-4 w-4" aria-hidden="true" />
     </button>
   );
 }

@@ -5,6 +5,9 @@
  * line to the adder; when nobody could be added the picker stays open with the people still chosen.
  * Full screen on a phone, a dialog from sm up.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ArrowLeft, X } from 'lucide-react';
@@ -33,6 +36,7 @@ export const GROUP_SHEET =
 const NO_MEMBERS: ReadonlySet<string> = new Set();
 
 export function NewGroupDialog({ onClose }: { onClose: () => void }) {
+  useLanguage();
   const go = useChatNavigate();
   const { chats, refresh } = useChat();
   const [step, setStep] = useState<'name' | 'people'>('name');
@@ -96,14 +100,14 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
       <DialogContent className={GROUP_SHEET} hideCloseButton data-testid="new-group" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader className="flex min-h-14 shrink-0 flex-row items-center gap-2 space-y-0 border-b px-4 py-2 text-left">
           {step === 'people' && (
-            <button type="button" aria-label="Back" disabled={busy} onClick={() => setStep('name')} className={cn('-ml-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-accent', FOCUS_RING)}>
+            <button type="button" aria-label={t`Back`} disabled={busy} onClick={() => setStep('name')} className={cn('-ml-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-accent', FOCUS_RING)}>
               <ArrowLeft className="h-5 w-5" aria-hidden="true" />
             </button>
           )}
           <DialogTitle className="min-w-0 flex-1 truncate text-base">{step === 'name' ? GROUP_COPY.newGroup : GROUP_COPY.addPeople}</DialogTitle>
-          <DialogDescription className="sr-only">Name the group, then choose the people to add.</DialogDescription>
+          <DialogDescription className="sr-only"><Trans>Name the group, then choose the people to add.</Trans></DialogDescription>
           <DialogClose asChild>
-            <button type="button" aria-label="Close" className={cn('-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent', FOCUS_RING)}>
+            <button type="button" aria-label={t`Close`} className={cn('-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent', FOCUS_RING)}>
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </DialogClose>

@@ -14,6 +14,7 @@
  * referenced by a stale document can no longer be fetched. Matched as
  * substrings against `Error.message`.
  */
+// i18n-ignore-statement: the browser's own English, matched and never shown
 const CHUNK_ERROR_MESSAGES = [
   // Vite / native dynamic import, across engines
   'Failed to fetch dynamically imported module',

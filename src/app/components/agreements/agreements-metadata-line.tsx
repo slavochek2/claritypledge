@@ -7,6 +7,8 @@
  *   Non-owner, 0 active        → "✦ 0 Clarity Partners" (static muted text, not clickable)
  */
 
+import { plural } from '@lingui/core/macro';
+import { useLanguage } from '@/i18n/use-language';
 import { Link } from 'react-router-dom';
 import { Users } from 'lucide-react';
 import type { ClarityAgreement } from '@/app/data/agreements-service.interface';
@@ -26,6 +28,7 @@ export function AgreementsMetadataLine({
   agreements,
   slug,
 }: AgreementsMetadataLineProps) {
+  useLanguage();
   if (!slug) return null;
 
   const filtered = filterAgreementsForViewer(agreements, profileId, viewerProfileId);
@@ -36,14 +39,14 @@ export function AgreementsMetadataLine({
   const activeCount = filtered.filter(a => a.status === 'active').length;
 
   const displayCount = filtered.length === 0 ? 0 : activeCount;
-  const partnersLabel = `Clarity Partner${displayCount !== 1 ? 's' : ''}`;
+  const countLabel = plural(displayCount, { one: '# Clarity Partner', other: '# Clarity Partners' });
 
   // Non-owner with 0 partners → show static text (like LinkedIn hidden connections)
   if (displayCount === 0 && !isOwner) {
     return (
       <span className="flex items-center gap-1 text-sm font-semibold text-muted-foreground min-h-11">
         <Users className="h-4 w-4" aria-hidden="true" />
-        0 {partnersLabel}
+        {countLabel}
       </span>
     );
   }
@@ -54,7 +57,7 @@ export function AgreementsMetadataLine({
       className="flex items-center gap-1 text-sm font-semibold text-blue-500 hover:text-blue-600 hover:underline transition-colors min-h-11"
     >
       <Users className="h-4 w-4" aria-hidden="true" />
-      {displayCount} {partnersLabel}
+      {countLabel}
     </Link>
   );
 }

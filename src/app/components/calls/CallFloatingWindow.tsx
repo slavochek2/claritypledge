@@ -7,6 +7,7 @@
  * It adds no track of its own and only attaches tracks this page already receives or sends; the engine counts video
  * attached in a document picture-in-picture window as visible, so the adaptive stream keeps it moving while the tab is hidden.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Video, VideoOff } from 'lucide-react';
@@ -63,6 +64,7 @@ function Person({ tile }: { tile: CallTile }) {
 
 /** The other person large; this person's own camera small in a corner while it is on, mirrored as on the call page. */
 function FloatingStage({ call, shown, notice }: { call: UseCall; shown: CallTile | null; notice?: string | null }) {
+  useLanguage();
   const self = call.tiles.find((t) => t.isLocal);
   // Centred content (initial and name, or the waiting line) sits above the self-view, never under it: the self-view's
   // height is about 17% of the window's width (30% wide, 16:9).
@@ -88,6 +90,7 @@ function FloatingStage({ call, shown, notice }: { call: UseCall; shown: CallTile
 
 /** Share screen while not sharing (where the call page offers it), Stop sharing while sharing: the call page's button. */
 function FloatingShare({ call }: { call: UseCall }) {
+  useLanguage();
   if (!call.canShare && !call.sharing) return null;
   const label = call.sharing ? ROOM_CALL_COPY.stopSharing : call.sharePending ? ROOM_CALL_COPY.shareStarting : ROOM_CALL_COPY.shareScreen;
   return (
@@ -96,6 +99,7 @@ function FloatingShare({ call }: { call: UseCall }) {
 }
 
 function FloatingControls({ call, direct = false, onEnd }: Props) {
+  useLanguage();
   const leaving = call.status === 'leaving';
   const cameraLabel = call.cameraOn ? ROOM_CALL_COPY.turnCameraOff : call.cameraPending ? ROOM_CALL_COPY.cameraStarting : ROOM_CALL_COPY.turnCameraOn;
   return (

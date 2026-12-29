@@ -5,6 +5,10 @@
  * Blue left border. Opens /story/:id through its `Details →` button only (P1415).
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import { countPoints } from '@/app/components/shared/count-labels';
 import { StartStorySlot } from '@/app/pages/chat/StartStoryControls';
 import { storyPress } from '@/app/pages/chat/story-press';
 import { useEffect, useId, useRef } from 'react';
@@ -18,6 +22,7 @@ import { UnderstoodBadge } from '@/components/ui/understood-badge';
 import { FeedStoryFigures } from './feed-story-badges';
 import { linkifyText } from '@/app/utils/linkify';
 import { TagPills } from '@/app/components/shared/tag-pills';
+import { Translatable } from '@/app/components/shared/Translatable';
 import { storyTextForDisplay } from '@/lib/story-quotes';
 import { InlineVisibilityIcon } from '@/app/components/shared';
 import { StoryMedia } from '@/app/components/shared/story-media';
@@ -52,6 +57,7 @@ import { parseVideoUrl } from '@/lib/video';
 import type { StoryWithAuthor, PointSummary } from '@/app/types';
 import { useReturnState } from '@/app/hooks/use-return-state';
 import { profilePath } from '@/lib/profile-path';
+import { storyAgeByDays } from '@/app/components/social/story-time-ago';
 
 interface FeedStoryCardProps {
   story: StoryWithAuthor;
@@ -93,10 +99,12 @@ interface FeedStoryCardProps {
 
 /** The compact form keeps the card's frame and author row and drops everything that acts. */
 function CompactStoryCard({ story, inChat }: { story: StoryWithAuthor; inChat?: boolean }) {
+  useLanguage();
   return (
     <article
       className="bg-card rounded-lg shadow-sm border-l-4 border-l-slate-300 border border-border p-3"
-      aria-label={`Story by ${story.authorName}`}
+      aria-label={t`Story by ${story.authorName}`}
+      data-story-card=""
       data-testid={`feed-story-card-${story.id}`}
     >
       <div className="flex items-start gap-3">
@@ -104,7 +112,7 @@ function CompactStoryCard({ story, inChat }: { story: StoryWithAuthor; inChat?: 
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5 text-sm">
             <span className="min-w-0 truncate font-semibold text-foreground">{story.authorName}</span>
-            <span className="shrink-0 text-xs text-muted-foreground">{formatTimeAgo(story.createdAt)}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{storyAgeByDays(story.createdAt)}</span>
             <InlineVisibilityIcon visibility={story.visibility ?? 'public'} chat={inChat} />
           </div>
           <p className="mt-0.5 break-words text-sm text-foreground line-clamp-2">{stripHashtags(story.content, story.tags)}</p>
@@ -113,18 +121,6 @@ function CompactStoryCard({ story, inChat }: { story: StoryWithAuthor; inChat?: 
       </div>
     </article>
   );
-}
-
-function formatTimeAgo(dateStr: string): string {
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  if (diffDays === 0) return 'Today';
-  if (diffDays === 1) return 'Yesterday';
-  if (diffDays < 7) return `${diffDays}d ago`;
-  if (diffDays < 30) return `${Math.floor(diffDays / 7)}w ago`;
-  return `${Math.floor(diffDays / 30)}mo ago`;
 }
 
 export function FeedStoryCard(props: FeedStoryCardProps) {
@@ -141,6 +137,7 @@ function FullFeedStoryCard({
   surface = 'feed',
   inChat,
 }: FeedStoryCardProps) {
+  useLanguage();
   const navigate = useNavigate();
   const textRef = useRef<HTMLParagraphElement>(null);
   // P1364 §5: remembered per visit — Back reopens what the reader had open (use-return-state.ts).
@@ -216,7 +213,7 @@ function FullFeedStoryCard({
       } catch (err) {
         if (!isNetworkWriteFailure(err, sentAt)) {
           if (!isLatestPositionWrite(userId, pointId, generation)) return undefined;
-          toast.error('Failed to save position.');
+          toast.error(t`Failed to save position.`);
           return false;
         }
         // P1420: sent, never answered — it may have landed. Ask the server.
@@ -226,7 +223,7 @@ function FullFeedStoryCard({
           recordConfirmedPosition(userId, pointId, generation, target);
           return true;
         }
-        toast.error(outcome.kind === 'rejected' ? 'Your position was not saved. Try again.' : UNRESOLVED_WRITE_MESSAGE); // copy approved by founder 2026-10-05
+        toast.error(outcome.kind === 'rejected' ? t`Your position was not saved. Try again.` : UNRESOLVED_WRITE_MESSAGE); // copy approved by founder 2026-10-05
         return false;
       }
     } finally {
@@ -251,13 +248,14 @@ function FullFeedStoryCard({
          The RAW authorName is deliberate: for an agent it reads `Agent · {Name}`, so a
          screen-reader user hears the marker. Stripping it would delete the disclosure from
          the one channel that carries no chip and no drained card. */
-      aria-label={`Story by ${story.authorName}`}
+      aria-label={t`Story by ${story.authorName}`}
+      data-story-card=""
       /* P1364: a stable per-card handle for the Back-position e2e (first card fully in view). */
       data-testid={`feed-story-card-${story.id}`}
     >
       {/* P1415: the card's name, referenced by `Details →` (aria-describedby); `hidden`, so it is
           read only through that reference. */}
-      <span id={cardId} hidden>{`Story by ${story.authorName}`}</span>
+      <span id={cardId} hidden>{t`Story by ${story.authorName}`}</span>
       <div className="p-4">
         {/* Author row */}
         <div className="flex items-start gap-3">
@@ -314,7 +312,7 @@ function FullFeedStoryCard({
                 </div>
                 <div className="text-xs text-muted-foreground inline-flex items-center gap-1">
                   {story.authorRole && <span>{story.authorRole} · </span>}
-                  <span>{formatTimeAgo(story.createdAt)}</span>
+                  <span>{storyAgeByDays(story.createdAt)}</span>
                   <InlineVisibilityIcon visibility={story.visibility ?? 'public'} chat={inChat} />
                 </div>
               </div>
@@ -356,6 +354,7 @@ function FullFeedStoryCard({
             )}
 
             {/* Story text */}
+            <Translatable of={{ kind: 'story', id: story.id }} text={story.content}>{(words) => <>
             <p
               ref={textRef}
               /* P1296 item 6 — 40 lines of `text-base`, on every story and point body.
@@ -369,14 +368,14 @@ function FullFeedStoryCard({
               className={`text-foreground break-words text-base ${textExpanded ? '' : 'line-clamp-[40]'}`}
             >
               {/* P1212 §1 — the label is StoryVideoQuotes' own heading, never inline prose. */}
-              {linkifyText(storyTextForDisplay(story.content, story.tags))}
+              {linkifyText(storyTextForDisplay(words, story.tags))}
             </p>
             {isOverflowing && !textExpanded && (
               <button
                 onClick={(e) => { e.stopPropagation(); setTextExpanded(true); }}
                 className="text-sm text-blue-600 font-medium mt-1"
               >
-                show more
+                <Trans>show more</Trans>
               </button>
             )}
             {textExpanded && (
@@ -384,9 +383,10 @@ function FullFeedStoryCard({
                 onClick={(e) => { e.stopPropagation(); setTextExpanded(false); }}
                 className="text-sm text-muted-foreground mt-1"
               >
-                show less
+                <Trans>show less</Trans>
               </button>
             )}
+            </>}</Translatable>
 
             {/* P1212 §4 — the quotes travel with the story, on every surface that shows it.
                 P1348 — never folded (StoryVideoQuotes owns that).
@@ -455,7 +455,7 @@ function FullFeedStoryCard({
         <CardFooterActions type="story" onDetails={openDetails} describedBy={cardId} loading={linkedPoints === undefined}>
           {linkedPoints && linkedPoints.length > 0 && (
             <CardExpander
-              label={`${linkedPoints.length} ${linkedPoints.length === 1 ? 'point' : 'points'}`}
+              label={countPoints(linkedPoints.length)}
               expanded={pointsExpanded}
               onToggle={() => setPointsExpanded(!pointsExpanded)}
               testId="feed-story-point-expander"
@@ -467,7 +467,7 @@ function FullFeedStoryCard({
           {isAuthor && (
             <StartStorySlot press={storyPress(story.id, 'story_card')} />
           )}
-          {linkedPoints?.length === 0 && !isAuthor && <CardCountText>0 points</CardCountText>}
+          {linkedPoints?.length === 0 && !isAuthor && <CardCountText><Trans>0 points</Trans></CardCountText>}
         </CardFooterActions>
 
         {/* The expanded content renders through the SAME shared component the profile

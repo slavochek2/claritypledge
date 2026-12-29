@@ -1,10 +1,12 @@
 /** P1418: Settings photo row copy. Short and plain. */
-export const PHOTO_COPY = {
-  label: "Photo",
-  upload: "Upload photo",
-  change: "Change",
-  remove: "Remove",
-  busy: "Uploading…",
-  badType: "Use a JPG, PNG or WebP image.",
-  failed: "Upload failed. Try again.",
-} as const;
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
+export const PHOTO_COPY = copyOf(() => ({
+  label: t`Photo`,
+  upload: t`Upload photo`,
+  change: t`Change`,
+  remove: t`Remove`,
+  busy: t`Uploading…`,
+  badType: t`Use a JPG, PNG or WebP image.`,
+  failed: t`Upload failed. Try again.`,
+} as const));

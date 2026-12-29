@@ -9,6 +9,7 @@
  * It re-reads the settings whenever the app comes back to the screen, and re-registers the phone after any change.
  * Outside the app, or with an app build that cannot ring, it does nothing.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PhoneCall } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -85,6 +86,7 @@ function usePhoneCalls(userId: string | null) {
 }
 
 export function StoreAppCallsCard() {
+  useLanguage();
   const ctx = useRoomCall();
   const userId = ctx?.account ?? null;
   // As CallNotifyCard: hidden during a call or a ring (review round 3).

@@ -14,6 +14,12 @@
  * - JourneyToUnderstanding: Shows rating history across rounds
  * - UnderstandingScreen: Unified component for waiting, gap-revealed, explain-back, results, and celebration phases
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import { ExplainFirstDialog, InsistDialog, SkipRequestDialog } from './live-mode-negotiation-dialogs';
+import { listenOrSpeakButtons } from './live-mode-listen-choice';
+import { confirmSkipCopy, earlierRoundsLabel, explainBackRoundsLine, modeSwitchedLine } from './live-mode-copy';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
@@ -67,7 +73,7 @@ function RecordingIndicator({ isPrivate = false, uploadHealth }: { isPrivate?: b
     return (
       <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] lg:top-[calc(5rem+env(safe-area-inset-top))] z-40 flex items-center justify-center gap-2 py-1.5 bg-muted border-b border-border" aria-live="polite">
         <ShieldOff className="w-3.5 h-3.5 text-muted-foreground" />
-        <span className="text-xs text-muted-foreground">Private session</span>
+        <span className="text-xs text-muted-foreground"><Trans>Private session</Trans></span>
       </div>
     );
   }
@@ -76,18 +82,18 @@ function RecordingIndicator({ isPrivate = false, uploadHealth }: { isPrivate?: b
     <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] lg:top-[calc(5rem+env(safe-area-inset-top))] z-40" aria-live="polite">
       {uploadHealth === 'critical' && (
         <div className="flex items-center justify-center gap-2 py-1.5 bg-red-50 border-b border-red-200">
-          <span className="text-xs text-red-700">❌ Audio upload failing — check your connection</span>
+          <span className="text-xs text-red-700"><Trans>❌ Audio upload failing — check your connection</Trans></span>
         </div>
       )}
       {uploadHealth === 'degraded' && (
         <div className="flex items-center justify-center gap-2 py-1.5 bg-muted border-b border-border">
-          <span className="text-xs text-foreground">⚠️ Weak connection — retrying audio upload</span>
+          <span className="text-xs text-foreground"><Trans>⚠️ Weak connection — retrying audio upload</Trans></span>
         </div>
       )}
       {(!uploadHealth || uploadHealth === 'healthy') && (
         <div className="flex items-center justify-center gap-2 py-1.5 bg-blue-50 border-b border-blue-200">
           <Sparkles className="w-3.5 h-3.5 text-blue-500" />
-          <span className="text-xs text-blue-700">Session transcribed for AI insights</span>
+          <span className="text-xs text-blue-700"><Trans>Session transcribed for AI insights</Trans></span>
         </div>
       )}
     </div>
@@ -275,12 +281,13 @@ interface PartnerLeftScreenProps {
  * Transcript messaging conditional on completedRounds > 0.
  */
 export function PartnerLeftScreen({ partnerName, sessionEnded, onStartNew, isGuest, uploadProgress, isCreator: _isCreator, completedRounds = 0 }: PartnerLeftScreenProps) {
+  useLanguage();
   // Title logic (Option A — keep existing distinction)
   const title = sessionEnded
-    ? 'Session ended'
+    ? t`Session ended`
     : partnerName
-      ? `${partnerName} has left`
-      : 'Your partner has left';
+      ? t`${partnerName} has left`
+      : t`Your partner has left`;
 
   const isUploading = uploadProgress?.status === 'uploading';
   const uploadDone = !uploadProgress || uploadProgress.status === 'complete' || uploadProgress.status === 'failed';
@@ -291,6 +298,8 @@ export function PartnerLeftScreen({ partnerName, sessionEnded, onStartNew, isGue
   const uploadPercent = uploadProgress && uploadProgress.total > 0
     ? Math.round((uploadedCount / uploadProgress.total) * 100)
     : 0;
+  const chunkTotal = uploadProgress?.total ?? 0;
+  const chunkNumber = Math.min(uploadedCount + 1, chunkTotal);
 
   return (
     <div className="flex flex-col items-center justify-center min-h-[300px]">
@@ -305,24 +314,24 @@ export function PartnerLeftScreen({ partnerName, sessionEnded, onStartNew, isGue
           <div className="w-full space-y-2">
             {(uploadProgress?.total ?? 0) === 0 ? (
               // H1: nothing enqueued yet (final chunk still saving to IndexedDB)
-              <p className="text-sm text-muted-foreground">Finishing up…</p>
+              <p className="text-sm text-muted-foreground"><Trans>Finishing up…</Trans></p>
             ) : isRetrying ? (
               // H3: queue retrying a failed chunk upload
               <>
-                <p className="text-sm font-medium">Retrying upload…</p>
-                <p className="text-sm text-muted-foreground">Don&apos;t close this tab yet.</p>
+                <p className="text-sm font-medium"><Trans>Retrying upload…</Trans></p>
+                <p className="text-sm text-muted-foreground"><Trans>Don&apos;t close this tab yet.</Trans></p>
               </>
             ) : isStalled ? (
               // H3b: chunk exhausted all retries — drain timeout will flip to 'failed'
               <>
-                <p className="text-sm font-medium">Upload stalled — retrying…</p>
-                <p className="text-sm text-muted-foreground">Don&apos;t close this tab yet.</p>
+                <p className="text-sm font-medium"><Trans>Upload stalled — retrying…</Trans></p>
+                <p className="text-sm text-muted-foreground"><Trans>Don&apos;t close this tab yet.</Trans></p>
               </>
             ) : (
               // H2: normal upload — chunk-level progress instead of frozen 0%
               <>
                 <p className="text-sm font-medium">
-                  Uploading chunk {Math.min(uploadedCount + 1, uploadProgress?.total ?? 0)} of {uploadProgress?.total ?? 0}
+                  <Trans>Uploading chunk {chunkNumber} of {chunkTotal}</Trans>
                 </p>
                 <div className="w-full bg-muted rounded-full h-2">
                   <div
@@ -335,7 +344,7 @@ export function PartnerLeftScreen({ partnerName, sessionEnded, onStartNew, isGue
                   />
                 </div>
                 <p className="text-sm text-muted-foreground">{uploadPercent}%</p>
-                <p className="text-sm text-muted-foreground">Don&apos;t close this tab yet.</p>
+                <p className="text-sm text-muted-foreground"><Trans>Don&apos;t close this tab yet.</Trans></p>
               </>
             )}
           </div>
@@ -343,24 +352,24 @@ export function PartnerLeftScreen({ partnerName, sessionEnded, onStartNew, isGue
 
         {/* P584: Upload failed — subtle one-liner */}
         {uploadFailed && (
-          <p className="text-sm text-muted-foreground">Recording could not be saved</p>
+          <p className="text-sm text-muted-foreground"><Trans>Recording could not be saved</Trans></p>
         )}
 
         {/* P584: Transcript notification — conditional on completedRounds > 0 AND upload done */}
         {uploadDone && completedRounds > 0 && !isGuest && (
           <p className="text-sm text-muted-foreground">
-            Your transcript is being generated. Check{' '}
+            <Trans>Your transcript is being generated. Check{' '}
             <Link to="/sessions" className="text-primary hover:underline">
               Session History
             </Link>{' '}
-            in a few minutes.
+            in a few minutes.</Trans>
           </p>
         )}
 
         {/* P584: Guest transcript message — conditional on completedRounds > 0 AND upload done */}
         {uploadDone && completedRounds > 0 && isGuest && (
           <p className="text-sm text-muted-foreground">
-            Your session was recorded. Create an account to access your transcript and AI insights.
+            <Trans>Your session was recorded. Create an account to access your transcript and AI insights.</Trans>
           </p>
         )}
 
@@ -371,7 +380,7 @@ export function PartnerLeftScreen({ partnerName, sessionEnded, onStartNew, isGue
             className="w-full"
             onClick={onStartNew}
           >
-            <Link to="/live">Start a Clarity Session</Link>
+            <Link to="/live"><Trans>Start a Clarity Session</Trans></Link>
           </Button>
         )}
 
@@ -379,13 +388,13 @@ export function PartnerLeftScreen({ partnerName, sessionEnded, onStartNew, isGue
         {!isUploading && isGuest && (
           <div className="space-y-3">
             <Button asChild className="w-full">
-              <Link to="/signup">Create Free Account</Link>
+              <Link to="/signup"><Trans>Create Free Account</Trans></Link>
             </Button>
             <Link
               to="/login"
               className="block text-xs text-muted-foreground hover:text-foreground transition-colors"
             >
-              Already have an account? Log in
+              <Trans>Already have an account? Log in</Trans>
             </Link>
           </div>
         )}
@@ -525,6 +534,7 @@ export function LiveModeView({
   partnerAvatarColor,
   partnerHasPledged,
 }: LiveModeViewProps) {
+  useLanguage();
 
   // Hide site-wide navigation when live session is active.
   // useLayoutEffect (not useEffect) so the cleanup fires synchronously before
@@ -768,14 +778,14 @@ export function LiveModeView({
     <Dialog open={skipDialogOpen} onOpenChange={(open) => { if (!open) handleSkipDialogOk(); }}>
       <DialogContent className="sm:max-w-md" onPointerDownOutside={(e) => e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>{skipDialogName} chose to move forward</DialogTitle>
+          <DialogTitle><Trans>{skipDialogName} chose to move forward</Trans></DialogTitle>
           <DialogDescription>
-            Returning to the home screen.
+            <Trans>Returning to the home screen.</Trans>
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button onClick={handleSkipDialogOk} className="w-full sm:w-auto">
-            OK
+            <Trans>OK</Trans>
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -790,35 +800,21 @@ export function LiveModeView({
     : liveState.checkerName
       ? getFirstName(liveState.checkerName)
       : getFirstName(partnerName);
-  const confirmSkipTitle = confirmSkipType === 'decline'
-    ? `Decline ${requesterName}'s request?`
-    : confirmSkipType === 'good-enough'
-      ? 'Move forward?'
-      : 'Skip this round?';
-  const confirmSkipDescription = confirmSkipType === 'decline'
-    ? 'This will end the current round.'
-    : confirmSkipType === 'good-enough'
-      ? 'This will end the current round and return to the home screen.'
-      : 'This will end the current round and return to the home screen.';
-  const confirmSkipButtonLabel = confirmSkipType === 'decline'
-    ? 'Decline'
-    : confirmSkipType === 'good-enough'
-      ? 'Move forward'
-      : 'Skip';
+  const confirmSkip = confirmSkipCopy(confirmSkipType, requesterName);
 
   const confirmSkipDialog = (
     <Dialog open={confirmSkipOpen} onOpenChange={setConfirmSkipOpen}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>{confirmSkipTitle}</DialogTitle>
-          <DialogDescription>{confirmSkipDescription}</DialogDescription>
+          <DialogTitle>{confirmSkip.title}</DialogTitle>
+          <DialogDescription>{confirmSkip.description}</DialogDescription>
         </DialogHeader>
         <DialogFooter className="flex-row gap-2 sm:justify-end">
           <Button variant="ghost" onClick={() => setConfirmSkipOpen(false)}>
-            Cancel
+            <Trans>Cancel</Trans>
           </Button>
           <Button variant="destructive" onClick={handleConfirmSkip}>
-            {confirmSkipButtonLabel}
+            {confirmSkip.button}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1177,6 +1173,7 @@ function IdleScreen({
   modeSwitcherState,
   isCreator = false,
 }: IdleScreenProps) {
+  useLanguage();
   const displayPartnerName = getFirstName(partnerName);
   const checkerName = liveState.checkerName ? getFirstName(liveState.checkerName) : '';
   const proverName = liveState.proverName ? getFirstName(liveState.proverName) : '';
@@ -1188,8 +1185,7 @@ function IdleScreen({
   const prevSessionModeRef = useRef<string | undefined>(sessionMode);
   useEffect(() => {
     if (prevSessionModeRef.current !== undefined && sessionMode !== prevSessionModeRef.current) {
-      const modeName = sessionMode === 'guided' ? 'Guided mode' : 'Open mode';
-      toast(`Switched to ${modeName}`, { id: 'mode-switch', duration: 2000 });
+      toast(modeSwitchedLine(sessionMode), { id: 'mode-switch', duration: 2000 });
     }
     prevSessionModeRef.current = sessionMode;
   }, [sessionMode]);
@@ -1348,7 +1344,7 @@ function IdleScreen({
           {/* Top zone: button area, anchored at ~40% (justify-end); shrinks to the button while the picker is open. */}
           <div className={`${idleZoneSizes(showStoryPicker).top} flex flex-col items-center justify-end pb-4 px-6 max-w-lg mx-auto w-full`}>
             <div className="flex flex-col gap-1 w-full max-w-sm">
-              <MobileTooltip content={isListenerDuringLocalRating ? `Mode locked, waiting for ${displayPartnerName}` : ''}>
+              <MobileTooltip content={isListenerDuringLocalRating ? t`Mode locked, waiting for ${displayPartnerName}` : ''}>
                 <Button
                   size="lg"
                   className="w-full py-6"
@@ -1357,13 +1353,13 @@ function IdleScreen({
                   data-testid="start-check"
                 >
                   <span className="flex flex-col items-center gap-1.5">
-                    <span className="text-xl font-semibold leading-none">Speak</span>
-                    <span className="text-[11px] font-normal text-white/90 leading-none">Did {displayPartnerName} understand you?</span>
+                    <span className="text-xl font-semibold leading-none"><Trans>Speak</Trans></span>
+                    <span className="text-[11px] font-normal text-white/90 leading-none"><Trans>Did {displayPartnerName} understand you?</Trans></span>
                   </span>
                 </Button>
               </MobileTooltip>
               {waitingForPartnerToContinue && (
-                <WaitingIndicator message={`Waiting for ${displayPartnerName} to continue...`} />
+                <WaitingIndicator message={t`Waiting for ${displayPartnerName} to continue...`} />
               )}
             </div>
           </div>
@@ -1385,7 +1381,7 @@ function IdleScreen({
                   onClick={() => setShowStoryPicker(true)}
                   className="mx-auto text-sm min-h-11"
                 >
-                  + Select your story
+                  <Trans>+ Select your story</Trans>
                 </Button>
               )
             )}
@@ -1432,7 +1428,7 @@ function IdleScreen({
               {/* P643 Layer 3: Also show (disabled) when listener is waiting for speaker's rating */}
               {(!selectedStory || isListenerDuringLocalRating) && !showRatingDrawer && (
                 <div className="flex flex-col gap-1 w-full max-w-sm mx-auto">
-                  <MobileTooltip content={isListenerDuringLocalRating ? `Mode locked, waiting for ${displayPartnerName}` : ''}>
+                  <MobileTooltip content={isListenerDuringLocalRating ? t`Mode locked, waiting for ${displayPartnerName}` : ''}>
                     <Button
                       size="lg"
                       className="w-full py-6"
@@ -1441,13 +1437,13 @@ function IdleScreen({
                       data-testid="start-check"
                     >
                       <span className="flex flex-col items-center gap-1">
-                        <span className="text-xl font-semibold">Speak</span>
-                        <span className="text-xs font-normal text-white/70">Did {displayPartnerName} understand you?</span>
+                        <span className="text-xl font-semibold"><Trans>Speak</Trans></span>
+                        <span className="text-xs font-normal text-white/70"><Trans>Did {displayPartnerName} understand you?</Trans></span>
                       </span>
                     </Button>
                   </MobileTooltip>
                   {waitingForPartnerToContinue && (
-                    <WaitingIndicator message={`Waiting for ${displayPartnerName} to continue...`} />
+                    <WaitingIndicator message={t`Waiting for ${displayPartnerName} to continue...`} />
                   )}
                 </div>
               )}
@@ -1473,15 +1469,15 @@ function IdleScreen({
                 data-testid="start-check"
               >
                 <span className="flex flex-col items-center gap-0.5">
-                  <span className="text-lg font-semibold">Speak</span>
-                  <span className="text-xs font-normal opacity-80">Did {displayPartnerName} understand you?</span>
+                  <span className="text-lg font-semibold"><Trans>Speak</Trans></span>
+                  <span className="text-xs font-normal opacity-80"><Trans>Did {displayPartnerName} understand you?</Trans></span>
                 </span>
               </Button>
             </>
           )}
 
           {waitingForPartnerToContinue && (
-            <WaitingIndicator message={`Waiting for ${displayPartnerName} to continue...`} />
+            <WaitingIndicator message={t`Waiting for ${displayPartnerName} to continue...`} />
           )}
           {liveState.selectedStoryId && !waitingForPartnerToContinue && (
             <button
@@ -1489,7 +1485,7 @@ function IdleScreen({
               className="text-sm text-muted-foreground hover:text-foreground transition-colors min-h-11 px-4"
               type="button"
             >
-              Speak freely
+              <Trans>Speak freely</Trans>
             </button>
           )}
         </ActionArea>
@@ -1498,7 +1494,7 @@ function IdleScreen({
       {/* P638: Mode pill toggle — state from getViewState, no IIFE */}
       {modeSwitcherState && modeSwitcherState !== 'hidden' && onSessionModeChange && (
         <div className="flex justify-center py-4">
-          <MobileTooltip content={modeSwitcherState === 'disabled' ? 'Mode locked — your partner is rating' : ''}>
+          <MobileTooltip content={modeSwitcherState === 'disabled' ? t`Mode locked — your partner is rating` : ''}>
             <div className={`inline-flex bg-gray-100 rounded-full p-1 text-sm ${modeSwitcherState === 'disabled' ? 'opacity-50 cursor-not-allowed' : ''}`}>
               <button
                 onClick={() => modeSwitcherState === 'enabled' && onSessionModeChange('free')}
@@ -1507,7 +1503,7 @@ function IdleScreen({
                   (sessionMode === 'free' || !sessionMode) ? 'bg-blue-500 text-white shadow-sm font-medium' : 'text-gray-500'
                 } ${modeSwitcherState === 'disabled' ? 'pointer-events-none' : ''}`}
               >
-                Open mode
+                <Trans>Open mode</Trans>
               </button>
               <button
                 onClick={() => modeSwitcherState === 'enabled' && onSessionModeChange('guided')}
@@ -1516,7 +1512,7 @@ function IdleScreen({
                   sessionMode === 'guided' ? 'bg-blue-500 text-white shadow-sm font-medium' : 'text-gray-500'
                 } ${modeSwitcherState === 'disabled' ? 'pointer-events-none' : ''}`}
               >
-                Guided mode
+                <Trans>Guided mode</Trans>
               </button>
             </div>
           </MobileTooltip>
@@ -1533,23 +1529,23 @@ function IdleScreen({
             <DrawerHeader className="sr-only">
               <DrawerTitle>
                 {isProverInitiated
-                  ? `Rate how well you believe ${proverName} understands you`
-                  : `Rate how well you understood ${checkerName}`}
+                  ? t`Rate how well you believe ${proverName} understands you`
+                  : t`Rate how well you understood ${checkerName}`}
               </DrawerTitle>
               <DrawerDescription>
                 {isProverInitiated
-                  ? `${proverName} wants to know how well they understood you`
-                  : `${checkerName} wants to know how well you understood them`}
+                  ? t`${proverName} wants to know how well they understood you`
+                  : t`${checkerName} wants to know how well you understood them`}
               </DrawerDescription>
             </DrawerHeader>
             <div className={DRAWER_CONTENT_WRAPPER}>
               <ComprehensionRatingCard
                 question={isProverInitiated
-                  ? `How well do you believe ${proverName} understands you?`
-                  : `How confident are you that you understand ${checkerName}?`}
+                  ? t`How well do you believe ${proverName} understands you?`
+                  : t`How confident are you that you understand ${checkerName}?`}
                 onSelect={onRatingSubmit}
                 onSkip={onSkip}
-                skipLabel="Decline"
+                skipLabel={t`Decline`}
               />
             </div>
           </DrawerContent>
@@ -1647,6 +1643,79 @@ function ResponderWaitingWithDrawer({
 // RATING SCREEN - Rating buttons after checker initiates
 // ============================================================================
 
+type RatingRoundContextProps = Pick<RatingScreenProps,
+  'liveState' | 'isChecker' | 'selectedStory' | 'isStoryOwner' | 'isGuest' | 'onPositionSelect' |
+  'badgePersonName' | 'badgePersonEarsCount' | 'badgePersonAvatarUrl' | 'badgePersonAvatarColor' | 'badgePersonHasPledged'
+> & {
+  hasHistory: boolean;
+  displayPartnerName: string;
+  checkerName: string;
+};
+
+/** What stays above the rating drawer: earlier rounds, then the selected story. */
+function RatingRoundContext({
+  hasHistory,
+  liveState,
+  isChecker,
+  displayPartnerName,
+  checkerName,
+  selectedStory,
+  isStoryOwner,
+  isGuest,
+  onPositionSelect,
+  badgePersonName,
+  badgePersonEarsCount,
+  badgePersonAvatarUrl,
+  badgePersonAvatarColor,
+  badgePersonHasPledged,
+}: RatingRoundContextProps) {
+  return (
+    <>
+      {/* Only show journey card if there's history from previous rounds */}
+      {hasHistory && (
+        <JourneyToUnderstanding
+          checkerRating={liveState.checkerRating}
+          responderRating={liveState.responderRating}
+          explainBackRatings={liveState.explainBackRatings}
+          isChecker={isChecker}
+          displayPartnerName={displayPartnerName}
+          checkerName={checkerName}
+          proverName={liveState.proverName ? getFirstName(liveState.proverName) : undefined}
+          className={JOURNEY_LAYOUT}
+          hideUntilBothSubmitted={true}
+        />
+      )}
+
+      {/* P272: Story card visible above rating drawer (stays visible throughout round) */}
+      {selectedStory && (
+        <LiveStoryCardExpanded
+          story={selectedStory}
+          isOwnStory={isStoryOwner}
+          isGuest={isGuest}
+          onPositionSelect={onPositionSelect}
+          className={STORY_CARD_LAYOUT}
+          badgePersonName={badgePersonName}
+          badgePersonEarsCount={badgePersonEarsCount}
+          badgePersonAvatarUrl={badgePersonAvatarUrl}
+          badgePersonAvatarColor={badgePersonAvatarColor}
+          badgePersonHasPledged={badgePersonHasPledged}
+        />
+      )}
+    </>
+  );
+}
+
+/** The rating drawer's title and description, for screen readers only. */
+function RatingDrawerHeader() {
+  useLanguage();
+  return (
+    <DrawerHeader className="sr-only">
+      <DrawerTitle><Trans>Rate your understanding</Trans></DrawerTitle>
+      <DrawerDescription><Trans>Submit your rating on the scale below</Trans></DrawerDescription>
+    </DrawerHeader>
+  );
+}
+
 interface RatingScreenProps {
   partnerName: string;
   liveState: LiveSessionState;
@@ -1702,6 +1771,7 @@ function RatingScreen({
   isGuest = false,
   uploadHealth,
 }: RatingScreenProps) {
+  useLanguage();
   const displayPartnerName = getFirstName(partnerName);
   const checkerName = liveState.checkerName ? getFirstName(liveState.checkerName) : '';
 
@@ -1715,15 +1785,15 @@ function RatingScreen({
     // Prover (listener): "How confident are you that you understand [Speaker]?"
     // Checker (speaker): "How well do you believe [Prover] understands you?"
     prompt = isChecker
-      ? `How well do you believe ${displayPartnerName} understands you?`
-      : `How confident are you that you understand ${checkerName}?`;
+      ? t`How well do you believe ${displayPartnerName} understands you?`
+      : t`How confident are you that you understand ${checkerName}?`;
   } else {
     // "Did you get it?" flow - speaker initiated (existing)
     // Checker (speaker): "How well do you believe [Partner] understands you?"
     // Responder (listener): "How confident are you that you understand [Checker]?"
     prompt = isChecker
-      ? `How well do you believe ${displayPartnerName} understands you?`
-      : `How confident are you that you understand ${checkerName}?`;
+      ? t`How well do you believe ${displayPartnerName} understands you?`
+      : t`How confident are you that you understand ${checkerName}?`;
   }
 
   // Only show journey card if there's prior history (not on first rating submission)
@@ -1735,36 +1805,22 @@ function RatingScreen({
       <LiveHeader partnerName={partnerName} onExit={onExit} isPrivate={isPrivate} uploadHealth={uploadHealth} />
 
       <div className={CONTENT_LAYOUT_ABOVE_DRAWER}>
-        {/* Only show journey card if there's history from previous rounds */}
-        {hasHistory && (
-          <JourneyToUnderstanding
-            checkerRating={liveState.checkerRating}
-            responderRating={liveState.responderRating}
-            explainBackRatings={liveState.explainBackRatings}
-            isChecker={isChecker}
-            displayPartnerName={displayPartnerName}
-            checkerName={checkerName}
-            proverName={liveState.proverName ? getFirstName(liveState.proverName) : undefined}
-            className={JOURNEY_LAYOUT}
-            hideUntilBothSubmitted={true}
-          />
-        )}
-
-        {/* P272: Story card visible above rating drawer (stays visible throughout round) */}
-        {selectedStory && (
-          <LiveStoryCardExpanded
-            story={selectedStory}
-            isOwnStory={isStoryOwner}
-            isGuest={isGuest}
-            onPositionSelect={onPositionSelect}
-            className={STORY_CARD_LAYOUT}
-            badgePersonName={badgePersonName}
-            badgePersonEarsCount={badgePersonEarsCount}
-            badgePersonAvatarUrl={badgePersonAvatarUrl}
-            badgePersonAvatarColor={badgePersonAvatarColor}
-            badgePersonHasPledged={badgePersonHasPledged}
-          />
-        )}
+        <RatingRoundContext
+          hasHistory={hasHistory}
+          liveState={liveState}
+          isChecker={isChecker}
+          displayPartnerName={displayPartnerName}
+          checkerName={checkerName}
+          selectedStory={selectedStory}
+          isStoryOwner={isStoryOwner}
+          isGuest={isGuest}
+          onPositionSelect={onPositionSelect}
+          badgePersonName={badgePersonName}
+          badgePersonEarsCount={badgePersonEarsCount}
+          badgePersonAvatarUrl={badgePersonAvatarUrl}
+          badgePersonAvatarColor={badgePersonAvatarColor}
+          badgePersonHasPledged={badgePersonHasPledged}
+        />
         {/* P562: Mid-card "Speak freely" removed — ActionArea at bottom handles it */}
         {selectedPoint && <PointCardPreview point={selectedPoint} />}
       </div>
@@ -1775,10 +1831,7 @@ function RatingScreen({
           overlayClassName="bg-transparent" keeps story card visible behind drawer. */}
       <Drawer open={true} dismissible={false} modal={false}>
         <DrawerContent overlayClassName="bg-transparent">
-          <DrawerHeader className="sr-only">
-            <DrawerTitle>Rate your understanding</DrawerTitle>
-            <DrawerDescription>Submit your rating on the scale below</DrawerDescription>
-          </DrawerHeader>
+          <RatingDrawerHeader />
           <div className={DRAWER_CONTENT_WRAPPER}>
             <ComprehensionRatingCard
               question={prompt}
@@ -1857,6 +1910,7 @@ function RatingScreenWithOptionalDrawer({
   isGuest = false,
   uploadHealth,
 }: RatingScreenWithOptionalDrawerProps) {
+  useLanguage();
   const displayPartnerName = getFirstName(partnerName);
   const checkerName = liveState.checkerName ? getFirstName(liveState.checkerName) : displayPartnerName;
 
@@ -1874,13 +1928,13 @@ function RatingScreenWithOptionalDrawer({
   let prompt: string;
   if (showDrawer) {
     // Partner already submitted as checker, user is responder
-    prompt = `How confident are you that you understand ${checkerName}?`;
+    prompt = t`How confident are you that you understand ${checkerName}?`;
   } else if (isProverInitiated) {
     // P23.3: Prover-initiated flow - prover (responder) is rating their confidence
-    prompt = `How confident are you that you understand ${checkerName}?`;
+    prompt = t`How confident are you that you understand ${checkerName}?`;
   } else {
     // Checker-initiated flow - checker is rating how understood they feel
-    prompt = `How well do you believe ${displayPartnerName} understands you?`;
+    prompt = t`How well do you believe ${displayPartnerName} understands you?`;
   }
 
   // When user is locally rating, determine their role for journey card
@@ -1895,36 +1949,22 @@ function RatingScreenWithOptionalDrawer({
       <LiveHeader partnerName={partnerName} onExit={onExit} isPrivate={isPrivate} uploadHealth={uploadHealth} />
 
       <div className={showDrawer ? CONTENT_LAYOUT_ABOVE_DRAWER : CONTENT_LAYOUT}>
-        {/* Only show journey card if there's history from previous rounds */}
-        {hasHistory && (
-          <JourneyToUnderstanding
-            checkerRating={liveState.checkerRating}
-            responderRating={liveState.responderRating}
-            explainBackRatings={liveState.explainBackRatings}
-            isChecker={isChecker}
-            displayPartnerName={displayPartnerName}
-            checkerName={checkerName}
-            proverName={liveState.proverName ? getFirstName(liveState.proverName) : undefined}
-            className={JOURNEY_LAYOUT}
-            hideUntilBothSubmitted={true}
-          />
-        )}
-
-        {/* P272: Story card visible above rating drawer (stays visible throughout round) */}
-        {selectedStory && (
-          <LiveStoryCardExpanded
-            story={selectedStory}
-            isOwnStory={isStoryOwner}
-            isGuest={isGuest}
-            onPositionSelect={onPositionSelect}
-            className={STORY_CARD_LAYOUT}
-            badgePersonName={badgePersonName}
-            badgePersonEarsCount={badgePersonEarsCount}
-            badgePersonAvatarUrl={badgePersonAvatarUrl}
-            badgePersonAvatarColor={badgePersonAvatarColor}
-            badgePersonHasPledged={badgePersonHasPledged}
-          />
-        )}
+        <RatingRoundContext
+          hasHistory={hasHistory}
+          liveState={liveState}
+          isChecker={isChecker}
+          displayPartnerName={displayPartnerName}
+          checkerName={checkerName}
+          selectedStory={selectedStory}
+          isStoryOwner={isStoryOwner}
+          isGuest={isGuest}
+          onPositionSelect={onPositionSelect}
+          badgePersonName={badgePersonName}
+          badgePersonEarsCount={badgePersonEarsCount}
+          badgePersonAvatarUrl={badgePersonAvatarUrl}
+          badgePersonAvatarColor={badgePersonAvatarColor}
+          badgePersonHasPledged={badgePersonHasPledged}
+        />
         {/* P562: Mid-card "Speak freely" removed — ActionArea at bottom handles it */}
         {selectedPoint && <PointCardPreview point={selectedPoint} />}
       </div>
@@ -1935,16 +1975,13 @@ function RatingScreenWithOptionalDrawer({
           overlayClassName="bg-transparent" keeps story card visible behind drawer. */}
       <Drawer open={true} dismissible={false} modal={false}>
         <DrawerContent overlayClassName="bg-transparent">
-          <DrawerHeader className="sr-only">
-            <DrawerTitle>Rate your understanding</DrawerTitle>
-            <DrawerDescription>Submit your rating on the scale below</DrawerDescription>
-          </DrawerHeader>
+          <RatingDrawerHeader />
           <div className={DRAWER_CONTENT_WRAPPER}>
             <ComprehensionRatingCard
               question={prompt}
               onSelect={onRatingSubmit}
               onSkip={showDrawer ? onSkip : undefined}
-              skipLabel="Decline"
+              skipLabel={t`Decline`}
               onBack={!showDrawer ? onBack : undefined}
             />
           </div>
@@ -2013,6 +2050,7 @@ export function JourneyToUnderstanding({
   variant = 'default',
   hideUntilBothSubmitted = false,
 }: JourneyToUnderstandingProps) {
+  useLanguage();
   // Detect which flow type we're in:
   // - "Did I get it?" (prover-initiated): listener proactively proves understanding
   // - "Did you get it?" (checker-initiated): speaker asks listener to prove understanding
@@ -2028,13 +2066,13 @@ export function JourneyToUnderstanding({
   if (isProverInitiated) {
     // "Did I get it?" flow - listener (prover) initiated
     headerText = isChecker
-      ? <>{proverName}'s journey to <span className="font-semibold text-foreground">understand you</span></>
-      : <>Your journey to <span className="font-semibold text-foreground">understand {checkerName}</span></>;
+      ? <><Trans>{proverName}'s journey to <span className="font-semibold text-foreground">understand you</span></Trans></>
+      : <><Trans>Your journey to <span className="font-semibold text-foreground">understand {checkerName}</span></Trans></>;
   } else {
     // "Did you get it?" flow - speaker (checker) initiated
     headerText = isChecker
-      ? <>{displayPartnerName}'s journey to <span className="font-semibold text-foreground">understand you</span></>
-      : <>Your journey to <span className="font-semibold text-foreground">understand {checkerName}</span></>;
+      ? <><Trans>{displayPartnerName}'s journey to <span className="font-semibold text-foreground">understand you</span></Trans></>
+      : <><Trans>Your journey to <span className="font-semibold text-foreground">understand {checkerName}</span></Trans></>;
   }
 
   // Determine which ratings are available
@@ -2088,23 +2126,23 @@ export function JourneyToUnderstanding({
               {/* Speaker view: show listener's confidence (if available), then your belief */}
               {hasResponderRating && shouldRevealResponderRating ? (
                 <RatingDisplay
-                  label={<span className="text-muted-foreground">{displayPartnerName}'s belief</span>}
+                  label={<span className="text-muted-foreground"><Trans>{displayPartnerName}'s belief</Trans></span>}
                   rating={responderRating}
                 />
               ) : (
                 <RatingDisplayPending
-                  label={<span className="text-muted-foreground">{displayPartnerName}'s belief</span>}
+                  label={<span className="text-muted-foreground"><Trans>{displayPartnerName}'s belief</Trans></span>}
                   absent={!hasResponderRating && !hideUntilBothSubmitted}
                 />
               )}
               {hasCheckerRating && shouldRevealCheckerRating ? (
                 <RatingDisplay
-                  label={<b className="text-foreground">Your belief</b>}
+                  label={<b className="text-foreground"><Trans>Your belief</Trans></b>}
                   rating={checkerRating}
                 />
               ) : (
                 <RatingDisplayPending
-                  label={<b className="text-foreground">Your belief</b>}
+                  label={<b className="text-foreground"><Trans>Your belief</Trans></b>}
                   absent={!hasCheckerRating && !hideUntilBothSubmitted}
                 />
               )}
@@ -2114,23 +2152,23 @@ export function JourneyToUnderstanding({
               {/* Listener view: show your confidence (if available), then speaker's belief */}
               {hasResponderRating && shouldRevealResponderRating ? (
                 <RatingDisplay
-                  label={<span className="text-muted-foreground">Your belief</span>}
+                  label={<span className="text-muted-foreground"><Trans>Your belief</Trans></span>}
                   rating={responderRating}
                 />
               ) : (
                 <RatingDisplayPending
-                  label={<span className="text-muted-foreground">Your belief</span>}
+                  label={<span className="text-muted-foreground"><Trans>Your belief</Trans></span>}
                   absent={!hasResponderRating && !hideUntilBothSubmitted}
                 />
               )}
               {hasCheckerRating && shouldRevealCheckerRating ? (
                 <RatingDisplay
-                  label={<b className="text-foreground">{checkerName}'s belief</b>}
+                  label={<b className="text-foreground"><Trans>{checkerName}'s belief</Trans></b>}
                   rating={checkerRating}
                 />
               ) : (
                 <RatingDisplayPending
-                  label={<b className="text-foreground">{checkerName}'s belief</b>}
+                  label={<b className="text-foreground"><Trans>{checkerName}'s belief</Trans></b>}
                   absent={!hasCheckerRating && !hideUntilBothSubmitted}
                 />
               )}
@@ -2142,8 +2180,8 @@ export function JourneyToUnderstanding({
             <div key={index} className="pt-2 border-t">
               <RatingDisplay
                 label={isChecker
-                  ? <><b className="text-foreground">Your belief</b> <span className="text-muted-foreground">(round {index + 1})</span></>
-                  : <><b className="text-foreground">{checkerName}'s belief</b> <span className="text-muted-foreground">(round {index + 1})</span></>
+                  ? <Trans><b className="text-foreground">Your belief</b> <span className="text-muted-foreground">(round {index + 1})</span></Trans>
+                  : <Trans><b className="text-foreground">{checkerName}'s belief</b> <span className="text-muted-foreground">(round {index + 1})</span></Trans>
                 }
                 rating={rating}
               />
@@ -2185,23 +2223,23 @@ export function JourneyToUnderstanding({
                 {/* Speaker view: show listener's confidence first (one-time, muted), then your belief */}
                 {hasResponderRating && shouldRevealResponderRating ? (
                   <RatingDisplay
-                    label={<span className="text-muted-foreground">{displayPartnerName}'s belief</span>}
+                    label={<span className="text-muted-foreground"><Trans>{displayPartnerName}'s belief</Trans></span>}
                     rating={responderRating}
                   />
                 ) : (
                   <RatingDisplayPending
-                    label={<span className="text-muted-foreground">{displayPartnerName}'s belief</span>}
+                    label={<span className="text-muted-foreground"><Trans>{displayPartnerName}'s belief</Trans></span>}
                     absent={!hasResponderRating && !hideUntilBothSubmitted}
                   />
                 )}
                 {hasCheckerRating && shouldRevealCheckerRating ? (
                   <RatingDisplay
-                    label={<b className="text-foreground">Your belief</b>}
+                    label={<b className="text-foreground"><Trans>Your belief</Trans></b>}
                     rating={checkerRating}
                   />
                 ) : (
                   <RatingDisplayPending
-                    label={<b className="text-foreground">Your belief</b>}
+                    label={<b className="text-foreground"><Trans>Your belief</Trans></b>}
                     absent={!hasCheckerRating && !hideUntilBothSubmitted}
                   />
                 )}
@@ -2211,23 +2249,23 @@ export function JourneyToUnderstanding({
                 {/* Listener view: show your confidence first, then speaker's belief (bold) */}
                 {hasResponderRating && shouldRevealResponderRating ? (
                   <RatingDisplay
-                    label={<span className="text-muted-foreground">Your belief</span>}
+                    label={<span className="text-muted-foreground"><Trans>Your belief</Trans></span>}
                     rating={responderRating}
                   />
                 ) : (
                   <RatingDisplayPending
-                    label={<span className="text-muted-foreground">Your belief</span>}
+                    label={<span className="text-muted-foreground"><Trans>Your belief</Trans></span>}
                     absent={!hasResponderRating && !hideUntilBothSubmitted}
                   />
                 )}
                 {hasCheckerRating && shouldRevealCheckerRating ? (
                   <RatingDisplay
-                    label={<b className="text-foreground">{checkerName}'s belief</b>}
+                    label={<b className="text-foreground"><Trans>{checkerName}'s belief</Trans></b>}
                     rating={checkerRating}
                   />
                 ) : (
                   <RatingDisplayPending
-                    label={<b className="text-foreground">{checkerName}'s belief</b>}
+                    label={<b className="text-foreground"><Trans>{checkerName}'s belief</Trans></b>}
                     absent={!hasCheckerRating && !hideUntilBothSubmitted}
                   />
                 )}
@@ -2243,7 +2281,7 @@ export function JourneyToUnderstanding({
             onClick={() => setShowHistory(true)}
             className="w-full pt-2 border-t text-xs text-muted-foreground hover:text-foreground transition-colors text-left"
           >
-            Show {olderRounds.length} earlier {olderRounds.length === 1 ? 'round' : 'rounds'}
+            {earlierRoundsLabel(olderRounds)}
           </button>
         )}
         {(!hasOlderRounds || showHistory) && olderRounds.map((rating, index) => (
@@ -2252,8 +2290,8 @@ export function JourneyToUnderstanding({
             <div className="flex-1">
               <RatingDisplay
                 label={isChecker
-                  ? <b className="text-foreground">Your belief</b>
-                  : <b className="text-foreground">{checkerName}'s belief</b>
+                  ? <b className="text-foreground"><Trans>Your belief</Trans></b>
+                  : <b className="text-foreground"><Trans>{checkerName}'s belief</Trans></b>
                 }
                 rating={rating}
               />
@@ -2268,8 +2306,8 @@ export function JourneyToUnderstanding({
             <div className="flex-1">
               <RatingDisplay
                 label={isChecker
-                  ? <b className="text-foreground">Your belief</b>
-                  : <b className="text-foreground">{checkerName}'s belief</b>
+                  ? <b className="text-foreground"><Trans>Your belief</Trans></b>
+                  : <b className="text-foreground"><Trans>{checkerName}'s belief</Trans></b>
                 }
                 rating={latestRound}
               />
@@ -2376,7 +2414,8 @@ interface WaitingIndicatorProps {
   showBackground?: boolean;
 }
 
-function WaitingIndicator({ message, onSkip, skipLabel = "Speak freely", showBackground = true }: WaitingIndicatorProps) {
+function WaitingIndicator({ message, onSkip, skipLabel = t`Speak freely`, showBackground = true }: WaitingIndicatorProps) {
+  useLanguage();
   const content = (
     <>
       <div className="flex items-center gap-2">
@@ -2403,6 +2442,62 @@ function WaitingIndicator({ message, onSkip, skipLabel = "Speak freely", showBac
 }
 
 // ============================================================================
+// GAP ACTION AREA - The action bar of the gap-revealed and calibrated phases.
+// Called as a function, not drawn as a component: the explain-back phase has its own ActionArea in
+// the same place, and a component here would make React rebuild the buttons under the reader's focus.
+// ============================================================================
+
+function gapActionArea({
+  isChecker,
+  listenerWaitingForNegotiation,
+  checkerName,
+  displayPartnerName,
+  onSkip,
+  onCancelNegotiation,
+  onExplainBackStart,
+  onSharePerspective,
+}: {
+  isChecker: boolean;
+  listenerWaitingForNegotiation: boolean;
+  checkerName: string;
+  displayPartnerName: string;
+  onSkip: () => void;
+  onCancelNegotiation?: () => void;
+  onExplainBackStart: () => void;
+  onSharePerspective: () => void;
+}) {
+  return (
+    <ActionArea
+      title={!isChecker && !listenerWaitingForNegotiation ? t`Help ${checkerName} understand you better. Withhold premature judgment.` : undefined}
+    >
+      {isChecker ? (
+        // Speaker view: wait for listener to decide
+        <WaitingIndicator
+          message={t`${displayPartnerName} is deciding whether to listen actively...`}
+          onSkip={onSkip}
+          skipLabel={t`Speak freely`}
+        />
+      ) : listenerWaitingForNegotiation ? (
+        // Listener waiting: they clicked "Speak freely", waiting for speaker's decision
+        <>
+          <WaitingIndicator
+            message={t`Waiting for ${checkerName} to allow skipping active listening...`}
+            onSkip={onSkip}
+            skipLabel={t`Skip without waiting`}
+          />
+          <Button variant="ghost" size="sm" onClick={onCancelNegotiation} className="text-muted-foreground min-h-11">
+            <Trans>Cancel request</Trans>
+          </Button>
+        </>
+      ) : (
+        // Listener view: offer to explain back or speak freely
+        listenOrSpeakButtons({ onExplainBackStart, onSharePerspective })
+      )}
+    </ActionArea>
+  );
+}
+
+// ============================================================================
 // RATING DISPLAY PENDING - Shows "Pending..." instead of rating
 // ============================================================================
 
@@ -2413,13 +2508,14 @@ interface RatingDisplayPendingProps {
 }
 
 function RatingDisplayPending({ label, absent = false }: RatingDisplayPendingProps) {
+  useLanguage();
   return (
     <div className="flex items-center justify-between gap-2">
       <span className="text-sm text-muted-foreground">{label}</span>
       <div className="flex items-center gap-2">
         {!absent && <span className="w-2 h-2 bg-blue-500 rounded-full animate-pulse" />}
         <span className="text-sm text-muted-foreground italic">
-          {absent ? 'Not yet rated' : 'Pending...'}
+          {absent ? t`Not yet rated` : t`Pending...`}
         </span>
       </div>
     </div>
@@ -2533,6 +2629,7 @@ function UnderstandingScreen({
   badgePersonHasPledged,
   isCertifier = false,
 }: UnderstandingScreenProps) {
+  useLanguage();
   const displayPartnerName = getFirstName(partnerName);
   const checkerName = liveState.checkerName ? getFirstName(liveState.checkerName) : '';
 
@@ -2688,53 +2785,25 @@ function UnderstandingScreen({
 
             <ActionArea
               icon="👂"
-              title={`Hear what's missing for a perfect 10`}
+              title={t`Hear what's missing for a perfect 10`}
             >
               <WaitingIndicator
-                message={`Waiting for ${displayPartnerName} to finish clarifying...`}
+                message={t`Waiting for ${displayPartnerName} to finish clarifying...`}
                 onSkip={onSkip}
               />
             </ActionArea>
 
             {/* Negotiation Dialog 1: Speaker sees when listener wants to skip active listening */}
-            <Dialog open={showPendingNegotiationDialog} onOpenChange={() => {}}>
-              <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-                <DialogHeader>
-                  <DialogTitle>Allow {negotiationRequester} to skip active listening?</DialogTitle>
-                </DialogHeader>
-                <DialogFooter className="flex-col gap-2 sm:flex-col">
-                  <Button onClick={onLetThemSpeak} className="w-full">
-                    Accept
-                  </Button>
-                  <Button variant="outline" onClick={onAskToExplainFirst} className="w-full">
-                    Suggest explaining back first
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+            <SkipRequestDialog open={showPendingNegotiationDialog} negotiationRequester={negotiationRequester} onAccept={onLetThemSpeak} onExplainFirst={onAskToExplainFirst} />
 
             {/* Negotiation Dialog 3: Speaker sees when listener insists */}
-            <Dialog open={showInsistDialog} onOpenChange={() => {}}>
-              <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-                <DialogHeader>
-                  <DialogTitle>{negotiationRequester} says they really need to speak</DialogTitle>
-                  <DialogDescription>
-                    This might be important to them.
-                  </DialogDescription>
-                </DialogHeader>
-                <DialogFooter>
-                  <Button onClick={onLetThemSpeak} className="w-full">
-                    Let them speak
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+            <InsistDialog open={showInsistDialog} title={<Trans>{negotiationRequester} says they really need to speak</Trans>} description={<Trans>This might be important to them.</Trans>} onLetThemSpeak={onLetThemSpeak} />
           </div>
         );
       }
 
       // Branch 2: Listener tapped Done - show rating in drawer
-      const explainBackPrompt = `How well do you believe ${displayPartnerName} understands your intended meaning?`;
+      const explainBackPrompt = t`How well do you believe ${displayPartnerName} understands your intended meaning?`;
       return (
         <div className="flex flex-col h-full min-h-0">
           <LiveHeader partnerName={partnerName} onExit={onExit} isPrivate={isPrivate} uploadHealth={uploadHealth} />
@@ -2774,8 +2843,8 @@ function UnderstandingScreen({
           <Drawer open={true} dismissible={false} modal={false}>
             <DrawerContent overlayClassName="bg-transparent">
               <DrawerHeader className="sr-only">
-                <DrawerTitle>Rate understanding</DrawerTitle>
-                <DrawerDescription>Submit your rating on the scale below</DrawerDescription>
+                <DrawerTitle><Trans>Rate understanding</Trans></DrawerTitle>
+                <DrawerDescription><Trans>Submit your rating on the scale below</Trans></DrawerDescription>
               </DrawerHeader>
               <div className={DRAWER_CONTENT_WRAPPER}>
                 <ComprehensionRatingCard
@@ -2788,38 +2857,10 @@ function UnderstandingScreen({
           </Drawer>
 
           {/* Negotiation Dialog 1: Speaker sees when listener wants to skip active listening */}
-          <Dialog open={showPendingNegotiationDialog} onOpenChange={() => {}}>
-            <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-              <DialogHeader>
-                <DialogTitle>Allow {negotiationRequester} to skip active listening?</DialogTitle>
-              </DialogHeader>
-              <DialogFooter className="flex-col gap-2 sm:flex-col">
-                <Button onClick={onLetThemSpeak} className="w-full">
-                  Accept
-                </Button>
-                <Button variant="outline" onClick={onAskToExplainFirst} className="w-full">
-                  Suggest explaining back first
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+          <SkipRequestDialog open={showPendingNegotiationDialog} negotiationRequester={negotiationRequester} onAccept={onLetThemSpeak} onExplainFirst={onAskToExplainFirst} />
 
           {/* Negotiation Dialog 3: Speaker sees when listener insists */}
-          <Dialog open={showInsistDialog} onOpenChange={() => {}}>
-            <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-              <DialogHeader>
-                <DialogTitle>{negotiationRequester} says they really need to speak</DialogTitle>
-                <DialogDescription>
-                  This might be important to them.
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <Button onClick={onLetThemSpeak} className="w-full">
-                  Let them speak
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+          <InsistDialog open={showInsistDialog} title={<Trans>{negotiationRequester} says they really need to speak</Trans>} description={<Trans>This might be important to them.</Trans>} onLetThemSpeak={onLetThemSpeak} />
         </div>
       );
     }
@@ -2866,42 +2907,25 @@ function UnderstandingScreen({
               // Listener clicked "Speak freely" and is waiting for speaker's decision
               <>
                 <WaitingIndicator
-                  message={`Waiting for ${checkerName} to allow skipping active listening...`}
+                  message={t`Waiting for ${checkerName} to allow skipping active listening...`}
                   onSkip={onSkip}
-                  skipLabel="Skip without waiting"
+                  skipLabel={t`Skip without waiting`}
                 />
                 <Button variant="ghost" size="sm" onClick={onCancelNegotiation} className="text-muted-foreground min-h-11">
-                  Cancel request
+                  <Trans>Cancel request</Trans>
                 </Button>
               </>
             ) : (
               // Default: waiting for speaker to rate
               <WaitingIndicator
-                message={`Waiting for ${checkerName} to evaluate how well you captured their idea...`}
+                message={t`Waiting for ${checkerName} to evaluate how well you captured their idea...`}
                 onSkip={onSharePerspective}
               />
             )}
           </ActionArea>
 
           {/* Negotiation Dialog 2: Listener sees when speaker asked them to explain back */}
-          <Dialog open={showAskedToExplainDialog} onOpenChange={() => {}}>
-            <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-              <DialogHeader>
-                <DialogTitle>{checkerName} would like to feel understood</DialogTitle>
-                <DialogDescription>
-                  Can you explain back what you heard before switching?
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter className="flex-col gap-2 sm:flex-col">
-                <Button onClick={onContinueAsListener} className="w-full">
-                  Continue as listener
-                </Button>
-                <Button variant="outline" onClick={onInsistToSpeak} className="w-full">
-                  I really need to speak
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+          <ExplainFirstDialog open={showAskedToExplainDialog} checkerName={checkerName} onContinue={onContinueAsListener} onInsist={onInsistToSpeak} />
         </div>
       );
     }
@@ -2941,17 +2965,17 @@ function UnderstandingScreen({
 
         <ActionArea
           icon="🎤"
-          title={listenerWaitingForNegotiation ? undefined : <>Explain back what you heard<br />OR ask a clarifying question</>}
+          title={listenerWaitingForNegotiation ? undefined : <><Trans>Explain back what you heard<br />OR ask a clarifying question</Trans></>}
         >
           {listenerWaitingForNegotiation ? (
             <>
               <WaitingIndicator
-                message={`Waiting for ${checkerName} to allow skipping active listening...`}
+                message={t`Waiting for ${checkerName} to allow skipping active listening...`}
                 onSkip={onSkip}
-                skipLabel="Skip without waiting"
+                skipLabel={t`Skip without waiting`}
               />
               <Button variant="ghost" size="sm" onClick={onCancelNegotiation} className="text-muted-foreground min-h-11">
-                Cancel request
+                <Trans>Cancel request</Trans>
               </Button>
             </>
           ) : (
@@ -2961,34 +2985,17 @@ function UnderstandingScreen({
                 className="w-full"
                 onClick={onExplainBackDone}
               >
-                I'm done with active listening
+                <Trans>I'm done with active listening</Trans>
               </Button>
               <Button variant="ghost" size="sm" onClick={onSharePerspective} className="text-muted-foreground mx-auto min-h-11">
-                Speak freely
+                <Trans>Speak freely</Trans>
               </Button>
             </>
           )}
         </ActionArea>
 
         {/* Negotiation Dialog 2: Listener sees when speaker asked them to explain back */}
-        <Dialog open={showAskedToExplainDialog} onOpenChange={() => {}}>
-          <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-            <DialogHeader>
-              <DialogTitle>{checkerName} would like to feel understood</DialogTitle>
-              <DialogDescription>
-                Can you explain back what you heard before switching?
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter className="flex-col gap-2 sm:flex-col">
-              <Button onClick={onContinueAsListener} className="w-full">
-                Continue as listener
-              </Button>
-              <Button variant="outline" onClick={onInsistToSpeak} className="w-full">
-                I really need to speak
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <ExplainFirstDialog open={showAskedToExplainDialog} checkerName={checkerName} onContinue={onContinueAsListener} onInsist={onInsistToSpeak} />
       </div>
     );
   }
@@ -2998,8 +3005,8 @@ function UnderstandingScreen({
   // ============================================================================
   if (phase === 'waiting') {
     const waitingMessage = isChecker
-      ? `Waiting for ${displayPartnerName} to share their confidence...`
-      : `Waiting for ${checkerName} to share their confidence...`;
+      ? t`Waiting for ${displayPartnerName} to share their confidence...`
+      : t`Waiting for ${checkerName} to share their confidence...`;
 
     return (
       <div className="flex flex-col h-full min-h-0">
@@ -3040,7 +3047,7 @@ function UnderstandingScreen({
               className="text-sm text-muted-foreground hover:text-foreground transition-colors mt-1 min-h-11 px-4"
               type="button"
             >
-              Speak freely
+              <Trans>Speak freely</Trans>
             </button>
           )}
 
@@ -3051,7 +3058,7 @@ function UnderstandingScreen({
           <WaitingIndicator
             message={waitingMessage}
             onSkip={onBackToIdle}
-            skipLabel="Cancel"
+            skipLabel={t`Cancel`}
           />
         </ActionArea>
       </div>
@@ -3067,18 +3074,18 @@ function UnderstandingScreen({
     const roundCount = liveState.explainBackRatings.length;
 
     const headline = isChecker
-      ? `${displayPartnerName} understood you perfectly!`
-      : `You understood ${checkerName} perfectly!`;
+      ? t`${displayPartnerName} understood you perfectly!`
+      : t`You understood ${checkerName} perfectly!`;
 
     // Show rounds info if achieved via explain-back
     const roundsMessage = viaExplainBack
-      ? `Achieved in ${roundCount} explain-back ${roundCount === 1 ? 'round' : 'rounds'}`
+      ? explainBackRoundsLine(roundCount)
       : null;
 
     const underconfidenceMessage = isPerfectWithUnderconfidence && responderRating !== undefined
       ? (isChecker
-          ? `${displayPartnerName} was underconfident: ${10 - responderRating} points`
-          : `You were underconfident: ${10 - responderRating} points`)
+          ? t`${displayPartnerName} was underconfident: ${10 - responderRating} points`
+          : t`You were underconfident: ${10 - responderRating} points`)
       : null;
 
     return (
@@ -3091,13 +3098,13 @@ function UnderstandingScreen({
               <Award className="h-6 w-6 text-green-600 mx-auto mb-1" aria-hidden />
               <h2 className="text-green-700 font-semibold">
                 {(liveState.badgeCount ?? 0) >= 9
-                  ? `Full badge earned! 9/9 clarity points verified`
-                  : `Badge point earned! ${Math.min(liveState.badgeCount ?? 0, 9)}/9 clarity points verified`
+                  ? t`Full badge earned! 9/9 clarity points verified`
+                  : t`Badge point earned! ${Math.min(liveState.badgeCount ?? 0, 9)}/9 clarity points verified`
                 }
               </h2>
               {isCertifier && (
                 <p className="text-sm text-green-600 mt-1">
-                  You verified {displayPartnerName} on a clarity point
+                  <Trans>You verified {displayPartnerName} on a clarity point</Trans>
                 </p>
               )}
             </div>
@@ -3147,16 +3154,19 @@ function UnderstandingScreen({
               onClick={() => { setClickedContinue(true); onCelebrationContinue(); }}
               disabled={continueAcknowledged}
             >
-              Continue
+              <Trans>Continue</Trans>
             </Button>
             {continueAcknowledged && (
-              <WaitingIndicator message={`Waiting for ${displayPartnerName} to continue...`} />
+              <WaitingIndicator message={t`Waiting for ${displayPartnerName} to continue...`} />
             )}
           </ActionArea>
         </div>
       </div>
     );
   }
+
+  // The same action bar in the two phases below.
+  const gapActions = gapActionArea({ isChecker, listenerWaitingForNegotiation, checkerName, displayPartnerName, onSkip, onCancelNegotiation, onExplainBackStart, onSharePerspective });
 
   // ============================================================================
   // PHASE: GAP-REVEALED (gap detected, offer explain-back)
@@ -3201,98 +3211,16 @@ function UnderstandingScreen({
           )}
         </div>
 
-        <ActionArea
-          title={!isChecker && !listenerWaitingForNegotiation ? `Help ${checkerName} understand you better. Withhold premature judgment.` : undefined}
-        >
-          {isChecker ? (
-            // Speaker view in gap-revealed: wait for listener to decide
-            <WaitingIndicator
-              message={`${displayPartnerName} is deciding whether to listen actively...`}
-              onSkip={onSkip}
-              skipLabel="Speak freely"
-            />
-          ) : listenerWaitingForNegotiation ? (
-            // Listener waiting: they clicked "I want to speak freely", waiting for speaker's decision
-            <>
-              <WaitingIndicator
-                message={`Waiting for ${checkerName} to allow skipping active listening...`}
-                onSkip={onSkip}
-                skipLabel="Skip without waiting"
-              />
-              <Button variant="ghost" size="sm" onClick={onCancelNegotiation} className="text-muted-foreground min-h-11">
-                Cancel request
-              </Button>
-            </>
-          ) : (
-            // Listener view in gap-revealed: offer to explain back or speak freely
-            <>
-              <Button
-                size="lg"
-                className="w-full"
-                onClick={onExplainBackStart}
-              >
-                Explain back what I heard
-              </Button>
-              <Button variant="ghost" size="sm" className="text-muted-foreground min-h-11" onClick={onSharePerspective}>
-                Speak freely
-              </Button>
-            </>
-          )}
-        </ActionArea>
+        {gapActions}
 
         {/* Negotiation Dialog 1: Speaker sees when listener wants to share perspective */}
-        <Dialog open={showPendingNegotiationDialog} onOpenChange={() => {}}>
-          <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-            <DialogHeader>
-              <DialogTitle>Allow {negotiationRequester} to skip active listening?</DialogTitle>
-            </DialogHeader>
-            <DialogFooter className="flex-col gap-2 sm:flex-col">
-              <Button onClick={onLetThemSpeak} className="w-full">
-                Accept
-              </Button>
-              <Button variant="outline" onClick={onAskToExplainFirst} className="w-full">
-                Suggest explaining back first
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <SkipRequestDialog open={showPendingNegotiationDialog} negotiationRequester={negotiationRequester} onAccept={onLetThemSpeak} onExplainFirst={onAskToExplainFirst} />
 
         {/* Negotiation Dialog 2: Listener sees when speaker asked them to explain back */}
-        <Dialog open={showAskedToExplainDialog} onOpenChange={() => {}}>
-          <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-            <DialogHeader>
-              <DialogTitle>{checkerName} would like to feel understood</DialogTitle>
-              <DialogDescription>
-                Can you explain back what you heard before switching?
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter className="flex-col gap-2 sm:flex-col">
-              <Button onClick={onContinueAsListener} className="w-full">
-                Continue as listener
-              </Button>
-              <Button variant="outline" onClick={onInsistToSpeak} className="w-full">
-                I really need to speak
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <ExplainFirstDialog open={showAskedToExplainDialog} checkerName={checkerName} onContinue={onContinueAsListener} onInsist={onInsistToSpeak} />
 
         {/* Negotiation Dialog 3: Speaker sees when listener insists */}
-        <Dialog open={showInsistDialog} onOpenChange={() => {}}>
-          <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-            <DialogHeader>
-              <DialogTitle>{negotiationRequester} says they really need to speak</DialogTitle>
-              <DialogDescription>
-                This might be important to them.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button onClick={onLetThemSpeak} className="w-full">
-                Let them speak
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <InsistDialog open={showInsistDialog} title={<Trans>{negotiationRequester} says they really need to speak</Trans>} description={<Trans>This might be important to them.</Trans>} onLetThemSpeak={onLetThemSpeak} />
       </div>
     );
   }
@@ -3341,98 +3269,16 @@ function UnderstandingScreen({
           )}
         </div>
 
-        <ActionArea
-          title={!isChecker && !listenerWaitingForNegotiation ? `Help ${checkerName} understand you better. Withhold premature judgment.` : undefined}
-        >
-          {isChecker ? (
-            // Speaker view: wait for listener to decide (same as gap-revealed)
-            <WaitingIndicator
-              message={`${displayPartnerName} is deciding whether to listen actively...`}
-              onSkip={onSkip}
-              skipLabel="Speak freely"
-            />
-          ) : listenerWaitingForNegotiation ? (
-            // Listener waiting: they clicked "Speak freely", waiting for speaker's decision
-            <>
-              <WaitingIndicator
-                message={`Waiting for ${checkerName} to allow skipping active listening...`}
-                onSkip={onSkip}
-                skipLabel="Skip without waiting"
-              />
-              <Button variant="ghost" size="sm" onClick={onCancelNegotiation} className="text-muted-foreground min-h-11">
-                Cancel request
-              </Button>
-            </>
-          ) : (
-            // Listener view: offer to explain back or speak freely (same as gap-revealed)
-            <>
-              <Button
-                size="lg"
-                className="w-full"
-                onClick={onExplainBackStart}
-              >
-                Explain back what I heard
-              </Button>
-              <Button variant="ghost" size="sm" className="text-muted-foreground min-h-11" onClick={onSharePerspective}>
-                Speak freely
-              </Button>
-            </>
-          )}
-        </ActionArea>
+        {gapActions}
 
         {/* Negotiation Dialog 1: Speaker sees when listener wants to share perspective */}
-        <Dialog open={showPendingNegotiationDialog} onOpenChange={() => {}}>
-          <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-            <DialogHeader>
-              <DialogTitle>Allow {negotiationRequester} to skip active listening?</DialogTitle>
-            </DialogHeader>
-            <DialogFooter className="flex-col gap-2 sm:flex-col">
-              <Button onClick={onLetThemSpeak} className="w-full">
-                Accept
-              </Button>
-              <Button variant="outline" onClick={onAskToExplainFirst} className="w-full">
-                Suggest explaining back first
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <SkipRequestDialog open={showPendingNegotiationDialog} negotiationRequester={negotiationRequester} onAccept={onLetThemSpeak} onExplainFirst={onAskToExplainFirst} />
 
         {/* Negotiation Dialog 2: Listener sees when speaker asked them to explain back */}
-        <Dialog open={showAskedToExplainDialog} onOpenChange={() => {}}>
-          <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-            <DialogHeader>
-              <DialogTitle>{checkerName} would like to feel understood</DialogTitle>
-              <DialogDescription>
-                Can you explain back what you heard before switching?
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter className="flex-col gap-2 sm:flex-col">
-              <Button onClick={onContinueAsListener} className="w-full">
-                Continue as listener
-              </Button>
-              <Button variant="outline" onClick={onInsistToSpeak} className="w-full">
-                I really need to speak
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <ExplainFirstDialog open={showAskedToExplainDialog} checkerName={checkerName} onContinue={onContinueAsListener} onInsist={onInsistToSpeak} />
 
         {/* Negotiation Dialog 3: Speaker sees when listener insists */}
-        <Dialog open={showInsistDialog} onOpenChange={() => {}}>
-          <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-            <DialogHeader>
-              <DialogTitle>{negotiationRequester} says they really need to speak</DialogTitle>
-              <DialogDescription>
-                This might be important to them.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button onClick={onLetThemSpeak} className="w-full">
-                Let them speak
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <InsistDialog open={showInsistDialog} title={<Trans>{negotiationRequester} says they really need to speak</Trans>} description={<Trans>This might be important to them.</Trans>} onLetThemSpeak={onLetThemSpeak} />
       </div>
     );
   }
@@ -3478,101 +3324,56 @@ function UnderstandingScreen({
           // Speaker view: "Clarifying..." with microphone icon
           <ActionArea
             icon="🎤"
-            title={`Clarify what's missing OR\ntest: 'If X happened, ...'`}
+            title={t`Clarify what's missing OR\ntest: 'If X happened, ...'`}
           >
             <Button
               size="lg"
               className="w-full"
               onClick={onClarifyDone}
             >
-              I'm done clarifying
+              <Trans>I'm done clarifying</Trans>
             </Button>
             <Button variant="ghost" size="sm" onClick={onSkip} className="text-muted-foreground mx-auto min-h-11">
-              Speak freely
+              <Trans>Speak freely</Trans>
             </Button>
           </ActionArea>
         ) : listenerWaitingForNegotiation ? (
           // B32_4: Listener clicked "Speak freely" during clarify phase, waiting for speaker's decision
           <ActionArea
             icon="👂"
-            title="Hear what's missing for a perfect 10"
+            title={t`Hear what's missing for a perfect 10`}
           >
             <WaitingIndicator
-              message={`Waiting for ${checkerName} to allow skipping active listening...`}
+              message={t`Waiting for ${checkerName} to allow skipping active listening...`}
               onSkip={onSkip}
-              skipLabel="Skip without waiting"
+              skipLabel={t`Skip without waiting`}
             />
             <Button variant="ghost" size="sm" onClick={onCancelNegotiation} className="text-muted-foreground min-h-11">
-              Cancel request
+              <Trans>Cancel request</Trans>
             </Button>
           </ActionArea>
         ) : (
           // Listener view: waiting for speaker to finish clarifying
           <ActionArea
             icon="👂"
-            title="Hear what's missing for a perfect 10"
+            title={t`Hear what's missing for a perfect 10`}
           >
             <WaitingIndicator
-              message={`Waiting for ${checkerName} to finish clarifying...`}
+              message={t`Waiting for ${checkerName} to finish clarifying...`}
               onSkip={onSharePerspective}
-              skipLabel="Speak freely"
+              skipLabel={t`Speak freely`}
             />
           </ActionArea>
         )}
 
         {/* B32_4: Negotiation Dialog 1 - Speaker sees when listener wants to skip during clarify phase */}
-        <Dialog open={showPendingNegotiationDialog} onOpenChange={() => {}}>
-          <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-            <DialogHeader>
-              <DialogTitle>Allow {negotiationRequester} to skip active listening?</DialogTitle>
-            </DialogHeader>
-            <DialogFooter className="flex-col gap-2 sm:flex-col">
-              <Button onClick={onLetThemSpeak} className="w-full">
-                Accept
-              </Button>
-              <Button variant="outline" onClick={onAskToExplainFirst} className="w-full">
-                Suggest explaining back first
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <SkipRequestDialog open={showPendingNegotiationDialog} negotiationRequester={negotiationRequester} onAccept={onLetThemSpeak} onExplainFirst={onAskToExplainFirst} />
 
         {/* B32_4: Negotiation Dialog 2 - Listener sees when speaker asked them to explain back */}
-        <Dialog open={showAskedToExplainDialog} onOpenChange={() => {}}>
-          <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-            <DialogHeader>
-              <DialogTitle>{checkerName} would like to feel understood</DialogTitle>
-              <DialogDescription>
-                Can you explain back what you heard before switching?
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter className="flex-col gap-2 sm:flex-col">
-              <Button onClick={onContinueAsListener} className="w-full">
-                Continue as listener
-              </Button>
-              <Button variant="outline" onClick={onInsistToSpeak} className="w-full">
-                I really need to speak
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <ExplainFirstDialog open={showAskedToExplainDialog} checkerName={checkerName} onContinue={onContinueAsListener} onInsist={onInsistToSpeak} />
 
         {/* B32_4: Negotiation Dialog 3 - Speaker sees when listener insists */}
-        <Dialog open={showInsistDialog} onOpenChange={() => {}}>
-          <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-            <DialogHeader>
-              <DialogTitle>{negotiationRequester} really needs to speak</DialogTitle>
-              <DialogDescription>
-                They feel they need to share something important.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter className="flex-col gap-2 sm:flex-col">
-              <Button onClick={onLetThemSpeak} className="w-full">
-                Let them speak
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <InsistDialog open={showInsistDialog} title={<Trans>{negotiationRequester} really needs to speak</Trans>} description={<Trans>They feel they need to share something important.</Trans>} footerClassName="flex-col gap-2 sm:flex-col" onLetThemSpeak={onLetThemSpeak} />
       </div>
     );
   }
@@ -3617,9 +3418,9 @@ function UnderstandingScreen({
 
       <ActionArea
         title={isChecker && clarificationPhase === 'speaker-deciding' && hasExplainBackHappened
-          ? `What is missing to a perfect 10?`
+          ? t`What is missing to a perfect 10?`
           : !isChecker && clarificationPhase !== 'speaker-deciding' && !listenerWaitingForNegotiation && !iAmNegotiationRequester
-            ? `Help ${checkerName} understand you better. Withhold premature judgment.`
+            ? t`Help ${checkerName} understand you better. Withhold premature judgment.`
             : undefined}
       >
         {isChecker ? (
@@ -3629,9 +3430,9 @@ function UnderstandingScreen({
           // 3. undefined: show waiting for listener
           clarificationPhase === 'listener-responding' ? (
             <WaitingIndicator
-              message={`${displayPartnerName} is deciding whether to listen actively...`}
+              message={t`${displayPartnerName} is deciding whether to listen actively...`}
               onSkip={onSkip}
-              skipLabel="Speak freely"
+              skipLabel={t`Speak freely`}
             />
           ) : clarificationPhase === 'speaker-deciding' && hasExplainBackHappened ? (
             <>
@@ -3640,17 +3441,17 @@ function UnderstandingScreen({
                 className="w-full"
                 onClick={onClarifyStart}
               >
-                Share what's missing
+                <Trans>Share what's missing</Trans>
               </Button>
               <Button variant="ghost" size="sm" className="text-muted-foreground min-h-11" onClick={onSkip}>
-                Speak freely
+                <Trans>Speak freely</Trans>
               </Button>
             </>
           ) : (
             <WaitingIndicator
-              message={`${displayPartnerName} is deciding whether to listen actively...`}
+              message={t`${displayPartnerName} is deciding whether to listen actively...`}
               onSkip={onSkip}
-              skipLabel="Speak freely"
+              skipLabel={t`Speak freely`}
             />
           )
         ) : (
@@ -3661,90 +3462,34 @@ function UnderstandingScreen({
           listenerWaitingForNegotiation ? (
             <>
               <WaitingIndicator
-                message={`Waiting for ${checkerName} to allow skipping active listening...`}
+                message={t`Waiting for ${checkerName} to allow skipping active listening...`}
                 onSkip={onSkip}
-                skipLabel="Skip without waiting"
+                skipLabel={t`Skip without waiting`}
               />
               <Button variant="ghost" size="sm" onClick={onCancelNegotiation} className="text-muted-foreground min-h-11">
-                Cancel request
+                <Trans>Cancel request</Trans>
               </Button>
             </>
           ) : clarificationPhase === 'speaker-deciding' ? (
             <WaitingIndicator
-              message={`${checkerName} is deciding whether to clarify...`}
+              message={t`${checkerName} is deciding whether to clarify...`}
               onSkip={onSharePerspective}
-              skipLabel="Speak freely"
+              skipLabel={t`Speak freely`}
             />
           ) : (
-            <>
-              <Button
-                size="lg"
-                className="w-full"
-                onClick={onExplainBackStart}
-              >
-                Explain back what I heard
-              </Button>
-              <Button variant="ghost" size="sm" className="text-muted-foreground min-h-11" onClick={onSharePerspective}>
-                Speak freely
-              </Button>
-            </>
+            listenOrSpeakButtons({ onExplainBackStart, onSharePerspective })
           )
         )}
       </ActionArea>
 
       {/* Negotiation Dialog 1: Speaker sees when listener wants to share perspective */}
-      <Dialog open={showPendingNegotiationDialog} onOpenChange={() => {}}>
-        <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-          <DialogHeader>
-            <DialogTitle>Allow {negotiationRequester} to skip active listening?</DialogTitle>
-          </DialogHeader>
-          <DialogFooter className="flex-col gap-2 sm:flex-col">
-            <Button onClick={onLetThemSpeak} className="w-full">
-              Accept
-            </Button>
-            <Button variant="outline" onClick={onAskToExplainFirst} className="w-full">
-              Suggest explaining back first
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <SkipRequestDialog open={showPendingNegotiationDialog} negotiationRequester={negotiationRequester} onAccept={onLetThemSpeak} onExplainFirst={onAskToExplainFirst} />
 
       {/* Negotiation Dialog 2: Listener sees when speaker asked them to explain back */}
-      <Dialog open={showAskedToExplainDialog} onOpenChange={() => {}}>
-        <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-          <DialogHeader>
-            <DialogTitle>{checkerName} would like to feel understood</DialogTitle>
-            <DialogDescription>
-              Can you explain back what you heard before switching?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="flex-col gap-2 sm:flex-col">
-            <Button onClick={onContinueAsListener} className="w-full">
-              Continue as listener
-            </Button>
-            <Button variant="outline" onClick={onInsistToSpeak} className="w-full">
-              I really need to speak
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ExplainFirstDialog open={showAskedToExplainDialog} checkerName={checkerName} onContinue={onContinueAsListener} onInsist={onInsistToSpeak} />
 
       {/* Negotiation Dialog 3: Speaker sees when listener insists */}
-      <Dialog open={showInsistDialog} onOpenChange={() => {}}>
-        <DialogContent className="max-w-sm" onPointerDownOutside={(e) => e.preventDefault()} hideCloseButton>
-          <DialogHeader>
-            <DialogTitle>{negotiationRequester} says they really need to speak</DialogTitle>
-            <DialogDescription>
-              This might be important to them.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button onClick={onLetThemSpeak} className="w-full">
-              Let them speak
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <InsistDialog open={showInsistDialog} title={<Trans>{negotiationRequester} says they really need to speak</Trans>} description={<Trans>This might be important to them.</Trans>} onLetThemSpeak={onLetThemSpeak} />
     </div>
   );
 }

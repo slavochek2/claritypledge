@@ -4,6 +4,8 @@
  * says why (aria-disabled, so it stays focusable and the tap is heard). With one, a tap posts the point into the chat it came from and hands the answer to `onPublished` (the panel closes).
  * A card already published shows "Published" as quiet text. A card made in the Mirror posts into the Mirror's main chat (P1722).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { positionWritesSettled } from './clarify-position-writes';
@@ -70,7 +72,8 @@ function trackPublished(r: PublishResult, visibility: ClarifyVisibility, second:
   if (r.status === 'published') trackDraftPublished({ half: 'point', visibility, linked: r.linked === true, order: second ? 'second' : 'first' });
 }
 
-export function ClarifyPublishButton({ pointId, serverHasPosition, id, published = false, visibility = 'private', publicWarning, everPublished = false, sourceKind, statement = '', sourceName = 'this chat', onReload, onPublished, second = false }: ClarifyPublishButtonProps) {
+export function ClarifyPublishButton({ pointId, serverHasPosition, id, published = false, visibility = 'private', publicWarning, everPublished = false, sourceKind, statement = '', sourceName = t`this chat`, onReload, onPublished, second = false }: ClarifyPublishButtonProps) {
+  useLanguage();
   const hasPosition = useHasPosition(pointId, serverHasPosition);
   const [busy, setBusy] = useState(false);
   // a ref, not state: a second tap in the same tick must see the first

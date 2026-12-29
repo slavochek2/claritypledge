@@ -3,6 +3,7 @@
  * @description P1010/P1076: what /groups/:slug/join knows: the group, this person's membership and the accept action.
  * Moved out of org-join-page.tsx when P1549 added the choice of screen. Which screen shows stays in the page.
  */
+import { t } from "@lingui/core/macro";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -155,11 +156,11 @@ export function useOrgJoinState(slug: string | undefined) {
       if (joined) {
         analytics.track('org_joined', { org_slug: org.slug, terms_version: termsVersion ?? CURRENT_COA_VERSION });
       }
-      toast.success(`You've joined ${org.name}`);
+      toast.success(t`You've joined ${org.name}`);
       navigate(afterPath, { replace: true, state: { justJoined: true } });
     } catch (err) {
       console.error("Failed to accept the Clarity Group Terms", err);
-      toast.error("Couldn't complete your join. Please try again.");
+      toast.error(t`Couldn't complete your join. Please try again.`);
       setAccepting(false);
     }
   }, [org, accepting, user, navigate, orgPath, afterPath, returnPath, fromProfileId]);

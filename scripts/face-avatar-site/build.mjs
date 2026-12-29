@@ -8,6 +8,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { build } from 'vite';
+import { i18nPlugin } from '../i18n/vite-plugin.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../..');
@@ -23,7 +24,7 @@ await build({
   root: here,
   base: './',
   publicDir: false,
-  plugins: [react()],
+  plugins: [i18nPlugin(), react()], // P1945: the app's components hold translation macros, compiled before the JSX
   resolve: { alias: { '@': path.join(repo, 'src') } },
   css: { postcss: repo },
   build: { outDir: out, emptyOutDir: false, target: 'es2020' },

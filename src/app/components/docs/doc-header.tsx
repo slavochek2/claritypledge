@@ -4,6 +4,8 @@
  * and action button slot (children).
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useState, useRef, useCallback } from 'react';
 import { FocusHeader } from '@/app/components/layout/focus-header';
 import { toast } from 'sonner';
@@ -22,6 +24,7 @@ interface DocHeaderProps {
 }
 
 export function DocHeader({ doc, isOwner, onDocUpdated, children }: DocHeaderProps) {
+  useLanguage();
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleValue, setTitleValue] = useState(doc.title);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -36,7 +39,7 @@ export function DocHeader({ doc, isOwner, onDocUpdated, children }: DocHeaderPro
   const saveTitle = useCallback(async () => {
     setIsEditingTitle(false);
     const trimmed = titleValue.trim();
-    const finalTitle = trimmed || 'Untitled Doc';
+    const finalTitle = trimmed || 'Untitled Doc'; // i18n-ignore: saved, and read back by this name
 
     if (finalTitle === doc.title) return;
 
@@ -44,7 +47,7 @@ export function DocHeader({ doc, isOwner, onDocUpdated, children }: DocHeaderPro
       const updated = await docsService.updateDoc(doc.id, { title: finalTitle });
       onDocUpdated(updated);
     } catch {
-      toast.error('Failed to update title');
+      toast.error(t`Failed to update title`);
       setTitleValue(doc.title);
     }
   }, [titleValue, doc.id, doc.title, onDocUpdated]);
@@ -67,7 +70,7 @@ export function DocHeader({ doc, isOwner, onDocUpdated, children }: DocHeaderPro
     <div className="space-y-3">
       {/* Back link. P1512: FocusHeader renders it in the shell's top bar; it returns to where the author came
           from (usually the Letters list) and only a cold arrival goes to the Drafts tab. */}
-      <FocusHeader fallback={ARTIFACTS_LETTERS_DRAFTS} parentName="Letters" />
+      <FocusHeader fallback={ARTIFACTS_LETTERS_DRAFTS} parentName={t`Letters`} />
 
       {/* Title + action buttons row */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
@@ -84,14 +87,14 @@ export function DocHeader({ doc, isOwner, onDocUpdated, children }: DocHeaderPro
               maxLength={100}
               autoFocus
               className="w-full text-2xl font-bold bg-transparent border-b-2 border-blue-500 outline-none py-1 text-foreground"
-              aria-label="Edit doc title"
+              aria-label={t`Edit doc title`}
             />
           ) : isOwner ? (
             <button
               type="button"
               className="text-2xl font-bold text-foreground cursor-pointer hover:text-blue-600 transition-colors text-left"
               onClick={handleTitleClick}
-              aria-label={`Edit title: ${doc.title}`}
+              aria-label={t`Edit title: ${doc.title}`}
             >
               {doc.title}
             </button>

@@ -4,6 +4,8 @@
  * event. Empty or not a whole number of at least 1 means no limit.
  */
 /** The largest value the database column (Postgres integer) holds. */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 const MAX_LIMIT = 2147483647;
 export function parseLimit(text: string): number | undefined {
   const t = text.trim();
@@ -13,7 +15,7 @@ export function parseLimit(text: string): number | undefined {
 }
 
 /** [FOUNDER DECISION: copy] Shown under the field and blocking submit. Only an empty field means no limit. */
-export const LIMIT_INVALID_LINE = 'Enter a whole number of 1 or more, or leave it empty for no limit.';
+export let LIMIT_INVALID_LINE = follow(() => t`Enter a whole number of 1 or more, or leave it empty for no limit.`, (words) => { LIMIT_INVALID_LINE = words; });
 
 /** The message for a non-empty value that is not a whole number of at least 1; null when the field is empty or valid. */
 export function limitError(text: string): string | null {

@@ -23,6 +23,7 @@ import { defineConfig } from 'vitest/config';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import * as dotenv from 'dotenv';
+import { i18nPlugin } from '../../../scripts/i18n/vite-plugin';
 import { applyTestLaneEnv } from '../../../scripts/lib/test-lane.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -38,6 +39,7 @@ const parsed = dotenv.config({ path: path.resolve(REPO_ROOT, '.env.test.local') 
 
 export default defineConfig({
   root: REPO_ROOT,
+  plugins: [i18nPlugin()], // P1945: the services under test hold translated messages
   resolve: {
     dedupe: ['react', 'react-dom', 'react-router-dom'],
     alias: {

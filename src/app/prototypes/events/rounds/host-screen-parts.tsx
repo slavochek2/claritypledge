@@ -4,6 +4,9 @@
  * panel and both projectors (Clarity Night's ScreenView and the mastermind's MastermindScreen) share. Moved here
  * unchanged from EventHostPage.tsx (P1529) so the two projectors do not import each other's page.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { cn } from '@/lib/utils';
@@ -20,24 +23,24 @@ import { useNow } from './use-event-rounds';
 function talkingParts(timing: RoundTiming): { phase: RoundPhase; label: string; ms: number }[] {
   // Walkthrough 8: the table-finding minute is its own labelled part, so the clock always says
   // what it counts (it read as a bare "25 seconds" on the projector).
-  const seating = { phase: 'seating' as const, label: 'Find your table', ms: timing.seatingMs };
+  const seating = { phase: 'seating' as const, label: t`Find your table`, ms: timing.seatingMs };
   // The reading part (the sales mastermind's, 0 = none and then dropped by the strip) follows seating and comes before the talk.
-  const reading = { phase: 'reading' as const, label: 'Reading', ms: timing.readingMs };
+  const reading = { phase: 'reading' as const, label: t`Reading`, ms: timing.readingMs };
   // No swap at half time: the speakers' time is one part, "Talk" (secondMs is 0 and drops out).
   if (!timing.split) {
     return [
       seating,
       reading,
-      { phase: 'first', label: 'Talk', ms: timing.firstMs },
-      { phase: 'observer', label: 'Observer', ms: timing.observerMs },
+      { phase: 'first', label: t`Talk`, ms: timing.firstMs },
+      { phase: 'observer', label: t`Observer`, ms: timing.observerMs },
     ];
   }
   return [
     seating,
     reading,
-    { phase: 'first', label: 'Speaker 1', ms: timing.firstMs },
-    { phase: 'second', label: 'Speaker 2', ms: timing.secondMs },
-    { phase: 'observer', label: 'Observer', ms: timing.observerMs },
+    { phase: 'first', label: t`Speaker 1`, ms: timing.firstMs },
+    { phase: 'second', label: t`Speaker 2`, ms: timing.secondMs },
+    { phase: 'observer', label: t`Observer`, ms: timing.observerMs },
   ];
 }
 
@@ -105,7 +108,7 @@ export function ClockNumber({ clock, large }: { clock: RoundClock; large?: boole
         data-testid="round-clock"
         data-phase="over"
       >
-        Time&rsquo;s up
+        <Trans>Time&rsquo;s up</Trans>
         {clock.overByMs < 60 * 60_000 && (
           <span className={cn('ml-3 font-normal tabular-nums text-muted-foreground', large ? 'text-3xl sm:text-4xl' : 'text-lg')}>
             +{formatClock(clock.overByMs)}
@@ -136,11 +139,12 @@ export function PhaseStrip({
   /** The projector of the mastermind: bars only, the top line names the part. */
   noLabels?: boolean;
 }) {
+  useLanguage();
   const parts = talkingParts(timing).filter(p => (hasObserver || p.phase !== 'observer') && p.ms > 0);
   const current = parts.findIndex(p => p.phase === clock.phase);
   const over = clock.phase === 'over';
   return (
-    <ol className={cn('flex', large ? 'gap-3' : 'gap-1.5')} aria-label="Round">
+    <ol className={cn('flex', large ? 'gap-3' : 'gap-1.5')} aria-label={t`Round`}>
       {parts.map((p, i) => {
         const done = over || (current >= 0 && i < current);
         const active = i === current;
@@ -162,7 +166,7 @@ export function PhaseStrip({
               <p className={cn('mt-1 truncate text-lg sm:text-xl', active ? 'font-semibold text-blue-700' : 'text-muted-foreground')}>
                 {p.label}
                 {/* The finding minute needs no "· 1 min": the clock beside the strip counts it. */}
-                {p.phase !== 'seating' && <span className="font-normal text-muted-foreground"> · {Math.round(p.ms / 60_000)} min</span>}
+                {p.phase !== 'seating' && <span className="font-normal text-muted-foreground"> · <Trans>{Math.round(p.ms / 60_000)} min</Trans></span>}
               </p>
             )}
           </li>

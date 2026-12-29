@@ -5,6 +5,8 @@
  * tells the bus which tags the value holds (so a box can read "Mentioned"), and sends a voice note with the tags in the field (J5). Outside a workspace (no bus) the pills of a stored
  * value still show and remove; nothing is inserted, and `voice` is the caller's own sender.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useCallback, useContext, useEffect, useMemo, useRef, type KeyboardEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
@@ -15,7 +17,7 @@ import { decodeMentions, editMentions, type MentionSpan } from './mention-text';
 import { addTag, joinTagged, keyBox, removeTag, removeTagTokens, splitTagged, tagCounts } from './composer-tags';
 
 // [FOUNDER DECISION: said when a tag would take the message past its cap.]
-export const TAG_TOO_LONG_TEXT = 'That message is too long to add another box.';
+export let TAG_TOO_LONG_TEXT = follow(() => t`That message is too long to add another box.`, (words) => { TAG_TOO_LONG_TEXT = words; });
 
 export function useComposerTags(field: RefObject<HTMLTextAreaElement | null>, draftKey: string, value: string, setValue: (v: string) => void, onVoiceNote: VoiceSender | undefined): {
   tags: string[];

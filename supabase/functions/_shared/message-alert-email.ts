@@ -6,6 +6,7 @@
  * and escaped, and every display name is sanitised before it reaches a header or a subject.
  */
 import { escapeHtml, firstName } from './email-helpers.ts';
+import { PUSH_ENGLISH, type PushWords } from './push-words.ts';
 
 export interface AlertEnvelope {
   email_id?: string;
@@ -63,9 +64,9 @@ const NAME_BAD_RE = /["<>,;\\`]/g;
  * Display-name sanitiser. Security-relevant: the result goes into the From header and the
  * subject. Removes control characters (so no CR/LF header injection), quotes, angle brackets,
  * commas, semicolons, backslashes and backticks; collapses whitespace; caps at 40 code points.
- * Empty -> 'Someone'.
+ * Empty -> `nobody` ('Someone').
  */
-export function sanitiseDisplayName(raw: string | null | undefined): string {
+export function sanitiseDisplayName(raw: string | null | undefined, nobody: string = PUSH_ENGLISH.someone): string {
   const cleaned = defangLinks(
     stripInvisible(raw)
       .replace(NAME_BAD_RE, '')
@@ -73,7 +74,7 @@ export function sanitiseDisplayName(raw: string | null | undefined): string {
       .trim(),
   );
   const capped = Array.from(cleaned).slice(0, NAME_MAX).join('').trim();
-  return capped || 'Someone';
+  return capped || nobody;
 }
 
 /** NFKC-normalised, with control and Unicode format characters (zero-width, bidi, soft hyphen) removed. */
@@ -108,8 +109,8 @@ export function isBrandLikeName(raw: string | null | undefined): boolean {
 }
 
 /** A name safe to show: brand-like names become 'A member' so a stranger cannot speak as us. */
-export function shownName(raw: string | null | undefined): string {
-  return isBrandLikeName(raw) ? 'A member' : sanitiseDisplayName(raw);
+export function shownName(raw: string | null | undefined, words: PushWords = PUSH_ENGLISH): string {
+  return isBrandLikeName(raw) ? words.member : sanitiseDisplayName(raw, words.someone);
 }
 
 /** Remove link schemes and make hostnames inert: "https://evil.com/x" -> "evil[.]com/x". */
@@ -145,13 +146,14 @@ function senderLabel(item: AlertItem): string {
   return shownName(item.author_name);
 }
 
-export function previewFor(item: AlertItem): string {
-  if (item.is_voice) return 'Voice message';
+/** `words`: a push is in the reader's language (P1945); the emails are in English. */
+export function previewFor(item: AlertItem, words: PushWords = PUSH_ENGLISH): string {
+  if (item.is_voice) return words.voice;
   const body = (item.body ?? '').trim();
-  if (!body && item.attachment_kind === 'point') return 'Shared a point';
-  if (!body && item.attachment_kind === 'story') return 'Shared a story';
+  if (!body && item.attachment_kind === 'point') return words.sharedPoint;
+  if (!body && item.attachment_kind === 'story') return words.sharedStory;
   const text = body || (item.forward_body ?? '').trim();
-  return safeText(text) || 'Sent a message';
+  return safeText(text) || words.sentMessage;
 }
 
 function chatLabel(item: AlertItem): string {

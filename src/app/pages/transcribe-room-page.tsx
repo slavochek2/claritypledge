@@ -22,6 +22,10 @@
  *   - P1236 Decision 7 still holds: there is no browser speech recognizer and no interim text
  *     anywhere here; live text arrives only as the server's rows.
  */
+import { shownError } from '@/i18n/shown-error';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { RoomHeaderActions, TranscribeCaptureRow } from './transcribe-capture-row';
 import { EndedBanner, RoomFrame } from './transcribe-room-frame';
 import { TranscribeChatList } from './transcribe-chat-list';
@@ -54,6 +58,7 @@ const RUNNING_PHASES: ReadonlySet<CapturePhase> = new Set(['capturing', 'stalled
 
 
 export function TranscribeRoomPage() {
+  useLanguage();
   const navigate = useNavigate();
   const { code: urlCode } = useParams<{ code?: string }>();
   const { user, isLoading: authLoading, sessionChecked } = useAuth();
@@ -169,7 +174,7 @@ export function TranscribeRoomPage() {
     if (!user) return;
     setView('joining');
     setJoinError(null);
-    const displayName = user.name || user.email || 'Participant';
+    const displayName = user.name || user.email || 'Participant'; // i18n-ignore: saved as the name
     joiningRef.current = true;
     try {
       let result;
@@ -189,13 +194,13 @@ export function TranscribeRoomPage() {
         wasInRoomRef.current = false;
         setReadOnlyRoomId(result.room.id);
         // [FOUNDER DECISION: copy] — the microphone line is the page's existing placeholder, unchanged.
-        setReadOnlyWhy(result.reason === 'connection' ? START_CONNECTION_FAILED : 'Could not access your microphone.');
+        setReadOnlyWhy(result.reason === 'connection' ? START_CONNECTION_FAILED : t`Could not access your microphone.`);
         setView('room');
         return;
       }
       if (!result.started) {
         // [FOUNDER DECISION: copy] — same placeholder wording the join path already used.
-        setJoinError(result.reason === 'hours' ? null : 'Could not start a room. Please try again.');
+        setJoinError(result.reason === 'hours' ? null : t`Could not start a room. Please try again.`);
         setView('consent');
         return;
       }
@@ -203,7 +208,7 @@ export function TranscribeRoomPage() {
       setView('room');
     } catch (err) {
       console.error('[transcribe] join failed:', err);
-      setJoinError(err instanceof Error ? err.message : 'Failed to join the room.');
+      setJoinError(shownError(err, t`Failed to join the room.`));
       setView('consent');
     } finally {
       joiningRef.current = false;
@@ -277,7 +282,7 @@ export function TranscribeRoomPage() {
             data-testid="transcribe-mic-error"
             role="status"
           >
-            {readOnlyWhy} You can still read the chat.
+            <Trans>{readOnlyWhy} You can still read the chat.</Trans>
           </p>
         </>
       ) : (

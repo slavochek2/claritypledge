@@ -3,12 +3,16 @@
  * restyled in place by P1674 (D5): the coach drafts the honest reply, deletes it, and loses the
  * customer. The shared HardTruthChat is a different scene. The page renders the heading.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { follow } from "@/i18n/copy";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect, useRef, useState } from "react";
 import { BanIcon } from "lucide-react";
 
 // The honest draft the coach typed, then binned. Single source — typed live,
 // then shown as the deleted-message preview.
-const HONEST_DRAFT = "\"Honestly, I think 1-on-1 would fix this — want to switch instead of a refund?\"";
+let HONEST_DRAFT = follow(() => t`"Honestly, I think 1-on-1 would fix this — want to switch instead of a refund?"`, (words) => { HONEST_DRAFT = words; });
 
 /**
  * "When the hard truth is difficult to say" — the talk-deck chat beat, ported to
@@ -22,6 +26,7 @@ const HONEST_DRAFT = "\"Honestly, I think 1-on-1 would fix this — want to swit
  * reduced, the full final state is present and legible — no conditional render.
  */
 export function CoachHardTruthChat() {
+  useLanguage();
   const ref = useRef<HTMLDivElement>(null);
   const FINAL = 7;
   const [phase, setPhase] = useState(0);
@@ -68,12 +73,12 @@ export function CoachHardTruthChat() {
         <div className="flex items-center gap-3 bg-card px-4 py-3 border-b border-border">
           <img
             src="/customer-avatar.jpg"
-            alt="Your Customer"
+            alt={t`Your Customer`}
             className="w-9 h-9 rounded-full object-cover shrink-0"
           />
           <div className="min-w-0">
-            <p className="text-sm font-semibold leading-tight">Your Customer</p>
-            <p className="text-[11px] text-muted-foreground leading-tight">last seen recently</p>
+            <p className="text-sm font-semibold leading-tight"><Trans>Your Customer</Trans></p>
+            <p className="text-[11px] text-muted-foreground leading-tight"><Trans>last seen recently</Trans></p>
           </div>
         </div>
         {/* Chat body — wallpaper (WhatsApp light, warmer tone) */}
@@ -81,7 +86,7 @@ export function CoachHardTruthChat() {
           {/* Customer — received, left, white */}
           <div className="flex justify-start" style={rise(1)}>
             <div className="max-w-[80%] rounded-lg rounded-tl-sm bg-white shadow-sm px-3 py-2 text-sm text-[#111b21]">
-              I want a refund. This isn't working for me.
+              <Trans>I want a refund. This isn't working for me.</Trans>
               <span className="block text-right text-[10px] text-[#54656f] mt-0.5">12:02</span>
             </div>
           </div>
@@ -98,7 +103,7 @@ export function CoachHardTruthChat() {
                 }}
               >
                 <p className="flex items-center gap-1.5 text-sm italic text-[#54656f] border-b border-[#54656f]/15 pb-1.5 mb-1.5">
-                  <BanIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> You deleted this message
+                  <BanIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> <Trans>You deleted this message</Trans>
                 </p>
               </div>
               <p
@@ -113,14 +118,14 @@ export function CoachHardTruthChat() {
           {/* You — what you sent instead (right, green) */}
           <div className="flex justify-end" style={rise(6)}>
             <div className="max-w-[80%] rounded-lg rounded-tr-sm bg-[#dcf8c6] shadow-sm px-3 py-2 text-sm text-[#111b21]">
-              Of course. I'll process your refund today.
+              <Trans>Of course. I'll process your refund today.</Trans>
               <span className="block text-right text-[10px] text-[#54656f] mt-0.5">12:04 <span className="text-blue-500">✓✓</span></span>
             </div>
           </div>
           {/* System status — WhatsApp-style centered pill (the outcome) */}
           <div className="flex justify-center pt-1" style={rise(7)}>
             <span className="rounded-md border !border-[rgba(239,68,68,0.16)] bg-[rgba(239,68,68,0.07)] px-3 py-1 text-[11px] font-semibold text-[#b42318] shadow-sm">
-              Customer lost · refund initiated
+              <Trans>Customer lost · refund initiated</Trans>
             </span>
           </div>
         </div>
@@ -134,10 +139,10 @@ export function CoachHardTruthChat() {
         </div>
         <div className="rounded-[28px] border border-border bg-muted/40 px-5 py-4 shadow-sm">
           <p className="text-sm font-bold text-foreground mb-1.5">
-            Why couldn't the coach just be honest?
+            <Trans>Why couldn't the coach just be honest?</Trans>
           </p>
           <p className="text-sm italic text-foreground/80 leading-snug">
-            "She'd misunderstand it as avoiding the refund."
+            <Trans>"She'd misunderstand it as avoiding the refund."</Trans>
           </p>
         </div>
       </div>

@@ -7,6 +7,8 @@
  * never reached by the app shell. Everything that needs only engine types lives in call-config.ts and is re-exported
  * here unchanged, so existing imports from this path keep working.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { ConnectionError, ConnectionErrorReason, RoomEvent, Track, type VideoTrack } from 'livekit-client';
 import type { CallRoom, CallTile } from './call-config';
 import { ratingOf } from './connection-rating';
@@ -36,7 +38,7 @@ export const ROOM_EVENTS = [
   RoomEvent.ConnectionQualityChanged,
 ] as const;
 
-const UNNAMED_CALLER = 'Someone'; // [copy]
+let UNNAMED_CALLER = follow(() => t`Someone`, (words) => { UNNAMED_CALLER = words; }); // [copy]
 
 /** `localMuted` is the person's own choice (the hook's state), so their own tile can never disagree with it. */
 export function tilesOf(room: CallRoom, localMuted: boolean): CallTile[] {

@@ -13,6 +13,8 @@
  * Hero copy (eyebrow, H1, sub-line) is LOCKED by the P1004 UI Contract and lives verbatim in
  * builders-fable.tsx.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { t } from "@lingui/core/macro";
 import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useInviteRedirects } from "@/app/hooks/useInviteRedirects";
@@ -26,6 +28,7 @@ const TRACKING: FableTracking = {
 };
 
 export function BuildRightThingLanding() {
+  useLanguage();
   const [searchParams] = useSearchParams();
 
   useEffect(() => {
@@ -44,9 +47,9 @@ export function BuildRightThingLanding() {
       tracking={TRACKING}
       seo={
         <SEO
-          title="Build the Right Thing"
+          title={t`Build the Right Thing`}
           url="/builders"
-          description="Your team agreed on the strategy. Each of your AIs ships 10x faster. In opposing directions. Get your team off the treadmill. Prevent rework before work begins."
+          description={t`Your team agreed on the strategy. Each of your AIs ships 10x faster. In opposing directions. Get your team off the treadmill. Prevent rework before work begins.`}
         />
       }
     />

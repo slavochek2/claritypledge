@@ -10,6 +10,7 @@
  *
  * This separation prevents race conditions from multiple onAuthStateChange events.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { noteAuthSettled } from '@/lib/app-open';
 import { noteSignIn } from '@/lib/sent-as-nobody';
 import { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo, ReactNode } from 'react';
@@ -72,6 +73,7 @@ interface AuthProviderProps {
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
+  useLanguage();
   const [user, setUser] = useState<Profile | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);

@@ -12,6 +12,10 @@
  * Deliberately NOT here: resend verification, analytics, sort controls, edit/delete.
  * Public search stays out entirely (decisions.md 2026-06-06, P878).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Linkedin, Search, X } from 'lucide-react';
@@ -33,18 +37,18 @@ import { profilePath } from '@/lib/profile-path';
 
 type Filter = 'all' | AdminUserStatus;
 
-const FILTERS: { key: Filter; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'pledged', label: 'Pledged' },
-  { key: 'verified', label: 'Verified' },
-  { key: 'unverified', label: 'Unverified' },
-];
+const FILTERS: { key: Filter; label: string }[] = copyOf(() => ([
+  { key: 'all', label: t`All` },
+  { key: 'pledged', label: t`Pledged` },
+  { key: 'verified', label: t`Verified` },
+  { key: 'unverified', label: t`Unverified` },
+]));
 
-const STATUS_LABEL: Record<AdminUserStatus, string> = {
-  pledged: 'Pledged',
-  verified: 'Verified',
-  unverified: 'Unverified',
-};
+const STATUS_LABEL: Record<AdminUserStatus, string> = copyOf(() => ({
+  pledged: t`Pledged`,
+  verified: t`Verified`,
+  unverified: t`Unverified`,
+}));
 
 // Search and counts cover everyone; only the rendered rows are capped, so a large
 // user base never mounts thousands of rows. The founder narrows by typing.
@@ -53,6 +57,7 @@ const RENDER_CAP = 200;
 type LoadState = { kind: 'loading' } | { kind: 'denied' } | { kind: 'ready'; users: AdminUser[] };
 
 export function AdminUsersPage() {
+  useLanguage();
   const { user, isLoading: authLoading } = useAuth();
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [query, setQuery] = useState('');
@@ -99,7 +104,7 @@ export function AdminUsersPage() {
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-12">
-      <h1 className="text-2xl font-semibold text-foreground">Users</h1>
+      <h1 className="text-2xl font-semibold text-foreground"><Trans>Users</Trans></h1>
 
       <div className="relative mt-6">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -108,8 +113,8 @@ export function AdminUsersPage() {
           autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Name or email"
-          aria-label="Search users"
+          placeholder={t`Name or email`}
+          aria-label={t`Search users`}
           autoComplete="off"
           className="h-11 w-full rounded-lg border border-border bg-background pl-9 pr-10 text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring [&::-webkit-search-cancel-button]:hidden"
         />
@@ -117,7 +122,7 @@ export function AdminUsersPage() {
           <button
             type="button"
             onClick={() => setQuery('')}
-            aria-label="Clear search"
+            aria-label={t`Clear search`}
             className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
           >
             <X className="h-4 w-4" />
@@ -125,7 +130,7 @@ export function AdminUsersPage() {
         )}
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filter by status">
+      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t`Filter by status`}>
         {FILTERS.map((f) => (
           <button
             key={f.key}
@@ -178,7 +183,7 @@ export function AdminUsersPage() {
                   {body}
                 </Link>
               ) : (
-                <div className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2" title="No public profile yet">
+                <div className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2" title={t`No public profile yet`}>
                   {body}
                 </div>
               )}
@@ -189,7 +194,7 @@ export function AdminUsersPage() {
                     href={linkedin}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={`${u.name} on LinkedIn`}
+                    aria-label={t`${u.name} on LinkedIn`}
                     className="flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                   >
                     <Linkedin className="h-4 w-4" />
@@ -202,16 +207,16 @@ export function AdminUsersPage() {
         {rows.length === 0 && (
           <li className="px-4 py-10 text-center text-sm text-muted-foreground">
             {!query.trim()
-              ? 'No users in this filter.'
+              ? t`No users in this filter.`
               : filter !== 'all' && users.some((u) => matchesQuery(u, query))
-                ? `No ${STATUS_LABEL[filter as AdminUserStatus].toLowerCase()} users match “${query.trim()}”. Try All.`
-                : `No one matches “${query.trim()}”.`}
+                ? t`No ${STATUS_LABEL[filter as AdminUserStatus].toLowerCase()} users match “${query.trim()}”. Try All.`
+                : t`No one matches “${query.trim()}”.`}
           </li>
         )}
       </ul>
       {rows.length > RENDER_CAP && (
         <p className="mt-3 text-center text-sm text-muted-foreground">
-          Showing {RENDER_CAP} of {rows.length}. Search to narrow.
+          <Trans>Showing {RENDER_CAP} of {rows.length}. Search to narrow.</Trans>
         </p>
       )}
     </main>

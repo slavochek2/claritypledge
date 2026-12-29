@@ -5,6 +5,7 @@
  * (the ones that follow one owner message), so the thread reads in time order; the first place also carries the loading and load-failure lines, the last carries the
  * row under the latest card: "Another point" and "Publish to chat".
  */
+import { useLanguage } from '@/i18n/use-language';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTopicsOpen } from './use-topics-open';
 import { Loader2 } from 'lucide-react';
@@ -54,6 +55,7 @@ function AgentTurn({ name, children, testId }: { name: string; children: ReactNo
 }
 
 function Refused({ draft, onPick, latest, listShown }: { draft: ClarifyDraft; onPick: (text: string) => void; latest: boolean; listShown: boolean }) {
+  useLanguage();
   return (
     <div data-testid={`clarify-refused-${draft.id}`} className="space-y-2">
       <p className="text-sm text-foreground">{NO_SPLIT_TEXT}</p>
@@ -94,6 +96,7 @@ function publishable(all: ClarifyDraft[]): ClarifyDraft | null {
  * Mirror call; when it has nothing left it does what it did before the list existed.
  */
 function AnotherButton({ onAnother, topics }: { onAnother: () => void; topics?: TopicsSlot }) {
+  useLanguage();
   const set = topics?.control.set;
   const toggles = topics && set && !topics.waitOnly && showsList(set) && (topics.open || listHasMore(set));
   const readState = topics?.control.readState;
@@ -249,6 +252,7 @@ function failedSelf(draft: ClarifyDraft, props: ClarifyDraftsViewProps): { self:
 }
 
 function DraftTurn({ draft, props, earlier, listShown }: { draft: ClarifyDraft; props: ClarifyDraftsViewProps; earlier: ReadonlySet<string>; listShown: boolean }) {
+  useLanguage();
   const { name, userId, actions, all, mentionedId, onMention } = props;
   useShown(draft);
   const line = mirrorLine(draft, all, props.start ?? {});
@@ -344,6 +348,7 @@ function drawsNothing({ drafts, first, failed, choosing }: ClarifyDraftsViewProp
 const ChatAlone = ({ openChat }: { openChat?: () => void }) => (openChat ? <LatestRow latest={null} openChat={openChat} /> : null);
 
 export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
+  useLanguage();
   const { drafts, all, loaded, failed, onReload, first, actions, openChat } = props;
   const own = useTopicsOpen(props.topics?.set?.id);
   const [topicsOpen, toggleTopics] = props.topicsOpen ?? own;

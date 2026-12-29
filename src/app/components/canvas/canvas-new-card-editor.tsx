@@ -5,6 +5,10 @@
  * selecting another box or a run starting never loses it; Cancel is the only way to discard it, and Escape closes the editor keeping the text.
  * A refusal keeps the text and says why; a full box says so and offers no Save (absent, not disabled); empty text is stopped with a sentence.
  */
+import { isSameLine } from '@/i18n/copy';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -12,9 +16,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { CANVAS_POINT_MAX } from '@/lib/canvas-boxes';
 import { addCanvasDraftPoint } from '@/app/data/canvas-draft-service';
 import { DUPLICATE_POINT_TEXT, FULL_BOX_TEXT } from './canvas-new-card-copy';
-import {
-  BUSY_POINT_TEXT, EMPTY_POINT_TEXT, FAILED_POINT_TEXT, Notice, STALE_POINT_TEXT, type PointEditConfig,
-} from './canvas-point-edit';
+import { Notice, type PointEditConfig } from './canvas-point-edit';
+import { BUSY_POINT_TEXT, EMPTY_POINT_TEXT, FAILED_POINT_TEXT, STALE_POINT_TEXT } from '@/app/components/canvas/canvas-point-edit-copy';
 import { draftArriving, expectDraft, resolveTarget } from './canvas-hand-draft';
 import { newCardView } from './canvas-new-card-model';
 import { clientIdFor, closeNewCard, ensureNewCard, getNewCards, newCardKey, patchNewCard, useNewCards } from './canvas-new-card-store';
@@ -43,6 +46,7 @@ export function CanvasNewCardEditor({ tag, edit, count, autoFocus, onSaved, onCa
   /** an empty box's Mention in chat: drawn at the left of the Cancel and Save row, all on one row */
   mention?: ReactNode;
 }) {
+  useLanguage();
   const key = newCardKey(edit.canvasId, tag);
   const entry = useNewCards().get(key);
   const noteId = useId();
@@ -55,7 +59,7 @@ export function CanvasNewCardEditor({ tag, edit, count, autoFocus, onSaved, onCa
     if (!staleFull) return;
     // Both full fields go, and the sentence only if it is still the full-box one (a save may have put another there since this render).
     const cur = getNewCards().get(key);
-    patchNewCard(key, { fullAtRevision: null, fullAtDraftId: null, ...(cur?.problem === FULL_BOX_TEXT ? { problem: null } : {}) });
+    patchNewCard(key, { fullAtRevision: null, fullAtDraftId: null, ...(isSameLine(cur?.problem, FULL_BOX_TEXT) ? { problem: null } : {}) });
   }, [staleFull, key]);
   const hasProblem = !!entry?.problem && !staleFull;
   // After a refusal or an empty-text sentence the focus goes back into the text (a click on Save leaves it on the button).
@@ -99,13 +103,13 @@ export function CanvasNewCardEditor({ tag, edit, count, autoFocus, onSaved, onCa
       <Textarea
         ref={areaRef}
         value={entry.text}
-        onChange={e => patchNewCard(key, { text: e.target.value, ...(entry.problem && entry.problem !== FULL_BOX_TEXT ? { problem: null } : {}) })}
+        onChange={e => patchNewCard(key, { text: e.target.value, ...(entry.problem && !isSameLine(entry.problem, FULL_BOX_TEXT) ? { problem: null } : {}) })}
         maxLength={CANVAS_POINT_MAX}
         rows={3}
         autoFocus={autoFocus}
         // read-only while Save is in flight: nothing typed then can be lost
         readOnly={entry.saving}
-        aria-label="New card"
+        aria-label={t`New card`}
         aria-describedby={notice ? noteId : undefined}
         // Escape closes the editor and keeps the text, but not while a save is in flight: a save that commits after the editor closed would look like it did nothing.
         onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!entry.saving) onEscape(); } }}
@@ -126,12 +130,12 @@ export function CanvasNewCardEditor({ tag, edit, count, autoFocus, onSaved, onCa
             onClick={() => { closeNewCard(key); onCancel(); }}
             data-testid="canvas-new-card-cancel"
           >
-            Cancel
+            <Trans>Cancel</Trans>
           </Button>
           {/* Save is the only filled button in a box. Absent (not disabled) when the box is full or the agent is working. */}
           {!full && !running && (
             <Button type="button" className="min-h-10" disabled={entry.saving} onClick={() => void save()} aria-busy={entry.saving || undefined} data-testid="canvas-new-card-save">
-              {entry.saving ? 'Saving' : 'Save'}
+              {entry.saving ? t`Saving` : t`Save`}
             </Button>
           )}
         </div>

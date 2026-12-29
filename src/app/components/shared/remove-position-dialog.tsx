@@ -5,6 +5,9 @@
  * affect story links — the old P401 cascade trigger was dropped in P576.
  * Hook: useRemovePositionGuard — wraps dialog state + removePosition.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import {
@@ -48,21 +51,22 @@ export function RemovePositionDialog({
   onCancel,
   isRemoving = false,
 }: RemovePositionDialogProps) {
+  useLanguage();
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onCancel(); }}>
       <DialogContent hideCloseButton>
         <DialogHeader>
-          <DialogTitle>Remove position?</DialogTitle>
+          <DialogTitle><Trans>Remove position?</Trans></DialogTitle>
           <DialogDescription>
-            Removing your position will remove this point from your profile.
+            <Trans>Removing your position will remove this point from your profile.</Trans>
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="ghost" onClick={onCancel} disabled={isRemoving}>
-            Cancel
+            <Trans>Cancel</Trans>
           </Button>
           <Button variant="destructive" onClick={onConfirm} disabled={isRemoving}>
-            {isRemoving ? 'Removing...' : 'Remove position'}
+            {isRemoving ? t`Removing...` : t`Remove position`}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -145,7 +149,7 @@ export function useRemovePositionGuard({
         console.error('Failed to remove position:', err);
         setIsRemoving(false);
         if (!isNetworkWriteFailure(err, sentAt)) {
-          if (isLatestPositionWrite(userId, pointId, generation)) toast.error('Failed to remove position.');
+          if (isLatestPositionWrite(userId, pointId, generation)) toast.error(t`Failed to remove position.`);
           return;
         }
         // P1420: sent, never answered — the server may well have removed it. Ask the server.
@@ -157,7 +161,7 @@ export function useRemovePositionGuard({
           recordConfirmedPosition(userId, pointId, generation, null);
           onAfterRemoveRef.current?.(pointId);
         } else if (outcome.kind === 'rejected') {
-          toast.error('Your position was not removed. Try again.'); // copy approved by founder 2026-10-05
+          toast.error(t`Your position was not removed. Try again.`); // copy approved by founder 2026-10-05
         } else {
           toast.error(UNRESOLVED_WRITE_MESSAGE);
         }

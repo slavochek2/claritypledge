@@ -2,6 +2,9 @@
  * @file ChatRowMenu.tsx
  * @description The "..." actions menu of one chat-list row: Clarify, Archive, Mark as read / unread.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { MoreHorizontal, CircleDot, CheckCheck } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
@@ -25,6 +28,7 @@ interface Props {
 }
 
 export function ChatRowMenu({ chat, active, title, open, onOpenChange, onClarify }: Props) {
+  useLanguage();
   const { setArchived, setManualUnread, markRead, markThreadMentions } = useChat();
   const leave = useLeaveChat();
   const clarifyOn = useClarifyAvailable(chat);
@@ -46,7 +50,7 @@ export function ChatRowMenu({ chat, active, title, open, onOpenChange, onClarify
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={`Actions for ${title}`}
+          aria-label={t`Actions for ${title}`}
           className={cn(
             'absolute right-1 top-1 flex h-10 w-10 items-center justify-center rounded-full opacity-0 transition-opacity',
             'focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:none)]:opacity-100',
@@ -75,7 +79,7 @@ export function ChatRowMenu({ chat, active, title, open, onOpenChange, onClarify
         {unread ? (
           <DropdownMenuItem className="min-h-10" onSelect={markAllRead}>
             <CheckCheck className="mr-2 h-4 w-4" aria-hidden="true" />
-            Mark as read
+            <Trans>Mark as read</Trans>
           </DropdownMenuItem>
         ) : (
           <DropdownMenuItem
@@ -86,7 +90,7 @@ export function ChatRowMenu({ chat, active, title, open, onOpenChange, onClarify
             }}
           >
             <CircleDot className="mr-2 h-4 w-4" aria-hidden="true" />
-            Mark as unread
+            <Trans>Mark as unread</Trans>
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>

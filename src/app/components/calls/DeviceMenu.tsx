@@ -10,6 +10,7 @@
  *   go when the menu closes.
  * - Picking never mutes, unmutes or turns a camera on. A pick that fails keeps the old device and says so here.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Check, ChevronUp, MoreHorizontal, Settings2 } from 'lucide-react';
@@ -66,6 +67,7 @@ function useMicLevel(on: boolean, restartKey: string | undefined): number {
 }
 
 function LevelMeter({ level }: { level: number }) {
+  useLanguage();
   return (
     <div role="meter" aria-label={DEVICE_MENU_COPY.level} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)} data-testid="device-menu-level" className="mx-2 mb-2 h-1.5 overflow-hidden rounded-full bg-neutral-300">
       <div className="h-full rounded-full bg-blue-600 transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
@@ -75,6 +77,7 @@ function LevelMeter({ level }: { level: number }) {
 
 /** One list. A pick that failed says so right under the list it was made in: the sheet scrolls on a small phone. */
 function OptionList({ kind, options, checked, failed, onPick }: { kind: DeviceKind; options: DeviceOption[]; checked: string | null; failed: DeviceKind | null; onPick: (kind: DeviceKind, id: string) => void }) {
+  useLanguage();
   return (
     <>
       <div role="radiogroup" aria-label={DEVICE_MENU_COPY[kind === 'mic' ? 'microphone' : kind === 'cam' ? 'camera' : 'speaker']}>
@@ -107,6 +110,7 @@ function Heading({ children }: { children: ReactNode }) {
 }
 
 function AskFirst({ kind, onAllowed }: { kind: Section; onAllowed: () => void }) {
+  useLanguage();
   const [asking, setAsking] = useState(false);
   return (
     <div className="flex flex-col gap-2 px-2 pb-2">
@@ -157,6 +161,7 @@ function MenuBody({ sections, lists, prefs, actions, refresh, open }: {
   refresh: () => void;
   open: boolean;
 }) {
+  useLanguage();
   const [failed, setFailed] = useState<DeviceKind | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -211,6 +216,7 @@ function MenuBody({ sections, lists, prefs, actions, refresh, open }: {
 
 /** The same lists inside a sheet (P1857: More, "Mic, camera, speaker"). */
 export function DeviceLists({ sections, actions }: { sections: Section[]; actions: DeviceActions }) {
+  useLanguage();
   const { lists, refresh, prefs } = useDeviceLists(true);
   return <MenuBody sections={sections} lists={lists} prefs={prefs} actions={actions} refresh={refresh} open />;
 }
@@ -234,6 +240,7 @@ export function DeviceMenu({ sections, actions, variant, tone = 'dark', classNam
   tone?: keyof typeof TRIGGER_TONE;
   className?: string;
 }) {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const { lists, refresh, prefs } = useDeviceLists(open);
   const label = sections.length > 1 ? DEVICE_MENU_COPY.allOptions : sections[0] === 'mic' ? DEVICE_MENU_COPY.micOptions : DEVICE_MENU_COPY.camOptions;

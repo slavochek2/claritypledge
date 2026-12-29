@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { formatTimecode, getTimestampUrl } from '@/lib/video';
 
 /**
@@ -16,6 +18,7 @@ interface TimecodePillProps {
 }
 
 export function TimecodePill({ videoUrl, seconds, onSeek }: TimecodePillProps) {
+  useLanguage();
   const timecode = formatTimecode(seconds);
   const icon = (
     <svg viewBox="0 0 24 24" className="h-3 w-3 fill-current" aria-hidden="true">
@@ -25,7 +28,7 @@ export function TimecodePill({ videoUrl, seconds, onSeek }: TimecodePillProps) {
 
   if (onSeek) {
     return (
-      <button type="button" onClick={() => onSeek(seconds)} aria-label={`Play from ${timecode}`} className={PILL_CLASS}>
+      <button type="button" onClick={() => onSeek(seconds)} aria-label={t`Play from ${timecode}`} className={PILL_CLASS}>
         {icon}
         {timecode}
       </button>
@@ -36,7 +39,7 @@ export function TimecodePill({ videoUrl, seconds, onSeek }: TimecodePillProps) {
       href={getTimestampUrl(videoUrl, seconds) ?? videoUrl}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`Open the source at ${timecode} in a new tab`}
+      aria-label={t`Open the source at ${timecode} in a new tab`}
       className={PILL_CLASS}
     >
       {icon}

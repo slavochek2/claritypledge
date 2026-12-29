@@ -3,6 +3,7 @@
  * @description P117: Real Supabase points service implementation
  */
 
+import { t } from '@lingui/core/macro';
 import type { PointsService } from './points-service.interface';
 import type {
   Point,
@@ -107,7 +108,7 @@ export function mapPointFromDb(row: DbPointWithCreator): PointWithCreator {
     visibility: row.visibility ?? undefined,
     supersededBy: row.superseded_by ?? undefined, // P800
     // Creator info from joined profile
-    creatorName: row.creator?.name ?? 'Unknown',
+    creatorName: row.creator?.name ?? t`Unknown`,
     creatorSlug: row.creator?.slug ?? '',
     creatorAvatarColor: row.creator?.avatar_color ?? '#3B82F6',
     creatorAvatarUrl: row.creator?.avatar_url ?? undefined,
@@ -149,7 +150,7 @@ export function mapPositionWithUserFromDb(row: DbPositionWithUser): PointPositio
     reasoning: row.reasoning ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    userName: row.user?.name ?? 'Unknown',
+    userName: row.user?.name ?? t`Unknown`,
     userSlug: row.user?.slug ?? '',
     userAvatarColor: row.user?.avatar_color ?? '#3B82F6',
     userAvatarUrl: row.user?.avatar_url ?? undefined,

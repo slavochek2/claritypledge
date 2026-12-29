@@ -8,6 +8,7 @@
  * planning go through these helpers — one rule, so the room never sees two numbers for one round.
  */
 
+import { t } from '@lingui/core/macro';
 export interface NumberedRound {
   roundNo: number;
   showcase: boolean;
@@ -22,7 +23,7 @@ export function displayRoundNo(rounds: readonly NumberedRound[], round: Numbered
 /** "Demo" or "Round N". */
 export function roundLabel(rounds: readonly NumberedRound[], round: NumberedRound): string {
   const n = displayRoundNo(rounds, round);
-  return n === null ? 'Demo' : `Round ${n}`;
+  return n === null ? t`Demo` : t`Round ${n}`;
 }
 
 /** How many counted (non-Demo) rounds have run. */
@@ -38,5 +39,5 @@ export function nextDisplayNo(rounds: readonly NumberedRound[], demo: boolean): 
 /** "Demo" or "Round N" for the round about to start. */
 export function nextRoundLabel(rounds: readonly NumberedRound[], demo: boolean): string {
   const n = nextDisplayNo(rounds, demo);
-  return n === null ? 'Demo' : `Round ${n}`;
+  return n === null ? t`Demo` : t`Round ${n}`;
 }

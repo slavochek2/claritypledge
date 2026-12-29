@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useState } from "react";
 import { createProfile, updateProfile, setMyPledge } from "@/app/data/api";
 import { CURRENT_PLEDGE_VERSION } from "@/app/content/pledge-text";
@@ -47,7 +48,7 @@ export function usePledgeForm(options?: UsePledgeFormOptions) {
     // P50: For upgrade flow, skip name/email validation (already verified)
     if (!isUpgrading) {
       if (!name.trim() || !email.trim()) {
-        setError({ message: "Please fill in your name and email to sign the pledge." });
+        setError({ message: t`Please fill in your name and email to sign the pledge.` });
         return;
       }
 
@@ -57,11 +58,11 @@ export function usePledgeForm(options?: UsePledgeFormOptions) {
         // P64: When name is locked (Google OAuth or prefill), direct user to Settings
         if (isNameLocked) {
           setError({
-            message: "Your name needs a first and last name.",
+            message: t`Your name needs a first and last name.`,
             requiresSettingsLink: true,
           });
         } else {
-          setError({ message: "Please enter your full name (first and last, each at least 2 characters) for the official pledge." });
+          setError({ message: t`Please enter your full name (first and last, each at least 2 characters) for the official pledge.` });
         }
         return;
       }
@@ -69,7 +70,7 @@ export function usePledgeForm(options?: UsePledgeFormOptions) {
       // Validate email format
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(email.trim())) {
-        setError({ message: "Please enter a valid email address." });
+        setError({ message: t`Please enter a valid email address.` });
         return;
       }
     }
@@ -151,14 +152,14 @@ export function usePledgeForm(options?: UsePledgeFormOptions) {
 
     } catch (err) {
       console.error("Error signing pledge:", err);
-      let errorMessage = "Failed to sign pledge. Please try again.";
+      let errorMessage = t`Failed to sign pledge. Please try again.`;
       let errorType = 'unknown';
       if (err instanceof Error) {
         if (err.message?.includes("rate limit")) {
-          errorMessage = "Too many requests. Please wait a moment and try again.";
+          errorMessage = t`Too many requests. Please wait a moment and try again.`;
           errorType = 'rate_limit';
         } else if (err.message?.includes("Invalid email")) {
-          errorMessage = "Please enter a valid email address.";
+          errorMessage = t`Please enter a valid email address.`;
           errorType = 'invalid_email';
         }
       }

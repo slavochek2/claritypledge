@@ -5,6 +5,7 @@
  * transcript, so with nobody transcribing it says so. On a desktop the buttons are above the tray (D69); on a phone, where
  * the chat covers them, the tab has them.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { Suspense, lazy, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -36,6 +37,7 @@ function BackLine({ onBack }: { onBack: () => void }) {
 /** What Clarify does, or what a press has begun. Round 2, D31: in the middle while there is nothing else to show; it then
  *  begins with who sees the Mirror (D129), which over a list the list itself says. */
 function IntroFrame({ testId, centred, children }: { testId: string; centred: boolean; children: ReactNode }) {
+  useLanguage();
   return (
     <div data-testid={testId} className={cn('flex flex-col items-center gap-3 px-6 py-4 text-center', centred ? 'min-h-0 flex-1 justify-center' : 'shrink-0')}>
       {centred && ONLY_YOU}
@@ -55,6 +57,7 @@ function firstWords(transcribe: TranscribeAction | null, hasText: boolean | null
 
 /** What Clarify does, and the button it needs now. */
 function MirrorIntro({ transcribe, hasText, withButton, centred }: { transcribe: TranscribeAction | null; hasText: boolean | null; withButton: boolean; centred: boolean }) {
+  useLanguage();
   const text = 'max-w-xs text-sm leading-relaxed text-muted-foreground';
   const words = firstWords(transcribe, hasText);
   if (words === 'failed') {
@@ -96,6 +99,7 @@ function MirrorIntro({ transcribe, hasText, withButton, centred }: { transcribe:
 }
 
 function ThreadClarify({ transcribe }: { transcribe: TranscribeAction | null }) {
+  useLanguage();
   return (
     <ClarifyOrElse on={transcribe?.on === true} fallback={null}>
       {({ press, pending }) => <Button type="button" variant="outline" size="sm" data-testid="mirror-clarify" disabled={pending} onClick={press} className="h-10 shrink-0">{LISTENING_GAME_UI.clarify}</Button>}
@@ -113,6 +117,7 @@ export function MirrorTab({ mirror, transcribe, visible, trayHasClarify, backUnd
   /** D96: the tabs' row has no room for the way back from a thread, so it stands on this tab's own line. */
   backUnder?: boolean;
 }) {
+  useLanguage();
   const { summary, rootId } = mirror;
   const hasText = useFirstText(visible && transcribe?.on === true);
   const intro = (centred: boolean) => <MirrorIntro transcribe={transcribe} hasText={hasText} withButton={!trayHasClarify} centred={centred} />;

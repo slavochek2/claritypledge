@@ -9,6 +9,8 @@
  *
  * Needs no engine value: the app shell may import it (P1749).
  */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useState } from 'react';
 
 export type DeviceKind = 'mic' | 'cam' | 'speaker';
@@ -131,7 +133,7 @@ export interface DeviceLists {
 
 const EMPTY: DeviceLists = { mic: [], cam: [], speaker: [], named: { mic: false, cam: false } };
 
-const FALLBACK_LABEL: Record<DeviceKind, string> = { mic: 'Microphone', cam: 'Camera', speaker: 'Speaker' }; // [copy]
+const FALLBACK_LABEL: Record<DeviceKind, string> = copyOf(() => ({ mic: t`Microphone`, cam: t`Camera`, speaker: t`Speaker` })); // [copy]
 
 export async function listDevices(): Promise<DeviceLists> {
   const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;

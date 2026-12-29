@@ -6,6 +6,9 @@
  * only then this. Opening a canvas here is never recorded as evidence (that is the table's assigned canvas only).
  * Wording is a draft: [FOUNDER DECISION: copy, proposed].
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -29,7 +32,7 @@ export function MastermindOtherCanvases({ eventId }: { eventId: string }) {
         onClick={() => setOpen(o => !o)}
         data-testid="mastermind-other-canvases-toggle"
       >
-        Clarity Canvases at this event
+        <Trans>Clarity Canvases at this event</Trans>
         <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       {open && <CanvasPicker eventId={eventId} />}
@@ -37,31 +40,35 @@ export function MastermindOtherCanvases({ eventId }: { eventId: string }) {
   );
 }
 
+/** An <option> holds text only, so this is a string, not an element. */
+const canvasOptionLabel = (owner: string) => t`${owner}’s Clarity Canvas`;
+
 function CanvasPicker({ eventId }: { eventId: string }) {
+  useLanguage();
   const { pathname } = useLocation();
   const [ownerId, setOwnerId] = useState('');
   const { list, failed, loaded } = useEventCanvasChoices(eventId, true, null);
   const chosen = list.find(c => c.ownerId === ownerId) ?? null;
   if (!loaded) return <div className="pb-2" aria-busy="true" data-testid="mastermind-other-canvases-loading"><Skeleton className="h-11 w-full" /></div>;
-  if (failed) return <p className="pb-2 text-sm text-muted-foreground" role="status" data-testid="mastermind-other-canvases-failed">Could not load the Clarity Canvases. Close this and open it again.</p>;
-  if (list.length === 0) return <p className="pb-2 text-sm text-muted-foreground" data-testid="mastermind-other-canvases-empty">No Clarity Canvas is shared with this event yet.</p>;
+  if (failed) return <p className="pb-2 text-sm text-muted-foreground" role="status" data-testid="mastermind-other-canvases-failed"><Trans>Could not load the Clarity Canvases. Close this and open it again.</Trans></p>;
+  if (list.length === 0) return <p className="pb-2 text-sm text-muted-foreground" data-testid="mastermind-other-canvases-empty"><Trans>No Clarity Canvas is shared with this event yet.</Trans></p>;
   return (
     <div className="pb-2">
       <select
-        aria-label="Clarity Canvas to open"
+        aria-label={t`Clarity Canvas to open`}
         className="min-h-11 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-base"
         value={ownerId}
         onChange={e => setOwnerId(e.target.value)}
         data-testid="mastermind-other-canvases-select"
       >
-        <option value="">Choose a Clarity Canvas</option>
+        <option value="">{t`Choose a Clarity Canvas`}</option>
         {list.map(c => (
-          <option key={c.ownerId} value={c.ownerId}>{shortName(c.ownerName) || MISSING_NAME}&rsquo;s Clarity Canvas</option>
+          <option key={c.ownerId} value={c.ownerId}>{canvasOptionLabel(shortName(c.ownerName) || MISSING_NAME)}</option>
         ))}
       </select>
       {chosen && (
         <Button asChild className="mt-2 min-h-12 w-full text-base">
-          <Link to={canvasPageHref(chosen.ownerSlug ?? chosen.ownerId, chosen.name)} state={tableLinkState(pathname, eventId)} data-testid="mastermind-other-canvases-open">Open the canvas</Link>
+          <Link to={canvasPageHref(chosen.ownerSlug ?? chosen.ownerId, chosen.name)} state={tableLinkState(pathname, eventId)} data-testid="mastermind-other-canvases-open"><Trans>Open the canvas</Trans></Link>
         </Button>
       )}
     </div>

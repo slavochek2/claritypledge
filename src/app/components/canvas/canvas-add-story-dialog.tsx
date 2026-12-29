@@ -6,6 +6,9 @@
  * it. The line above the box says who will read it. The owner's own composer is the letters
  * dialog (their story is an ordinary one); this one is for everyone else.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -28,6 +31,7 @@ export function CanvasAddStoryDialog({ state, audienceNote, onSave, onClose, onS
   onClose: () => void;
   onSaved: () => void;
 }) {
+  useLanguage();
   const [content, setContent] = useState('');
   const [saving, setSaving] = useState(false);
   useEffect(() => { if (!state) setContent(''); }, [state]);
@@ -38,11 +42,11 @@ export function CanvasAddStoryDialog({ state, audienceNote, onSave, onClose, onS
     setSaving(true);
     try {
       await onSave(state.pointId, trimmed);
-      toast.success('Story added');
+      toast.success(t`Story added`);
       setContent('');
       onSaved();
     } catch {
-      toast.error('Failed to save story. Please try again.');
+      toast.error(t`Failed to save story. Please try again.`);
     } finally {
       setSaving(false);
     }
@@ -52,29 +56,29 @@ export function CanvasAddStoryDialog({ state, audienceNote, onSave, onClose, onS
     <Dialog open={state !== null} onOpenChange={open => { if (!open) { setContent(''); onClose(); } }}>
       <DialogContent className="max-w-sm" data-testid="canvas-add-story-dialog">
         <DialogHeader>
-          <DialogTitle>{state?.position ? explainWhyLabel(state.position) : 'Add a story'}</DialogTitle>
+          <DialogTitle>{state?.position ? explainWhyLabel(state.position) : t`Add a story`}</DialogTitle>
         </DialogHeader>
         <div role="status" className="flex items-center gap-2 rounded-lg border border-border bg-muted p-2.5 text-sm text-foreground" data-testid="canvas-composer-audience">
           <SharedIcon label={audienceNote} />
           <span>{audienceNote}</span>
         </div>
         <Textarea
-          placeholder={state?.position ? explainPlaceholder(state.position) : 'Share your position or reasoning…'}
+          placeholder={state?.position ? explainPlaceholder(state.position) : t`Share your position or reasoning…`}
           value={content}
           onChange={e => setContent(e.target.value)}
           rows={5}
           maxLength={10000}
           className="resize-none"
           autoFocus
-          aria-label="Your story"
+          aria-label={t`Your story`}
         />
         <DialogFooter className="flex gap-2">
-          <Button variant="ghost" onClick={() => { setContent(''); onClose(); }} disabled={saving}>Cancel</Button>
+          <Button variant="ghost" onClick={() => { setContent(''); onClose(); }} disabled={saving}><Trans>Cancel</Trans></Button>
           <Button
             onClick={handleSave}
             disabled={saving || content.trim().length === 0}
           >
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? t`Saving…` : t`Save`}
           </Button>
         </DialogFooter>
       </DialogContent>

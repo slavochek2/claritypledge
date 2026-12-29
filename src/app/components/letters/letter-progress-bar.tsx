@@ -4,6 +4,8 @@
  * Shows completed chapters as filled segments, current chapter with step-tick sub-fill.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { cn } from '@/lib/utils';
 
 interface LetterProgressBarProps {
@@ -39,13 +41,14 @@ export function LetterProgressBar({
   tone = 'default',
   fraction,
 }: LetterProgressBarProps) {
+  useLanguage();
   const fill = tone === 'subtle' ? 'bg-blue-400' : 'bg-blue-600';
   const track = tone === 'subtle' ? 'bg-gray-200' : 'bg-gray-300';
   const text =
     label ??
     (totalChapters === 1
-      ? `Chapter ${currentChapter + 1}`
-      : `Chapter ${currentChapter + 1} of ${totalChapters}`);
+      ? t`Chapter ${currentChapter + 1}`
+      : t`Chapter ${currentChapter + 1} of ${totalChapters}`);
   return (
     <div
       className="flex flex-row items-center gap-3 w-full"

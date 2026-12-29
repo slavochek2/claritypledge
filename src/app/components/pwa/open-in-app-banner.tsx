@@ -7,6 +7,9 @@
  * It lasts until the person moves to another page by their own choice (a link, a button, Back), not the site's own
  * forwarding on arrival, and the close button hides it for this tab.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useLocation, useNavigationType } from 'react-router-dom';
@@ -51,6 +54,7 @@ function useChoseToNavigate(): boolean {
 }
 
 export function OpenInAppBanner() {
+  useLanguage();
   const { session, sessionChecked } = useAuth();
   const { isInstalled } = usePwaInstall();
   const moved = useChoseToNavigate();
@@ -91,15 +95,15 @@ export function OpenInAppBanner() {
   return (
     <div
       role="region"
-      aria-label="Open in the app"
+      aria-label={t`Open in the app`}
       className="fixed inset-x-0 top-0 z-[60] border-b border-blue-200 bg-blue-50 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] shadow-sm"
     >
       <div className="mx-auto flex max-w-2xl items-center gap-3">
-        <p className="min-w-0 flex-1 text-sm text-gray-900">You're signed in in the app. Open there.</p>
+        <p className="min-w-0 flex-1 text-sm text-gray-900"><Trans>You're signed in in the app. Open there.</Trans></p>
         <Button asChild className="h-11 shrink-0">
-          <a href={appIntentUrl(start, STORE_APP_PACKAGE, window.location.href)}>Open the app</a>
+          <a href={appIntentUrl(start, STORE_APP_PACKAGE, window.location.href)}><Trans>Open the app</Trans></a>
         </Button>
-        <Button type="button" variant="ghost" size="icon" onClick={close} aria-label="Close" className="h-11 w-11 shrink-0">
+        <Button type="button" variant="ghost" size="icon" onClick={close} aria-label={t`Close`} className="h-11 w-11 shrink-0">
           <X className="h-5 w-5" aria-hidden="true" />
         </Button>
       </div>

@@ -4,6 +4,8 @@
  * mastermind, apart from any component. Every sentence here is a draft: [FOUNDER DECISION: copy]. Host copy names a
  * Clarity Canvas owner, their peer and an observer (D12), and names people, not "someone".
  */
+import { copyOf, follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import type { MastermindPerson, RecordingState } from '@/app/data/event-mastermind-service';
 import type { RoundMinutes } from '@/app/data/event-rounds-service';
 import type { RoundPhase } from '@/lib/round-clock';
@@ -15,12 +17,12 @@ import { displayRoundNo, nextDisplayNo, nextRoundLabel, roundLabel, type Numbere
 export const MASTERMIND_FLOW: EventFlow = 'sales-mastermind';
 
 /** [FOUNDER DECISION: copy] The row's label and the three flow names as the host sees them. */
-export const FLOW_ROW_LABEL = 'Event flow';
-export const FLOW_NAMES: Record<EventFlow, string> = {
-  'clarity-night': 'Clarity Night',
-  'social-hike': 'Clarity Hike',
-  'sales-mastermind': 'Sales Mastermind',
-};
+export let FLOW_ROW_LABEL = follow(() => t`Event flow`, (words) => { FLOW_ROW_LABEL = words; });
+export const FLOW_NAMES: Record<EventFlow, string> = copyOf(() => ({
+  'clarity-night': t`Clarity Night`,
+  'social-hike': t`Clarity Hike`,
+  'sales-mastermind': t`Sales Mastermind`,
+}));
 
 /**
  * A Sales Mastermind round has two parts (UAT 2026-11-13 (b), renamed (c) G2): Discussion (20 minutes, the owner and the peer in one block, no swap at half
@@ -41,24 +43,24 @@ export function dropStaleMastermindMinutes<T extends { mastermindMinutes?: unkno
 export const MASTERMIND_GROUP_SIZE = 4;
 
 /** [FOUNDER DECISION: copy] The host grid's columns in this flow (the Clarity Night grid says Speaker 1 and 2). */
-export const COLUMN_LABELS: Record<SeatRole, string> = { first: 'Clarity Canvas owner', second: 'Peer', observer: 'Observer' };
+export const COLUMN_LABELS: Record<SeatRole, string> = copyOf(() => ({ first: t`Clarity Canvas owner`, second: t`Peer`, observer: t`Observer` }));
 
 /** [FOUNDER DECISION: copy, proposed] The part of the round the projector names beside the time left ("Discussion · 12:30 left"). Founder 2026-11-13 (c) G2: "Discussion", not "Talk". */
-export const SCREEN_PART_NAME: Record<Exclude<RoundPhase, 'over'>, string> = {
+export const SCREEN_PART_NAME: Record<Exclude<RoundPhase, 'over'>, string> = copyOf(() => ({
   // Only rounds saved before the two-part change can still be in these two; they keep their own names.
-  seating: 'Find your table', reading: 'Reading', first: 'Discussion', second: 'Discussion', observer: 'Observer feedback',
-};
+  seating: t`Find your table`, reading: t`Reading`, first: t`Discussion`, second: t`Discussion`, observer: t`Observer feedback`,
+}));
 
 /** This flow's name for a round, built from the counted round number: "Discussion round 2" (a Demo keeps its name). Clarity Night keeps `roundLabel`. */
 export function discussionRoundLabel(rounds: readonly NumberedRound[], round: NumberedRound): string {
   const n = displayRoundNo(rounds, round);
-  return n === null ? 'Demo' : `Discussion round ${n}`;
+  return n === null ? t`Demo` : t`Discussion round ${n}`;
 }
 
 /** The same for the round about to start. */
 export function nextDiscussionRoundLabel(rounds: readonly NumberedRound[], demo: boolean): string {
   const n = nextDisplayNo(rounds, demo);
-  return n === null ? 'Demo' : `Discussion round ${n}`;
+  return n === null ? t`Demo` : t`Discussion round ${n}`;
 }
 
 /** The two round-naming functions of a flow: the mastermind says "Discussion round N", every other flow "Round N". */
@@ -70,8 +72,8 @@ export function roundNames(mastermind: boolean) {
 
 /** The host's minutes rows: the mastermind names them "Discussion round" and "Observer feedback"; other flows keep their own labels. */
 export function minuteRowLabel(mastermind: boolean, key: string, oneTalk: boolean, fallback: string): string {
-  if (mastermind) return key === 'speakerS' ? 'Discussion round' : key === 'observerS' ? 'Observer feedback' : fallback;
-  return oneTalk ? 'Talk' : fallback;
+  if (mastermind) return key === 'speakerS' ? t`Discussion round` : key === 'observerS' ? t`Observer feedback` : fallback;
+  return oneTalk ? t`Talk` : fallback;
 }
 
 /** The round's first minutes cannot have words: a table is only said to be silent after them. */
@@ -80,12 +82,12 @@ export const SILENT_TABLE_GRACE_MS = 5 * 60_000;
 // ── The flow row (§1) ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /** [FOUNDER DECISION: copy] The Undo line after a switch. */
-export const flowChangedLine = (flow: EventFlow): string => `Event flow is now ${FLOW_NAMES[flow]}.`;
-export const FLOW_UNDO = 'Undo';
+export const flowChangedLine = (flow: EventFlow): string => t`Event flow is now ${FLOW_NAMES[flow]}.`;
+export let FLOW_UNDO = follow(() => t`Undo`, (words) => { FLOW_UNDO = words; });
 /** The server's own words are shown; this only says what failed. */
-export const flowRefusedLine = (message: string): string => `The event flow was not changed: ${singular(message)}`;
-/** The server's count line says "1 registered people have"; one person is "1 registered person has". */
-const singular = (message: string): string => message.replace(/^1 registered people have /, '1 registered person has ');
+export const flowRefusedLine = (message: string): string => t`The event flow was not changed: ${singular(message)}`;
+/** The server's count line (English, shown only on an English screen) says "1 registered people have"; one person is "1 registered person has". */
+const singular = (message: string): string => message.replace(/^1 registered people have /, '1 registered person has '); // i18n-ignore: the server's English
 
 /**
  * The waiting list re-reads when this changes: the profile ids on the list, in list order. A host-state poll with the same people
@@ -100,7 +102,7 @@ export function waitingSetKey(people: MastermindPerson[]): string {
 }
 
 /** One line in place of the observer switch and Mark out while a seating preview is open (the preview would go stale under them). */
-export const PREVIEW_LOCK_LINE = 'Close the seating preview to change who observes.';
+export let PREVIEW_LOCK_LINE = follow(() => t`Close the seating preview to change who observes.`, (words) => { PREVIEW_LOCK_LINE = words; });
 
 // ── Observers (§3) ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -112,32 +114,32 @@ export function isObserver(person: MastermindPerson | undefined): boolean {
 /** [FOUNDER DECISION: copy] What is missing when the server refuses to make someone a participant. */
 export function observerRefusal(person: MastermindPerson | undefined, name: string): string {
   if (person?.canvasName) {
-    return `${name} chose a Clarity Canvas but has not published and shared it with this event yet. They can do that in the event room, then you can switch them.`;
+    return t`${name} chose a Clarity Canvas but has not published and shared it with this event yet. They can do that in the event room, then you can switch them.`;
   }
-  return `${name} has no Clarity Canvas shared with this event yet. They can make and share one in the event room, then you can switch them.`;
+  return t`${name} has no Clarity Canvas shared with this event yet. They can make and share one in the event room, then you can switch them.`;
 }
 
 /** D24: the reason shown under a person the server will not seat, in the people list. */
-export const NOT_REGISTERED_LINE = 'Not registered for this event. They cannot be seated.';
+export let NOT_REGISTERED_LINE = follow(() => t`Not registered for this event. They cannot be seated.`, (words) => { NOT_REGISTERED_LINE = words; });
 /** A person is unregistered only when the server said so; a person with no state yet is not judged. */
 export const isUnregistered = (person: MastermindPerson | undefined): boolean => person?.registered === false;
 
 /** [FOUNDER DECISION: copy] One short line per person under the name. */
 export function canvasLine(person: MastermindPerson | undefined): string {
   const shown = person?.canvasTitle || person?.canvasName;
-  if (person?.canvasShared) return shown ? `Clarity Canvas shared: ${shown}` : 'Clarity Canvas shared';
-  if (person?.canvasName) return 'Clarity Canvas chosen, not shared yet';
-  return 'No Clarity Canvas yet';
+  if (person?.canvasShared) return shown ? t`Clarity Canvas shared: ${shown}` : t`Clarity Canvas shared`;
+  if (person?.canvasName) return t`Clarity Canvas chosen, not shared yet`;
+  return t`No Clarity Canvas yet`;
 }
 
 // ── Recording (§7) ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** [FOUNDER DECISION: copy] */
-export const RECORDING_WORDS: Record<RecordingState, string> = {
-  off: 'Recording off',
-  silent: 'Recording on, no words yet',
-  words: 'Words arriving',
-};
+export const RECORDING_WORDS: Record<RecordingState, string> = copyOf(() => ({
+  off: t`Recording off`,
+  silent: t`Recording on, no words yet`,
+  words: t`Words arriving`,
+}));
 
 /** Tables whose seated people have no words arriving, once the round's reading time is over. Sorted table numbers. */
 export function silentTables(
@@ -157,33 +159,39 @@ export function silentTables(
 /** [FOUNDER DECISION: copy] One plain sentence per broken rule, with people's names. */
 export function describeProblem(p: SeatingProblem, name: (id: string) => string): string {
   switch (p.rule) {
-    case 'repeat-partner': return `${name(p.people[0])} and ${name(p.people[1])} have already been peers tonight.`;
-    case 'previous-session-partner': return `${name(p.people[0])} and ${name(p.people[1])} were peers in the previous session.`;
-    case 'owns-once':
-      return `${name(p.person)} won't get a turn as Clarity Canvas owner in rounds ${p.part === 'first' ? '1-2' : '3-4'}.`;
-    case 'owns-twice':
-      return `${name(p.person)} would be the Clarity Canvas owner a second time in rounds ${p.part === 'first' ? '1-2' : '3-4'}.`;
-    case 'observes-twice': return `${name(p.person)} would observe a second time.`;
-    case 'unseated': return `${name(p.person)} has no seat in this round.`;
+    case 'repeat-partner': return t`${name(p.people[0])} and ${name(p.people[1])} have already been peers tonight.`;
+    case 'previous-session-partner': return t`${name(p.people[0])} and ${name(p.people[1])} were peers in the previous session.`;
+    case 'owns-once': {
+      const person = name(p.person);
+      const rounds = p.part === 'first' ? '1-2' : '3-4';
+      return t`${person} won't get a turn as Clarity Canvas owner in rounds ${rounds}.`;
+    }
+    case 'owns-twice': {
+      const person = name(p.person);
+      const rounds = p.part === 'first' ? '1-2' : '3-4';
+      return t`${person} would be the Clarity Canvas owner a second time in rounds ${rounds}.`;
+    }
+    case 'observes-twice': return t`${name(p.person)} would observe a second time.`;
+    case 'unseated': return t`${name(p.person)} has no seat in this round.`;
     case 'owner-without-canvas':
-      return `${name(p.person)} would be a Clarity Canvas owner without a Clarity Canvas shared with this event. The host may still start.`;
+      return t`${name(p.person)} would be a Clarity Canvas owner without a Clarity Canvas shared with this event. The host may still start.`;
     case 'too-few-canvases':
       return p.canvases < 2
-        ? 'Fewer than two Clarity Canvases are shared with this event. Tables are seated anyway; a Clarity Canvas owner may have no canvas yet.'
-        : `Only ${p.canvases} Clarity Canvases are shared. The format works from 5, so some peers will repeat.`;
+        ? t`Fewer than two Clarity Canvases are shared with this event. Tables are seated anyway; a Clarity Canvas owner may have no canvas yet.`
+        : t`Only ${p.canvases} Clarity Canvases are shared. The format works from 5, so some peers will repeat.`;
   }
 }
 
 /** [FOUNDER DECISION: copy] Which grid is which while the next round is previewed beside the one running. */
-export const tablesNowTitle = (round: string): string => `${round}: tables now`;
-export const tablesProposedTitle = (round: string): string => `${round}: proposed tables`;
+export const tablesNowTitle = (round: string): string => t`${round}: tables now`;
+export const tablesProposedTitle = (round: string): string => t`${round}: proposed tables`;
 
 /** [FOUNDER DECISION: copy] After a manual swap only this round is re-checked. */
-export const SWAP_RECHECK_NOTE = 'Checked again after your swap. Later rounds are not re-checked.';
-export const PLAN_OK_LINE = 'This seating breaks no rule.';
+export let SWAP_RECHECK_NOTE = follow(() => t`Checked again after your swap. Later rounds are not re-checked.`, (words) => { SWAP_RECHECK_NOTE = words; });
+export let PLAN_OK_LINE = follow(() => t`This seating breaks no rule.`, (words) => { PLAN_OK_LINE = words; });
 /** [FOUNDER DECISION: copy] Shown when the previous session's peers could not be read, so "no rule broken" is never read as "checked". */
-export const PREVIOUS_UNREAD = "Could not read the previous session's peers, so repeats from it are not checked. Trying again.";
-export const PLAN_NOT_READY = 'Still reading who has a Clarity Canvas. Try again in a moment.';
+export let PREVIOUS_UNREAD = follow(() => t`Could not read the previous session's peers, so repeats from it are not checked. Trying again.`, (words) => { PREVIOUS_UNREAD = words; });
+export let PLAN_NOT_READY = follow(() => t`Still reading who has a Clarity Canvas. Try again in a moment.`, (words) => { PLAN_NOT_READY = words; });
 
 /**
  * The server's refusal of an owner without a canvas, or of a person who is not registered (D24), with the person's name that it
@@ -194,11 +202,11 @@ export function seatGuardRefusal(error: unknown): string | null {
   const message = typeof e?.message === 'string' ? e.message : '';
   if (!/Clarity Canvas owner needs a canvas|not registered for this event/i.test(message)) return null;
   const who = typeof e?.details === 'string' && e.details ? ` (${e.details})` : '';
-  return `Not saved: ${message}${who}. Swap them out and try again.`;
+  return t`Not saved: ${message}${who}. Swap them out and try again.`;
 }
 
 /** [FOUNDER DECISION: copy, proposed] The server's refusal (errcode 54000) of a minute past a part's maximum. Null: not that refusal. */
-export const EXTEND_LIMIT_LINE = 'This round can’t be extended further.';
+export let EXTEND_LIMIT_LINE = follow(() => t`This round can’t be extended further.`, (words) => { EXTEND_LIMIT_LINE = words; });
 export function extendRefusal(error: unknown): string | null {
   const e = error as { code?: unknown; message?: unknown } | null;
   return e?.code === '54000' || (typeof e?.message === 'string' && /cannot be extended further/i.test(e.message)) ? EXTEND_LIMIT_LINE : null;
@@ -206,13 +214,13 @@ export function extendRefusal(error: unknown): string | null {
 
 /** [FOUNDER DECISION: copy] D17: the mark on a person whose canvas is shared and who has not owned a table yet, and its hint. One
  * source for the people list and the table tile. */
-export const READY_LABEL = 'Ready';
-export const READY_HINT = 'Their Clarity Canvas is shared and they have not owned a table yet. Setting up the next round seats them.';
+export let READY_LABEL = follow(() => t`Ready`, (words) => { READY_LABEL = words; });
+export let READY_HINT = follow(() => t`Their Clarity Canvas is shared and they have not owned a table yet. Setting up the next round seats them.`, (words) => { READY_HINT = words; });
 
 // ── The principle's opt-out: a mark, never a rule (UAT 2026-11-13 (d), H1) ──────────────────────────────────────────
 
 /** [FOUNDER DECISION: copy, proposed] The small host-screen mark beside a person who opted out of the Clarity Meeting Principle. */
-export const OPTED_OUT_MARK = 'opted out';
+export let OPTED_OUT_MARK = follow(() => t`opted out`, (words) => { OPTED_OUT_MARK = words; });
 
 /**
  * [FOUNDER DECISION: copy, proposed] The one line under the proposed tables when someone who opted out sits as Clarity Canvas owner or peer
@@ -221,8 +229,8 @@ export const OPTED_OUT_MARK = 'opted out';
  */
 export function optedOutLine(names: string[]): string | null {
   if (names.length === 0) return null;
-  const who = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-  return `${who} opted out of the principle.`;
+  const who = names.length === 1 ? names[0]! : t`${names.slice(0, -1).join(', ')} and ${names[names.length - 1]!}`;
+  return t`${who} opted out of the principle.`;
 }
 
 /** The people seated as owner or peer who opted out, in seat order. Pure. */

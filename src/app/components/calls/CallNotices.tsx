@@ -3,6 +3,7 @@
  * @description P1711 D8, kept on the D24 call screen: the microphone was lost (ask again), the camera could not be opened
  * or sent, and the browser blocks the call's sound (Turn on sound).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { CallPlanBanner } from './CallPlanBanner';
 import { useState } from 'react';
 import { WeakConnectionNotice } from './ConnectionBars';
@@ -16,6 +17,7 @@ import { useBringsControlsBack } from './room/hidden-controls-context';
 export { HostMutedLine } from './HostMutedLine';
 
 function MicAgain({ call }: { call: UseCall }) {
+  useLanguage();
   const [asking, setAsking] = useState(false);
   return (
     <div className="flex flex-wrap items-center justify-center gap-2">
@@ -52,6 +54,7 @@ const linesOf = (call: UseCall, camera: string | null, extra?: string | null) =>
   [call.hostMuted === true && call.muted && 'host-muted', call.micLost && 'mic', camera, call.shareRefused && 'share', extra, call.audioBlocked && 'sound'].filter((l): l is string => Boolean(l));
 
 function CallDeviceNotices({ call, extra }: { call: UseCall; extra?: string | null }) {
+  useLanguage();
   // P1777: a device chosen by hand that could not be used says so here; the old one stays on.
   const camera = call.cameraError ? (call.cameraSendFailed ? ROOM_CALL_COPY.cameraSendFailed : ROOM_CALL_COPY.cameraError) : call.deviceError === 'mic-off' ? ROOM_CALL_COPY.micOff : call.deviceError ? DEVICE_MENU_COPY.failed : null;
   const lines = linesOf(call, camera, extra);

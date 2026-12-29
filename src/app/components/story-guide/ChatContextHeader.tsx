@@ -10,6 +10,8 @@
  * Expands to auto height when user taps the text region.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import React, { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Pin, ExternalLink } from 'lucide-react';
@@ -28,13 +30,14 @@ interface ChatContextHeaderProps {
 
 function getPositionLabel(position: UserPosition): string | null {
   if (!position) return null;
-  if (position === 'agree') return 'You agree';
-  if (position === 'disagree') return 'You disagree';
-  if (position === 'unsure') return "You're unsure";
+  if (position === 'agree') return t`You agree`;
+  if (position === 'disagree') return t`You disagree`;
+  if (position === 'unsure') return t`You're unsure`;
   return null;
 }
 
 export function ChatContextHeader({ pointId, pointText, userPosition, sticky = true, visibilityLine }: ChatContextHeaderProps) {
+  useLanguage();
   const [isExpanded, setIsExpanded] = useState(false);
   const [isTruncated, setIsTruncated] = useState(false);
   const textRef = useRef<HTMLElement>(null);
@@ -92,7 +95,7 @@ export function ChatContextHeader({ pointId, pointText, userPosition, sticky = t
             data-testid="point-text-toggle"
             role="button"
             aria-expanded={isExpanded}
-            aria-label="Point text — tap to expand"
+            aria-label={t`Point text — tap to expand`}
             tabIndex={0}
             onClick={handleTextToggle}
             onKeyDown={handleTextKeyDown}
@@ -115,7 +118,7 @@ export function ChatContextHeader({ pointId, pointText, userPosition, sticky = t
         {positionLabel && (
           <span
             data-testid="position-chip"
-            aria-label={`Your position: ${positionLabel}`}
+            aria-label={t`Your position: ${positionLabel}`}
             className="flex-shrink-0 whitespace-nowrap rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground font-medium"
           >
             {positionLabel}
@@ -127,7 +130,7 @@ export function ChatContextHeader({ pointId, pointText, userPosition, sticky = t
           to={`/point/${pointId}`}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="Open point detail"
+          aria-label={t`Open point detail`}
           className="flex-shrink-0 flex items-center justify-center w-11 h-11 -mr-3 -my-1.5 text-muted-foreground hover:text-foreground transition-colors"
         >
           <ExternalLink className="w-4 h-4" aria-hidden="true" />

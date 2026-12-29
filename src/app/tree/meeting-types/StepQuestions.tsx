@@ -1,37 +1,41 @@
 /** Steps 1 and 2 of /meeting-types: the meeting, and its five dimensions. */
-import { ANOTHER, DIMENSIONS, MEETINGS, type DimensionKey, type Level, type Levels } from "./model";
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
+import { DIMENSIONS, MEETINGS, meetingWords, type DimensionKey, type Level, type Levels, type MeetingChoice } from "./model";
 import { LevelBar, type DimensionErrors } from "./parts";
 import { FIELD, errorId } from "./ui";
 
-export function MeetingQuestions({ meeting, customName, errors, onMeeting, onCustomName, onSubmit }: { meeting: string; customName: string; errors: { meeting?: string; name?: string }; onMeeting: (m: string) => void; onCustomName: (s: string) => void; onSubmit: () => void }) {
+export function MeetingQuestions({ meeting, customName, errors, onMeeting, onCustomName, onSubmit }: { meeting: MeetingChoice; customName: string; errors: { meeting?: string; name?: string }; onMeeting: (m: MeetingChoice) => void; onCustomName: (s: string) => void; onSubmit: () => void }) {
+  useLanguage();
   return (
     <div className="grid gap-4">
       <div data-question="meeting">
-        <label htmlFor="meeting" className="block font-medium">Meeting</label>
+        <label htmlFor="meeting" className="block font-medium"><Trans>Meeting</Trans></label>
         {/* role="alert": announced on insertion, even when focus does not move (it may already be on the field). */}
         {errors.meeting && <p id={errorId("meeting")} role="alert" className="mt-1 text-sm text-red-700">{errors.meeting}</p>}
         <select
           id="meeting"
           required
           value={meeting}
-          onChange={(e) => onMeeting(e.target.value)}
+          onChange={(e) => onMeeting(e.target.value as MeetingChoice)}
           aria-invalid={errors.meeting ? true : undefined}
           aria-describedby={errors.meeting ? errorId("meeting") : undefined}
           className={`${FIELD} mt-2`}
         >
-          <option value="" disabled>Choose a meeting</option>
+          <option value="" disabled>{t`Choose a meeting`}</option>
           {MEETINGS.map((g) => (
             <optgroup key={g.group} label={g.group}>
-              {g.items.map((m) => (
-                <option key={m} value={m}>{m}</option>
+              {g.keys.map((m) => (
+                <option key={m} value={m}>{meetingWords(m)}</option>
               ))}
             </optgroup>
           ))}
         </select>
       </div>
-      {meeting === ANOTHER && (
+      {meeting === "another" && (
         <div data-question="name">
-          <label htmlFor="meeting-name" className="block font-medium">Its name</label>
+          <label htmlFor="meeting-name" className="block font-medium"><Trans>Its name</Trans></label>
           {errors.name && <p id={errorId("name")} role="alert" className="mt-1 text-sm text-red-700">{errors.name}</p>}
           <input
             id="meeting-name"
@@ -59,6 +63,7 @@ export function MeetingQuestions({ meeting, customName, errors, onMeeting, onCus
 }
 
 export function StakesQuestions({ levels, errors, onLevel }: { levels: Levels; errors: DimensionErrors; onLevel: (k: DimensionKey, l: Level) => void }) {
+  useLanguage();
   return (
     <div className="grid gap-5 rounded-xl border border-border bg-card p-4 sm:p-6">
       {DIMENSIONS.map((d) => (

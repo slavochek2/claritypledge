@@ -16,6 +16,9 @@
  * inside it unchanged in shape. A group removes a PLAYER, never a card's controls: every member
  * keeps its full footer, its folded quotes and its points.
  */
+import { plural } from '@lingui/core/macro';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { Fragment, useEffect, useId, useRef, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { StoryMedia } from '@/app/components/shared/story-media';
@@ -42,6 +45,7 @@ export function SourceGroup<T extends { id: string; videoUrl?: string | null; vi
   stories,
   renderStory,
 }: SourceGroupProps<T>) {
+  useLanguage();
   const lead = stories[0];
   const player = useLazyStoryPlayer(!!parseVideoUrl(lead?.videoUrl));
   // P1364 §5: remembered per visit — Back reopens what the reader had open (use-return-state.ts).
@@ -52,12 +56,11 @@ export function SourceGroup<T extends { id: string; videoUrl?: string | null; vi
 
   /* The "Show N more" control removes itself when pressed, so without this a keyboard user's
      focus falls to <body> and they start again from the top of the page. It goes to the first
-     story it revealed instead. Cards announce themselves as "Story by …" (their root's
-     aria-label), which is how the revealed one is found. */
+     story it revealed instead, found by the mark on a card's root (its label changes with the language). */
   useEffect(() => {
     if (!showAll || !focusRevealedRef.current) return;
     focusRevealedRef.current = false;
-    listRef.current?.querySelectorAll<HTMLElement>('[aria-label^="Story by"]')[GROUP_PREVIEW]?.focus();
+    listRef.current?.querySelectorAll<HTMLElement>('[data-story-card]')[GROUP_PREVIEW]?.focus();
   }, [showAll]);
 
   if (!lead) return null;
@@ -80,7 +83,7 @@ export function SourceGroup<T extends { id: string; videoUrl?: string | null; vi
           player names the video once it mounts; the bylines name the people. It reads the same
           whether one author or several. */}
       <p id={headingId} className="mb-2 text-sm font-semibold text-foreground" data-testid="source-group-heading">
-        {stories.length} stories from this video
+        <Trans>{stories.length} stories from this video</Trans>
       </p>
 
       <div ref={player.containerRef}>
@@ -113,7 +116,7 @@ export function SourceGroup<T extends { id: string; videoUrl?: string | null; vi
             className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-border bg-card text-sm text-muted-foreground transition-colors hover:border-blue-300 hover:text-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ChevronDown size={14} aria-hidden="true" />
-            Show {hidden} more {hidden === 1 ? 'story' : 'stories'}
+            {plural(hidden, { one: 'Show # more story', other: 'Show # more stories' })}
           </button>
         )}
       </div>

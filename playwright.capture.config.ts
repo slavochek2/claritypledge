@@ -25,6 +25,7 @@ export default defineConfig({
   timeout: 120_000, // walkthroughs pause deliberately; give them room
   reporter: [['list']],
   use: {
+    locale: 'en-US', // P1945: the app follows the browser's language; tests read it in English on any machine
     ...base.use,
     viewport: SIZE,
     video: { mode: 'on', size: SIZE },

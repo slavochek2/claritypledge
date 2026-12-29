@@ -4,6 +4,8 @@
  * (`story-card-footer`), the same `1 point` expander, and the same expansion (`StoryLinkedPoints`). The draft's own actions are not here: they
  * belong to the story and sit in its header, so opening the point never moves them (founder, from a screenshot).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { CardExpander, CardFooterActions } from '@/app/components/shared/card-footer-controls';
@@ -14,6 +16,7 @@ import type { PointSummary } from '@/app/types';
 import { LOAD_FAILED_TEXT } from './clarify-copy';
 
 export function ClarifyStoryFooter({ pointId, userId, author }: { pointId: string; userId: string; author: StoryPointsAuthor }) {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const [point, setPoint] = useState<PointSummary | null>(null);
   const toggle = () => {
@@ -28,7 +31,7 @@ export function ClarifyStoryFooter({ pointId, userId, author }: { pointId: strin
   return (
     <div className="flex flex-col gap-2 border-t border-border px-4 py-2.5" data-testid="story-card-footer">
       <CardFooterActions type="story">
-        <CardExpander label="1 point" expanded={open} onToggle={toggle} testId="feed-story-point-expander" />
+        <CardExpander label={t`1 point`} expanded={open} onToggle={toggle} testId="feed-story-point-expander" />
       </CardFooterActions>
       {/* no viewer passed: the draft's point is shown, not voted on, here */}
       {open && point && <StoryLinkedPoints points={[point]} author={author} />}

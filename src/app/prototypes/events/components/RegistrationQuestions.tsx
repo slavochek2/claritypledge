@@ -6,6 +6,8 @@
  * if any were given. Wording: registration-copy.ts (founder, 2026-11-05). A try with answers missing marks each missing question
  * itself (outline, its own line, aria-invalid on the inputs) and focuses the first after the render; the old summary under the form is gone, it said the same lines twice.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -26,7 +28,7 @@ export function PlacesLeftLine({ left, limit }: { left: number | null; limit: nu
   if (left === null || limit === null || left <= 0 || limit - left < SEATS_LEFT_FROM_REGISTERED) return null;
   return (
     <p className="mt-2 text-center text-sm text-muted-foreground" data-testid="places-left">
-      {left} of {limit} seats left
+      <Trans>{left} of {limit} seats left</Trans>
     </p>
   );
 }
@@ -90,6 +92,7 @@ export function RegistrationQuestions({
   /** R20: the UI choice kept with the saved answers (now / later / event). */
   initialPrep?: PrepChoice | null;
 }) {
+  useLanguage();
   const id = useId();
   const [join, setJoin] = useState<JoinChoice | null>(null);
   const [prep, setPrep] = useState<PrepChoice | null>(null);

@@ -177,7 +177,7 @@ export async function admitPerson(id: string, person: WaitingPerson, onAdmitted?
     drop(id, person.profileId);
     // Added to the notices already shown: two overlapping refusals both stay visible (/finish round 5, Codex).
     const line = cantJoinText(person.name);
-    set(id, { notices: [...e.state.notices.filter((n) => n !== line), line] });
+    set(id, { notices: [...e.state.notices.filter((n) => n !== line), line] }); // i18n-ignore: the same person refused twice
   } else if (result === 'gone') {
     drop(id, person.profileId); // no longer waiting: cancelled, or let in or denied elsewhere
   } else {

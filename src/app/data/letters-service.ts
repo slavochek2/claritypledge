@@ -4,6 +4,8 @@
  * No mock service needed; letters are a new feature with no legacy mock layer (AD1).
  */
 
+import type { LetterPositionStory } from './letter-position-story';
+import { t } from '@lingui/core/macro';
 import * as Sentry from '@sentry/react';
 import { FunctionsHttpError, type PostgrestError } from '@supabase/supabase-js';
 import { logDbError, noteNoSessionSuppression, throwDbError } from './db-error-logger';
@@ -205,7 +207,7 @@ export async function getLetterForReading(
 
   const letterWithSender = {
     ...letterData,
-    sender_display_name: senderProfile?.name || 'Someone',
+    sender_display_name: senderProfile?.name || t`Someone`,
     sender_slug: senderProfile?.slug ?? null,
     sender_avatar_url: senderProfile?.avatar_url ?? undefined,
     sender_avatar_color: senderProfile?.avatar_color ?? undefined,
@@ -1476,7 +1478,7 @@ export async function getLetterOverview(letterId: string): Promise<import('@/app
         sealed_at: sealedAt,
         sender: {
           profile_id: (senderRaw['profile_id'] as string | null) ?? null,
-          name: (senderRaw['name'] as string) ?? 'Author',
+          name: (senderRaw['name'] as string) ?? t`Author`,
           slug: (senderRaw['slug'] as string | null) ?? null,
           avatar_url: (senderRaw['avatar_url'] as string | null) ?? null,
           has_pledged: (senderRaw['has_pledged'] as boolean) ?? false,
@@ -1498,8 +1500,8 @@ export async function getLetterOverview(letterId: string): Promise<import('@/app
     })),
     deliveries: deliveriesRaw.map(d => ({
       delivery_id: (d['delivery_id'] as string) ?? '',
-      display_name: (d['display_name'] as string) ?? 'Anonymous',
-      full_display_name: (d['full_display_name'] as string) ?? (d['display_name'] as string) ?? 'Anonymous',
+      display_name: (d['display_name'] as string) ?? t`Anonymous`,
+      full_display_name: (d['full_display_name'] as string) ?? (d['display_name'] as string) ?? t`Anonymous`,
       profile_slug: (d['profile_slug'] as string | null) ?? null,
       profile_id: (d['profile_id'] as string | null) ?? null,
       avatar_url: (d['avatar_url'] as string | null) ?? null,
@@ -1691,7 +1693,7 @@ export async function getProfileNames(ids: string[]): Promise<Record<string, str
   const names: Record<string, string> = {};
   for (const row of data ?? []) {
     const r = row as { id: string; name: string | null };
-    names[r.id] = r.name ?? 'Someone';
+    names[r.id] = r.name ?? t`Someone`;
   }
   return names;
 }
@@ -1700,17 +1702,7 @@ export async function getProfileNames(ids: string[]): Promise<Record<string, str
 // P904 plan addendum: pair-visible position stories
 // ============================================================================
 
-export interface LetterPositionStory {
-  storyId: string;
-  authorId: string;
-  authorName: string;
-  authorAvatarUrl: string | null;
-  authorAvatarColor: string | null;
-  authorHasPledged: boolean;
-  content: string;
-  tags: string[];
-  isOwn: boolean;
-}
+export type { LetterPositionStory };
 
 /**
  * Returns the RECEIVER's position-stories filed on points of the delivery's
@@ -1776,6 +1768,7 @@ export async function getLetterPositionStories(
       content: row.content,
       tags: row.tags ?? [],
       isOwn: row.author_id === currentUserId,
+      deliveryId,
     });
   }
   return result;

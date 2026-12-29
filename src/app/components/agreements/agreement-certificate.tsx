@@ -11,11 +11,17 @@
  *   - Certificate outer element has role="region" aria-label for screen reader landmark
  */
 
+import { uiLocale } from '@/i18n/format';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import React from 'react';
 import { ClarityLogoMark } from '@/components/ui/clarity-logo';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { AGREEMENT_VERSIONS, type AgreementVersion } from '@/app/content/agreement-versions';
 import { CertificateFrame, CertificateOathBody, CERTIFICATE_SERIF } from './certificate-frame';
+import { Translatable } from '@/app/components/shared/Translatable';
+import type { ContentRef } from '@/app/data/translate-content-service';
 
 export type CertificateVariant = 'creation' | 'pending' | 'active' | 'celebration';
 
@@ -29,6 +35,7 @@ export interface AgreementCertificateProps {
   partnerName?: string;         // may be unknown in pending state
   partnerSignedAt?: string | null;
   termsText?: string;           // the agreement terms
+  translate?: ContentRef | null; // P1945 B1: names the saved agreement for "Translate"; absent on mocks and drafts
   agreementVersion?: AgreementVersion;  // P857: pinned oath version (default 'legacy')
   className?: string;
   footer?: React.ReactNode;
@@ -53,7 +60,7 @@ export interface AgreementCertificateProps {
 }
 
 function formatSignedDate(isoDate: string): string {
-  return new Date(isoDate).toLocaleDateString('en-US', {
+  return new Date(isoDate).toLocaleDateString(uiLocale(), {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
@@ -72,13 +79,18 @@ interface SignatureSlotProps {
 }
 
 function SignatureSlot({ label, name, value, signedAt, isPending, hideLabel, avatarUrl, profileUrl }: SignatureSlotProps) {
-  const displayName = value !== undefined ? value : (name || 'Awaiting signature');
-  const hasProfile = profileUrl && displayName && displayName !== 'Awaiting signature';
+  useLanguage();
+  // The placeholder stands for "no name yet" and is compared below, so it keeps its English value; what is shown is translated.
+  // i18n-ignore: compared value, shown through `shownName`
+  const AWAITING = 'Awaiting signature';
+  const displayName = value !== undefined ? value : (name || AWAITING);
+  const shownName = value === undefined && !name ? t`Awaiting signature` : displayName;
+  const hasProfile = profileUrl && displayName && displayName !== AWAITING;
 
   const avatarAndName = (
     <>
       {/* P480: avatar — shown only when a name is available (non-creation modes) */}
-      {displayName && displayName !== 'Awaiting signature' && (
+      {displayName && displayName !== AWAITING && (
         <GravatarAvatar
           name={displayName}
           size="sm"
@@ -91,7 +103,7 @@ function SignatureSlot({ label, name, value, signedAt, isPending, hideLabel, ava
         className={`text-base font-semibold text-[#1A1A1A] leading-tight ${hasProfile ? 'group-hover/slot:text-blue-600 group-hover/slot:underline transition-colors' : ''}`}
         style={{ fontFamily: CERTIFICATE_SERIF }}
       >
-        {displayName || <span className="text-[#1A1A1A]/30 font-normal">their name</span>}
+        {shownName || <span className="text-[#1A1A1A]/30 font-normal"><Trans>their name</Trans></span>}
       </p>
     </>
   );
@@ -112,13 +124,13 @@ function SignatureSlot({ label, name, value, signedAt, isPending, hideLabel, ava
       )}
       {signedAt ? (
         <p className="text-xs text-[#1A1A1A]/60">
-          Signed on {formatSignedDate(signedAt)}
+          <Trans>Signed on {formatSignedDate(signedAt)}</Trans>
         </p>
       ) : (
         <div className="flex items-center gap-1.5 mt-1">
           <div className="h-px flex-1 bg-[#1A1A1A]/30" />
           {isPending && (
-            <span className="text-xs text-[#1A1A1A]/50" aria-label="Awaiting signature">
+            <span className="text-xs text-[#1A1A1A]/50" aria-label={t`Awaiting signature`}>
               ...
             </span>
           )}
@@ -145,12 +157,14 @@ export function AgreementCertificate({
   onPartnerNameChange,
   partnerNameValue = '',
   partnerNameError,
-  partnerNamePlaceholder = 'their name',
+  partnerNamePlaceholder = t`their name`,
   partnerNameReadOnly,
   onTermsChange,
   termsError,
   termsPlaceholder,
+  translate,
 }: AgreementCertificateProps) {
+  useLanguage();
   const isActive = variant === 'active' || variant === 'celebration';
   const isPending = variant === 'pending';
   const isCreation = variant === 'creation';
@@ -163,12 +177,24 @@ export function AgreementCertificate({
   const oath = AGREEMENT_VERSIONS[agreementVersion] ?? AGREEMENT_VERSIONS['legacy'];
   const oathSections = [oath.yourRight, oath.myPromise, oath.exception];
 
+  // The two names as the intro line shows them; each stands whole inside its sentence.
+  const creator = creatorProfileUrl ? (
+    <a href={creatorProfileUrl} className="font-semibold hover:text-blue-600 hover:underline transition-colors">{creatorName}</a>
+  ) : (
+    <span className="font-semibold">{creatorName}</span>
+  );
+  const partner = partnerProfileUrl && partnerName ? (
+    <a href={partnerProfileUrl} className="font-semibold hover:text-blue-600 hover:underline transition-colors">{partnerName}</a>
+  ) : (
+    <span className="font-semibold">{partnerName || <span className="text-[#1A1A1A]/30 font-normal"><Trans>their name</Trans></span>}</span>
+  );
+
   return (
     <CertificateFrame
-      ariaLabel="Agreement certificate"
-      title="Clarity Partner Agreement"
-      kicker="A mutual commitment to clarity"
-      epigraph="We all crave being understood. Let's commit to listen."
+      ariaLabel={t`Agreement certificate`}
+      title={t`Clarity Partner Agreement`}
+      kicker={t`A mutual commitment to clarity`}
+      epigraph={t`We all crave being understood. Let's commit to listen.`}
       className={className}
     >
 
@@ -179,16 +205,10 @@ export function AgreementCertificate({
               className="text-base md:text-lg leading-relaxed text-[#1A1A1A]"
               style={{ fontFamily: CERTIFICATE_SERIF }}
             >
-              We,{' '}
-              {creatorProfileUrl ? (
-                <a href={creatorProfileUrl} className="font-semibold hover:text-blue-600 hover:underline transition-colors">{creatorName}</a>
-              ) : (
-                <span className="font-semibold">{creatorName}</span>
-              )}
-              {' '}and{' '}
-              <input
+              <Trans>We, {creator} and <input
                 type="text"
-                aria-label="Partner's full name"
+                aria-label={t`Partner's full name`}
+                data-partner-name=""
                 aria-required="true"
                 aria-invalid={partnerNameError ? 'true' : undefined}
                 aria-describedby={partnerNameError ? 'partner-name-error' : undefined}
@@ -211,8 +231,7 @@ export function AgreementCertificate({
                   width: `${Math.max(200, (partnerNameValue?.length ?? 0) * 12)}px`,
                   maxWidth: '100%',
                 }}
-              />,
-              {' '}agree to:
+              />, agree to:</Trans>
             </p>
             {partnerNameError && (
               <p id="partner-name-error" role="alert" className="text-sm text-red-500 mt-1">
@@ -225,19 +244,7 @@ export function AgreementCertificate({
             className="text-base md:text-lg leading-relaxed text-[#1A1A1A]"
             style={{ fontFamily: CERTIFICATE_SERIF }}
           >
-            We,{' '}
-            {creatorProfileUrl ? (
-              <a href={creatorProfileUrl} className="font-semibold hover:text-blue-600 hover:underline transition-colors">{creatorName}</a>
-            ) : (
-              <span className="font-semibold">{creatorName}</span>
-            )}
-            {' '}and{' '}
-            {partnerProfileUrl && partnerName ? (
-              <a href={partnerProfileUrl} className="font-semibold hover:text-blue-600 hover:underline transition-colors">{partnerName}</a>
-            ) : (
-              <span className="font-semibold">{partnerName || <span className="text-[#1A1A1A]/30 font-normal">their name</span>}</span>
-            )}
-            , agree to:
+            <Trans>We, {creator} and {partner}, agree to:</Trans>
           </p>
         )}
 
@@ -255,7 +262,7 @@ export function AgreementCertificate({
                 htmlFor="agreement-terms"
                 className="text-xs uppercase tracking-[0.15em] text-[#1A1A1A]/50 font-sans whitespace-nowrap"
               >
-                Our terms:
+                <Trans>Our terms:</Trans>
               </label>
               {/* Insert affordance: pulls the greyed suggestion into the editable
                   field so a dyad can start from the scaffold and modify it. Shown
@@ -268,7 +275,7 @@ export function AgreementCertificate({
                   onClick={() => onTermsChange(termsPlaceholder)}
                   className="inline-flex items-center text-xs font-sans font-medium text-blue-600 hover:text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 rounded px-1.5 py-1 min-h-11 sm:min-h-0 transition-colors whitespace-nowrap"
                 >
-                  Use suggested terms
+                  <Trans>Use suggested terms</Trans>
                 </button>
               )}
             </div>
@@ -301,14 +308,16 @@ export function AgreementCertificate({
         ) : termsText ? (
           <div className="space-y-1.5 border-t border-[#1A1A1A]/15 pt-4">
             <p className="text-xs uppercase tracking-[0.15em] text-[#1A1A1A]/50 font-sans">
-              Our terms:
+              <Trans>Our terms:</Trans>
             </p>
-            <p
-              className="text-sm leading-relaxed text-[#1A1A1A]/80 whitespace-pre-wrap"
-              style={{ fontFamily: CERTIFICATE_SERIF }}
-            >
-              {termsText}
-            </p>
+            <Translatable of={translate} text={termsText}>{(words) => (
+              <p
+                className="text-sm leading-relaxed text-[#1A1A1A]/80 whitespace-pre-wrap"
+                style={{ fontFamily: CERTIFICATE_SERIF }}
+              >
+                {words}
+              </p>
+            )}</Translatable>
           </div>
         ) : null}
 
@@ -319,7 +328,7 @@ export function AgreementCertificate({
             <div className="flex items-center justify-between gap-4">
               {/* Creator signature */}
               <SignatureSlot
-                label="Creator"
+                label={t`Creator`}
                 name={creatorName}
                 signedAt={isActive || isPending ? null : creatorSignedAt}
                 isPending={false}
@@ -341,7 +350,7 @@ export function AgreementCertificate({
 
               {/* Partner signature */}
               <SignatureSlot
-                label="Partner"
+                label={t`Partner`}
                 name={partnerName}
                 signedAt={isActive || isPending ? null : partnerSignedAt}
                 isPending={isPending}
@@ -354,7 +363,7 @@ export function AgreementCertificate({
             {/* A-active-1: Single "Active since" line below both names */}
             {isActive && partnerSignedAt && (
               <p className="text-xs text-[#1A1A1A]/60 text-center mt-3 font-sans">
-                Active since {formatSignedDate(partnerSignedAt)}
+                <Trans>Active since {formatSignedDate(partnerSignedAt)}</Trans>
               </p>
             )}
           </div>

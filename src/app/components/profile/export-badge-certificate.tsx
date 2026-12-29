@@ -1,3 +1,6 @@
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { forwardRef } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import type { BadgeCertificateProps } from "./badge-certificate";
@@ -10,7 +13,7 @@ function truncate(text: string, maxLen: number): string {
 }
 
 function positionLabel(position: string): string {
-  return position === "strongly_agree" ? "Strongly Agrees ✓" : "Agrees ✓";
+  return position === "strongly_agree" ? t`Strongly Agrees ✓` : t`Agrees ✓`;
 }
 
 // ── Inline SVG seal ───────────────────────────────────────────────────────────
@@ -67,6 +70,7 @@ export const ExportBadgeCertificate = forwardRef<HTMLDivElement, BadgeCertificat
     },
     ref
   ) => {
+    useLanguage();
     const verifiedCount = badgePoints.length;
     const totalStations = 9;
 
@@ -112,7 +116,7 @@ export const ExportBadgeCertificate = forwardRef<HTMLDivElement, BadgeCertificat
               textTransform: "uppercase",
             }}
           >
-            Clarity Badge
+            <Trans>Clarity Badge</Trans>
           </h2>
           <p
             style={{
@@ -123,7 +127,7 @@ export const ExportBadgeCertificate = forwardRef<HTMLDivElement, BadgeCertificat
               margin: 0,
             }}
           >
-            Verified understanding of the clarity protocol
+            <Trans>Verified understanding of the clarity protocol</Trans>
           </p>
         </div>
 
@@ -147,7 +151,7 @@ export const ExportBadgeCertificate = forwardRef<HTMLDivElement, BadgeCertificat
             aria-valuenow={verifiedCount}
             aria-valuemin={0}
             aria-valuemax={totalStations}
-            aria-label={`Badge progress: ${verifiedCount} of ${totalStations} clarity points verified`}
+            aria-label={t`Badge progress: ${verifiedCount} of ${totalStations} clarity points verified`}
             style={{ display: "flex", gap: "6px", width: "100%" }}
           >
             {Array.from({ length: totalStations }, (_, i) => (
@@ -171,17 +175,17 @@ export const ExportBadgeCertificate = forwardRef<HTMLDivElement, BadgeCertificat
               margin: 0,
             }}
           >
-            clarity points
+            <Trans>clarity points</Trans>
           </p>
         </div>
 
         {/* ── Gloss + verifier ─────────────────────────────────────────── */}
         <div style={{ marginBottom: "20px", textAlign: "center" }}>
           <p style={{ fontSize: "18px", color: "#1A1A1A", margin: "0 0 4px 0", lineHeight: "1.5" }}>
-            {displayName} is verified, point by point, to understand how clarity is reached, and why, and endorses it.
+            <Trans>{displayName} is verified, point by point, to understand how clarity is reached, and why, and endorses it.</Trans>
           </p>
           <p style={{ fontSize: "14px", color: "rgba(26, 26, 26, 0.65)", margin: 0 }}>
-            Verified by {certifierName}.
+            <Trans>Verified by {certifierName}.</Trans>
           </p>
         </div>
 
@@ -331,7 +335,7 @@ export const ExportBadgeCertificate = forwardRef<HTMLDivElement, BadgeCertificat
               />
             </svg>
             <p style={{ fontSize: "12px", color: "rgba(26, 26, 26, 0.5)", letterSpacing: "0.1em", margin: 0 }}>
-              claritypledge.com
+              <Trans>claritypledge.com</Trans>
             </p>
           </div>
         </div>

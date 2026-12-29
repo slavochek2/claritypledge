@@ -4,6 +4,7 @@
  * A tap TAKES the guess: it is sent as the owner's answer at once (clarify_guess_pick, the guess as it is) and the Mirror drafts from it. Nothing
  * is copied into the typing box, which stays for the owner's own words. While the pick is out the tapped choice shows "Starting…", like a topic pick.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { clarifyGuessPick, type ClarifyDraft } from '@/app/data/clarify-service';
@@ -29,6 +30,7 @@ async function takeGuess(draft: ClarifyDraft, index: number, rootId: string, mod
 
 /** `mode`: the thread's mode (what question it is asking), for the answered count. */
 export function ClarifyGuesses({ draft, rootId, mode = null }: { draft: ClarifyDraft; rootId: string; mode?: ClarifyThreadMode | null }) {
+  useLanguage();
   const [taking, setTaking] = useState<number | null>(null);
   const out = useRef(false); // one pick at a time: a second tap while one is out sends nothing
   const guesses = draft.guesses ?? [];

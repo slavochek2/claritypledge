@@ -8,6 +8,7 @@
  * P1943: the Android app draws this same screen over a locked phone (CallScreen.java). Change one, change the other.
  * P1921: a call accepted on the phone's own call screen shows here as "Connecting…" with one red Leave button, never as ringing again.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Phone, PhoneOff, Video } from 'lucide-react';
@@ -83,6 +84,7 @@ function isTyping(el: HTMLElement | null) {
 }
 
 function Ringing({ incoming, ctx }: { incoming: Incoming; ctx: CallContextValue }) {
+  useLanguage();
   const busy = callBusy(ctx.call.status) || ctx.direct.outgoing !== null;
   const ref = useRef<HTMLDivElement>(null);
   const top = useCardTop();
@@ -137,6 +139,7 @@ function Ringing({ incoming, ctx }: { incoming: Incoming; ctx: CallContextValue 
 
 /** P1921: a call accepted on the phone's own call screen, shown connecting (no rings, no Accept) with one red button. */
 function Connecting({ handover, ctx }: { handover: HandoverView; ctx: CallContextValue }) {
+  useLanguage();
   const ref = useRef<HTMLDivElement>(null);
   const top = useCardTop();
   const chats = useContext(ChatContext)?.chats;
@@ -160,6 +163,7 @@ function Connecting({ handover, ctx }: { handover: HandoverView; ctx: CallContex
 }
 
 function NoticeOnly({ incoming, ctx }: { incoming: Incoming; ctx: CallContextValue }) {
+  useLanguage();
   const ref = useRef<HTMLDivElement>(null);
   const top = useCardTop();
   useAboveModal(ref);
@@ -172,6 +176,7 @@ function NoticeOnly({ incoming, ctx }: { incoming: Incoming; ctx: CallContextVal
 }
 
 function ClosedNote({ closed }: { closed: IncomingClosed }) {
+  useLanguage();
   const top = useCardTop();
   return (
     <div role="status" data-testid="incoming-call-closed" className={`fixed left-1/2 z-[80] -translate-x-1/2 rounded-full bg-neutral-900 px-4 py-2.5 text-sm text-white shadow-lg ${top.small}`}>

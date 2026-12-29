@@ -9,6 +9,8 @@ import { RequestTimeoutError } from '@/lib/with-deadline';
  *  tunnel that completed the TCP connect and then swallowed the request, 2026-09-11), and
  *  "try again" alone sends people to retry a thing that cannot succeed.
  *  [FOUNDER DECISION: copy] — placeholder wording, not yet chosen by the founder. */
+/** English, as every thrown text; shownError translates it where it is shown. */
+// i18n-ignore-statement: thrown, not shown as it is
 export const SERVER_UNREACHABLE_MESSAGE =
   'The server did not respond. Check your connection and try again.';
 

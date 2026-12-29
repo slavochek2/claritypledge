@@ -3,6 +3,7 @@
  * @description The inside of a box under its header: the loading skeleton, the empty state (the question the drafting agent left for the owner, or "Empty"), or the cards. P1621: a
  * selected empty box on the owner's draft draws its new-card editor under the question; a filled one draws the editor under its cards.
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { ReactNode } from 'react';
 import type { PointWithUserPosition } from '@/app/types';
 import { CanvasBoxPlaceholder } from '@/app/pages/canvas-page-placeholders';
@@ -30,6 +31,7 @@ export function CanvasBoxBody({ tag, points, edit, renderCard, expanded, questio
   /** the canvas on screen: only its buffers are ever shown as gone */
   canvasId?: string;
 }) {
+  useLanguage();
   if (points === null) return <CanvasBoxPlaceholder empty={false} />;
   // Round 3: where hand edits are possible (the owner's draft, a pending Clone) an empty box always asks: the agent's question, else the box's fixed one. Readers read "Empty".
   const ask = question ?? (edit ? FIXED_BOX_QUESTIONS[tag as CanvasBoxTag] : undefined);

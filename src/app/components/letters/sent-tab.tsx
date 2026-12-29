@@ -8,6 +8,10 @@
  * Replaces PublicLinkRow with "Copy public link" in ⋯ menu.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import { countResponses } from '@/app/components/shared/count-labels';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { MoreHorizontal, ChevronRight, ChevronDown, Mail, Link2, Eye } from 'lucide-react';
@@ -69,10 +73,10 @@ interface SentTabProps {
 
 function getStatusLabel(status: LetterDelivery['status']): string {
   switch (status) {
-    case 'sent': return 'Invited';
-    case 'opened': return 'Opened';
-    case 'in_progress': return 'In progress';
-    case 'completed': return 'Completed';
+    case 'sent': return t`Invited`;
+    case 'opened': return t`Opened`;
+    case 'in_progress': return t`In progress`;
+    case 'completed': return t`Completed`;
     default: return status;
   }
 }
@@ -82,8 +86,9 @@ function getStatusLabel(status: LetterDelivery['status']): string {
 // ============================================================================
 
 function RecipientRow({ delivery, letterId }: { delivery: LetterDelivery; letterId: string }) {
+  useLanguage();
   const navigate = useNavigate();
-  const displayName = delivery.receiver_name || delivery.receiver_email || 'Anonymous';
+  const displayName = delivery.receiver_name || delivery.receiver_email || t`Anonymous`;
   // Recipient (has email) = envelope icon; link respondent (no email) = link icon
   const Icon = delivery.receiver_email ? Mail : Link2;
   const statusLabel = getStatusLabel(delivery.status);
@@ -128,7 +133,7 @@ function RecipientRow({ delivery, letterId }: { delivery: LetterDelivery; letter
       <span className="text-muted-foreground">{statusLabel}</span>
       {showProgress && (
         <span className="text-muted-foreground">
-          · {Math.min(delivery.steps_completed, delivery.total_steps)} of {delivery.total_steps} steps
+          · <Trans>{Math.min(delivery.steps_completed, delivery.total_steps)} of {delivery.total_steps} steps</Trans>
         </span>
       )}
       {hasResults && (
@@ -141,7 +146,7 @@ function RecipientRow({ delivery, letterId }: { delivery: LetterDelivery; letter
           className="hidden sm:inline-flex ml-auto min-h-11"
         >
           <Eye className="w-4 h-4 mr-1" />
-          Results
+          <Trans>Results</Trans>
         </Button>
       )}
     </div>
@@ -159,6 +164,7 @@ function LetterCard({
   data: LetterCardData;
   onRefresh: () => void;
 }) {
+  useLanguage();
   const { letter, deliveries } = data;
   const navigate = useNavigate();
   const [isExpanded, setIsExpanded] = useState(false);
@@ -167,7 +173,7 @@ function LetterCard({
   const [deletePending, setDeletePending] = useState(false);
 
   const isPublic = letter.mode === 'one-to-many';
-  const sealedDate = letter.sealed_at ? formatTimeAgo(letter.sealed_at) : 'Unknown';
+  const sealedDate = letter.sealed_at ? formatTimeAgo(letter.sealed_at) : t`Unknown`;
 
   // Split deliveries: recipients (have email) vs respondents (no email, from public link)
   const recipients = deliveries.filter((d) => d.receiver_email);
@@ -179,14 +185,14 @@ function LetterCard({
   // P725: "Public link letter" indicator for one-to-many letters — visible without expanding,
   // and serves as the placeholder when there are no specific recipients yet.
   if (isPublic) {
-    summaryParts.push('Public link letter');
+    summaryParts.push(t`Public link letter`);
   }
-  summaryParts.push(`Sealed ${sealedDate}`);
+  summaryParts.push(t`Sealed ${sealedDate}`);
   if (recipients.length > 0) {
-    summaryParts.push(`${completedCount} of ${totalCount} recipients completed`);
+    summaryParts.push(t`${completedCount} of ${totalCount} recipients completed`);
   }
   if (isPublic && respondents.length > 0) {
-    summaryParts.push(`${respondents.length} ${respondents.length === 1 ? 'response' : 'responses'}`);
+    summaryParts.push(countResponses(respondents.length));
   }
   const summary = summaryParts.join(' · ');
 
@@ -196,9 +202,9 @@ function LetterCard({
     const publicUrl = `${window.location.origin}/letter/${letter.id}`;
     try {
       await navigator.clipboard.writeText(publicUrl);
-      toast.success('Link copied to clipboard');
+      toast.success(t`Link copied to clipboard`);
     } catch {
-      toast.error('Failed to copy link');
+      toast.error(t`Failed to copy link`);
     }
   };
 
@@ -210,14 +216,14 @@ function LetterCard({
     setDeletePending(true);
     try {
       await deleteLetter(letter.id);
-      toast.success('Letter deleted.');
+      toast.success(t`Letter deleted.`);
       setDeleteDialogOpen(false);
       onRefresh();
     } catch (err) {
       if (err instanceof Error && err.message === 'DELIVERIES_EXIST') {
-        toast.error("Can't delete — letter has been shared.");
+        toast.error(t`Can't delete — letter has been shared.`);
       } else {
-        toast.error("Couldn't delete letter.");
+        toast.error(t`Couldn't delete letter.`);
       }
     } finally {
       setDeletePending(false);
@@ -244,7 +250,7 @@ function LetterCard({
             <button
               type="button"
               aria-expanded={isExpanded}
-              aria-label={isExpanded ? 'Collapse' : 'Expand'}
+              aria-label={isExpanded ? t`Collapse` : t`Expand`}
               onClick={(e) => { e.stopPropagation(); handleToggle(); }}
               className="mt-0.5 flex-shrink-0 text-muted-foreground hover:text-foreground transition-colors min-h-[20px] min-w-[20px] flex items-center justify-center"
             >
@@ -278,7 +284,7 @@ function LetterCard({
                 }}
                 className="hidden sm:inline-flex min-h-11"
               >
-                Open overview
+                <Trans>Open overview</Trans>
               </Button>
               {/* ⋯ dropdown */}
               <DropdownMenu>
@@ -287,7 +293,7 @@ function LetterCard({
                     variant="ghost"
                     size="icon"
                     className="h-9 w-9 min-h-11"
-                    aria-label={`Actions for ${letter.doc_title}`}
+                    aria-label={t`Actions for ${letter.doc_title}`}
                   >
                     <MoreHorizontal className="w-4 h-4" />
                   </Button>
@@ -298,17 +304,17 @@ function LetterCard({
                     className="sm:hidden"
                     onSelect={() => navigate(`/letter/${letter.id}/overview`)}
                   >
-                    Open overview
+                    <Trans>Open overview</Trans>
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={handlePreview}>
-                    Preview letter
+                    <Trans>Preview letter</Trans>
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => setAddRecipientOpen(true)}>
-                    Add recipient(s)
+                    <Trans>Add recipient(s)</Trans>
                   </DropdownMenuItem>
                   {isPublic && (
                     <DropdownMenuItem onClick={handleCopyPublicLink}>
-                      Copy public link
+                      <Trans>Copy public link</Trans>
                     </DropdownMenuItem>
                   )}
                   <hr className="my-1 border-border" />
@@ -318,11 +324,11 @@ function LetterCard({
                         <TooltipTrigger asChild>
                           <span>
                             <DropdownMenuItem disabled>
-                              Delete letter
+                              <Trans>Delete letter</Trans>
                             </DropdownMenuItem>
                           </span>
                         </TooltipTrigger>
-                        <TooltipContent>Can't delete — letter has been shared.</TooltipContent>
+                        <TooltipContent><Trans>Can't delete — letter has been shared.</Trans></TooltipContent>
                       </Tooltip>
                     </TooltipProvider>
                   ) : (
@@ -330,7 +336,7 @@ function LetterCard({
                       className="text-destructive"
                       onSelect={() => setDeleteDialogOpen(true)}
                     >
-                      Delete letter
+                      <Trans>Delete letter</Trans>
                     </DropdownMenuItem>
                   )}
                 </DropdownMenuContent>
@@ -348,7 +354,7 @@ function LetterCard({
                 <RecipientRow key={d.id} delivery={d} letterId={letter.id} />
               ))
             ) : (
-              <p className="text-xs text-muted-foreground px-3 py-1">No recipients yet.</p>
+              <p className="text-xs text-muted-foreground px-3 py-1"><Trans>No recipients yet.</Trans></p>
             )}
             {/* Respondents section for public letters */}
             {isPublic && respondents.length > 0 && (
@@ -379,17 +385,17 @@ function LetterCard({
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <DialogContent hideCloseButton>
           <DialogHeader>
-            <DialogTitle>Delete letter?</DialogTitle>
+            <DialogTitle><Trans>Delete letter?</Trans></DialogTitle>
             <DialogDescription>
-              This will remove the published letter and its public link permanently.
+              <Trans>This will remove the published letter and its public link permanently.</Trans>
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setDeleteDialogOpen(false)}>
-              Cancel
+              <Trans>Cancel</Trans>
             </Button>
             <Button variant="destructive" disabled={deletePending} onClick={handleDelete}>
-              Delete
+              <Trans>Delete</Trans>
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -403,6 +409,7 @@ function LetterCard({
 // ============================================================================
 
 export function SentTab({ userId }: SentTabProps) {
+  useLanguage();
   const [cards, setCards] = useState<LetterCardData[]>([]);
   const [fetchState, setFetchState] = useState<'loading' | 'done' | 'error'>('loading');
   const allTerminalRef = useRef(false);
@@ -426,7 +433,7 @@ export function SentTab({ userId }: SentTabProps) {
       setFetchState('done');
     } catch {
       if (read !== latestRead.current) return;
-      toast.error('Failed to load sent letters');
+      toast.error(t`Failed to load sent letters`);
       setFetchState('error');
     }
   }, [userId]);
@@ -464,9 +471,9 @@ export function SentTab({ userId }: SentTabProps) {
   if (fetchState === 'error') {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center gap-3">
-        <p className="text-sm text-muted-foreground">Something went wrong loading your sent letters.</p>
+        <p className="text-sm text-muted-foreground"><Trans>Something went wrong loading your sent letters.</Trans></p>
         <Button variant="outline" size="sm" onClick={fetchData}>
-          Retry
+          <Trans>Retry</Trans>
         </Button>
       </div>
     );
@@ -476,7 +483,7 @@ export function SentTab({ userId }: SentTabProps) {
     return (
       <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
         <p className="text-sm text-muted-foreground">
-          No published letters yet.
+          <Trans>No published letters yet.</Trans>
         </p>
       </div>
     );

@@ -2,6 +2,9 @@
  * @file canvas-compare-picker.tsx
  * @description The canvas page's "Compare positions" pill: who to compare with (R14: no link to the full page).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { ChevronDown } from 'lucide-react';
 import type { Person } from '@/app/components/compare/statement-row';
 import type { CanvasPerson } from './canvas-page-data';
@@ -16,6 +19,7 @@ interface ComparePickerProps {
 
 /** Who to compare with — the compare page's person picker in small (R14: no link to the full page). */
 export function ComparePicker({ base, others, withPerson, onCompare }: ComparePickerProps & { onCompare: (id: string | null) => void }) {
+  useLanguage();
   // Nobody else to compare with: the pill is absent, not disabled (P955).
   if (!base || others.length === 0) return null;
   return (
@@ -31,16 +35,16 @@ export function ComparePicker({ base, others, withPerson, onCompare }: ComparePi
             words are now what shows, and the menu lies invisibly over the whole pill, so any tap
             on it opens the list. */}
         <span aria-hidden className="truncate pr-6 max-[399px]:pr-5">
-          {withPerson ? <><span className="text-foreground/70">Comparing with </span>{withPerson.name}</> : 'Compare positions'}
+          {withPerson ? <><span className="text-foreground/70"><Trans>Comparing with</Trans> </span>{withPerson.name}</> : t`Compare positions`}
         </span>
         <select
-          aria-label="Compare positions with"
+          aria-label={t`Compare positions with`}
           value={withPerson?.id ?? ''}
           onChange={e => onCompare(e.target.value || null)}
           className="absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-full opacity-0"
         >
           {/* Nobody picked: the list holds only people (the placeholder is hidden from it). */}
-          {withPerson ? <option value="">No one</option> : <option value="" disabled hidden>Compare positions</option>}
+          {withPerson ? <option value="">{t`No one`}</option> : <option value="" disabled hidden>{t`Compare positions`}</option>}
           {others.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         <ChevronDown aria-hidden className="pointer-events-none absolute right-3 h-4 w-4 opacity-70 max-[399px]:right-2" />

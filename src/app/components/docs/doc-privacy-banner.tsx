@@ -4,6 +4,7 @@
  * Shows gray for private docs, plain for public docs.
  */
 
+import { Trans } from '@lingui/react/macro';
 import { Lock, Globe } from 'lucide-react';
 import type { ContentVisibility } from '@/app/types';
 
@@ -30,19 +31,19 @@ export function DocPrivacyBanner({ visibility, subtitle }: DocPrivacyBannerProps
         {isPrivate ? (
           <>
             <Lock size={14} className="text-muted-foreground flex-shrink-0" />
-            <span className="text-foreground font-medium">PRIVATE</span>
+            <span className="text-foreground font-medium"><Trans>PRIVATE</Trans></span>
             <span className="text-muted-foreground">
-              <span className="hidden sm:inline">&middot; Only people you share with can see this</span>
-              <span className="sm:hidden">&middot; Only people you share with can see this</span>
+              <span className="hidden sm:inline"><Trans>&middot; Only people you share with can see this</Trans></span>
+              <span className="sm:hidden"><Trans>&middot; Only people you share with can see this</Trans></span>
             </span>
           </>
         ) : (
           <>
             <Globe size={14} className="text-muted-foreground flex-shrink-0" />
-            <span className="text-foreground font-medium">PUBLIC</span>
+            <span className="text-foreground font-medium"><Trans>PUBLIC</Trans></span>
             <span className="text-muted-foreground">
-              <span className="hidden sm:inline">&middot; Anyone with the link can see this Clarity Doc</span>
-              <span className="sm:hidden">&middot; Visible to anyone</span>
+              <span className="hidden sm:inline"><Trans>&middot; Anyone with the link can see this Clarity Doc</Trans></span>
+              <span className="sm:hidden"><Trans>&middot; Visible to anyone</Trans></span>
             </span>
           </>
         )}

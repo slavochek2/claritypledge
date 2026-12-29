@@ -5,16 +5,18 @@
  * `set_event_canvas`, or `share_canvas` once round 1 has started); Not now closes it. Either way the page then goes where Publish was going.
  * Wording is a draft: [FOUNDER DECISION: copy, proposed].
  */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { canvasService } from '@/app/data/canvas-service';
 import { getMyEventCanvas, setEventCanvas } from '@/app/data/event-mastermind-service';
 
-export const EVENT_SHARE_COPY = {
-  title: "Published. Share your Clarity Canvas with this event's attendees?",
-  share: 'Share',
-  notNow: 'Not now',
-  failed: "Couldn't share your Clarity Canvas. Try again.",
-};
+export const EVENT_SHARE_COPY = copyOf(() => ({
+  title: t`Published. Share your Clarity Canvas with this event's attendees?`,
+  share: t`Share`,
+  notNow: t`Not now`,
+  failed: t`Couldn't share your Clarity Canvas. Try again.`,
+}));
 
 interface Offer { eventId: string; name: string; fixed: boolean }
 

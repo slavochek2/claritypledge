@@ -5,6 +5,7 @@
  * the registration step; a registration (their own, the host's Add, or an automatic promotion) removes the entry on the server.
  * The entry's answers fill the form when the person changes them.
  */
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { getMyWaitlistEntry, leaveWaitlist, type MyWaitlistEntry } from '@/app/data/event-waitlist';
@@ -35,7 +36,7 @@ export function useWaitlistState(event: { id: string; slug: string } | null | un
       setOnList(false);
       setFull(null);
     } catch {
-      toast.error("Couldn't take you off the waiting list. Please try again.");
+      toast.error(t`Couldn't take you off the waiting list. Please try again.`);
     } finally {
       setLeaving(false);
     }

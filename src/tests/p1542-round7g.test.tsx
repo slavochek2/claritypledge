@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
+import { plainSource } from './helpers/plain-source';
 import { join } from 'node:path';
 
 const { ev, orgs } = vi.hoisted(() => ({
@@ -69,7 +70,7 @@ describe('round 7g (1): reopened group terms — every ordering of ready and mem
     expect(leave).not.toHaveBeenCalled();
   });
   it('the page renders the loader for every non-false membership on the terms step (never blank)', () => {
-    const close = readFileSync(join(__dirname, '../app/prototypes/events/close/EventClosePage.tsx'), 'utf8');
+    const close = plainSource(readFileSync(join(__dirname, '../app/prototypes/events/close/EventClosePage.tsx'), 'utf8'));
     expect(close).toMatch(/step === 'join' && community && learned && isMember !== false && <ClarityPageLoader \/>/);
     expect(close).toMatch(/step === 'join' && community && learned && isMember === false && \(/);
     expect(close).toMatch(/useJoinResume\(\{ ready, atJoin: step === 'join', showable: !!community && learned, isMember/);
@@ -139,7 +140,7 @@ describe('round 7g (3): the membership chain waits for a visible tab before EVER
 });
 
 describe('round 7g (2): the hike thank-you holds its actions until membership is known', () => {
-  const close = readFileSync(join(__dirname, '../app/prototypes/events/close/EventClosePage.tsx'), 'utf8');
+  const close = plainSource(readFileSync(join(__dirname, '../app/prototypes/events/close/EventClosePage.tsx'), 'utf8'));
   const thankYou = close.slice(close.indexOf("{step === 'end' && recipe.prepare.offer && ("), close.indexOf("{step === 'end' && !recipe.prepare.offer && ("));
   it('holds only while a named join offer has a group and the answer is out', () => {
     expect(close).toMatch(/const actionsHeld = recipe\.joinOffer\.named && !!community && isMember === undefined;/);

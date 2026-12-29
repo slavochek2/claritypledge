@@ -12,6 +12,9 @@
  * - Empty/undefined tags gracefully
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Link } from 'react-router-dom';
 import { useLinksInNewTab } from './links-in-new-tab';
 import { isCanvasTag } from '@/lib/canvas-boxes';
@@ -41,6 +44,7 @@ const MAX_TAG_LENGTH = 20;
  * Renders tags as clickable links (feed/profile/detail) or display-only spans (live).
  */
 export function TagPills({ tags, systemTags, context, activeTag, className = '' }: TagPillsProps) {
+  useLanguage();
   // P630: Merge user tags + system tags for display, deduplicated
   // P1336: inside an embedding flow, a tag opens the feed in a new tab. Default: this tab.
   const newTab = useLinksInNewTab();
@@ -84,7 +88,7 @@ export function TagPills({ tags, systemTags, context, activeTag, className = '' 
               key={tag}
               className="inline-flex items-center rounded-full bg-blue-100 text-blue-800 ring-1 ring-blue-300 px-2.5 py-0.5 text-sm"
               title={tag.length > MAX_TAG_LENGTH ? tag : undefined}
-              aria-label={`Currently filtering by tag: ${tag}`}
+              aria-label={t`Currently filtering by tag: ${tag}`}
             >
               #{displayTag}
             </span>
@@ -97,7 +101,7 @@ export function TagPills({ tags, systemTags, context, activeTag, className = '' 
             to={`/feed?tag=${encodeURIComponent(tag)}`}
             className="inline-flex items-center rounded-full bg-muted px-2.5 py-0.5 text-sm text-foreground/60 hover:bg-blue-50 hover:text-blue-600 transition-colors max-w-[200px] truncate"
             title={tag.length > MAX_TAG_LENGTH ? tag : undefined}
-            aria-label={`Filter feed by tag: ${tag}`}
+            aria-label={t`Filter feed by tag: ${tag}`}
             onClick={(e) => e.stopPropagation()}
             {...(newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
           >
@@ -107,7 +111,7 @@ export function TagPills({ tags, systemTags, context, activeTag, className = '' 
       })}
       {overflowCount > 0 && (
         <span className="inline-flex items-center rounded-full bg-muted px-2.5 py-0.5 text-sm text-foreground/60">
-          +{overflowCount} more
+          <Trans>+{overflowCount} more</Trans>
         </span>
       )}
     </div>

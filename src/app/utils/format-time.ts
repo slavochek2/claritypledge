@@ -5,6 +5,8 @@
  * Extracted from prototypes/shared/utils.ts during P507.
  */
 
+import { uiLocale } from '@/i18n/format';
+import { t } from '@lingui/core/macro';
 export function formatTimeAgo(dateString: string): string {
   const date = new Date(dateString);
   const now = new Date();
@@ -13,11 +15,11 @@ export function formatTimeAgo(dateString: string): string {
   const diffHours = Math.floor(diffMs / 3600000);
   const diffDays = Math.floor(diffMs / 86400000);
 
-  if (diffMins < 1) return 'Just now';
+  if (diffMins < 1) return t`Just now`;
   if (diffMins < 60) return `${diffMins}m`;
   if (diffHours < 24) return `${diffHours}h`;
   if (diffDays < 7) return `${diffDays}d`;
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return date.toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric' });
 }
 
 /**
@@ -47,7 +49,7 @@ export function formatLocalDate(
   const date = toDate(input);
   if (!date) return '';
   const { showYear = false, timeZone } = opts;
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString(uiLocale(), {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
@@ -69,7 +71,7 @@ export function formatLocalTime(
   const date = toDate(input);
   if (!date) return '';
   const { timeZone, timeZoneName } = opts;
-  return date.toLocaleTimeString('en-US', {
+  return date.toLocaleTimeString(uiLocale(), {
     hour: 'numeric',
     minute: '2-digit',
     hour12: true,

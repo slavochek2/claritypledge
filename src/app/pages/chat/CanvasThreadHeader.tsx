@@ -5,6 +5,7 @@
  * canvas's page. (The "…" Discard menu is gone with W0: Discard returns in the panel header.) 3c X11: a thread that is no longer a draft (published or
  * discarded, read in the mirror chat's own panel) says "Thread · <canvas title>", never "Draft" or "New canvas".
  */
+import { useLanguage } from '@/i18n/use-language';
 import { Link } from 'react-router-dom';
 import type { CanvasDraft } from '@/app/data/canvas-draft-service';
 import { canvasTitle } from '@/lib/canvas-boxes';
@@ -12,6 +13,7 @@ import { canvasPageHref } from './canvas-links';
 import { NEW_CANVAS_TITLE, DRAFT_TITLE, CLOSED_THREAD_TITLE } from './canvas-thread-copy';
 
 export function CanvasThreadTitle({ draft, ownerSlug, title }: { draft: Pick<CanvasDraft, 'baseVersionId' | 'canvasName'> & { state?: CanvasDraft['state'] }; ownerSlug: string | null | undefined; title?: string }) {
+  useLanguage();
   const closed = !!draft.state && draft.state !== 'open';
   const update = closed || draft.baseVersionId !== null;
   const href = update ? canvasPageHref(ownerSlug, draft.canvasName) : null;

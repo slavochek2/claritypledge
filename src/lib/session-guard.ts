@@ -15,6 +15,7 @@
  * reports `mismatch` if that does not restore it, or if the client holds a different user.
  * Callers then ask the person to sign in again instead of sending an anonymous insert.
  */
+import { t } from '@lingui/core/macro';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 
@@ -191,6 +192,6 @@ export function signInAgainPath(eventSlug: string, action: SeatAction = 'rsvp', 
 /** The one message shown when that happens. */
 export function signInAgainMessage(action: SeatAction = 'rsvp'): string {
   return action === 'rsvp'
-    ? 'Please sign in again to reserve your seat.'
-    : 'Please sign in again to cancel your seat.';
+    ? t`Please sign in again to reserve your seat.`
+    : t`Please sign in again to cancel your seat.`;
 }

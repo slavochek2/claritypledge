@@ -8,6 +8,9 @@
  * P1542 founder UAT round: the way in, and the learned person's Join (the group terms, ?join=1), open the close INSIDE
  * the room (`onOpenFeedback`, ?view=feedback on the same page) instead of changing page to /events/:slug/close.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { JoinOffer } from '../prep/PrepPieces';
@@ -26,6 +29,7 @@ type Props = {
 };
 
 export function RoomCloseView({ closeCopy, feedbackFinished, join, learnState, onOpenFeedback, onLearnFirst }: Props) {
+  useLanguage();
   if (closeCopy.finished && feedbackFinished === true) {
     return (
       // Round 6b: finished — one plain centred line with a muted check; no card, no button (the step carries its tick).
@@ -64,7 +68,7 @@ export function RoomCloseView({ closeCopy, feedbackFinished, join, learnState, o
           <h2 className="text-2xl font-semibold">{closeCopy.title}</h2>
           <p className="mt-2 text-sm text-muted-foreground">{closeCopy.body}</p>
           <Button type="button" onClick={() => onOpenFeedback()} className="mt-4 min-h-11 w-full" data-testid="room-close-feedback">
-            Give feedback
+            <Trans>Give feedback</Trans>
           </Button>
         </>
       ) : (
@@ -75,7 +79,7 @@ export function RoomCloseView({ closeCopy, feedbackFinished, join, learnState, o
           {closeCopy.heading && <h2 className="mb-4 text-2xl font-semibold text-balance" data-testid="room-close-heading">{closeCopy.heading}</h2>}
           <div className="mx-auto w-full max-w-sm">
             <Button type="button" onClick={() => onOpenFeedback()} className="min-h-14 w-full rounded-full text-base font-bold" data-testid="room-close-feedback">
-              {closeCopy.cta ?? 'Give feedback'}
+              {closeCopy.cta ?? t`Give feedback`}
             </Button>
           </div>
           <p className="mt-2 text-xs text-muted-foreground" data-testid="room-close-time">{closeCopy.body}</p>

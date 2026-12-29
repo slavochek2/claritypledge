@@ -3,6 +3,8 @@
  * @description P1855: the confirmation's way on to the room, for someone who registered from it. Open: "Join the room" is the page's
  * main button. Not open yet: one line says when. Nobody is moved there by themselves. An external meeting has no opening time.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -37,18 +39,21 @@ export function useRoomWayOn(event: EventWithHost | null, rawReturnTo: string | 
 }
 
 export function RoomWayOn({ event, way, className }: { event: EventWithHost; way: RoomWay; className?: string }) {
+  useLanguage();
   if (way.state === 'early') {
     const today = way.opensAt.toDateString() === new Date().toDateString();
+    const time = formatTime(way.opensAt);
+    const date = formatDateShort(way.opensAt);
     return (
       <p className={cn('text-center text-sm text-muted-foreground [text-wrap:balance]', className)} data-testid="room-opens-line">
-        The room opens {today ? '' : `on ${formatDateShort(way.opensAt)} `}at {formatTime(way.opensAt)}, 45 minutes before the start.
+        {today ? <Trans>The room opens at {time}, 45 minutes before the start.</Trans> : <Trans>The room opens on {date} at {time}, 45 minutes before the start.</Trans>}
       </p>
     );
   }
   return (
     <div className={cn('mx-auto w-full max-w-sm', className)}>
       <Button asChild className="min-h-14 w-full rounded-full text-base font-bold" data-testid="join-room">
-        <Link to={`/events/${event.slug}/room`}>Join the room</Link>
+        <Link to={`/events/${event.slug}/room`}><Trans>Join the room</Trans></Link>
       </Button>
     </div>
   );

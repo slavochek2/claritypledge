@@ -6,6 +6,7 @@
  * so a row the reader may not see simply does not come back. No writes.
  */
 
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { filterByTags } from '@/lib/feed-utils';
 import type { ChatAttachmentKind } from './chat-mappers';
@@ -43,7 +44,7 @@ export async function getChatAuthors(ids: string[]): Promise<ChatAuthor[]> {
   if (error) throw new Error(`chat authors failed: ${error.message}`);
   return ((data ?? []) as AuthorRow[]).map((r) => ({
     id: r.id,
-    name: r.name ?? 'Unknown',
+    name: r.name ?? t`Unknown`,
     slug: r.slug,
     avatarUrl: r.avatar_url,
     avatarColor: r.avatar_color,

@@ -6,6 +6,7 @@
  * The confirmation block, the flow page and the room banner all derive from it.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLanguage } from '@/i18n/use-language';
 import { pointsService } from '@/app/data/points-service';
 import { STANDARD_STAKE_TAGS } from '@/app/data/event-links';
 import {
@@ -192,6 +193,7 @@ export function usePrepState(event: EventWithHost | null, viewerId: string | und
   const setParts = useCallback((value: PrepPartRow[]) => setPartsS({ key: inputKey, value }), [inputKey]);
 
   const { arrival, failed: arrivalError, retry: retryArrival } = useMyRegistrationArrivalRead(event, viewerId, !idle);
+  const language = useLanguage();
   const derived = useMemo(() => {
     const startedAt = prep?.startedAt ?? null;
     const { keepFinished } = recipeForEvent(event).prepare;
@@ -228,7 +230,7 @@ export function usePrepState(event: EventWithHost | null, viewerId: string | und
     // When the stated number is the one shown, the rows' computed minutes (which would not sum to it) are hidden with it.
     const totalOnly = planTotalOnly({ mastermind, computed, statedMinutes, brandNew });
     return { plan, stepsDone, progress, withPrincipleIntro, cards, minutes, totalOnly, brandNew, learned: hasLearned(parts, prep?.completedAt) };
-  }, [parts, prep, tag, eventPoints, cmp7Points, event?.seriesSlug, event?.flow, event?.canvasTiming, arrival, arrivalError]);
+  }, [parts, prep, tag, eventPoints, cmp7Points, event?.seriesSlug, event?.flow, event?.canvasTiming, arrival, arrivalError, language]);
 
   // Disabled inputs (no event, no viewer, preparation off) answer "idle" on the same render — never one extra
   // "loading" render; otherwise loading until the read for exactly these inputs has finished.

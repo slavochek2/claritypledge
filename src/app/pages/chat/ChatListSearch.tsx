@@ -3,6 +3,9 @@
  * @description P1512/P1751: search results panel for the main chat list — Chats, Exact handle, People, and Messages.
  * Extracted from ChatList.tsx to keep both files well under the quality-ratchet limits.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -10,7 +13,8 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { startDm, type ChatPerson, type ChatSummary } from '@/app/data/chat-service';
 import { startDmByHandle, type HandleMatch } from '@/app/data/contact-code-service';
-import { ChannelMark, FOCUS_RING, HOVER, MirrorMark, PersonMark } from './chat-kit';
+import { FOCUS_RING, HOVER, PersonMark } from './chat-kit';
+import { ChatMark } from './ChatMark';
 import { focusOpenComposer, requestComposerFocus, useChatNavigate } from './chat-hooks';
 import { ensureChatListed } from './ensure-chat-listed';
 import { searchHitHeading } from './chat-preview';
@@ -19,12 +23,6 @@ import { chatErrorText, chatPath, chatTitle, INVITE_PARTNER_PATH, listTime, sear
 import { useChatListSearch } from './use-chat-list-search';
 
 const SECTION = 'px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground';
-
-function MiniMark({ chat }: { chat: ChatSummary }) {
-  if (chat.kind === 'mirror') return <MirrorMark size="sm" />;
-  if (chat.kind === 'dm') return <PersonMark person={chat.other ?? { name: 'Deleted user', deleted: true }} size="sm" />;
-  return <ChannelMark kind={chat.kind} size="sm" />;
-}
 
 export function ChatListSearch({
   query,
@@ -37,6 +35,7 @@ export function ChatListSearch({
   onOpen: (c: ChatSummary, messageId?: string) => void;
   onClearSearch: () => void;
 }) {
+  useLanguage();
   const go = useChatNavigate();
   const { refresh, revision } = useChat();
   const remote = useChatListSearch(query, revision);
@@ -49,7 +48,9 @@ export function ChatListSearch({
     };
   }, []);
 
-  const matches = useMemo(() => searchChats(chats, query), [chats, query]);
+  const language = useLanguage();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the words made inside follow it
+  const matches = useMemo(() => searchChats(chats, query), [chats, query, language]);
   const byId = useMemo(() => new Map(chats.map((c) => [c.conversationId, c])), [chats]);
   const renderableMessages = useMemo(() => remote.messages.filter((hit) => byId.has(hit.conversationId)), [remote.messages, byId]);
 
@@ -67,7 +68,7 @@ export function ChatListSearch({
       const listed = await ensureChatListed({ chats, refresh }, id);
       if (!alive.current) return;
       if (listed === 'failed') {
-        toast.error('Could not open this chat. Try again.');
+        toast.error(t`Could not open this chat. Try again.`);
         return;
       }
       onClearSearch();
@@ -75,7 +76,7 @@ export function ChatListSearch({
       else focusOpenComposer();
     } catch (e) {
       if (!alive.current) return;
-      toast.error(chatErrorText(e, 'Could not start this chat.'));
+      toast.error(chatErrorText(e, t`Could not start this chat.`));
     } finally {
       if (alive.current) setStarting(null);
     }
@@ -96,13 +97,13 @@ export function ChatListSearch({
     <div data-testid="search-results">
       {matches.length > 0 && (
         <>
-          <h2 className={SECTION}>Chats</h2>
-          <ul aria-label="Chat results">
+          <h2 className={SECTION}><Trans>Chats</Trans></h2>
+          <ul aria-label={t`Chat results`}>
             {matches.map((c) => (
               <li key={c.conversationId}>
                 <button type="button" onClick={() => onOpen(c)} className={cn('flex min-h-14 w-full items-center gap-3 px-3 text-left', HOVER, FOCUS_RING)}>
                   <span className="shrink-0 [&>*]:!h-8 [&>*]:!w-8">
-                    <MiniMark chat={c} />
+                    <ChatMark chat={c} />
                   </span>
                   <span className="min-w-0 truncate text-[15px] text-foreground">{chatTitle(c)}</span>
                 </button>
@@ -113,16 +114,16 @@ export function ChatListSearch({
       )}
       {showHandleHit && handleHit && (
         <>
-          <h2 className={SECTION}>Exact handle</h2>
-          <ul aria-label="Exact handle result">
+          <h2 className={SECTION}><Trans>Exact handle</Trans></h2>
+          <ul aria-label={t`Exact handle result`}>
             <li className="flex items-center gap-2 px-3" data-testid="chat-search-handle-result">
               <PersonMark person={handleHit} size="sm" />
               <div className="min-w-0 flex-1 py-2">
                 <p className="truncate text-[15px] text-foreground">{handleHit.name}</p>
                 <p className="break-words text-xs text-muted-foreground">@{handleHit.slug}</p>
               </div>
-              <Button variant="outline" className="min-h-10 shrink-0" disabled={starting !== null} onClick={() => messageHandle(handleHit)} aria-label={`Message ${handleHit.name}`}>
-                Message
+              <Button variant="outline" className="min-h-10 shrink-0" disabled={starting !== null} onClick={() => messageHandle(handleHit)} aria-label={t`Message ${handleHit.name}`}>
+                <Trans>Message</Trans>
               </Button>
             </li>
           </ul>
@@ -130,8 +131,8 @@ export function ChatListSearch({
       )}
       {remote.people.length > 0 && (
         <>
-          <h2 className={SECTION}>People</h2>
-          <ul aria-label="People results">
+          <h2 className={SECTION}><Trans>People</Trans></h2>
+          <ul aria-label={t`People results`}>
             {remote.people.map((p) => {
               const subtitle = handleHit?.id === p.id ? `${p.shared} · @${handleHit.slug}` : p.shared;
               return (
@@ -141,8 +142,8 @@ export function ChatListSearch({
                     <p className="truncate text-[15px] text-foreground">{p.name}</p>
                     <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
                   </div>
-                  <Button variant="outline" className="min-h-10 shrink-0" disabled={starting !== null} onClick={() => messagePerson(p)} aria-label={`Message ${p.name}`}>
-                    Message
+                  <Button variant="outline" className="min-h-10 shrink-0" disabled={starting !== null} onClick={() => messagePerson(p)} aria-label={t`Message ${p.name}`}>
+                    <Trans>Message</Trans>
                   </Button>
                 </li>
               );
@@ -152,8 +153,8 @@ export function ChatListSearch({
       )}
       {renderableMessages.length > 0 && (
         <>
-          <h2 className={SECTION}>Messages</h2>
-          <ul aria-label="Message results">
+          <h2 className={SECTION}><Trans>Messages</Trans></h2>
+          <ul aria-label={t`Message results`}>
             {renderableMessages.map((hit) => {
               const chat = byId.get(hit.conversationId);
               if (!chat) return null;
@@ -174,22 +175,22 @@ export function ChatListSearch({
       )}
       {remote.status === 'loading' && (
         <p role="status" className="px-3 py-3 text-sm text-muted-foreground">
-          Searching…
+          <Trans>Searching…</Trans>
         </p>
       )}
       {remote.failed && (
         <div role="alert" className="flex items-center justify-between gap-2 px-3 py-3 text-sm text-muted-foreground">
-          <span>Search could not finish. Check your connection and try again.</span>
+          <span><Trans>Search could not finish. Check your connection and try again.</Trans></span>
           <Button type="button" variant="outline" size="sm" className="min-h-10 shrink-0" onClick={remote.retry}>
-            Retry
+            <Trans>Retry</Trans>
           </Button>
         </div>
       )}
       {nothing && (
         <div className="flex flex-col items-center gap-3 px-6 py-10 text-center" data-testid="search-empty">
-          <p className="text-sm text-muted-foreground">No one and nothing matches “{query}”.</p>
+          <p className="text-sm text-muted-foreground"><Trans>No one and nothing matches “{query}”.</Trans></p>
           <Button asChild variant="outline" className="min-h-10">
-            <Link to={INVITE_PARTNER_PATH}>Invite a Clarity Partner</Link>
+            <Link to={INVITE_PARTNER_PATH}><Trans>Invite a Clarity Partner</Trans></Link>
           </Button>
         </div>
       )}

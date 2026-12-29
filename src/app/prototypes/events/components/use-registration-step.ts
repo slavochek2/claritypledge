@@ -7,6 +7,8 @@
  * signed in it registers, or joins the waiting list when the event is full. A place that went in the meantime is
  * "This event just filled up." with the answers kept, and the waiting list offered.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { registerForEvent } from '@/app/data/event-registration';
@@ -22,13 +24,13 @@ import { useWaitlistState } from './use-waitlist-state';
 export type RsvpRefusal = 'full' | 'cancelled' | null;
 
 export function refusalMessage(refusal: 'full' | 'cancelled'): string {
-  return refusal === 'full' ? 'This event is full.' : 'This event has been cancelled.';
+  return refusal === 'full' ? t`This event is full.` : t`This event has been cancelled.`;
 }
 
 /** P1927: a join answered 'past' (the event started more than the grace period ago). */
-export const PAST_JOIN_MESSAGE = 'This event is over.';
+export let PAST_JOIN_MESSAGE = follow(() => t`This event is over.`, (words) => { PAST_JOIN_MESSAGE = words; });
 /** P1927: a join that could not be sent or was refused for a reason the page has no state for. */
-export const JOIN_FAILED_MESSAGE = "Couldn't join the waiting list. Please try again.";
+export let JOIN_FAILED_MESSAGE = follow(() => t`Couldn't join the waiting list. Please try again.`, (words) => { JOIN_FAILED_MESSAGE = words; });
 
 /**
  * P1927: what the page does with a join's answer, shared by every flow. 'listed': on the list. 'register': a place is free
@@ -127,12 +129,12 @@ export function useRegistrationStep(opts: {
         opts.onRefused('cancelled');
         return true;
       }
-      toast.error("Couldn't register you. Please try again.");
+      toast.error(t`Couldn't register you. Please try again.`);
       return false;
     } catch (err) {
       // A lost session signs in again; anything else keeps the step open with the answers and says to try again.
       if (isSessionMismatch(err)) { opts.onSessionLost(); return true; }
-      toast.error("Couldn't register you. Please try again.");
+      toast.error(t`Couldn't register you. Please try again.`);
       return false;
     } finally {
       setBusy(false);
@@ -188,11 +190,11 @@ export function useRegistrationStep(opts: {
         opts.onRefused(result);
         return true;
       }
-      toast.error(result === 'not_found' ? "Couldn't find this hike." : "Couldn't register you. Please try again.");
+      toast.error(result === 'not_found' ? t`Couldn't find this hike.` : t`Couldn't register you. Please try again.`);
       return false;
     } catch (err) {
       if (isSessionMismatch(err)) { opts.onSessionLost(); return true; }
-      toast.error("Couldn't register you. Please try again.");
+      toast.error(t`Couldn't register you. Please try again.`);
       return false;
     } finally {
       setBusy(false);

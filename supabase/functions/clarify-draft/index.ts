@@ -20,6 +20,7 @@
 
 import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders } from '../_shared/cors.ts';
+import { languageNoteReader } from '../_shared/answer-language.ts';
 import { callerHasCurrentTerms } from '../_shared/terms-gate.ts';
 import { STUB_HEADER, geminiCaller, resolveEnabled, stubAllowed, stubCaller } from '../_shared/canvas-model.ts';
 import { clarifyStub, geminiClarifyCaller } from './clarify-model.ts';
@@ -59,6 +60,7 @@ Deno.serve((req: Request) => {
     },
     rpc: async (name, args) => await service.rpc(name, args),
     callModel: stubbed ? clarifyStub() : geminiClarifyCaller(GEMINI_KEY),
+    languageNote: languageNoteReader((name, args) => service.rpc(name, args)),
     // P1632: reading an uploaded PDF, image or Office file is the canvas's own extraction call (its model, its stub), under the same key
     extract: (request, signal) => (extractModel(stubbed))({ kind: 'extract', request, signal }),
   };

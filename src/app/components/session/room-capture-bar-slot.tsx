@@ -5,6 +5,7 @@
  * right after opening. Recording cannot start before the bar's code is here (loadSliceRecorder in
  * room-capture-tap.ts), so a running capture always has its indicator.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useLayoutEffect } from 'react';
 import { useOfflineStripShown } from '@/app/contexts/offline-status-context';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
@@ -27,6 +28,7 @@ export function RoomCaptureBarSlot({ topNav = 'all' }: {
    */
   topNav?: BarTopNav;
 } = {}) {
+  useLanguage();
   const { registerBarSlot, barVisible } = useRoomCapture();
   // The nav moves down exactly when the offline STRIP shows — read the same signal it reads.
   const offline = useOfflineStripShown();
@@ -80,6 +82,7 @@ export function RoomCaptureBarClaimSilent() {
  * document, above the page's own content.
  */
 export function RoomCaptureBarFallback() {
+  useLanguage();
   const { barSlotCount, barVisible } = useRoomCapture();
   const inCallBar = useCaptureInCallBar();
   const drawn = barSlotCount === 0 && barVisible && !inCallBar;

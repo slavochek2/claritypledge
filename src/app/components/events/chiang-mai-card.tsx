@@ -9,17 +9,20 @@
  *
  * [FOUNDER DECISION: the card copy is a placeholder taken from the founder's round-2 brief.]
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { analytics } from '@/lib/mixpanel';
 import { CALENDAR_SOURCE_COUNT } from '@/lib/calendar-source-count';
 
-const CM_CARD = {
-  title: 'Chiang Mai events',
-  body: `One calendar, collected from ${CALENDAR_SOURCE_COUNT} sources`,
-  cta: 'Open the calendar',
+const CM_CARD = copyOf(() => ({
+  title: t`Chiang Mai events`,
+  body: t`One calendar, collected from ${CALENDAR_SOURCE_COUNT} sources`,
+  cta: t`Open the calendar`,
   href: '/cm',
-};
+}));
 
 export type ChiangMaiCardPlacement = 'events_list_main' | 'events_list_below';
 
@@ -31,6 +34,7 @@ interface Props {
 }
 
 export function ChiangMaiCard({ quiet = false, hasEvents }: Props) {
+  useLanguage();
   const placement: ChiangMaiCardPlacement = quiet ? 'events_list_below' : 'events_list_main';
   return (
     <section

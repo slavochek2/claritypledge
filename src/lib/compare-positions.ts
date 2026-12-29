@@ -3,6 +3,8 @@
  * @description P1337: pure helpers for the compare view — which statements two people both
  * hold a position on, ordered by how far apart those positions are.
  */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import type { PositionType } from '@/app/types';
 
 /** The seven DB enum values (point_positions.position). */
@@ -20,26 +22,26 @@ export const POSITION_ORDER: PositionKey[] = [
 ];
 
 /** Third person, the letters' wording (letter-reveal-ordinal.tsx) — the column describes someone. */
-export const POSITION_FULL_LABELS: Record<PositionKey, string> = {
-  strongly_agree: 'Strongly agrees',
-  agree: 'Agrees',
-  somewhat_agree: 'Somewhat agrees',
-  unsure: 'Unsure',
-  somewhat_disagree: 'Somewhat disagrees',
-  disagree: 'Disagrees',
-  strongly_disagree: 'Strongly disagrees',
-};
+export const POSITION_FULL_LABELS: Record<PositionKey, string> = copyOf(() => ({
+  strongly_agree: t`Strongly agrees`,
+  agree: t`Agrees`,
+  somewhat_agree: t`Somewhat agrees`,
+  unsure: t`Unsure`,
+  somewhat_disagree: t`Somewhat disagrees`,
+  disagree: t`Disagrees`,
+  strongly_disagree: t`Strongly disagrees`,
+}));
 
 /** First person for the viewer's own column — "You strongly agrees" reads wrong. */
-export const POSITION_FIRST_PERSON: Record<PositionKey, string> = {
-  strongly_agree: 'Strongly agree',
-  agree: 'Agree',
-  somewhat_agree: 'Somewhat agree',
-  unsure: 'Unsure',
-  somewhat_disagree: 'Somewhat disagree',
-  disagree: 'Disagree',
-  strongly_disagree: 'Strongly disagree',
-};
+export const POSITION_FIRST_PERSON: Record<PositionKey, string> = copyOf(() => ({
+  strongly_agree: t`Strongly agree`,
+  agree: t`Agree`,
+  somewhat_agree: t`Somewhat agree`,
+  unsure: t`Unsure`,
+  somewhat_disagree: t`Somewhat disagree`,
+  disagree: t`Disagree`,
+  strongly_disagree: t`Strongly disagree`,
+}));
 
 export function positionGap(a: PositionKey, b: PositionKey): number {
   return Math.abs(POSITION_ORDER.indexOf(a) - POSITION_ORDER.indexOf(b));

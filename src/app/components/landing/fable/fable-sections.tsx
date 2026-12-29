@@ -5,6 +5,9 @@
  * the remaining use-case pages (P1674) all default to what /builders and /change-managers render.
  * The hero is in fable-hero.tsx, re-exported here.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import { NormChart } from "@/app/components/landing/team-norm-section";
@@ -41,7 +44,7 @@ export function ReasonsSection({ index, reasons, references, muted = false }: { 
     <section className={`border-t border-border px-4 py-16 lg:py-28 ${muted ? "bg-muted/40" : ""}`}>
       <div className={SHELL}>
         <Reveal>
-          <SectionHeading index={index} title={<>Why almost nobody <span className="text-blue-600">verifies</span> understanding</>} />
+          <SectionHeading index={index} title={<><Trans>Why almost nobody <span className="text-blue-600">verifies</span> understanding</Trans></>} />
         </Reveal>
         <Indented>
           <motion.div variants={STAGGER} initial="hidden" whileInView="show" viewport={VIEWPORT_ONCE} className="grid gap-x-10 gap-y-10 sm:grid-cols-3">
@@ -77,9 +80,10 @@ export function ExchangeSection({ cast, muted = false }: { cast: ExchangeCast; m
 
 /** The Clarity Group Terms specimen, the default exhibit of the promise band. */
 function GroupTermsSpecimen() {
+  useLanguage();
   const coa = COA_VERSIONS[CURRENT_COA_VERSION];
   return (
-    <CertificateFrame ariaLabel="Clarity Group Terms" title={coa.title} kicker="A commitment to every member" epigraph="We all crave being understood. Let's commit to listen.">
+    <CertificateFrame ariaLabel={t`Clarity Group Terms`} title={coa.title} kicker={t`A commitment to every member`} epigraph={t`We all crave being understood. Let's commit to listen.`}>
       <CertificateOathBody sections={[coa.yourRight, coa.myPromise, coa.exception]} />
     </CertificateFrame>
   );
@@ -110,12 +114,13 @@ export function PromiseSection({ index, title, sub, id, specimen, stamp = true }
 
 /** "How revealing gaps becomes a team norm": the workshop-fades chart beside the five-step path. `maintainText`: the page's own last step (/hospitals: "New staff …"). */
 export function NormSection({ index, muted = false, maintainText }: { index: string; muted?: boolean; maintainText?: string }) {
-  const path = maintainText ? NORM_PATH.map((p) => (p.title === "Maintain" ? { ...p, text: maintainText } : p)) : NORM_PATH;
+  useLanguage();
+  const path = maintainText ? NORM_PATH.map((p, i) => (i === NORM_PATH.length - 1 ? { ...p, text: maintainText } : p)) : NORM_PATH;
   return (
     <section className={`border-t border-border px-4 py-16 lg:py-28 ${muted ? "bg-muted/40" : ""}`}>
       <div className={SHELL}>
         <Reveal>
-          <SectionHeading index={index} title={<>How revealing gaps becomes a <span className="text-blue-600">team norm</span></>} />
+          <SectionHeading index={index} title={<><Trans>How revealing gaps becomes a <span className="text-blue-600">team norm</span></Trans></>} />
         </Reveal>
         <Indented className="grid items-center gap-x-12 gap-y-10 lg:grid-cols-2">
           <Reveal>
@@ -166,7 +171,7 @@ export function ReferencesSection({ references }: { references: Reference[] }) {
   return (
     <section id="references" className="scroll-mt-16 px-4 py-12">
       <div className={SHELL}>
-        <p className="mb-4 font-mono text-xs uppercase tracking-[0.25em] text-muted-foreground">References</p>
+        <p className="mb-4 font-mono text-xs uppercase tracking-[0.25em] text-muted-foreground"><Trans>References</Trans></p>
         <ol className="text-sm text-muted-foreground lg:columns-2 lg:gap-x-10">
           {references.map((r) => (
             <li key={r.n} className="mb-2 flex break-inside-avoid gap-2">

@@ -10,6 +10,7 @@
  * Refusals about the state of things (busy, busy_elsewhere, cap_reached, stale_view, not_offered, expired) are typed results, never throws; an authorization failure throws, and so
  * does "too many open drafts" (`CanvasDraftRefusal`, the one the person can act on).
  */
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { clearListReturnCache } from '@/lib/list-return-cache';
 import { failRpc, refusalOf, startCanvasRun, staleToEvent, type CanvasRefused, type RunStart, type Row } from './canvas-draft-calls';
@@ -80,7 +81,7 @@ export type SwitchResult = { ok: true; runId: string; revision: number; replayed
 export async function switchCanvasFocus(a: OfferCallArgs): Promise<SwitchResult> {
   try {
     const { data, error } = await supabase.rpc('canvas_draft_switch_focus', { p_draft: a.draftId, p_offer: a.offerId, p_expected_revision: a.expectedRevision, p_client_id: a.clientId });
-    if (error || !data) failRpc('switchCanvasFocus', error, 'Could not switch this canvas');
+    if (error || !data) failRpc('switchCanvasFocus', error, t`Could not switch this canvas`);
     const r = data as Row;
     const refused = refusalOf(r);
     if (refused) return staleToEvent(refused, a.draftId);
@@ -104,7 +105,7 @@ const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 export async function forkCanvasFromOffer(a: OfferCallArgs): Promise<ForkResult> {
   try {
     const { data, error } = await supabase.rpc('canvas_draft_fork', { p_draft: a.draftId, p_offer: a.offerId, p_expected_revision: a.expectedRevision, p_client_id: a.clientId });
-    if (error || !data) failRpc('forkCanvasFromOffer', error, 'Could not start this canvas');
+    if (error || !data) failRpc('forkCanvasFromOffer', error, t`Could not start this canvas`);
     const r = data as Row;
     const refused = refusalOf(r);
     if (refused) return staleToEvent(refused, a.draftId);
@@ -125,7 +126,7 @@ export type DismissResult = { ok: true; revision: number } | CanvasRefused;
 export async function dismissCanvasOffer(a: Omit<OfferCallArgs, 'clientId'>): Promise<DismissResult> {
   try {
     const { data, error } = await supabase.rpc('canvas_draft_offer_dismiss', { p_draft: a.draftId, p_offer: a.offerId, p_expected_revision: a.expectedRevision });
-    if (error || !data) failRpc('dismissCanvasOffer', error, 'Could not dismiss this offer');
+    if (error || !data) failRpc('dismissCanvasOffer', error, t`Could not dismiss this offer`);
     const r = data as Row;
     const refused = refusalOf(r);
     if (refused) return staleToEvent(refused, a.draftId);

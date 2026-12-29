@@ -352,6 +352,34 @@ for line in "${PUSH_REFS[@]}"; do
   fi
 done
 
+# ── Layer 2.6: Translations (P1945) ──────────────────────────────────────────
+# A push towards production waits until every language says everything the app says, once the languages are shown to people.
+# The pushed commit's own copy of the check runs. A history from before the translations is let through.
+for line in "${PUSH_REFS[@]}"; do
+  read -r local_ref local_sha remote_ref remote_sha <<< "$line"
+  case "$remote_ref" in refs/heads/main|refs/heads/staging/*) ;; *) continue ;; esac
+  [[ "$local_sha" == "0000000000000000000000000000000000000000" ]] && continue
+  WORDS_TIP=""
+  for tip in "$local_sha" refs/remotes/origin/main; do
+    git cat-file -e "$tip:scripts/i18n/push-gate.mjs" 2>/dev/null && { WORDS_TIP="$tip"; break; }
+  done
+  [[ -n "$WORDS_TIP" ]] || continue
+  WORDS_DIR="$(mktemp -d)"
+  WORDS_RC=0
+  { git show "$WORDS_TIP:scripts/i18n/push-gate.mjs" > "$WORDS_DIR/push-gate.mjs" \
+    && node "$WORDS_DIR/push-gate.mjs" "$local_sha"; } || WORDS_RC=$?
+  rm -rf "$WORDS_DIR"
+  if [[ "$WORDS_RC" -ne 0 ]]; then
+    echo ""
+    if [[ "$WORDS_RC" -eq 1 ]]; then
+      echo "  ❌ TRANSLATIONS: the push is stopped until the words above are translated."
+    else
+      echo "  ❌ TRANSLATIONS: the check could not run (exit $WORDS_RC, reason above), so the push is stopped."
+    fi
+    exit 1
+  fi
+done
+
 # ── push-on waiver: waives ONLY Layer 3 (the TTY confirm) below ──────────────
 # Layers 1 and 2 already ran and passed above. `push-on` creates this flag with an
 # expiry timestamp inside it; `push-off` removes it.

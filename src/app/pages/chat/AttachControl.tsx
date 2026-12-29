@@ -4,6 +4,9 @@
  * computer" (Photo) and "From Clarity Pledge" (the existing attach dialog for a point, story or canvas). Without photos (a
  * thread, a mirror) there is nothing to choose between, so the paperclip opens the attach dialog directly, as it always did.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import type { PhotoStager } from './use-photo-stager';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { FileText, ImagePlus, Paperclip } from 'lucide-react';
@@ -29,6 +32,7 @@ interface Props {
 }
 
 export function AttachControl({ onAttach, photos }: Props) {
+  useLanguage();
   const onPhotos = photos?.add;
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -47,7 +51,7 @@ export function AttachControl({ onAttach, photos }: Props) {
 
   if (!onPhotos) {
     return (
-      <button type="button" aria-label="Attach" title="Attach" onClick={onAttach} className={cn(ROUND, 'text-muted-foreground', HOVER, FOCUS_RING)}>
+      <button type="button" aria-label={t`Attach`} title={t`Attach`} onClick={onAttach} className={cn(ROUND, 'text-muted-foreground', HOVER, FOCUS_RING)}>
         <Paperclip className="h-5 w-5" aria-hidden="true" />
       </button>
     );
@@ -95,8 +99,8 @@ export function AttachControl({ onAttach, photos }: Props) {
       <button
         ref={trigger}
         type="button"
-        aria-label="Attach"
-        title="Attach"
+        aria-label={t`Attach`}
+        title={t`Attach`}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
@@ -105,8 +109,8 @@ export function AttachControl({ onAttach, photos }: Props) {
         <Paperclip className="h-5 w-5" aria-hidden="true" />
       </button>
       {open && (
-        <div role="menu" aria-label="Attach" data-testid="attach-menu" className="absolute bottom-full left-0 z-30 mb-2 w-72 rounded-2xl border bg-background p-1 shadow-lg">
-          <Group label="From your phone or computer">
+        <div role="menu" aria-label={t`Attach`} data-testid="attach-menu" className="absolute bottom-full left-0 z-30 mb-2 w-72 rounded-2xl border bg-background p-1 shadow-lg">
+          <Group label={t`From your phone or computer`}>
             <button
               type="button"
               role="menuitem"
@@ -117,10 +121,10 @@ export function AttachControl({ onAttach, photos }: Props) {
               }}
             >
               <ImagePlus className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              Photo
+              <Trans>Photo</Trans>
             </button>
           </Group>
-          <Group label="From ClarityPledge">
+          <Group label={t`From ClarityPledge`}>
             <button
               type="button"
               role="menuitem"
@@ -131,7 +135,7 @@ export function AttachControl({ onAttach, photos }: Props) {
               }}
             >
               <FileText className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              Point, story or canvas
+              <Trans>Point, story or canvas</Trans>
             </button>
           </Group>
         </div>

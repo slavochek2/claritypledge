@@ -8,6 +8,9 @@
 
 'use client';
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { RatingButtons } from '@/app/components/partners/shared';
@@ -155,7 +158,7 @@ function RatingCardSecondary({ onSkip, skipLabel, onBack }: { onSkip?: () => voi
           onClick={onBack}
           className="text-muted-foreground"
         >
-          Back
+          <Trans>Back</Trans>
         </Button>
       )}
     </>
@@ -170,10 +173,11 @@ function RatingSubmit({ className = 'w-full max-w-[200px] mt-2', disabled, canPr
 /** The slider's accessible name, or null for the 0-10 buttons. */
 function sliderNameFor(scale: 'buttons' | 'slider' | undefined, sliderLabel?: string, question?: string): string | null {
   if (scale !== 'slider') return null;
-  return sliderLabel ?? question ?? 'Rating';
+  return sliderLabel ?? question ?? t`Rating`;
 }
 
-export function ComprehensionRatingCard({ question, onSelect, className = '', onSkip, skipLabel = 'Speak freely', onBack, disabled = false, submitLabel = 'Submit', ctaClassName, questionClassName, onSelectionChange, initialValue = null, lowLabel = 'Not at all', highLabel = 'Complete cognitive understanding', wrapScale = false, hideSubmitUntilSelected = false, emptySubmitHint, scale, sliderLabel, endsBelow = false, underQuestion, pinSubmit }: ComprehensionRatingCardProps) {
+export function ComprehensionRatingCard({ question, onSelect, className = '', onSkip, skipLabel = t`Speak freely`, onBack, disabled = false, submitLabel = t`Submit`, ctaClassName, questionClassName, onSelectionChange, initialValue = null, lowLabel = t`Not at all`, highLabel = t`Complete cognitive understanding`, wrapScale = false, hideSubmitUntilSelected = false, emptySubmitHint, scale, sliderLabel, endsBelow = false, underQuestion, pinSubmit }: ComprehensionRatingCardProps) {
+  useLanguage();
   const [selectedRating, setSelectedRating] = useState<number | null>(initialValue);
   const [showEmptyHint, setShowEmptyHint] = useState(false);
 

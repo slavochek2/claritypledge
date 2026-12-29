@@ -4,6 +4,10 @@
  * signed in or not, can send. The link is stored for the founder to review and is never fetched,
  * previewed or published from here — the confirmation says so plainly.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { copyOf } from "@/i18n/copy";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useRef, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,13 +31,14 @@ import {
 
 type Phase = "editing" | "saving" | "saved";
 
-const ERROR_TEXT: Record<Exclude<SubmitSourceResult, "ok">, string> = {
-  "invalid-link": "That doesn't look like a web link. Paste the full address, starting with https://",
-  "rate-limited": "Lots of suggestions came in this hour. Please try again a little later.",
-  failed: "Something went wrong and it wasn't sent. Please try again.",
-};
+const ERROR_TEXT: Record<Exclude<SubmitSourceResult, "ok">, string> = copyOf(() => ({
+  "invalid-link": t`That doesn't look like a web link. Paste the full address, starting with https://`,
+  "rate-limited": t`Lots of suggestions came in this hour. Please try again a little later.`,
+  failed: t`Something went wrong and it wasn't sent. Please try again.`,
+}));
 
 export function SuggestSourceDialog() {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>("editing");
   const [url, setUrl] = useState("");
@@ -79,43 +84,43 @@ export function SuggestSourceDialog() {
       <DialogTrigger asChild>
         <button
           type="button"
-          aria-label="Suggest a source"
+          aria-label={t`Suggest a source`}
           data-testid="cm-suggest-source"
           className="flex h-10 min-w-10 shrink-0 items-center justify-center gap-1 rounded-md px-1 text-sm sm:px-2 font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950"
         >
           {/* A bare "+" on phones read as the embedded calendar's own add-event button. */}
           <Plus className="hidden h-4 w-4 sm:block" aria-hidden="true" />
-          <span className="sm:hidden">Add event source</span>
-          <span className="hidden sm:inline">Suggest a source</span>
+          <span className="sm:hidden"><Trans>Add event source</Trans></span>
+          <span className="hidden sm:inline"><Trans>Suggest a source</Trans></span>
         </button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         {phase === "saved" ? (
           <div data-testid="cm-suggest-source-saved">
             <DialogHeader>
-              <DialogTitle>Thanks, it's on the list</DialogTitle>
+              <DialogTitle><Trans>Thanks, it's on the list</Trans></DialogTitle>
               <DialogDescription>
-                We look through suggestions regularly and add the ones that fit the calendar.
+                <Trans>We look through suggestions regularly and add the ones that fit the calendar.</Trans>
               </DialogDescription>
             </DialogHeader>
             <div className="mt-4 flex justify-end">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Close
+                <Trans>Close</Trans>
               </Button>
             </div>
           </div>
         ) : (
           <form onSubmit={onSubmit} noValidate>
             <DialogHeader>
-              <DialogTitle>Suggest a source</DialogTitle>
+              <DialogTitle><Trans>Suggest a source</Trans></DialogTitle>
               <DialogDescription>
-                Know a page or group that lists Chiang Mai events? Send us the link.
+                <Trans>Know a page or group that lists Chiang Mai events? Send us the link.</Trans>
               </DialogDescription>
             </DialogHeader>
             <div className="mt-4 space-y-3">
               <div className="space-y-1">
                 <label htmlFor="cm-source-url" className="text-sm font-medium">
-                  Link
+                  <Trans>Link</Trans>
                 </label>
                 <Input
                   id="cm-source-url"
@@ -133,7 +138,7 @@ export function SuggestSourceDialog() {
               </div>
               <div className="space-y-1">
                 <label htmlFor="cm-source-note" className="text-sm font-medium">
-                  Note <span className="font-normal text-muted-foreground">(optional)</span>
+                  <Trans>Note <span className="font-normal text-muted-foreground">(optional)</span></Trans>
                 </label>
                 <Textarea
                   id="cm-source-note"
@@ -154,7 +159,7 @@ export function SuggestSourceDialog() {
                 type="submit"
                 disabled={phase === "saving"}
               >
-                {phase === "saving" ? "Sending…" : "Send"}
+                {phase === "saving" ? t`Sending…` : t`Send`}
               </Button>
             </div>
           </form>

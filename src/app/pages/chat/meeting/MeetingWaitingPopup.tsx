@@ -3,6 +3,7 @@
  * @description P1825 §3: the host's "{name} wants to join this call" card, at the top of the call with its other notices and
  * looking like them (P1857 D72, D113, RoomNotices.tsx). Admit and View for one person, View only for several; × closes it.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { NoticeClose } from '@/app/components/calls/room/NoticeClose';
@@ -14,6 +15,7 @@ import type { useWaitingPopup } from './use-waiting-popup';
 type PopupState = ReturnType<typeof useWaitingPopup>;
 
 export function MeetingWaitingPopup({ state }: { state: PopupState }) {
+  useLanguage();
   const { popup, close, view, admitFirst, stillWaiting, busy, rest } = state;
   if (!popup) return null;
   const single = popup.people.length === 1;

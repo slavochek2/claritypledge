@@ -7,6 +7,9 @@
  * the view, or show a generic view if no referrer.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { PointDetailSkeleton } from './point-detail-skeleton';
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
@@ -62,6 +65,7 @@ const isPositionFilterParam = (v: string | null): v is (typeof POSITION_FILTER_P
   (POSITION_FILTER_PARAMS as readonly string[]).includes(v ?? '');
 
 export function PointDetailPage() {
+  useLanguage();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -289,7 +293,7 @@ export function PointDetailPage() {
       setUserPosition(userPosition);
       // P1369: a write that never reached the server says so (a captive portal's first write is
       // the first request to fail, so the guard above could not know).
-      toast.error(writeFailureMessage(err, 'Failed to save position.', sentAt));
+      toast.error(writeFailureMessage(err, t`Failed to save position.`, sentAt));
     }
   };
 
@@ -320,12 +324,12 @@ export function PointDetailPage() {
           return next;
         });
         setExpandedHolderId(null);
-        toast.success('Point unlinked from story');
+        toast.success(t`Point unlinked from story`);
       } else {
-        toast.error('Failed to unlink point. Please try again.');
+        toast.error(t`Failed to unlink point. Please try again.`);
       }
     } catch {
-      toast.error('Failed to unlink point. Please try again.');
+      toast.error(t`Failed to unlink point. Please try again.`);
     } finally {
       setIsUnlinking(false);
       setUnlinkTargetStory(null);
@@ -502,7 +506,7 @@ export function PointDetailPage() {
       {/* P504: SEO meta tags */}
       <SEO
         title={point.statement.length > 70 ? point.statement.slice(0, 67) + '...' : point.statement}
-        description={`Shared on ClarityPledge — take a position.`}
+        description={t`Shared on ClarityPledge — take a position.`}
         url={`/point/${point.id}`}
         image={point.bannerUrl || undefined}
         type="article"
@@ -603,7 +607,7 @@ export function PointDetailPage() {
       <Dialog open={unlinkTargetStory !== null} onOpenChange={(open) => { if (!open) { setUnlinkTargetStory(null); setIsUnlinking(false); } }}>
         <DialogContent hideCloseButton>
           <DialogHeader>
-            <DialogTitle>Unlink point from story?</DialogTitle>
+            <DialogTitle><Trans>Unlink point from story?</Trans></DialogTitle>
             <DialogDescription asChild>
               <div>
                 {point?.statement && (
@@ -613,14 +617,14 @@ export function PointDetailPage() {
                       : point.statement}&rdquo;
                   </p>
                 )}
-                <p>The point will remain visible to others who have taken positions on it.</p>
+                <p><Trans>The point will remain visible to others who have taken positions on it.</Trans></p>
               </div>
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setUnlinkTargetStory(null)} disabled={isUnlinking}>Cancel</Button>
+            <Button variant="ghost" onClick={() => setUnlinkTargetStory(null)} disabled={isUnlinking}><Trans>Cancel</Trans></Button>
             <Button variant="destructive" onClick={handleUnlinkConfirm} disabled={isUnlinking}>
-              {isUnlinking ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Unlinking...</> : 'Unlink'}
+              {isUnlinking ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /><Trans>Unlinking...</Trans></> : t`Unlink`}
             </Button>
           </DialogFooter>
         </DialogContent>

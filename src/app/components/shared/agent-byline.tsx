@@ -1,3 +1,4 @@
+import { Trans } from '@lingui/react/macro';
 import { stripAgentPrefix } from '@/lib/utils';
 import { MachineChip } from './machine-chip';
 
@@ -135,7 +136,7 @@ export function AgentByline({ name, onNameClick, size = 'sm', className = '' }: 
           no subject to point at there is no relation to state, so the chip stands alone and
           still says the one thing that must be said. */}
       {fullName && (
-        <span className={`shrink-0 font-normal text-muted-foreground ${s.connective}`}>on</span>
+        <span className={`shrink-0 font-normal text-muted-foreground ${s.connective}`}><Trans>on</Trans></span>
       )}
       {!fullName ? null : onNameClick ? (
         <button

@@ -7,6 +7,7 @@
  *  - `undoCanvasRun` calls `canvas_draft_undo` with the run and the revision the person saw. Refusals about the state of things come back typed (busy, busy_elsewhere,
  *    stale_view: nothing was changed); an authorization failure throws. A success, and a stale_view (the screen is behind), tell the canvas page beside the thread to re-read.
  */
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 import { clearListReturnCache } from '@/lib/list-return-cache';
 import { failRpc, refusalOf, staleToEvent, type CanvasRefused, type Row } from './canvas-draft-calls';
@@ -62,7 +63,7 @@ export type UndoResult = { ok: true; revision: number; undoneRunId: string; next
 export async function undoCanvasRun(a: { draftId: string; expectedRunId: string; expectedRevision: number }): Promise<UndoResult> {
   try {
     const { data, error } = await supabase.rpc('canvas_draft_undo', { p_draft: a.draftId, p_expected_run: a.expectedRunId, p_expected_revision: a.expectedRevision });
-    if (error || !data) failRpc('undoCanvasRun', error, 'Could not undo this update');
+    if (error || !data) failRpc('undoCanvasRun', error, t`Could not undo this update`);
     const r = data as Row;
     const refused = refusalOf(r);
     if (refused) return staleToEvent(refused, a.draftId);

@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { readFileSync } from 'node:fs';
+import { plainSource } from './helpers/plain-source';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
 const track = vi.fn();
@@ -148,7 +149,7 @@ describe('P1558 /change-managers - route, nav, preview', () => {
     expect(read('src/app/routes/use-case-landings.ts')).toContain('path: "/change-managers"');
     expect(app).toContain('LANDING_REDIRECTS.map(');
     expect(read('src/app/routes/landing-redirects.ts')).toContain('["/change-leads", "/change-managers"]');
-    expect(read('src/app/components/layout/nav-links.ts')).toContain('{ to: "/change-managers", label: "For change managers"');
+    expect(plainSource(read('src/app/components/layout/nav-links.ts'))).toContain('{ to: "/change-managers", label: "For change managers"');
   });
 
   it('every landing redirect in the real list lands on its canonical route', () => {

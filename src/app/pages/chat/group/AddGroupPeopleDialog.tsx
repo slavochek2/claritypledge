@@ -3,6 +3,9 @@
  * @description P1800: the host's Add people from a group's menu: the same picker as New group; current members show
  * "In group" and cannot be chosen; at most PICK_MAX are added at once (a group has no size limit). Refused people stay named in one line.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { X } from 'lucide-react';
@@ -21,6 +24,7 @@ import { groupRefusalNotes } from './refusal-notes';
 const NO_MEMBERS: ReadonlySet<string> = new Set();
 
 export function AddGroupPeopleDialog({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
+  useLanguage();
   const [members, setMembers] = useState<ReadonlySet<string> | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [chosen, setChosen] = useState<Chosen[]>([]);
@@ -95,14 +99,14 @@ export function AddGroupPeopleDialog({ conversationId, onClose }: { conversation
       <DialogContent className={GROUP_SHEET} hideCloseButton data-testid="add-group-people" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader className="flex min-h-14 shrink-0 flex-row items-center gap-2 space-y-0 border-b px-4 py-2 text-left">
           <DialogTitle className="min-w-0 flex-1 truncate text-base">{GROUP_COPY.addPeople}</DialogTitle>
-          <DialogDescription className="sr-only">Choose people to add to this group.</DialogDescription>
+          <DialogDescription className="sr-only"><Trans>Choose people to add to this group.</Trans></DialogDescription>
           <DialogClose asChild>
-            <button type="button" aria-label="Close" className={cn('-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent', FOCUS_RING)}>
+            <button type="button" aria-label={t`Close`} className={cn('-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent', FOCUS_RING)}>
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </DialogClose>
         </DialogHeader>
-        {loadFailed && !ready && <InlineError what="the group" compact onRetry={load} />}
+        {loadFailed && !ready && <InlineError message={t`Could not load the group. Try again.`} compact onRetry={load} />}
         <GroupPicker members={members ?? NO_MEMBERS} maxChosen={PICK_MAX} ready={ready} busy={busy} notes={notes} submitLabel={GROUP_COPY.addPeople} onSubmit={() => void add()} chosen={chosen} setChosen={setChosen} />
       </DialogContent>
     </Dialog>

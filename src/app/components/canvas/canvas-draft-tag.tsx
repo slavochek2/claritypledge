@@ -6,13 +6,15 @@
  * action look (no blue pill, no colour of a status the design system bans), so it cannot be mistaken for a button.
  */
 import type { ReactNode } from 'react';
+import { useLanguage } from '@/i18n/use-language';
+import { DRAFT_TAG_LABEL } from './canvas-label-copy';
 
-export const DRAFT_TAG_LABEL = 'Draft';
 
 // Visible at a glance (3c X6): a stronger border and a larger word than a caption, still square-cornered and unfilled by any action colour.
 const TAG = 'inline-flex shrink-0 items-center rounded-md border border-foreground/50 bg-muted px-2 text-sm font-semibold leading-6 text-foreground';
 
 export function CanvasDraftTag({ children = DRAFT_TAG_LABEL }: { children?: ReactNode }) {
+  useLanguage();
   return (
     <span className={TAG} data-testid="canvas-draft-tag">
       {children}

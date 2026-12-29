@@ -3,13 +3,16 @@
  * @description The room's live text, the same list in the running room and after Stop (the transcript stays on screen). Split out of
  * transcribe-room-page.tsx (its size limit).
  */
+import { uiLocale } from '@/i18n/format';
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import type { RefObject } from 'react';
 import { ArrowDown } from 'lucide-react';
 import type { TranscribeRoomMember } from '@/app/data/transcribe-service';
 import type { MergedTranscriptRow } from '@/app/components/session/transcript-merge';
 
 function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return new Date(iso).toLocaleTimeString(uiLocale('device'), { hour: 'numeric', minute: '2-digit' });
 }
 
 export function TranscribeChatList({ rows, members, speaking, chatRef, onScroll, isAtBottom, scrollToBottom }: {
@@ -21,6 +24,7 @@ export function TranscribeChatList({ rows, members, speaking, chatRef, onScroll,
   isAtBottom: boolean;
   scrollToBottom: () => void;
 }) {
+  useLanguage();
   const lastRow = rows[rows.length - 1];
   return (
     <div className="relative flex-1 min-h-0 mb-4">
@@ -30,12 +34,12 @@ export function TranscribeChatList({ rows, members, speaking, chatRef, onScroll,
           const stillSpeaking = row === lastRow && speaking.has(row.memberId);
           return (
             <div key={row.key} className="text-sm" data-testid="transcribe-message">
-              <span className="font-medium">{speaker?.displayName ?? 'Someone'}</span>{' '}
+              <span className="font-medium">{speaker?.displayName ?? t`Someone`}</span>{' '}
               <span className="text-xs text-muted-foreground">{formatTime(row.spokenAt)}</span>
               <p>
                 {row.text}
                 {stillSpeaking && (
-                  <span className="text-muted-foreground" aria-label="still speaking" data-testid="transcribe-speaking">
+                  <span className="text-muted-foreground" aria-label={t`still speaking`} data-testid="transcribe-speaking">
                     {' '}…
                   </span>
                 )}
@@ -50,7 +54,7 @@ export function TranscribeChatList({ rows, members, speaking, chatRef, onScroll,
         <button
           type="button"
           onClick={() => scrollToBottom()}
-          aria-label="Jump to newest"
+          aria-label={t`Jump to newest`}
           data-testid="transcribe-jump-to-newest"
           className="absolute bottom-2 right-2 w-11 h-11 rounded-full border bg-background shadow-md flex items-center justify-center text-muted-foreground hover:text-foreground"
         >

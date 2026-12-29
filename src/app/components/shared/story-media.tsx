@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { forwardRef } from 'react';
 import { Link } from 'react-router-dom';
 import { FileText } from 'lucide-react';
@@ -55,7 +58,7 @@ function VideoSummaryLink({ videoId }: { videoId: string }) {
   // P1336: a flow that hosts these cards (event onboarding) asks for new tabs too.
   const newTab = useLinksInNewTab();
   const className = 'ml-auto flex h-10 w-fit items-center gap-1 text-sm text-blue-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-blue-400';
-  const content = <><FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Read video summary</>;
+  const content = <><FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> <Trans>Read video summary</Trans></>;
   // Inside an embed (iframe on someone else's page), open a new tab: navigating the iframe would
   // squeeze the summary into the embed box, and "back" could not return the reader.
   if (window.self !== window.top || newTab) {
@@ -91,6 +94,7 @@ export const StoryMedia = forwardRef<StoryVideoPlayerHandle, StoryMediaProps>(
     { videoUrl, durationSeconds, mode = 'thumbnail', showDurationOnPoster = false, playCue, storyHref, onBlockedChange, className, imageProps, onActivate },
     ref
   ) {
+    useLanguage();
     const video = parseVideoUrl(videoUrl);
     const hasSummary = useHasVideoSummary(video?.videoId);
 
@@ -104,8 +108,8 @@ export const StoryMedia = forwardRef<StoryVideoPlayerHandle, StoryMediaProps>(
             look="story"
             src={videoUrl.trim()}
             poster={imageProps?.src || publicMediaPosterFor(videoUrl)}
-            posterAlt={imageProps?.authorName ? `Video by ${imageProps.authorName}` : 'Story video'}
-            playLabel="Play the video"
+            posterAlt={imageProps?.authorName ? t`Video by ${imageProps.authorName}` : t`Story video`}
+            playLabel={t`Play the video`}
             durationSeconds={durationSeconds ?? undefined}
           />
         </div>

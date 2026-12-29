@@ -1,9 +1,11 @@
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
 import { useState } from 'react';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
 import { TERMS_CHANGES, type TermsChangeSummary } from '@/app/content/terms-changes';
 
 /** The consent sentence for screen readers; TermsFinePrint is its visible form with links. */
-export const TERMS_CONSENT_LINE = 'Our Terms and Privacy Policy are updated. To continue, you need to agree to them.';
 
 // Links and the toggle are muted on purpose (founder): the only thing that should
 // draw the eye is the accept button.
@@ -11,22 +13,27 @@ const MUTED_LINK = 'text-muted-foreground underline hover:text-foreground';
 
 /** Opens the notice with what is new, not with the fact that documents changed (P1596). */
 export function TermsTitle() {
-  return <>{TERMS_CHANGES[CURRENT_TERMS_VERSION]?.title ?? "We've updated our Terms and Privacy Policy"}</>;
+  useLanguage();
+  return <>{TERMS_CHANGES[CURRENT_TERMS_VERSION]?.title ?? t`We've updated our Terms and Privacy Policy`}</>;
 }
 
 /** The legal line under every notice: each document linked, then the agreement. */
 export function TermsFinePrint({ required = false }: { required?: boolean }) {
+  useLanguage();
   return (
     <>
-      Our{' '}
-      <a href="/terms-of-service" target="_blank" rel="noopener noreferrer" className={MUTED_LINK}>
-        Terms
-      </a>{' '}
-      and{' '}
-      <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className={MUTED_LINK}>
-        Privacy Policy
-      </a>{' '}
-      are updated. {required ? 'To continue, you need to agree to them.' : 'By continuing, you agree to them.'}
+      <Trans>
+        Our{' '}
+        <a href="/terms-of-service" target="_blank" rel="noopener noreferrer" className={MUTED_LINK}>
+          Terms
+        </a>{' '}
+        and{' '}
+        <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className={MUTED_LINK}>
+          Privacy Policy
+        </a>{' '}
+        are updated.
+      </Trans>{' '}
+      {required ? t`To continue, you need to agree to them.` : t`By continuing, you agree to them.`}
     </>
   );
 }
@@ -53,6 +60,7 @@ export function TermsMissedChanges({ missed }: { missed: TermsChangeSummary[] })
 
 /** One-sentence summary with an inline "Show more"; the list opens on demand. */
 export function TermsChangeList() {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const changes = TERMS_CHANGES[CURRENT_TERMS_VERSION];
   if (!changes) return null;
@@ -66,7 +74,7 @@ export function TermsChangeList() {
           onClick={() => setOpen((v) => !v)}
           className={`-my-2 inline-block rounded py-2 ${MUTED_LINK} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500`}
         >
-          {open ? 'Show less' : 'Show more'}
+          {open ? t`Show less` : t`Show more`}
         </button>
       </p>
       {open && (

@@ -4,6 +4,7 @@
  * guest", or sign in; since the founder's 2026-12-15 review it names the host and has one sign-in choice (an account can be made there). Door 2: a name, "Ask to join", and the terms
  * line under it: the press is the acceptance (D13).
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -24,6 +25,7 @@ const NAME_ACTIONS = ['guest-ask-to-join'] as const;
 
 /** Door 1: who invites, the person's own tile, and the two ways in. `door` is null until the server says whose meeting it is. */
 export function DoorChoice({ door, tile, onGuest, onSignIn }: { door: MeetingDoor | null; tile: ReactNode; onGuest: () => void; onSignIn: () => void }) {
+  useLanguage();
   // P1830: the first screen a guest without an account meets on their phone.
   usePrimaryActionWatch('meeting-link-signed-out', '/m/:code', DOOR_ACTIONS);
   return (
@@ -49,6 +51,7 @@ export function DoorChoice({ door, tile, onGuest, onSignIn }: { door: MeetingDoo
 
 /** Back from the name to door 1: a step inside the page, with the look and place of the page's own Back. */
 export function DoorBack({ onBack }: { onBack: () => void }) {
+  useLanguage();
   return (
     <Button
       type="button"
@@ -65,6 +68,7 @@ export function DoorBack({ onBack }: { onBack: () => void }) {
 
 /** Door 2. Its Back (to door 1) is the page's own, drawn by the page. */
 export function DoorName({ entry, tile, question }: { entry: GuestEntry; tile: ReactNode; question: Question }) {
+  useLanguage();
   usePrimaryActionWatch('meeting-link-guest-name', '/m/:code', NAME_ACTIONS);
   const { error } = entry;
   const problem = error === 'name' ? DOOR_COPY.missingName : error === 'failed' ? DOOR_COPY.failed : null;

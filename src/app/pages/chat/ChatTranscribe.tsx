@@ -5,6 +5,7 @@
  * the server still records consent on the start). Starting and joining are the same start: the server finds the chat's
  * one open room or opens it (a second tap while one is live joins it, session rule 1).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { Clock, Mic, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
@@ -35,6 +36,7 @@ const LIVE_POLL_MS = 15_000;
 /** P1711 (founder, 2026-11-26): Transcribe is a blue icon in the chat's header beside Call and Video, no longer in the three-dot
  *  menu. While a start is in flight it is disabled and busy (P1722). */
 export function TranscribeHeaderButton({ onTranscribe, busy = false }: { onTranscribe?: () => void; busy?: boolean }) {
+  useLanguage();
   if (!onTranscribe) return null;
   return (
     <button
@@ -126,7 +128,7 @@ function useStartInChat(chat: ChatSummary) {
       const result = await capture.startCapture({
         eventId,
         conversationId: chat.conversationId,
-        displayName: user.name || user.email || 'Participant',
+        displayName: user.name || user.email || 'Participant', // i18n-ignore: saved as the name
         ...(auto && { room: { id: auto.roomId, code: auto.roomCode, eventId, conversationId: chat.conversationId, roomCreatedAt: auto.createdAt } }),
       });
       if (!result.started) {
@@ -164,6 +166,7 @@ function useCallRunsHere(chat: ChatSummary): boolean {
  *  `paused`: the chat is covered (a phone thread over it), so its line is not read; the call bar reads it then (P1711 review
  *  round 12, Codex 6). It reads once when uncovered. */
 export function ChatTranscribe({ chat, children, paused = false }: { chat: ChatSummary; children: (onTranscribe: (() => void) | undefined, busy: boolean) => ReactNode; paused?: boolean }) {
+  useLanguage();
   const capture = useRoomCapture();
   const { start, busy, enabled } = useStartInChat(chat);
   const callRunning = useCallRunsHere(chat);
@@ -201,6 +204,7 @@ export function ChatTranscribe({ chat, children, paused = false }: { chat: ChatS
  *  someone recording with this person stopping stops this person too. Mounted once, by the call (CallAutoTranscribe), and
  *  read from the call's own live read only (review round 115, Gemini 2 and 3). */
 export function CallAutoTranscribePart({ chat }: { chat: ChatSummary }) {
+  useLanguage();
   const ctx = useRoomCall();
   const { user } = useAuth();
   const capture = useRoomCapture();

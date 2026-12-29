@@ -6,6 +6,10 @@
  * uncollapse and then click on play"). No pin icon: across the app the pin marks a Point.
  * Renders nothing on any failure; the feed never waits on it.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { follow } from "@/i18n/copy";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDownIcon, ChevronUpIcon, PlayIcon } from "lucide-react";
@@ -19,9 +23,10 @@ import { withStoryMovement } from "@/app/data/movement-for-list";
 
 export const PINNED_STORY_SLUG = "st1";
 /** Founder-approved label for st1 (event-links.ts, 2026-09-16). */
-const PINNED_STORY_TITLE = "Three kinds of understanding";
+let PINNED_STORY_TITLE = follow(() => t`Three kinds of understanding`, (words) => { PINNED_STORY_TITLE = words; });
 
 export function PinnedStory({ onResolved }: { onResolved?: (storyId: string) => void }) {
+  useLanguage();
   const [story, setStory] = useState<StoryWithAuthor | null>(null);
   const [open, setOpen] = useState(false);
   const [autoPlay, setAutoPlay] = useState(false);
@@ -106,7 +111,7 @@ export function PinnedStory({ onResolved }: { onResolved?: (storyId: string) => 
             />
           )}
           <span className="min-w-0 flex-1">
-            <span className="block text-xs font-medium uppercase tracking-wide text-blue-700">Featured story</span>
+            <span className="block text-xs font-medium uppercase tracking-wide text-blue-700"><Trans>Featured story</Trans></span>
             <span className="block line-clamp-2 text-sm font-semibold text-foreground">{PINNED_STORY_TITLE}</span>
           </span>
           {open ? (
@@ -122,7 +127,7 @@ export function PinnedStory({ onResolved }: { onResolved?: (storyId: string) => 
               setAutoPlay(true);
               setOpen(true);
             }}
-            aria-label={`Play the video: ${PINNED_STORY_TITLE}`}
+            aria-label={t`Play the video: ${PINNED_STORY_TITLE}`}
             data-testid="pinned-story-play"
             className="relative h-12 w-20 shrink-0 overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >

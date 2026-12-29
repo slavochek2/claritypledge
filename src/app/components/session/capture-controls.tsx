@@ -10,6 +10,9 @@
  *   - CaptureInfoButton: ⓘ — what is captured, where it goes, the recorder's part. Read by
  *     the people who care, invisible to everyone else; the bar carries no added sentence.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { ArrowRight, Info, Mic, Pause, Play, Square } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
@@ -56,23 +59,26 @@ export function SessionGoButton({ onClick, label, disabled, testId }: { onClick:
 
 /** Visible "Stop" sits inside the accessible name "Stop transcribing" (label-in-name).
  *  P1783: it stops the transcript for everyone, so it asks first (`onClick` runs on the answer Stop). */
-export function StopCaptureButton({ onClick, label = 'Stop', testId }: { onClick: () => unknown; label?: string; testId?: string }) {
+export function StopCaptureButton({ onClick, label = t`Stop`, testId }: { onClick: () => unknown; label?: string; testId?: string }) {
+  useLanguage();
   const { stopping } = useRoomCapture();
   const question = useStopQuestion(onClick);
   return (
     <>
-      <SessionStopButton onClick={() => void question.ask()} label={stopping ? 'Stopping…' : label} ariaLabel="Stop transcribing" disabled={stopping || question.checking} testId={testId} />
+      <SessionStopButton onClick={() => void question.ask()} label={stopping ? t`Stopping…` : label} ariaLabel={t`Stop transcribing`} disabled={stopping || question.checking} testId={testId} />
       <ConfirmStopDialog open={question.open} onOpenChange={question.setOpen} onStop={onClick} />
     </>
   );
 }
 
 export function OpenRoomButton({ onClick, testId }: { onClick: () => void; testId?: string }) {
+  useLanguage();
   const { stopping } = useRoomCapture();
-  return <SessionGoButton onClick={onClick} label="Open" disabled={stopping} testId={testId} />;
+  return <SessionGoButton onClick={onClick} label={t`Open`} disabled={stopping} testId={testId} />;
 }
 
 export function PauseResumeButton() {
+  useLanguage();
   const { phase, pauseMine, resumeMine, micLost, tapDown, stopping, reconnectMic, pausedForMute } = useRoomCapture();
   if (phase === 'observing') return null; // another tab holds the mic; it pauses there
   if (micLost || tapDown) {
@@ -80,7 +86,7 @@ export function PauseResumeButton() {
     return (
       <button type="button" onClick={() => void reconnectMic()} disabled={stopping} data-testid="capture-reconnect" className={CONTROL_CLASS}>
         <Mic className="h-4 w-4" aria-hidden="true" />
-        Reconnect mic
+        <Trans>Reconnect mic</Trans>
       </button>
     );
   }
@@ -100,7 +106,7 @@ export function PauseResumeButton() {
       className={CONTROL_CLASS}
     >
       {paused ? <Play className="h-4 w-4" aria-hidden="true" /> : <Pause className="h-4 w-4" aria-hidden="true" />}
-      {paused ? 'Resume' : 'Pause'}
+      {paused ? t`Resume` : t`Pause`}
     </button>
   );
 }
@@ -108,10 +114,11 @@ export function PauseResumeButton() {
 /** `forEvent`: the capture belongs to an event, so its words are posted to the event's channel. */
 /** `onOpenRoom`: where the bar hides its arrow to the transcribe room (this event's own room), the popover keeps one quiet way there. */
 export function CaptureInfoButton({ forEvent = false, onOpenRoom, message }: { forEvent?: boolean; onOpenRoom?: () => void; /** Replaces the whole sheet with this one line (the idle bar). */ message?: string } = {}) {
+  useLanguage();
   return (
     <Popover>
       <PopoverTrigger
-        aria-label="About this recording"
+        aria-label={t`About this recording`}
         data-testid="capture-info"
         className="inline-flex items-center justify-center h-10 w-10 -my-2 rounded-full text-blue-700 hover:bg-blue-100"
       >
@@ -120,19 +127,19 @@ export function CaptureInfoButton({ forEvent = false, onOpenRoom, message }: { f
       {message ? (
         <PopoverContent className="space-y-2 text-sm" data-testid="capture-info-sheet">
           <p>{message}</p>
-          {onOpenRoom && <button type="button" onClick={onOpenRoom} className="block text-blue-600 hover:underline" data-testid="capture-info-open-room">Open the live text</button>}
+          {onOpenRoom && <button type="button" onClick={onOpenRoom} className="block text-blue-600 hover:underline" data-testid="capture-info-open-room"><Trans>Open the live text</Trans></button>}
         </PopoverContent>
       ) : (
       <PopoverContent className="text-sm space-y-2" data-testid="capture-info-sheet">
         {/* Wording approved by the founder 2026-10-02. */}
-        <p><span className="font-medium">What’s recorded:</span> your microphone, while this says Transcribing. Paused records nothing.</p>
-        <p><span className="font-medium">Where it goes:</span> {whereItGoesText(forEvent)}</p>
-        {forEvent && <p data-testid="capture-info-arrives"><span className="font-medium">When:</span> {EVENT_TEXT_ARRIVES}</p>}
-        <p><span className="font-medium">Your part:</span> you’re the one recording, so let the people around you know, and pause whenever someone asks.</p>
-        <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Privacy policy</a>
+        <p><Trans><span className="font-medium">What’s recorded:</span> your microphone, while this says Transcribing. Paused records nothing.</Trans></p>
+        <p><span className="font-medium"><Trans>Where it goes:</Trans></span> {whereItGoesText(forEvent)}</p>
+        {forEvent && <p data-testid="capture-info-arrives"><span className="font-medium"><Trans>When:</Trans></span> {EVENT_TEXT_ARRIVES}</p>}
+        <p><Trans><span className="font-medium">Your part:</span> you’re the one recording, so let the people around you know, and pause whenever someone asks.</Trans></p>
+        <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline"><Trans>Privacy policy</Trans></a>
         {/* [FOUNDER DECISION: copy, proposed] */}
         {onOpenRoom && (
-          <button type="button" onClick={onOpenRoom} className="block text-blue-600 hover:underline" data-testid="capture-info-open-room">Open the live text</button>
+          <button type="button" onClick={onOpenRoom} className="block text-blue-600 hover:underline" data-testid="capture-info-open-room"><Trans>Open the live text</Trans></button>
         )}
       </PopoverContent>
       )}

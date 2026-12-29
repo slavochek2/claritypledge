@@ -7,6 +7,9 @@
  * stack opens the full list (photo, name, link to profile). The person speaking carries a ring.
  * Names are always in the text (screen readers, and the roster e2e reads them).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PersonAvatar } from '@/components/ui/person-avatar';
@@ -24,6 +27,7 @@ function personFor(m: TranscribeRoomMember, people: Record<string, PersonRef>): 
 }
 
 export function RoomPeople({ members, speakingIds }: { members: TranscribeRoomMember[]; speakingIds: ReadonlySet<string> }) {
+  useLanguage();
   const [people, setPeople] = useState<Record<string, PersonRef>>({});
   const [open, setOpen] = useState(false);
   const idsKey = useMemo(() => [...new Set(members.map((m) => m.profileId))].sort().join(','), [members]);
@@ -44,7 +48,7 @@ export function RoomPeople({ members, speakingIds }: { members: TranscribeRoomMe
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={`${members.length} in the room — see who`}
+        aria-label={t`${members.length} in the room — see who`}
         className="flex items-center min-h-10 rounded-full pr-1"
       >
         {shown.map((m) => (
@@ -62,7 +66,7 @@ export function RoomPeople({ members, speakingIds }: { members: TranscribeRoomMe
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[80dvh] overflow-y-auto" data-testid="transcribe-roster-list">
-          <DialogTitle>{members.length} in the room</DialogTitle>
+          <DialogTitle><Trans>{members.length} in the room</Trans></DialogTitle>
           <ul className="divide-y">
             {members.map((m) => {
               const person = personFor(m, people);
@@ -70,7 +74,7 @@ export function RoomPeople({ members, speakingIds }: { members: TranscribeRoomMe
                 <>
                   <PersonAvatar person={person} size="sm" />
                   <span className="text-sm font-medium">{m.displayName}</span>
-                  {speakingIds.has(m.id) && <span className="text-xs text-blue-600">speaking</span>}
+                  {speakingIds.has(m.id) && <span className="text-xs text-blue-600"><Trans>speaking</Trans></span>}
                 </>
               );
               return (

@@ -4,6 +4,7 @@
  * roles below it, then the pinned bar every required preparation video uses (Play the video, then Continue; no skip; a clip that
  * cannot load offers Continue and Try again). `onContinue(true)` = the person played it, `false` = it could not load.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { forwardRef, useMemo, useState } from 'react';
 import { watchSeconds } from './prep-plan';
 import { Clip, Title, type ClipMedia } from './prep-ui';
@@ -15,6 +16,7 @@ export const ListeningGameScreen = forwardRef<HTMLDivElement, {
   /** False pauses a playing video (the learning hidden inside the room). */
   active?: boolean;
 }>(function ListeningGameScreen({ onContinue, active = true }, barRef) {
+  const language = useLanguage();
   const clips = useClipState<'game'>();
   const [playRequest, setPlayRequest] = useState(0);
   const media = useMemo<ClipMedia>(() => ({
@@ -24,7 +26,8 @@ export const ListeningGameScreen = forwardRef<HTMLDivElement, {
     posterAlt: LISTENING_GAME_COPY.posterAlt,
     playLabel: LISTENING_GAME_COPY.playLabel,
     seconds: watchSeconds('listeningGame'),
-  }), []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the copy read inside follows it
+  }), [language]);
   return (
     <section className="space-y-5" data-testid="listening-game">
       <div className="space-y-2">

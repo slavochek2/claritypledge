@@ -26,6 +26,10 @@
  * "I'm here" is deliberately NOT the label: P1380's arrival check-in already says "I'm here" and
  * means "I arrived at the venue". This tap means "I'm at this table".
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf, follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
@@ -45,37 +49,40 @@ import { StatementRow, type Person } from '@/app/components/compare/statement-ro
 import { PairBadge, RoleBadge } from './RoleBadge';
 
 // The stored role says who speaks first; the pair swap after the first speaker's minutes (liveRole).
-const ROLE_LINE: Record<SeatRole, string> = {
-  first: 'You speak first',
-  second: 'You listen first',
-  observer: 'You observe',
-};
+const ROLE_LINE: Record<SeatRole, string> = copyOf(() => ({
+  first: t`You speak first`,
+  second: t`You listen first`,
+  observer: t`You observe`,
+}));
 
 // No swap at half time: the pair start this way and trade the badges whenever they like.
 // P1337 walkthrough 6: a round with no swap assigns no starter — the pair decide.
-const ROLE_LINE_UNSPLIT: Record<SeatRole, string> = {
-  first: 'You two decide who starts',
-  second: 'You two decide who starts',
-  observer: 'You observe',
-};
+const ROLE_LINE_UNSPLIT: Record<SeatRole, string> = copyOf(() => ({
+  first: t`You two decide who starts`,
+  second: t`You two decide who starts`,
+  observer: t`You observe`,
+}));
 
 // Walkthrough 9 (founder + three UX reviews): each person's job, beside their name — the
 // observer protects the conversation, they do not keep time (the host and projector do).
-const TASK: Record<LiveRole, string> = {
-  speaker: 'says what they mean',
-  listener: 'explains it back until the speaker says “yes, that’s it”',
-  observer: 'notices when someone isn’t heard, then leads the close',
-};
-const TASK_YOU: Record<LiveRole, string> = {
-  speaker: 'say what you mean',
-  listener: 'explain it back until they say “yes, that’s it”',
-  observer: 'notice when someone isn’t heard, then lead the close',
-};
-const TASK_PAIR = 'take turns: one says what they mean, the other explains it back';
+const TASK: Record<LiveRole, string> = copyOf(() => ({
+  speaker: t`says what they mean`,
+  listener: t`explains it back until the speaker says “yes, that’s it”`,
+  observer: t`notices when someone isn’t heard, then leads the close`,
+}));
+const TASK_YOU: Record<LiveRole, string> = copyOf(() => ({
+  speaker: t`say what you mean`,
+  listener: t`explain it back until they say “yes, that’s it”`,
+  observer: t`notice when someone isn’t heard, then lead the close`,
+}));
+let TASK_PAIR = follow(() => t`take turns: one says what they mean, the other explains it back`, (words) => { TASK_PAIR = words; });
 
 
 /** The observer's "Say swap" shows for this long after the first speaker's time ends. */
 const SWAP_CUE_MS = 20_000;
+
+/** An <option> holds text only, so this is a string, not an element. */
+const youAndLabel = (name: string) => t`You and ${name}`;
 
 function asPerson(member: EventRoomMember | undefined): Person {
   return {
@@ -139,6 +146,7 @@ export function RoundCard({
   view: 'table' | 'compare' | 'hidden';
   onMoment?: (moment: RoundMoment) => void;
 }) {
+  useLanguage();
   // `ended` is the clock's close (event start + grace). A round the host is still running
   // outlives it: keep polling while one is on, so the room stays open until the host ends it
   // (walkthrough 9 — a demo's phone closed mid-round while the host screen ran on).
@@ -198,11 +206,12 @@ export function RoundCard({
   // "Match on #tag": a round grouped on another tag talks about that tag's statements.
   const roundTag = round?.matchTag ?? statementTag;
   const positions = useTagPositions(roundTag, profiles);
+  const language = useLanguage();
   const rows = useMemo(() => {
     const a = leftMember?.profileId ? positions.byProfile.get(leftMember.profileId) : undefined;
     const b = rightMember?.profileId ? positions.byProfile.get(rightMember.profileId) : undefined;
     return a && b ? buildCompareRows(positions.statements, a, b) : [];
-  }, [positions, leftMember, rightMember]);
+  }, [positions, leftMember, rightMember, language]);
 
   const [confirming, setConfirming] = useState(false);
 
@@ -220,16 +229,16 @@ export function RoundCard({
           {/* A Demo (the host chose who sits) seats only the chosen; everyone else watches. It is not
               counted: the round after it is Round 1 (P1430). */}
           {!round
-            ? `${nextRoundLabel(state.rounds, false)} starts soon`
+            ? t`${nextRoundLabel(state.rounds, false)} starts soon`
             : round.showcase
-              ? 'Demo · You watch'
-              : `${roundLabel(state.rounds, round)} · You join the next round`}
+              ? t`Demo · You watch`
+              : t`${roundLabel(state.rounds, round)} · You join the next round`}
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          {!round ? 'The host starts it. Your table and role appear here.' : 'Your table appears here when the next round starts.'}
+          {!round ? t`The host starts it. Your table and role appear here.` : t`Your table appears here when the next round starts.`}
         </p>
         <p className="mt-4 rounded-lg bg-muted px-4 py-3 text-sm" data-testid="round-card-waiting-rule">
-          At the table: say what you mean; listen, then explain it back until they say &ldquo;yes, that&rsquo;s it&rdquo;.
+          <Trans>At the table: say what you mean; listen, then explain it back until they say &ldquo;yes, that&rsquo;s it&rdquo;.</Trans>
         </p>
       </section>
     );
@@ -240,10 +249,10 @@ export function RoundCard({
   const isSpeaker = mine.role !== 'observer';
   const roleLine =
     phase === 'over'
-      ? 'Time’s up'
+      ? t`Time’s up`
       : talking
         ? !split && isSpeaker
-          ? 'You talk'
+          ? t`You talk`
           : LIVE_ROLE_LINE[liveRole(mine.role, phase)]
         : (split ? ROLE_LINE : ROLE_LINE_UNSPLIT)[mine.role];
   const setName = roundTag
@@ -277,16 +286,16 @@ export function RoundCard({
     >
       <p className="text-sm text-muted-foreground">
         {clock.phase === 'first' && !split
-          ? 'They talk'
+          ? t`They talk`
           : clock.phase === 'first'
-            ? `${shortName(firstMember?.displayName ?? '')} speaks`
+            ? t`${shortName(firstMember?.displayName ?? '')} speaks`
             : clock.phase === 'second'
-              ? `${shortName(secondMember?.displayName ?? '')} speaks`
-              : isObserver ? 'Your turn: lead the close' : 'The observer leads the close'}
+              ? t`${shortName(secondMember?.displayName ?? '')} speaks`
+              : isObserver ? t`Your turn: lead the close` : t`The observer leads the close`}
       </p>
       {isObserver && clock.phase === 'second' && clock.phaseElapsedMs < SWAP_CUE_MS ? (
         <p className="mt-1 text-4xl font-semibold" data-testid="round-observer-swap">
-          Say &ldquo;swap&rdquo;
+          <Trans>Say &ldquo;swap&rdquo;</Trans>
         </p>
       ) : (
         <p className="mt-0.5 text-3xl font-semibold tabular-nums">{formatClock(clock.phaseRemainingMs)}</p>
@@ -305,7 +314,7 @@ export function RoundCard({
         return (
           <li key={s.id} className="flex items-center gap-1.5 text-sm" data-me={isMe || undefined}>
             {pair ? <PairBadge className="h-5 w-5 text-xs" /> : <RoleBadge role={liveRole(s.role, phase)} className="h-5 w-5 text-xs" />}
-            <span className={isMe ? 'font-semibold' : 'font-medium'}>{isMe ? 'You' : shortName(member(s.id)?.displayName ?? '—')}</span>
+            <span className={isMe ? 'font-semibold' : 'font-medium'}>{isMe ? t`You` : shortName(member(s.id)?.displayName ?? '—')}</span>
           </li>
         );
       })}
@@ -322,11 +331,11 @@ export function RoundCard({
             {pair ? <PairBadge className="h-7 w-7 shrink-0 text-base" /> : <RoleBadge role={live} className="h-7 w-7 shrink-0 text-base" />}
             <Face member={member(s.id)} />
             <span className="min-w-0 flex-1 text-sm leading-snug">
-              <span className="font-medium">{isMe ? 'You' : shortName(member(s.id)?.displayName ?? '—')}</span>
+              <span className="font-medium">{isMe ? t`You` : shortName(member(s.id)?.displayName ?? '—')}</span>
               {/* Founder walkthrough 4-5: opted-out people sit and talk like everyone else, and
                   are not bound to give a number — their table-mates see it here, so nobody asks. */}
               {!isMe && member(s.id)?.optedIn === false && (
-                <span className="text-xs text-muted-foreground" data-testid="round-card-opted-out"> · opted out</span>
+                <span className="text-xs text-muted-foreground" data-testid="round-card-opted-out"> <Trans>· opted out</Trans></span>
               )}
               <span className="block text-xs text-muted-foreground" data-testid="round-card-task">{task}</span>
             </span>
@@ -338,13 +347,13 @@ export function RoundCard({
 
   if (view === 'compare') {
     const defaultLabel = isPairSpeaker
-      ? `You and ${firstWord(partner?.displayName)}`
-      : `${firstWord(firstMember?.displayName)} and ${firstWord(secondMember?.displayName)}`;
-    const chosenLabel = chosen ? `You and ${firstWord(chosen.displayName)}` : defaultLabel;
+      ? t`You and ${firstWord(partner?.displayName)}`
+      : t`${firstWord(firstMember?.displayName)} and ${firstWord(secondMember?.displayName)}`;
+    const chosenLabel = chosen ? t`You and ${firstWord(chosen.displayName)}` : defaultLabel;
     return (
       <section data-testid="round-card" data-role={mine.role} data-view="compare">
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground" data-testid="round-card-table-line">
-          Table {mine.table}
+          <Trans>Table {mine.table}</Trans>
         </p>
         {roleStrip(true)}
         {observerClock}
@@ -352,16 +361,16 @@ export function RoundCard({
             so a wrong pick is one tap back); the step bar's "Table" is the way back. */}
         {othersInRoom.length > 0 ? (
           <select
-            aria-label="Compare with"
+            aria-label={t`Compare with`}
             className="mt-3 min-h-11 w-full rounded-lg border border-border bg-background px-3 text-lg font-semibold"
             value={withId}
             onChange={e => setWithId(e.target.value)}
             data-testid="round-compare-with"
           >
-            <option value="">{defaultLabel}{isPairSpeaker ? '' : ' (your table)'}</option>
+            <option value="">{defaultLabel}{isPairSpeaker ? '' : t` (your table)`}</option>
             {othersInRoom.map(m => (
               <option key={m.id} value={m.id}>
-                You and {shortName(m.displayName)}
+                {youAndLabel(shortName(m.displayName))}
               </option>
             ))}
           </select>
@@ -392,11 +401,11 @@ export function RoundCard({
               className="inline-flex min-h-10 items-center text-sm font-medium text-blue-600"
               data-testid="round-card-add-positions"
             >
-              Add your positions on {setName}
+              <Trans>Add your positions on {setName}</Trans>
             </Link>
           ) : (
             <p className="text-sm text-muted-foreground" data-testid="round-card-no-rows">
-              {setName ? `Nothing on ${setName} answered by both yet.` : 'No statements for this round.'}
+              {setName ? t`Nothing on ${setName} answered by both yet.` : t`No statements for this round.`}
             </p>
           )}
         </div>
@@ -412,12 +421,12 @@ export function RoundCard({
       data-view="table"
     >
       <h2 className="text-3xl font-semibold" data-testid="round-card-table">
-        Table {mine.table}
+        <Trans>Table {mine.table}</Trans>
       </h2>
       {/* Walkthrough 7: the finding minute counts down inside the card. */}
       {phase === 'seating' && clock && (
         <p className="mt-1 text-base font-medium tabular-nums" data-testid="round-card-find">
-          {mine.confirmedAt ? `At table ${mine.table}` : 'Find your table'} · {formatClock(clock.phaseRemainingMs)}
+          {mine.confirmedAt ? t`At table ${mine.table}` : t`Find your table`} · {formatClock(clock.phaseRemainingMs)}
         </p>
       )}
       <p className="mt-1 text-sm text-muted-foreground" data-testid="round-card-role">{roleLine}</p>
@@ -427,14 +436,14 @@ export function RoundCard({
       {roleStrip(false)}
       {self.optedIn && isSpeaker && (
         <p className="mt-3 text-sm" data-testid="round-card-rule">
-          Hear the number before you disagree.
+          <Trans>Hear the number before you disagree.</Trans>
         </p>
       )}
 
       {mine.confirmedAt ? (
         phase !== 'seating' && (
           <p className="mt-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground" data-testid="round-card-confirmed">
-            <Check className="h-4 w-4 text-green-600" /> At table {mine.table}
+            <Check className="h-4 w-4 text-green-600" /> <Trans>At table {mine.table}</Trans>
           </p>
         )
       ) : phase !== 'over' && (
@@ -445,7 +454,7 @@ export function RoundCard({
           disabled={confirming}
           data-testid="round-card-confirm"
         >
-          We&rsquo;re seated — show our positions
+          <Trans>We&rsquo;re seated — show our positions</Trans>
         </Button>
       )}
     </section>

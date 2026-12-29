@@ -6,6 +6,11 @@
  * P1927: every limited event has it. The host also reads each waiting person's answers (one line, as for a registered person)
  * and, when the automatic promotion passed someone over, why. Registered attendees see names and places in line only.
  */
+import { shownError } from '@/i18n/shown-error';
+import { useLanguage } from '@/i18n/use-language';
+import { follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, UserPlus } from 'lucide-react';
@@ -17,7 +22,7 @@ import { hikeHostLine } from './hike-host-line';
 import { safeLinkHref } from '../location-utils';
 
 // [FOUNDER DECISION: copy] P1927: the host's line under a person the automatic promotion passed over. Proposed draft.
-const SKIPPED_PREFIX = 'Not added automatically: ';
+let SKIPPED_PREFIX = follow(() => t`Not added automatically: `, (words) => { SKIPPED_PREFIX = words; });
 import { whenVisible } from '../when-visible';
 
 export interface EventWaitlistListProps {
@@ -32,6 +37,7 @@ export interface EventWaitlistListProps {
 }
 
 export function EventWaitlistList({ eventId, isHost, onAdded, excludeProfileId, refreshKey }: EventWaitlistListProps) {
+  useLanguage();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -81,7 +87,7 @@ export function EventWaitlistList({ eventId, isHost, onAdded, excludeProfileId, 
     try {
       await hostAddFromWaitlist(eventId, entry.profileId);
     } catch (e) {
-      const message = e instanceof Error ? e.message : 'Could not add this person';
+      const message = shownError(e, t`Could not add this person`);
       setError(message);
       toast.error(message);
       setPending(null);
@@ -89,7 +95,7 @@ export function EventWaitlistList({ eventId, isHost, onAdded, excludeProfileId, 
     }
     setEntries((prev) => prev.filter((p) => p.profileId !== entry.profileId));
     setPending(null);
-    toast.success(`${entry.name} is in.`);
+    toast.success(t`${entry.name} is in.`);
     onAdded?.();
     void load();
   };
@@ -98,8 +104,8 @@ export function EventWaitlistList({ eventId, isHost, onAdded, excludeProfileId, 
     return (
       <div className="bg-card rounded-xl border border-border shadow-sm p-6 flex items-center justify-between gap-3" data-testid="event-waitlist-read-error">
         {/* [FOUNDER DECISION: copy] */}
-        <p className="text-sm text-destructive" role="alert">Could not read the waiting list just now.</p>
-        <Button type="button" size="sm" className="h-11 min-h-11" disabled={retrying} onClick={() => void retry()} data-testid="event-waitlist-retry">{retrying ? 'Retrying…' : 'Retry'}</Button>
+        <p className="text-sm text-destructive" role="alert"><Trans>Could not read the waiting list just now.</Trans></p>
+        <Button type="button" size="sm" className="h-11 min-h-11" disabled={retrying} onClick={() => void retry()} data-testid="event-waitlist-retry">{retrying ? t`Retrying…` : t`Retry`}</Button>
       </div>
     );
   }
@@ -107,7 +113,7 @@ export function EventWaitlistList({ eventId, isHost, onAdded, excludeProfileId, 
 
   return (
     <div className="bg-card rounded-xl border border-border shadow-sm p-6" data-testid="event-waitlist">
-      <h2 className="font-semibold text-sm text-muted-foreground mb-4">Waiting list ({entries.length})</h2>
+      <h2 className="font-semibold text-sm text-muted-foreground mb-4"><Trans>Waiting list ({entries.length})</Trans></h2>
       <div className="space-y-2">
         {entries.map((entry) => (
           <div key={entry.profileId} className="space-y-1">
@@ -128,15 +134,15 @@ export function EventWaitlistList({ eventId, isHost, onAdded, excludeProfileId, 
                   size="sm"
                   className="-mr-2 h-11 w-11 shrink-0 p-0 sm:mr-0 sm:h-10 sm:w-auto sm:px-3"
                   data-testid="event-waitlist-add"
-                  aria-label={`Add ${entry.name}`}
-                  title={`Add ${entry.name} to the participants`}
+                  aria-label={t`Add ${entry.name}`}
+                  title={t`Add ${entry.name} to the participants`}
                   disabled={pending !== null}
                   onClick={() => void add(entry)}
                 >
                   {pending === entry.profileId
                     ? <Loader2 className="h-4 w-4 animate-spin sm:hidden" aria-hidden="true" data-testid="event-waitlist-adding" />
                     : <UserPlus className="h-4 w-4 sm:hidden" aria-hidden="true" />}
-                  <span className="hidden sm:inline">{pending === entry.profileId ? 'Adding…' : 'Add'}</span>
+                  <span className="hidden sm:inline">{pending === entry.profileId ? t`Adding…` : t`Add`}</span>
                 </Button>
               ) : (
                 <span className="whitespace-nowrap text-xs text-muted-foreground">{entry.position}</span>
@@ -149,7 +155,7 @@ export function EventWaitlistList({ eventId, isHost, onAdded, excludeProfileId, 
       </div>
       {readFailed && (
         <p className="mt-3 text-sm text-destructive" role="alert" data-testid="event-waitlist-stale">
-          Could not refresh the waiting list. <Button type="button" size="sm" className="ml-1 h-10 min-h-10 align-middle" disabled={retrying} onClick={() => void retry()} data-testid="event-waitlist-stale-retry">{retrying ? 'Retrying…' : 'Retry'}</Button>
+          <Trans>Could not refresh the waiting list.</Trans> <Button type="button" size="sm" className="ml-1 h-10 min-h-10 align-middle" disabled={retrying} onClick={() => void retry()} data-testid="event-waitlist-stale-retry">{retrying ? t`Retrying…` : t`Retry`}</Button>
         </p>
       )}
       {error && <p className="mt-3 text-sm text-destructive" role="alert" data-testid="event-waitlist-error">{error}</p>}
@@ -159,6 +165,7 @@ export function EventWaitlistList({ eventId, isHost, onAdded, excludeProfileId, 
 
 /** P1927: the host's lines under a waiting person: their answers, and why the automatic promotion passed them over. */
 function HostAnswerLines({ a }: { a: WaitlistHostAnswers | undefined }) {
+  useLanguage();
   if (!a) return null;
   const reason = a.skipReason ? (waitlistReasonText(a.skipReason) ?? a.skipReason) : null;
   const link = a.meeting?.linkedin ? safeLinkHref(a.meeting.linkedin) : undefined;
@@ -167,7 +174,7 @@ function HostAnswerLines({ a }: { a: WaitlistHostAnswers | undefined }) {
       {a.meeting && (
         <p className="break-words [overflow-wrap:anywhere] px-1 text-xs text-muted-foreground" data-testid="waitlist-meeting-answers">
           {meetingHostLine({ profileId: '', linkedinUrl: a.meeting.linkedin ?? '', frequency: a.meeting.frequency, kinds: a.meeting.kinds, own: a.meeting.own })}
-          {link && <>{' · '}<a href={link} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">LinkedIn</a></>}
+          {link && <>{' · '}<a href={link} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline"><Trans>LinkedIn</Trans></a></>}
         </p>
       )}
       {a.hike && (

@@ -4,6 +4,7 @@
  * Plain wording, never "kicked out" or "because you didn't pay"; each line says what ends, when, and (for the host)
  * offers the one Upgrade action.
  */
+import { t } from '@lingui/core/macro';
 import type { CallPlanState } from '@/app/data/plan-service';
 import { isStoreApp } from '@/lib/store-app';
 
@@ -43,9 +44,9 @@ export function planBannerLines(
     const freeHost = state.is_host === true && state.host_limited === true;
     const left = Date.parse(state.ends_at) - nowMs;
     if (Number.isFinite(left) && left > 0 && left <= (freeHost ? CALL_END_NOTICE_MS : CALL_END_ALL_MS)) {
-      const message = `This call ends in ${formatCountdown(left)}.`;
+      const message = t`This call ends in ${formatCountdown(left)}.`;
       lines.push(freeHost
-        ? { key: 'call-end', message, detail: 'Free calls end after 45\u00a0minutes.', showUpgrade: true }
+        ? { key: 'call-end', message, detail: t`Free calls end after 45\u00a0minutes.`, showUpgrade: true }
         : { key: 'call-end', message, showUpgrade: false });
     }
   }
@@ -56,20 +57,20 @@ export function planBannerLines(
     if (state.is_host) {
       lines.push({
         key: `grace-${g.user_id}`,
-        message: `The call will end for ${g.name} in ${formatCountdown(left)}.`,
+        message: t`The call will end for ${g.name} in ${formatCountdown(left)}.`,
         showUpgrade: true,
       });
     } else if (g.user_id === userId) {
       lines.push({
         key: `grace-${g.user_id}`,
-        message: `Your time in this call ends in ${formatCountdown(left)}.`,
-        detail: "The host's free plan allows one-on-one calls.",
+        message: t`Your time in this call ends in ${formatCountdown(left)}.`,
+        detail: t`The host's free plan allows one-on-one calls.`,
         showUpgrade: false,
       });
     }
   }
   // Said once, under the last person, however many are counting down.
   const lastPerson = lines[lines.length - 1];
-  if (state.is_host && lastPerson?.key.startsWith('grace-') && !storeApp) lastPerson.detail = 'To keep them in group calls, upgrade to Premium.';
+  if (state.is_host && lastPerson?.key.startsWith('grace-') && !storeApp) lastPerson.detail = t`To keep them in group calls, upgrade to Premium.`;
   return lines;
 }

@@ -6,6 +6,8 @@
  *  - no draft the viewer can read: the card of the attached version, as before (read once, here); not the viewer's either: "Not available to you";
  *  - a first read that was refused, or has not answered in 20 s of a visible tab: the chat's own "Couldn't load this canvas" with Retry (a hidden tab asks nothing and is not a failure).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { cardFromDraft, getCanvasVersionCard, type CanvasVersionCardData } from '@/app/data/canvas-draft-service';
 import { Button } from '@/components/ui/button';
@@ -62,6 +64,7 @@ function useWaitedTooLong(pending: boolean): [boolean, () => void] {
 }
 
 export function CanvasRootCard({ rootId, versionId, viewerId, count }: { rootId: string; versionId: string; viewerId: string; count: number | undefined }) {
+  useLanguage();
   const chat = useContext(ChatContext);
   const slug = chat?.authors[viewerId]?.slug ?? null;
   const { snap, retry } = useCanvasRootSlot({ rootId, viewerId, slug, count });
@@ -70,16 +73,18 @@ export function CanvasRootCard({ rootId, versionId, viewerId, count }: { rootId:
   const noDraft = snap.status === 'ready' && snap.draft === null;
   const attached = useAttachedCard({ versionId, viewerId, enabled: noDraft });
   const [slow, resetSlow] = useWaitedTooLong(snap.status === 'pending' || attached.read.status === 'loading');
+  const language = useLanguage();
   const derived = useMemo(
     () => (snap.draft && snap.detail ? cardFromDraft(snap.draft, { versions: snap.detail.versions, slug: snap.detail.slug ?? slug, titles: snap.detail.titles }) : null),
-    [snap.draft, snap.detail, slug],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the words made inside follow it
+    [snap.draft, snap.detail, slug, language],
   );
 
   const failed = snap.status === 'failed' || attached.read.status === 'error' || slow;
   if (failed) {
     return (
       <div className={`${ATTACHMENT_NOTE} py-1`} data-testid="attachment-error">
-        <span className="min-w-0 flex-1">Couldn&apos;t load this canvas</span>
+        <span className="min-w-0 flex-1"><Trans>Couldn&apos;t load this canvas</Trans></span>
         <Button
           variant="ghost"
           className="min-h-10 text-blue-700 hover:bg-blue-50 hover:text-blue-700"
@@ -89,14 +94,14 @@ export function CanvasRootCard({ rootId, versionId, viewerId, count }: { rootId:
             else retry();
           }}
         >
-          Retry
+          <Trans>Retry</Trans>
         </Button>
       </div>
     );
   }
   if (derived) return <CanvasVersionCard data={derived} />;
   if (noDraft && attached.read.status === 'ready') {
-    return attached.read.card ? <CanvasVersionCard data={attached.read.card} /> : <p className={`${ATTACHMENT_NOTE} min-h-10 italic`}>Not available to you</p>;
+    return attached.read.card ? <CanvasVersionCard data={attached.read.card} /> : <p className={`${ATTACHMENT_NOTE} min-h-10 italic`}><Trans>Not available to you</Trans></p>;
   }
   return <AttachmentSkeleton kind="canvas" card />;
 }

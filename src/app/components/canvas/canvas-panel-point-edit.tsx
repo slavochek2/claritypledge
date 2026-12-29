@@ -4,6 +4,9 @@
  * the card's place in the panel, and the grid behind draws none for that box. A save gives the point a new id; `onSaved` tells the page so the panel follows it and stays open.
  * Readers, published versions and a draft with no edit config get the card as it was.
  */
+import { t } from '@lingui/core/macro';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Pencil, Trash2 } from 'lucide-react';
@@ -28,6 +31,7 @@ export function PanelPointEdit({ point, boxes, edit, onSaved, onRemoved, childre
   /** the point's card */
   children: ReactNode;
 }) {
+  useLanguage();
   const navigate = useNavigate();
   const tag = canvasBoxOf(point.systemTags ?? []) ?? '';
   const boxPoints = boxes?.get(tag) ?? [];
@@ -86,7 +90,7 @@ export function PanelPointEdit({ point, boxes, edit, onSaved, onRemoved, childre
               data-testid={panelEditTestId(point.id)}
               className={CANVAS_QUIET_ACTION}
             >
-              <Pencil className="h-4 w-4" aria-hidden />Edit
+              <Pencil className="h-4 w-4" aria-hidden /><Trans>Edit</Trans>
             </Button>
           )}
           <Button
@@ -94,11 +98,11 @@ export function PanelPointEdit({ point, boxes, edit, onSaved, onRemoved, childre
             variant="ghost"
             onClick={remove}
             aria-busy={removing || undefined}
-            aria-label={`Remove: ${stripHashtags(point.statement, point.tags)}`}
+            aria-label={t`Remove: ${stripHashtags(point.statement, point.tags)}`}
             data-testid={panelRemoveTestId(point.id)}
             className={CANVAS_QUIET_ACTION}
           >
-            <Trash2 className="h-4 w-4" aria-hidden />Remove
+            <Trash2 className="h-4 w-4" aria-hidden /><Trans>Remove</Trans>
           </Button>
         </div>
       )}

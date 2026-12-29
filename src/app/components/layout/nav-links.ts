@@ -1,3 +1,5 @@
+import { copyOf } from "@/i18n/copy";
+import { t } from "@lingui/core/macro";
 import {
   BriefcaseIcon,
   GraduationCapIcon,
@@ -36,18 +38,18 @@ import {
 // now serves "/". "/" is listed here as "For builders" so visitors on /hiring, /coach or
 // /founder have a link back to the main landing (the menu filters out the current pathname,
 // so it never shows a self-link).
-export const AUDIENCE_LINKS = [
+export const AUDIENCE_LINKS = copyOf(() => ([
   // Founder order 2026-11-12: builders, change managers, community organizers, hiring, co-founders,
   // hospitals, coaches. (Earlier: P1351, P1506 hospitals, P1558 change managers first.)
   // P1392: the builders landing left "/" (now the feed) for /builders.
-  { to: "/builders", label: "For builders", Icon: TargetIcon },
-  { to: "/change-managers", label: "For change managers", Icon: FlagIcon },
-  { to: "/communities", label: "For community organizers", Icon: UsersRoundIcon },
-  { to: "/hiring", label: "For hiring", Icon: BriefcaseIcon },
-  { to: "/founder", label: "For co-founders", Icon: UsersIcon },
-  { to: "/hospitals", label: "For hospitals", Icon: HeartPulseIcon },
-  { to: "/coach", label: "For coaches", Icon: GraduationCapIcon },
-] as const;
+  { to: "/builders", label: t`For builders`, Icon: TargetIcon },
+  { to: "/change-managers", label: t`For change managers`, Icon: FlagIcon },
+  { to: "/communities", label: t`For community organizers`, Icon: UsersRoundIcon },
+  { to: "/hiring", label: t`For hiring`, Icon: BriefcaseIcon },
+  { to: "/founder", label: t`For co-founders`, Icon: UsersIcon },
+  { to: "/hospitals", label: t`For hospitals`, Icon: HeartPulseIcon },
+  { to: "/coach", label: t`For coaches`, Icon: GraduationCapIcon },
+] as const));
 
 /**
  * P1193: the nav item points at the Clarity Groups DIRECTORY, not at one hardcoded
@@ -110,7 +112,6 @@ export const PUBLIC_SITE_HOME = "/builders";
  */
 const PUBLIC_SITE_PATHS: readonly string[] = [
   PUBLIC_SITE_HOME,
-  ...AUDIENCE_LINKS.map((l) => l.to),
   "/manifesto",
   "/about",
   "/pledgers",
@@ -120,7 +121,8 @@ const PUBLIC_SITE_PATHS: readonly string[] = [
 const DEV_PUBLIC_SITE_PATHS: readonly string[] = ["/tree/landing-fable", "/tree/landing-fable-change"];
 export function isPublicSitePath(pathname: string): boolean {
   const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
-  return PUBLIC_SITE_PATHS.includes(path) || (import.meta.env.DEV && DEV_PUBLIC_SITE_PATHS.includes(path));
+  // The audience pages are read from the one list when asked, not at import: that list also holds words.
+  return PUBLIC_SITE_PATHS.includes(path) || AUDIENCE_LINKS.some((l) => l.to === path) || (import.meta.env.DEV && DEV_PUBLIC_SITE_PATHS.includes(path));
 }
 
 /**
@@ -142,42 +144,44 @@ export function isPublicSitePath(pathname: string): boolean {
  *
  * `external: true` renders an <a target="_blank">; everything else is a router <Link>.
  */
-export const PUBLIC_NAV_GROUPS = [
-  { label: "Use cases", items: AUDIENCE_LINKS },
+export const PUBLIC_NAV_GROUPS = copyOf(() => ([
+  { id: 'use-cases', label: t`Use cases`, items: AUDIENCE_LINKS },
   {
-    label: "Product",
+    id: 'product',
+    label: t`Product`,
     items: [
       // The feed is public and needs no account, so the menu says so. It was the one
       // public product surface with no entry here — reachable only by typing /feed or
       // following a tag link, which meant first-time visitors never met it.
-      { to: "/feed", label: "Feed", Icon: NewspaperIcon },
+      { to: "/feed", label: t`Feed`, Icon: NewspaperIcon },
       // P1392 (founder): Events is back as its own item — one click to the upcoming list
       // instead of Groups → group → event. /events/list is the unredirected list.
-      { to: EVENTS_LIST_TO, label: "Events", Icon: CalendarDaysIcon },
-      { to: EVENTS_NAV_TO, label: "Groups", Icon: LandmarkIcon },
-      { to: "/pledgers", label: "Pledgers", Icon: AwardIcon },
+      { to: EVENTS_LIST_TO, label: t`Events`, Icon: CalendarDaysIcon },
+      { to: EVENTS_NAV_TO, label: t`Groups`, Icon: LandmarkIcon },
+      { to: "/pledgers", label: t`Pledgers`, Icon: AwardIcon },
       // P1828: Pricing is back in the menu, after P1794 re-decided the paid offer.
-      { to: "/pricing", label: "Pricing", Icon: TagIcon },
+      { to: "/pricing", label: t`Pricing`, Icon: TagIcon },
     ],
   },
   {
-    label: "Learn",
+    id: 'learn',
+    label: t`Learn`,
     items: [
-      { to: "https://blog.claritypledge.com", label: "Blog", Icon: BookOpenIcon, external: true },
-      { to: "/manifesto", label: "Manifesto", Icon: ScrollTextIcon },
-      { to: "/about", label: "About", Icon: InfoIcon },
+      { to: "https://blog.claritypledge.com", label: t`Blog`, Icon: BookOpenIcon, external: true },
+      { to: "/manifesto", label: t`Manifesto`, Icon: ScrollTextIcon },
+      { to: "/about", label: t`About`, Icon: InfoIcon },
     ],
   },
-] as const;
+] as const));
 
 // Navigation links config - used by footer
 // Desktop nav bar shows Groups + Blog as visible links; rest in dropdown menu
-export const NAV_LINKS = [
-  { to: "/feed", label: "Feed" },
-  { to: EVENTS_LIST_TO, label: "Events" },
-  { to: EVENTS_NAV_TO, label: "Groups" },
-  { to: "/pledgers", label: "Pledgers" },
-  { to: "/manifesto", label: "Manifesto" },
-  { to: "/co-create", label: "Co-create" },
-  { to: "/about", label: "About" },
-] as const;
+export const NAV_LINKS = copyOf(() => ([
+  { to: "/feed", label: t`Feed` },
+  { to: EVENTS_LIST_TO, label: t`Events` },
+  { to: EVENTS_NAV_TO, label: t`Groups` },
+  { to: "/pledgers", label: t`Pledgers` },
+  { to: "/manifesto", label: t`Manifesto` },
+  { to: "/co-create", label: t`Co-create` },
+  { to: "/about", label: t`About` },
+] as const));

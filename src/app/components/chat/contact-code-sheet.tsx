@@ -3,6 +3,9 @@
  * @description P1556: "My code". The signed-in person's QR and link; anyone who opens it can message them.
  * Reset replaces the token (old links stop working) behind an inline confirmation, never a browser confirm().
  */
+import { useLanguage } from "@/i18n/use-language";
+import { copyOf } from "@/i18n/copy";
+import { t } from "@lingui/core/macro";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
@@ -27,25 +30,25 @@ import {
 import { FOCUS_RING, PersonMark } from "@/app/pages/chat/chat-kit";
 
 // [FOUNDER DECISION: copy]
-const COPY = {
-  title: "My code",
-  description: "Your personal code and link for starting a chat with you.",
-  caption: "Anyone with this code can message you.",
-  loading: "Loading…",
-  error: "Could not load your code.",
-  retry: "Retry",
-  copyLink: "Copy link",
-  copied: "Copied",
-  copyFailed: "Could not copy. Select the link and copy it.",
-  share: "Share",
-  shareText: "Message me on ClarityPledge",
-  resetOpen: "Reset code",
-  resetWarning: "Old links and printed codes will stop working.",
-  reset: "Reset",
-  cancel: "Cancel",
-  resetFailed: "Could not reset your code. Try again.",
-  resetDone: "Code reset",
-};
+const COPY = copyOf(() => ({
+  title: t`My code`,
+  description: t`Your personal code and link for starting a chat with you.`,
+  caption: t`Anyone with this code can message you.`,
+  loading: t`Loading…`,
+  error: t`Could not load your code.`,
+  retry: t`Retry`,
+  copyLink: t`Copy link`,
+  copied: t`Copied`,
+  copyFailed: t`Could not copy. Select the link and copy it.`,
+  share: t`Share`,
+  shareText: t`Message me on ClarityPledge`,
+  resetOpen: t`Reset code`,
+  resetWarning: t`Old links and printed codes will stop working.`,
+  reset: t`Reset`,
+  cancel: t`Cancel`,
+  resetFailed: t`Could not reset your code. Try again.`,
+  resetDone: t`Code reset`,
+}));
 
 type State =
   | { status: "loading" }
@@ -59,6 +62,7 @@ export function ContactCodeSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  useLanguage();
   const { user } = useAuth();
   const [state, setState] = useState<State>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -141,7 +145,7 @@ export function ContactCodeSheet({
           <DialogClose asChild>
             <button
               type="button"
-              aria-label="Close"
+              aria-label={t`Close`}
               className={cn(
                 "-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground",
                 FOCUS_RING,
@@ -244,6 +248,7 @@ function ResetControl({ confirming, resetting, onAsk, onCancel, onReset }: {
   onCancel: () => void;
   onReset: () => void;
 }) {
+  useLanguage();
   if (!confirming) {
     return (
       <button

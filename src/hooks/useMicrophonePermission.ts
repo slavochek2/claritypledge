@@ -7,22 +7,24 @@
  * - Attempt tracking for escalated messaging after repeated failures
  * - Browser support detection
  */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useState, useCallback } from 'react';
 
 export type MicrophoneStatus = 'unknown' | 'checking' | 'granted' | 'denied' | 'unsupported';
 
 // Human-friendly error messages (never expose raw JS errors)
-const ERROR_MESSAGES: Record<string, string> = {
-  NotAllowedError: 'Microphone access was blocked',
-  PermissionDeniedError: 'Microphone access was blocked',
-  NotFoundError: 'No microphone detected on this device',
+const ERROR_MESSAGES: Record<string, string> = copyOf(() => ({
+  NotAllowedError: t`Microphone access was blocked`,
+  PermissionDeniedError: t`Microphone access was blocked`,
+  NotFoundError: t`No microphone detected on this device`,
   NotReadableError:
-    'Microphone is in use by another app. Close Zoom, Teams, or other apps and try again.',
-  OverconstrainedError: 'No microphone matches the requirements',
+    t`Microphone is in use by another app. Close Zoom, Teams, or other apps and try again.`,
+  OverconstrainedError: t`No microphone matches the requirements`,
   unsupported:
-    'Your browser does not support microphone access. Try Chrome, Safari, or Firefox.',
-  default: 'Unable to access microphone. Please try again.',
-};
+    t`Your browser does not support microphone access. Try Chrome, Safari, or Firefox.`,
+  default: t`Unable to access microphone. Please try again.`,
+}));
 
 export function useMicrophonePermission() {
   const [status, setStatus] = useState<MicrophoneStatus>('unknown');

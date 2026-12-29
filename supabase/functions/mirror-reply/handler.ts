@@ -19,6 +19,7 @@ import { authUserOrResponse, availabilityOrDisabledResponse, gateRequest, readJs
 import { GUEST_HINT, guestNotAllowed } from '../_shared/guest.ts';
 import { MirrorRequestTooLarge, parseReply, type BeginRun, type GeminiRequest } from '../_shared/mirror-agent.ts';
 import { withSupportNote } from '../_shared/mirror-support-note.ts';
+import { inLanguageOf, type LanguageNote } from '../_shared/answer-language.ts';
 
 export const INTERNAL_SECRET_OFF = 'not-configured';
 export const INTERNAL_HEADER = 'x-mirror-internal';
@@ -48,6 +49,8 @@ export interface MirrorDeps {
   now?: () => Date;
   /** One Gemini call: status 0 on a network error, `body` only when ok. */
   callModel(request: GeminiRequest): Promise<{ status: number; body: unknown | null }>;
+  /** P1945: what the model is told about the owner's language; absent or null: nothing. */
+  languageNote?: LanguageNote;
 }
 
 function json(body: unknown, status: number, cors: Cors): Response {
@@ -118,8 +121,9 @@ async function runJob(d: MirrorDeps, jobId: string): Promise<Response> {
     await d.rpc('_mirror_fail_job', { p_job: jobId, p_code: e instanceof MirrorRequestTooLarge ? 'too_large' : 'build', p_actual_usd: null, p_attempt: run.attempt });
     return json({ state: 'failed', job_id: jobId, code: 'TOO_LARGE' }, 422, d.cors);
   }
-  // About 60 tokens past the fitted budget; the estimate counts high, so the reservation still covers it.
-  return await callAndSettle(d, jobId, run, support === true ? withSupportNote(request) : request);
+  // At most about 260 tokens past the fitted budget; the estimate counts high, so the reservation still covers it.
+  const noted = await inLanguageOf(d.languageNote, run.owner_id)(support === true ? withSupportNote(request) : request);
+  return await callAndSettle(d, jobId, run, noted);
 }
 
 /** One Gemini call, then complete or fail the job. */

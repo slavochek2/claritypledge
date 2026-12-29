@@ -3,6 +3,7 @@
  * @description P1857 (D12, D17): what opens over the call without leaving it. On a phone it rises over the lower part, the
  * people staying in view above it; on a desktop it stands as a card on the right. Escape closes it, not the call.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ChevronRight, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -35,6 +36,7 @@ export function CallSheet({ title, testId, isDesktop, onClose, footer, tall = fa
   tall?: boolean;
   children: ReactNode;
 }) {
+  useLanguage();
   const box = useRef<HTMLElement>(null);
   useEscapeCloses(onClose);
   const aboveKeyboard = useSheetAboveKeyboard(isDesktop);

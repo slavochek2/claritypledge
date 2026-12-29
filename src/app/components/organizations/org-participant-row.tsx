@@ -18,6 +18,7 @@
  * product whose subject is calibrated claims, that gap is not papered over in
  * its own directory.
  */
+import { Trans } from "@lingui/react/macro";
 import type { PersonRef } from "@/app/types";
 import { PersonAvatar } from "@/components/ui/person-avatar";
 import { PARTICIPANT_AVATAR_LIMIT } from "@/app/data/organizations-service";
@@ -65,7 +66,7 @@ export function OrgParticipantRow({ participation, className = "" }: OrgParticip
         )}
       </div>
       {/* Verbatim, un-pluralized: "1 have joined events" is the intended string. */}
-      <p className="text-sm text-muted-foreground">{participation.count} have joined events</p>
+      <p className="text-sm text-muted-foreground"><Trans>{participation.count} have joined events</Trans></p>
     </div>
   );
 }

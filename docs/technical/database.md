@@ -25,6 +25,7 @@ The Clarity Pledge uses Supabase (PostgreSQL) with Row Level Security (RLS). All
 | is_verified | boolean | Email verified status |
 | created_at | timestamp | Signup timestamp |
 | updated_at | timestamp | Last update timestamp |
+| preferred_language | text, nullable | P1945: the app language, a tag from `src/i18n/languages.ts`; NULL reads as English. Not granted to any client role: the person's device goes through `sync_my_language(p_language, p_chosen)`, servers read `languages_of(p_ids)` with the service role |
 | banner_credit | jsonb | P1453: `{ url, artist, sig, movement, ink, fidelity }` for an artist-style banner. Written only by the `generate-banner` / `generate-agent-banner` edge functions (service role); the `guard_profile_banner_credit` trigger pins it for anon/authenticated (NULL on INSERT, OLD on UPDATE). `CHECK` limits `ink` to `cream`/`sepia`. Readable via column GRANT and `get_profile_by_id`. The client shows the credit only while `banner_url` equals `banner_credit.url`. Migration `20261012200000` |
 
 ### witnesses
@@ -1457,6 +1458,12 @@ The slug conflict resolution runs in the browser, not in a database function. Th
 - `support_spend` (reservation per answer) and `support_sends` (one row per "Ask the team" send, idempotent on the client id): limits in `_support_limits()`; owner set to NULL when the account goes.
 - `support_reads`: who on the team opened whose chat (`admin_support_chat` writes it before returning anything); kept 12 months by the daily `support_daily` cron job. `admin_support_chats()` lists chats without message text.
 - The edge function `support-agent` is the only writer, through `_support_begin`, `_support_finish`, `_support_fail`, `_support_send_begin` and `_support_send_finish` (service role).
+
+## Translations of what people write (P1945)
+
+- `content_translations`: machine translations of **public** stories and points, used for 30 days so the next reader costs nothing (older rows go when the next one is saved, no timer). `body` NULL means the text already is in that language. `keep_content_translation` stores one only while the row is public and its text still has the hash that was translated; triggers on `stories` and `points` remove them when the text changes or the row is deleted. Letters, chat, private stories and agreements are never stored here: their translation stays on the reader's device.
+- `translation_usage`: characters sent to the translation service per person (or salted address hash: signed out, or a guest outside a meeting) and UTC day, 35 days (older rows go when the next text is sent, no timer). `take_translation_allowance` checks and adds in one step: 10,000 a text, 20,000 a day per person, 10,000 per signed-out address, 20,000 for all signed-out readers together, 1.9 million a month for everyone (the free tier ends at 2 million). A negative number gives back.
+- No client reaches either table or function. The edge function `translate-content` is the only caller: it takes the name of a row, never a text, and reads the row with the reader's own token. Behaviour on TEST: `e2e/integration/p1945-translate-content.spec.ts`.
 
 ## No Database Trigger
 

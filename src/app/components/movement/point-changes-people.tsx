@@ -3,6 +3,9 @@
  * @description P1061: the people behind the Changes chart, largest change first, six at a time, each opening
  * into their own graph and verifications.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, type ReactNode } from 'react';
 import { ArrowRight, ChevronDown, ChevronRight } from 'lucide-react';
 import { PositionBadge } from '@/app/components/shared/PositionBadge';
@@ -49,18 +52,23 @@ function RowFace({ reading, person, name, chevron }: { reading: Reading; person:
 
 /** One person: the first position, the latest one, and their whole graph and log behind the row. */
 function PersonRow({ reading, data, range, open, onToggle }: { reading: Reading; data: PointMovementRows; range: DayRange; open: boolean; onToggle: () => void }) {
+  useLanguage();
   const person = data.people.get(reading.userId);
-  const name = person?.name ?? 'Someone';
+  const name = person?.name ?? t`Someone`;
   const { first, latest } = reading;
   // With dates set the graph draws only the positions inside them, so only the verifications inside them belong on it:
   // one from outside would be drawn beside the first or last dot, as if it had happened then.
   const verifications = verificationsOf(reading.userId, data.stories, data.verifications, data.agentIds)
     .filter(v => !hasDates(range) || inRange(v.at, range)).map(v => ({
     storyId: v.storyId,
-    authorName: data.people.get(v.authorId)?.name ?? 'Someone',
+    authorName: data.people.get(v.authorId)?.name ?? t`Someone`,
     at: v.at,
   }));
-  const label = `${name}’s positions over time: ${said(first)}${latest !== first ? `, then ${said(latest)}` : ', unchanged'}`;
+  const firstSaid = said(first);
+  const latestSaid = said(latest);
+  const label = latest !== first
+    ? t`${name}’s positions over time: ${firstSaid}, then ${latestSaid}`
+    : t`${name}’s positions over time: ${firstSaid}, unchanged`;
   // A holder with no position in the history and no verification has nothing behind the row: it does not open.
   // Screen readers hear the same sentence as the button's label, not the badges one by one.
   if (reading.entries.length === 0 && verifications.length === 0) {
@@ -99,12 +107,13 @@ function PersonRow({ reading, data, range, open, onToggle }: { reading: Reading;
 
 /** The people behind the chart, largest change first. Six at a time. */
 export function PointChangesPeople({ readings, data, range = NO_DATES }: { readings: Reading[]; data: PointMovementRows; range?: DayRange }) {
+  useLanguage();
   const [openId, setOpenId] = useState<string | null>(null);
   const [all, setAll] = useState(false);
-  const nameOf = (r: Reading) => data.people.get(r.userId)?.name ?? 'Someone';
+  const nameOf = (r: Reading) => data.people.get(r.userId)?.name ?? t`Someone`;
   const sorted = [...readings].sort(byChangeThenName(nameOf));
   const shown = all ? sorted : sorted.slice(0, ROWS_SHOWN);
-  if (sorted.length === 0) return <p className="py-3 text-center text-sm text-muted-foreground">(nobody here)</p>;
+  if (sorted.length === 0) return <p className="py-3 text-center text-sm text-muted-foreground"><Trans>(nobody here)</Trans></p>;
   return (
     <div className="space-y-3">
       {shown.map(r => (
@@ -112,7 +121,7 @@ export function PointChangesPeople({ readings, data, range = NO_DATES }: { readi
       ))}
       {sorted.length > ROWS_SHOWN && (
         <Button variant="outline" className="min-h-11 w-full" onClick={() => setAll(!all)}>
-          {all ? `Show ${ROWS_SHOWN}` : `Show all ${sorted.length}`}
+          {all ? t`Show ${ROWS_SHOWN}` : t`Show all ${sorted.length}`}
         </Button>
       )}
     </div>

@@ -4,6 +4,7 @@
  * (event-links-menu.tsx) and the phone sheet (event-links-sheet.tsx). Split out by P1587 so the sheet can load
  * after the app opens; the P1323 rule that the body is the same at every breakpoint lives here, once.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useRef } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
@@ -26,6 +27,7 @@ export function LinksMenuTabs({
   entries: LinksMenuEntry[];
   renderEntry: (entry: LinksMenuEntry, key: string) => React.ReactNode;
 }) {
+  useLanguage();
   const rootRef = useRef<HTMLDivElement>(null);
   return (
     <Tabs

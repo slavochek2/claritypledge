@@ -27,8 +27,14 @@ function renderPage() {
   );
 }
 
+/** By its words, as a person does: the value behind them is a code. */
+function choose(meeting: string) {
+  const { value } = screen.getByRole<HTMLOptionElement>("option", { name: meeting });
+  fireEvent.change(screen.getByLabelText("Meeting"), { target: { value } });
+}
+
 function pick(meeting: string) {
-  fireEvent.change(screen.getByLabelText("Meeting"), { target: { value: meeting } });
+  choose(meeting);
   click("Continue");
 }
 
@@ -41,7 +47,7 @@ describe("/meeting-types", () => {
     expect(heading()).toBe("Your next high-stakes meeting");
     expect(screen.getByRole("alert")).toHaveTextContent("Choose a meeting.");
     // Choosing Another meeting answers that; the name field it reveals is not scolded before anything is typed.
-    fireEvent.change(screen.getByLabelText("Meeting"), { target: { value: "Another meeting" } });
+    choose("Another meeting");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Its name")).not.toHaveAttribute("aria-invalid");
     // The Enter that confirms an IME candidate does not submit.
@@ -99,7 +105,7 @@ describe("/meeting-types", () => {
     click("Show the impact");
     click("Meeting, done");
     expect(heading()).toBe("Your next high-stakes meeting");
-    fireEvent.change(screen.getByLabelText("Meeting"), { target: { value: "Post-mortem" } });
+    choose("Post-mortem");
     // The impact is no longer a button in the step bar: its answers belonged to the other meeting.
     expect(screen.queryByRole("button", { name: /Impact/ })).not.toBeInTheDocument();
     click("Continue");

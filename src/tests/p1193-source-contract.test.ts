@@ -17,10 +17,11 @@
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'fs';
+import { plainSource } from './helpers/plain-source';
 import { resolve } from 'path';
 
 const root = resolve(__dirname, '../..');
-const read = (p: string) => readFileSync(resolve(root, p), 'utf8');
+const read = (p: string) => plainSource(readFileSync(resolve(root, p), 'utf8'));
 
 /** Source with comments stripped. Every claim here is about what the code DOES; the
  *  prose explaining why is not the subject, and this file argues its own case at

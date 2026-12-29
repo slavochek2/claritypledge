@@ -6,6 +6,9 @@
  *
  * A dialog from sm up and a full-height sheet on a phone. Escape or Close gives focus back to the "+".
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { toast } from 'sonner';
 import { Search, X } from 'lucide-react';
@@ -43,6 +46,7 @@ export function NewMessageDialog({
   returnFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
+  useLanguage();
   const go = useChatNavigate();
   const { chats, refresh } = useChat();
   const input = useRef<HTMLInputElement>(null);
@@ -70,7 +74,7 @@ export function NewMessageDialog({
       const listed = await ensureChatListed({ chats, refresh }, id);
       if (!alive.current) return;
       if (listed !== 'listed') {
-        toast.error('Could not open this chat. Try again.');
+        toast.error(t`Could not open this chat. Try again.`);
         setStarting(null);
         return;
       }
@@ -79,7 +83,7 @@ export function NewMessageDialog({
       onClose();
     } catch (e) {
       if (!alive.current) return;
-      toast.error(chatErrorText(e, 'Could not start this chat.'));
+      toast.error(chatErrorText(e, t`Could not start this chat.`));
       setStarting(null);
     }
   };
@@ -109,12 +113,12 @@ export function NewMessageDialog({
       >
         {/* Title and Close share one row, Close vertically centred on it: ghost until hovered, a 40px target, like the Me sheet's. */}
         <DialogHeader className="flex min-h-14 shrink-0 flex-row items-center justify-between gap-2 space-y-0 border-b px-4 py-2 text-left">
-          <DialogTitle className="min-w-0 truncate text-base">New message</DialogTitle>
-          <DialogDescription className="sr-only">Search by exact @handle, or choose someone from your groups, events or partnerships.</DialogDescription>
+          <DialogTitle className="min-w-0 truncate text-base"><Trans>New message</Trans></DialogTitle>
+          <DialogDescription className="sr-only"><Trans>Search by exact @handle, or choose someone from your groups, events or partnerships.</Trans></DialogDescription>
           <DialogClose asChild>
             <button
               type="button"
-              aria-label="Close"
+              aria-label={t`Close`}
               className={cn('-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground', FOCUS_RING)}
             >
               <X className="h-5 w-5" aria-hidden="true" />
@@ -129,8 +133,8 @@ export function NewMessageDialog({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search people"
-              aria-label="Search people"
+              placeholder={t`Search people`}
+              aria-label={t`Search people`}
               className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm [&::-webkit-search-cancel-button]:hidden"
             />
           </label>

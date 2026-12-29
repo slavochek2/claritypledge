@@ -18,6 +18,7 @@ export const TERMS_READ_DEADLINE_MS = 8_000;
 
 const withDeadline = <T,>(p: Promise<T>, ms: number): Promise<T> =>
   new Promise<T>((resolve, reject) => {
+    // i18n-ignore: an error the caller catches, never shown
     const t = setTimeout(() => reject(new Error('terms read timed out')), ms);
     p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
   });

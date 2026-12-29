@@ -4,6 +4,7 @@
  * host's participant row shows. One read on open and when the participant list changes (answers are not editable after
  * the seat, so no timer). Mirrors use-hike-answers-for-host.ts.
  */
+import { t } from '@lingui/core/macro';
 import { useEffect, useState } from 'react';
 import { getMeetingAnswersForHost, type MeetingAnswerRow } from '@/app/data/meeting-registration';
 import { formMeetingLabel, hostingFrequencyLabel, meetingKindLabel } from '@/app/data/meeting-question-model';
@@ -30,9 +31,9 @@ export function useMeetingAnswersForHost(
  * An answer to P1819's earlier question says that it was about all meetings.
  */
 export function meetingHostLine(a: MeetingAnswerRow): string {
-  if (a.frequency === 'hs_never') return 'Never leads high-stakes meetings';
+  if (a.frequency === 'hs_never') return t`Never leads high-stakes meetings`;
   const often = hostingFrequencyLabel(a.frequency).toLowerCase();
   const highStakes = a.frequency.startsWith('hs_');
   const meetings = [...a.kinds.map(highStakes ? formMeetingLabel : meetingKindLabel), ...a.own].join(', ');
-  return highStakes ? `High-stakes meetings ${often} · ${meetings}` : `All meetings ${often} (earlier form) · ${meetings}`;
+  return highStakes ? t`High-stakes meetings ${often} · ${meetings}` : t`All meetings ${often} (earlier form) · ${meetings}`;
 }

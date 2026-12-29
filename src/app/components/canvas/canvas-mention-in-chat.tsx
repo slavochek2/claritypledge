@@ -10,16 +10,17 @@ import { Button } from '@/components/ui/button';
 import { useMentionedBoxes } from '@/app/pages/chat/use-mentioned-boxes';
 import { useCanvasWorkspace } from './canvas-workspace-context';
 import { CANVAS_QUIET_ACTION } from './canvas-pill-styles';
+import { useLanguage } from '@/i18n/use-language';
+import { MENTION_IN_CHAT_LABEL, MENTIONED_LABEL } from './canvas-label-copy';
 
 // [FOUNDER DECISION: pending P1621 review] the spec names the button "Mention in chat"; "Mentioned" is the confirmation wording still to approve.
-export const MENTION_IN_CHAT_LABEL = 'Mention';
-export const MENTIONED_LABEL = 'Mentioned';
 
 /**
  * `tag` is the mention key: a box tag (the box-level button, at the top right of a selected box, kept for an empty box), or a point's key (`pointKey`, P1621 round 2: the button on a
  * card, beside Edit and Open, where "Mentioned" is per point). `card` drops the box button's right-aligned look.
  */
 export function MentionInChatButton({ tag, title, card = false, testId, labelClass = '' }: { tag: string; title: string; card?: boolean; testId?: string; labelClass?: string }) {
+  useLanguage();
   const { addToChat } = useCanvasWorkspace();
   const mentioned = useMentionedBoxes().has(tag);
   if (!addToChat) return null;

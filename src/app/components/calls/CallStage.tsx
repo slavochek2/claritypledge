@@ -3,6 +3,9 @@
  * @description The middle of the call screen, the people. P1857 (D2, D3): two people, a group in pages, and a round's pair
  * large with everyone else in a strip. Nothing on it scrolls; the pictures share the height there is.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { RecordingUploadCard } from './RecordingUploadNotice';
 import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -69,6 +72,7 @@ const SELF_ROOM = 'h-36 w-36 landscape:h-20';
 const SELF_VIEW = { phone: cn('absolute bottom-[calc(0.5rem+var(--edge-bottom,0px))] right-2 max-h-[62%]', SELF_ROOM), phoneOff: 'absolute bottom-[calc(0.5rem+var(--edge-bottom,0px))] right-2 h-28 max-h-[62%] w-20', desktop: 'absolute bottom-3 right-3 aspect-video w-[22%] min-w-44 max-w-72' };
 
 function SelfPicture({ self, video, onPhone }: { self: CallTile; video: NonNullable<CallTile['video']>; onPhone: boolean }) {
+  useLanguage();
   const [ratio, setRatio] = useState<number | null>(null);
   return (
     <PictureRoom ratio={ratio ?? (onPhone ? phoneCameraRatio() : null)} corner>
@@ -84,6 +88,7 @@ function SelfPicture({ self, video, onPhone }: { self: CallTile; video: NonNulla
 }
 
 function DirectStage({ model, call, isDesktop }: { model: ScreenModel; call: UseCall; isDesktop: boolean }) {
+  useLanguage();
   const remote = call.tiles.find((t) => !t.isLocal);
   const self = call.tiles.find((t) => t.isLocal);
   return (
@@ -131,17 +136,19 @@ const fitOn = (isDesktop: boolean) => (isDesktop ? 'centre' as const : undefined
 const ARROW = 'flex h-11 w-11 items-center justify-center rounded-full bg-black/55 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-30';
 
 function Pager({ page, pages, setPage }: { page: number; pages: number; setPage: Dispatch<SetStateAction<number>> }) {
+  useLanguage();
   return (
-    <nav data-testid="meeting-pagination" aria-label="Participant pages" className="flex shrink-0 items-center justify-center gap-3">
-      <button type="button" data-testid="meeting-page-prev" aria-label="Previous" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))} className={ARROW}><ChevronLeft size={20} aria-hidden="true" /></button>
-      <span data-testid="meeting-page-indicator" className="text-xs font-medium tabular-nums text-white/80">Page {page + 1} of {pages}</span>
-      <button type="button" data-testid="meeting-page-next" aria-label="Next" disabled={page >= pages - 1} onClick={() => setPage((p) => Math.min(pages - 1, p + 1))} className={ARROW}><ChevronRight size={20} aria-hidden="true" /></button>
+    <nav data-testid="meeting-pagination" aria-label={t`Participant pages`} className="flex shrink-0 items-center justify-center gap-3">
+      <button type="button" data-testid="meeting-page-prev" aria-label={t`Previous`} disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))} className={ARROW}><ChevronLeft size={20} aria-hidden="true" /></button>
+      <span data-testid="meeting-page-indicator" className="text-xs font-medium tabular-nums text-white/80"><Trans>Page {page + 1} of {pages}</Trans></span>
+      <button type="button" data-testid="meeting-page-next" aria-label={t`Next`} disabled={page >= pages - 1} onClick={() => setPage((p) => Math.min(pages - 1, p + 1))} className={ARROW}><ChevronRight size={20} aria-hidden="true" /></button>
     </nav>
   );
 }
 
 /** A group with no round: equal tiles, four to a page on a phone and nine on a desktop (D3). */
 function GroupPages({ tiles, isDesktop, tileOf }: { tiles: CallTile[]; isDesktop: boolean; tileOf: TileOf }) {
+  useLanguage();
   const [page, setPage] = useState(0);
   const size = isDesktop ? DESKTOP_PAGE : PHONE_PAGE;
   const pages = Math.max(1, Math.ceil(tiles.length / size));
@@ -186,17 +193,18 @@ function RoundRow({ tile, side, tileOf }: { tile: CallTile; side: RoleCardSide |
 
 /** The two people of a round, large. */
 function RoundPair({ pair, isDesktop, listening, tileOf }: { pair: CallTile[]; isDesktop: boolean; listening?: ListeningGameState; tileOf: TileOf }) {
+  useLanguage();
   if (isDesktop) {
     return (
       <RoleCardPair>
-        <section data-testid="meeting-pinned-pair" aria-label="Pinned participants" className={cn('grid min-h-0 flex-1 gap-2', pair.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
+        <section data-testid="meeting-pinned-pair" aria-label={t`Pinned participants`} className={cn('grid min-h-0 flex-1 gap-2', pair.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
           {pair.map((t) => <div key={t.identity} data-testid="meeting-pinned-tile" className="flex min-h-0 min-w-0 items-center">{tileOf(t, { fit: 'centre', className: 'aspect-video h-auto max-h-full' })}</div>)}
         </section>
       </RoleCardPair>
     );
   }
   return (
-    <section data-testid="meeting-pinned-pair" aria-label="Pinned participants" className={cn('grid min-h-0 flex-1 gap-1.5', pair.length > 1 && 'grid-rows-2')}>
+    <section data-testid="meeting-pinned-pair" aria-label={t`Pinned participants`} className={cn('grid min-h-0 flex-1 gap-1.5', pair.length > 1 && 'grid-rows-2')}>
       {pair.map((t) => {
         const role = tileCardSide(listening?.openRound ?? null, t.identity);
         return <RoundRow key={t.identity} tile={t} side={role ? callRoleCardSide(role) : null} tileOf={tileOf} />;
@@ -212,6 +220,7 @@ function RoundPair({ pair, isDesktop, listening, tileOf }: { pair: CallTile[]; i
 function PairAndStrip({ tiles, pairIds, isDesktop, listening, tileOf, authors }: {
   tiles: CallTile[]; pairIds: readonly string[]; isDesktop: boolean; listening?: ListeningGameState; tileOf: TileOf; authors?: Record<string, ChatAuthor>;
 }) {
+  useLanguage();
   const pair = othersFirst(tiles.filter((t) => pairIds.includes(t.identity)));
   const rest = selfFirst(tiles.filter((t) => !pairIds.includes(t.identity)));
   return (
@@ -234,6 +243,7 @@ function PairAndStrip({ tiles, pairIds, isDesktop, listening, tileOf, authors }:
  *  Meet's floating self-view), unless this device chose side by side in More; side by side keeps you on the right. */
 
 function Duo({ tiles, isDesktop, tileOf }: { tiles: CallTile[]; isDesktop: boolean; tileOf: TileOf }) {
+  useLanguage();
   const [theirs, mine] = othersFirst(tiles);
   const layout = useDuoLayout();
   if (!theirs || !mine) return null;
@@ -272,6 +282,7 @@ function RoomStage({ call, pinnedParticipantIds = [], isDesktop, listening, user
   notice?: string | null;
   authors?: Record<string, ChatAuthor>;
 }) {
+  useLanguage();
   const { tiles } = call;
   // Nobody of the pair is here any more (both left before the round closed): the plain stage.
   const inRound = tiles.some((t) => pinnedParticipantIds.includes(t.identity));
@@ -312,6 +323,7 @@ export function CallStage(props: {
   /** P1809: a guest's offer under the end message (mode `ended`). */
   afterEnd?: ReactNode;
 }) {
+  useLanguage();
   const { model, call, preview, onOk } = props;
   const wide = useMediaQuery(DESKTOP_QUERY);
   const isDesktop = props.isDesktopOverride ?? wide;

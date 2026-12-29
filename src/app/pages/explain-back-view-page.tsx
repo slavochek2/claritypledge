@@ -9,6 +9,9 @@
  * Access: the SELECT RLS on story_explain_backs is the real gate — a non-participant's
  * fetch returns null, so we redirect to /letters. The client redirect is cosmetic.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
@@ -35,6 +38,7 @@ interface RecorderProfile {
 }
 
 export function ExplainBackViewPage() {
+  useLanguage();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user, sessionChecked, isLoading } = useAuth();
@@ -86,7 +90,7 @@ export function ExplainBackViewPage() {
 
       if (profile) {
         setRecorder({
-          name: profile.name ?? 'Someone',
+          name: profile.name ?? t`Someone`,
           avatarUrl: profile.avatar_url ?? undefined,
           avatarColor: profile.avatar_color ?? undefined,
           hasPledged: profile.has_pledged ?? false,
@@ -140,21 +144,21 @@ export function ExplainBackViewPage() {
     );
   }
 
-  const recorderName = recorder?.name ?? 'Someone';
+  const recorderName = recorder?.name ?? t`Someone`;
 
   return (
     <div className="px-4 py-6 max-w-lg mx-auto">
       <FocusHeader fallback={backFallback} />
 
       <div className="space-y-6">
-        <p className="text-sm text-muted-foreground">What {recorderName} understood</p>
+        <p className="text-sm text-muted-foreground"><Trans>What {recorderName} understood</Trans></p>
 
         {storyTitle && (
           <p className="text-sm text-foreground">
-            On your story:{' '}
+            <Trans>On your story:{' '}
             <Link to={`/story/${explainBack.story_id}`} className="text-blue-600 hover:underline">
               {storyTitle}
-            </Link>
+            </Link></Trans>
             <ExternalLink size={12} className="inline ml-0.5 text-blue-600" />
           </p>
         )}
@@ -179,7 +183,7 @@ export function ExplainBackViewPage() {
               src={audioUrl ?? undefined}
               className="w-full rounded-md border border-border bg-muted h-12"
             />
-            <p className="text-xs text-muted-foreground italic">(Transcript coming soon)</p>
+            <p className="text-xs text-muted-foreground italic"><Trans>(Transcript coming soon)</Trans></p>
           </>
         ) : (
           <div className="rounded-md border border-border bg-muted/50 p-4 text-sm text-foreground whitespace-pre-wrap">

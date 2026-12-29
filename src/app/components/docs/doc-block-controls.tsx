@@ -4,6 +4,9 @@
  * and hide/show toggle (point). Desktop: appear on hover. Mobile: always visible.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { GripVertical, X, Eye, EyeOff, ChevronUp, ChevronDown, ArrowUpToLine } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -37,6 +40,7 @@ interface PointControlsProps {
 type DocBlockControlsProps = StoryControlsProps | PointControlsProps;
 
 export function DocBlockControls(props: DocBlockControlsProps) {
+  useLanguage();
   const { variant } = props;
 
   return (
@@ -53,8 +57,8 @@ export function DocBlockControls(props: DocBlockControlsProps) {
             variant="ghost"
             size="icon"
             className="min-w-11 min-h-11 flex items-center justify-center cursor-grab"
-            aria-label="Drag to reorder"
-            aria-roledescription="draggable"
+            aria-label={t`Drag to reorder`}
+            aria-roledescription={t`draggable`}
             {...props.dragAttributes}
             {...(props.dragListeners as React.HTMLAttributes<HTMLButtonElement>)}
           >
@@ -64,7 +68,7 @@ export function DocBlockControls(props: DocBlockControlsProps) {
             variant="ghost"
             size="icon"
             className="min-w-11 min-h-11 flex items-center justify-center"
-            aria-label="Remove from this doc"
+            aria-label={t`Remove from this doc`}
             onClick={(e) => { e.stopPropagation(); props.onRemove(); }}
           >
             <X className="h-4 w-4 text-muted-foreground" />
@@ -83,7 +87,7 @@ export function DocBlockControls(props: DocBlockControlsProps) {
                   variant="ghost"
                   size="sm"
                   className="h-6 w-6 p-0"
-                  aria-label="Move up"
+                  aria-label={t`Move up`}
                   disabled={props.isFirst}
                   onClick={(e) => { e.stopPropagation(); props.onMoveUp?.(); }}
                 >
@@ -91,7 +95,7 @@ export function DocBlockControls(props: DocBlockControlsProps) {
                 </Button>
               </span>
             </TooltipTrigger>
-            <TooltipContent>Move up</TooltipContent>
+            <TooltipContent><Trans>Move up</Trans></TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -100,7 +104,7 @@ export function DocBlockControls(props: DocBlockControlsProps) {
                   variant="ghost"
                   size="sm"
                   className="h-6 w-6 p-0"
-                  aria-label="Move down"
+                  aria-label={t`Move down`}
                   disabled={props.isLast}
                   onClick={(e) => { e.stopPropagation(); props.onMoveDown?.(); }}
                 >
@@ -108,7 +112,7 @@ export function DocBlockControls(props: DocBlockControlsProps) {
                 </Button>
               </span>
             </TooltipTrigger>
-            <TooltipContent>Move down</TooltipContent>
+            <TooltipContent><Trans>Move down</Trans></TooltipContent>
           </Tooltip>
           {/* Eye toggle — hide/show for letter composition (compact) */}
           <Tooltip>
@@ -118,7 +122,7 @@ export function DocBlockControls(props: DocBlockControlsProps) {
                 size="sm"
                 className="h-6 w-6 p-0"
                 aria-pressed={props.isHidden}
-                aria-label={props.isHidden ? 'Show in letter' : 'Hide in letter'}
+                aria-label={props.isHidden ? t`Show in letter` : t`Hide in letter`}
                 onClick={(e) => { e.stopPropagation(); props.onToggleHidden(); }}
               >
                 {props.isHidden ? (
@@ -128,7 +132,7 @@ export function DocBlockControls(props: DocBlockControlsProps) {
                 )}
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{props.isHidden ? 'Hidden — tap to show in letter' : 'Hide in letter'}</TooltipContent>
+            <TooltipContent>{props.isHidden ? t`Hidden — tap to show in letter` : t`Hide in letter`}</TooltipContent>
           </Tooltip>
           {/* P898: Lead toggle — marks the point to render before the story.
               Sibling of the eye toggle; shown only when 2+ visible points exist. */}
@@ -140,7 +144,7 @@ export function DocBlockControls(props: DocBlockControlsProps) {
                   size="sm"
                   className="h-6 w-6 p-0"
                   aria-pressed={props.isLead}
-                  aria-label={props.isLead ? 'Move after the story' : 'Show before the story'}
+                  aria-label={props.isLead ? t`Move after the story` : t`Show before the story`}
                   onClick={(e) => { e.stopPropagation(); props.onToggleLead?.(); }}
                 >
                   <ArrowUpToLine
@@ -149,7 +153,7 @@ export function DocBlockControls(props: DocBlockControlsProps) {
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
-                {props.isLead ? 'Shown before the story — tap to move after' : 'Show before the story'}
+                {props.isLead ? t`Shown before the story — tap to move after` : t`Show before the story`}
               </TooltipContent>
             </Tooltip>
           )}

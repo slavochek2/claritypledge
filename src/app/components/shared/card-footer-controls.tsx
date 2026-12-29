@@ -41,6 +41,9 @@
  *   - The footer ROW each card wraps `CardFooterActions` in carries the same wrapper.
  * So: place the footer controls inside such a row.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ArrowRight, Flag, MoreHorizontal, Pencil, Share2, Trash2 } from 'lucide-react';
 import {
@@ -64,6 +67,7 @@ import {
   CardSlotLink,
   type CardType,
 } from './presentational/card-footer';
+import { detailsForKind, moreActionsForKind } from '@/app/components/shared/kind-labels';
 
 // P1449: the bottom row's markup lives in presentational/card-footer.tsx (the Day board renders it
 // too); CP's call sites keep importing it from here. P1468: so does the viewer's slot link.
@@ -104,6 +108,7 @@ export function NestedDetailsButton({
   onOpen: (e: MouseEvent<HTMLButtonElement>) => void;
   describedBy?: string;
 }) {
+  useLanguage();
   return (
     <div className="mt-2 flex justify-end">
       <button
@@ -113,11 +118,11 @@ export function NestedDetailsButton({
           onOpen(e);
         }}
         className={NESTED_DETAILS_BUTTON_CLASS}
-        aria-label={`Details for this ${type}`}
+        aria-label={detailsForKind(type)}
         aria-describedby={describedBy}
         data-testid={`nested-details-${type}`}
       >
-        Details <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        <Trans>Details</Trans> <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
     </div>
   );
@@ -187,6 +192,7 @@ export function CardMenu({
   report,
   className = '',
 }: CardMenuProps) {
+  useLanguage();
   const [shareOpen, setShareOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const reportable = !!report && (canReport(report.viewerId, report.authorId) || (type === 'point' && report.authorId === null && !!report.viewerId));
@@ -224,13 +230,14 @@ export function CardMenu({
             menu: the press that opened the menu left MobileTooltip's long-press timer running
             (the modal made <body> inert, so the pointerup never reached the trigger), the hint
             popped click-locked for 2s, and it swallowed the Escape meant for the menu. */}
-        <MobileTooltip content="More" disabled={menuOpen || shareOpen || reportOpen}>
+        <MobileTooltip content={t`More`} disabled={menuOpen || shareOpen || reportOpen}>
           <DropdownMenuTrigger asChild>
             <button
               ref={triggerRef}
               type="button"
               className={ICON_BUTTON}
-              aria-label={`More actions for this ${type}`}
+              aria-label={moreActionsForKind(type)}
+              data-card-menu=""
             >
               <MoreHorizontal className="h-4 w-4" />
             </button>
@@ -253,7 +260,7 @@ export function CardMenu({
             }}
           >
             <Share2 aria-hidden="true" />
-            Share
+            <Trans>Share</Trans>
           </DropdownMenuItem>
           {reportable && (
             <DropdownMenuItem
@@ -274,7 +281,7 @@ export function CardMenu({
               }}
             >
               <Pencil aria-hidden="true" />
-              Edit
+              <Trans>Edit</Trans>
             </DropdownMenuItem>
           )}
           {onDelete && (
@@ -286,7 +293,7 @@ export function CardMenu({
               }}
             >
               <Trash2 aria-hidden="true" />
-              Delete
+              <Trans>Delete</Trans>
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>

@@ -5,6 +5,7 @@
  * press that does). "Not now", or any answer but a refusal, closes it for good here; after a refusal it says, once, that
  * calls ring only while Clarity is open. It hides during a call or a ring.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { BellRing } from 'lucide-react';
@@ -49,6 +50,7 @@ export function CallNotifyCard() {
 }
 
 function Card({ shown, account }: { shown: boolean; account: string }) {
+  useLanguage();
   const [perm, setPerm] = useState<NotifyPermission>(() => notifyPermission());
   const [asked, setAsked] = useState(false);
   const [asking, setAsking] = useState(false);

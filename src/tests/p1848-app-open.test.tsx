@@ -14,7 +14,8 @@ import { useReconnectKey } from '@/app/hooks/use-reconnect-key';
 import { useLetterOfflineDeadline } from '@/app/hooks/use-letter-offline-deadline';
 import { createClient } from '@supabase/supabase-js';
 import { createAppOpen, GIVE_UP_MS, readScreen, type AppOpenDeps, type OpenPhase, type OpenScreen } from '@/lib/app-open';
-import { NeedsConnection, NEEDS_CONNECTION_DEFAULT_TITLE, NEEDS_CONNECTION_SLOW_TITLE } from '@/app/components/offline/needs-connection';
+import { NeedsConnection } from '@/app/components/offline/needs-connection';
+import { NEEDS_CONNECTION_DEFAULT_TITLE, NEEDS_CONNECTION_SLOW_TITLE } from '@/app/components/offline/needs-connection-copy';
 import { OfflineStatusProvider } from '@/app/contexts/offline-status-context';
 import { OfflineStrip } from '@/app/components/offline/offline-strip';
 

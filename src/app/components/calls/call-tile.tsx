@@ -5,6 +5,7 @@
  * CallStage.tsx) and in its bottom-right corner on a desktop (`card="corner"`). P1857 round 5: the opt-in word stands in
  * the picture's top left (D61), and on a desktop the box takes the video's shape where filling it would cut much (D60).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { getFirstName } from '@/app/components/partners/utils';
@@ -52,6 +53,7 @@ interface CallTileViewProps {
 }
 
 function TileRingBadge() {
+  useLanguage();
   return (
     <span
       data-testid="tile-ringing-badge"
@@ -130,6 +132,7 @@ function NameRow({ tile, small, mutedLabel, speakingLabel, besideCard, cardBesid
   /** The picture runs on under the phone's own bottom bar while the controls are hidden (P1909); its name does not. */
   toTheEdge: boolean;
 }) {
+  useLanguage();
   const you = duringRound && tile.isLocal;
   return (
     // The one card is 56% of the picture (300 px at most), whoever reads it, so the name stops short of it; your own small
@@ -163,6 +166,7 @@ function tileData(tile: CallTile, listening?: CallTileListeningProps) {
 }
 
 export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small = false, card = 'corner', underBar = false, fit, clearCorner = false, author, duringRound = false, ownOnPhone = false, noMark = false, className }: CallTileViewProps) {
+  useLanguage();
   const [ratio, setRatio] = useState<number | null>(null);
   const side = listening?.cardSide ? callRoleCardSide(listening.cardSide) : null;
   const corner = Boolean(side) && card === 'corner' && !small;

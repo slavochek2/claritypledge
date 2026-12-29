@@ -10,6 +10,7 @@
  * The profile shows the row only when the owner holds a position (`rowWithoutPosition` false);
  * the canvas shows it either way, with a muted "No position".
  */
+import { Trans } from '@lingui/react/macro';
 import type { ReactNode } from 'react';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { EarBadge } from '@/components/ui/ear-badge';
@@ -80,7 +81,7 @@ export function PointOwnHeader({ owner, inList, menu, showNoPosition = false }: 
       <div className="mb-2 flex items-center justify-between gap-2 text-xs" data-testid="point-owner-row">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="min-w-0 truncate text-gray-600">{owner.name}</span>
-          <span className="shrink-0 text-foreground/60" data-testid="point-owner-no-position">No position</span>
+          <span className="shrink-0 text-foreground/60" data-testid="point-owner-no-position"><Trans>No position</Trans></span>
         </span>
         {menu}
       </div>

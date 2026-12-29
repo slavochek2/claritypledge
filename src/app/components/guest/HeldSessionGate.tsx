@@ -4,6 +4,7 @@
  * session on any route outside the meeting sees "Sign up to continue" instead of the page (so the page's own reads never run).
  * Registered and signed-out people pass through untouched.
  */
+import { Trans } from '@lingui/react/macro';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigationType } from 'react-router-dom';
 import { classifyCallbackFailure } from '@/auth/callback-failure';
@@ -76,8 +77,8 @@ export function HeldSessionGate({ children }: { children: ReactNode }) {
         <Dialog open={refused} onOpenChange={setRefused}>
           <DialogContent className="max-w-sm" data-testid="guest-refused">
             <DialogHeader>
-              <DialogTitle>Sign up to continue</DialogTitle>
-              <DialogDescription className="sr-only">Sign up to continue</DialogDescription>
+              <DialogTitle><Trans>Sign up to continue</Trans></DialogTitle>
+              <DialogDescription className="sr-only"><Trans>Sign up to continue</Trans></DialogDescription>
             </DialogHeader>
             <HeldSignUpPanel taken={taken} returnTo={back?.heldReturnTo} signInTo={back?.heldReturnTo === CHATS_PATH ? CHATS_PATH : undefined} />
           </DialogContent>

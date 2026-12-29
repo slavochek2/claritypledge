@@ -3,6 +3,9 @@
  * @description P1529: the pieces of the participant's Table card, apart from the round poll that feeds them: the header (table left, time right, the part bar under), my role (bold, with an (i) button), everyone at the table (avatar, name, role), and the canvas actions (a real button, primary
  * only while reading; "See other canvases" as a blue link). Wording is a draft: [FOUNDER DECISION: copy].
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Info } from 'lucide-react';
@@ -19,14 +22,15 @@ import { MISSING_NAME, ROLE_EXPLAINER, ROLE_WORD, tableFaces, type MastermindRol
 
 /** Table name large on the left, the time left on the right; under them the projector's own part bar (no labels). */
 export function TableStatus({ table, clock, timing, hasObserver }: { table: number; clock: RoundClock | null; timing: RoundTiming; hasObserver: boolean }) {
+  useLanguage();
   return (
     <div data-testid="round-card-status">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-3xl font-semibold" data-testid="round-card-table">Table {table}</h2>
+          <h2 className="text-3xl font-semibold" data-testid="round-card-table"><Trans>Table {table}</Trans></h2>
           {clock && clock.phase !== 'over' && <p className="text-base font-medium text-muted-foreground" data-testid="round-card-part">{SCREEN_PART_NAME[clock.phase as Exclude<RoundPhase, 'over'>]}</p>}
         </div>
-        {clock && <p className="text-3xl font-semibold tabular-nums" data-testid="round-card-time">{clock.phase === 'over' ? 'Time\u2019s up' : formatClock(partLeftMs(clock, timing))}</p>}
+        {clock && <p className="text-3xl font-semibold tabular-nums" data-testid="round-card-time">{clock.phase === 'over' ? t`Time’s up` : formatClock(partLeftMs(clock, timing))}</p>}
       </div>
       {clock && <div className="mt-2" data-testid="round-card-parts"><PhaseStrip clock={clock} timing={timing} hasObserver={hasObserver} noLabels /></div>}
     </div>
@@ -46,12 +50,13 @@ export function buildFaces(seats: RoundSeat[], mineId: string, roster: EventRoom
 
 /** My own role, bold on one line; the (i) is a small icon button that opens the role's explanation. */
 export function MyRole({ role }: { role: MastermindRole }) {
+  useLanguage();
   return (
     <p className="mt-2 flex items-center gap-1 text-lg font-bold" data-testid="round-card-my-role">
-      <span>You&rsquo;re the {ROLE_WORD[role]}</span>
+      <span><Trans>You&rsquo;re the {ROLE_WORD[role]}</Trans></span>
       <Popover>
         <PopoverTrigger asChild>
-          <Button type="button" variant="ghost" size="icon" aria-label={`What the ${ROLE_WORD[role]} does`} className="h-10 w-10 text-muted-foreground" data-testid="role-info">
+          <Button type="button" variant="ghost" size="icon" aria-label={t`What the ${ROLE_WORD[role]} does`} className="h-10 w-10 text-muted-foreground" data-testid="role-info">
             <Info className="h-4 w-4" aria-hidden="true" />
           </Button>
         </PopoverTrigger>
@@ -83,6 +88,7 @@ export function InstructionBox({ steps }: { steps: RoleStep[] }) {
 
 /** The others at the table (no "You" row, P1529 G8: my own role is the line above): a 32px avatar (pledge ring), the name and the role word, muted. */
 export function TablePeople({ faces }: { faces: TableFace[] }) {
+  useLanguage();
   return (
     <ul className="mt-2 space-y-2" data-testid="round-card-others">
       {faces.filter(f => !f.you).map(f => (
@@ -122,7 +128,7 @@ export function OtherCanvases({ others, linkState }: { others: OtherLink[]; link
   return (
     <div className="mt-2 flex flex-col items-center">
       <button type="button" className={LINK} aria-expanded={open} onClick={() => setOpen(o => !o)} data-testid="round-canvas-others-toggle">
-        See other Clarity Canvases &rarr;
+        <Trans>See other Clarity Canvases &rarr;</Trans>
       </button>
       {open && (
         <ul className="mt-1 w-full space-y-1 text-center" data-testid="round-canvas-others">

@@ -17,6 +17,8 @@
  * Mounted once above the routes so the Home badge in the sidebar and the phone bottom bar works on
  * every page, not only on Home. It stays idle inside ?embed=true, /live* and /transcribe*.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { markReadAndClear } from './mark-read';
 import { listMentions, listTags } from './unseen-mentions';
 import { applyOverrides, readChatList, type Override } from './chat-list-read';
@@ -92,6 +94,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 let localCounter = 0;
 
 function ChatProviderInner({ userId, enabled, listShown, children }: { userId: string | null; enabled: boolean; listShown: boolean; children: ReactNode }) {
+  useLanguage();
   const { user } = useAuth();
   // The provider outlives every screen, so this one always knows where the person is now.
   const goToChat = useChatNavigate();
@@ -172,7 +175,7 @@ function ChatProviderInner({ userId, enabled, listShown, children }: { userId: s
       // A failed refetch keeps the list we have; only the very first load shows the error state.
       if (!loaded.current) {
         setStatus('error');
-        setError(chatErrorText(e, 'Could not load your chats.'));
+        setError(chatErrorText(e, t`Could not load your chats.`));
       }
       return null;
     }
@@ -366,7 +369,7 @@ function ChatProviderInner({ userId, enabled, listShown, children }: { userId: s
           return;
         }
         setOutbox((prev) =>
-          prev.map((l) => (l.localId === local.localId ? { ...l, pending: false, failed: true, error: chatErrorText(e, 'Not sent.') } : l)),
+          prev.map((l) => (l.localId === local.localId ? { ...l, pending: false, failed: true, error: chatErrorText(e, t`Not sent.`) } : l)),
         );
       }
     },

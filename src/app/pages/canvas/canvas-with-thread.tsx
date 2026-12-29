@@ -13,6 +13,7 @@
  * (use-clone-canvas); × cancels it. Access is by ownership: anyone else, or an owner with no mirror chat, gets the plain canvas page. The page keeps one position in
  * the tree either way, so entering the workspace does not remount it.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { CanvasWorkspaceLayout } from '@/app/components/canvas/canvas-workspace-layout';
 import { CanvasPage } from '@/app/pages/canvas-page';
 import { ownerBarBack } from './canvas-workspace-back';
@@ -26,6 +27,7 @@ import { WorkspaceProviders } from './workspace-providers';
 import { useCanvasWorkspacePage } from './use-canvas-workspace-page';
 
 export function CanvasWithThread() {
+  useLanguage();
   const w = useCanvasWorkspacePage();
   const { handle, projectTag, mirror, active, held, panel, clone, rename, ownerBar, backTo, table, navState, publishing, wide, bump } = w;
   const { view, setView, panelOpen } = panel;

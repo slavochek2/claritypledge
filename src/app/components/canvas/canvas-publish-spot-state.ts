@@ -6,6 +6,7 @@
  * from its base). A published version's spot is Share, not this (canvas-header-model); the old texts "No changes yet", "Not published yet" and
  * "Published · vN" are gone.
  */
+import { t } from '@lingui/core/macro';
 import { isViewingDraft, type CanvasReady } from './canvas-page-data';
 
 export type PublishSpotState =
@@ -19,10 +20,10 @@ export const SPOT_BOX = 'flex h-11 w-24 shrink-0 items-center justify-end';
 
 /** The words of every status state; null for the states that are not a status (the Publish button, and loading). */
 export function statusText(state: PublishSpotState, publishing: boolean): string | null {
-  if (publishing) return 'Publishing…';
+  if (publishing) return t`Publishing…`;
   switch (state.kind) {
-    case 'updating': return 'Updating…';
-    case 'nothing': return 'Nothing to publish yet';
+    case 'updating': return t`Updating…`;
+    case 'nothing': return t`Nothing to publish yet`;
     default: return null;
   }
 }

@@ -1,3 +1,5 @@
+import { uiLocale } from "@/i18n/format";
+import { t } from "@lingui/core/macro";
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 import { isSystemTag } from '@/lib/feed-utils'
@@ -163,11 +165,11 @@ export function formatRelativeTime(dateString: string): string {
   const diffHour = Math.floor(diffMin / 60);
   const diffDay = Math.floor(diffHour / 24);
 
-  if (diffSec < 60) return 'just now';
-  if (diffMin < 60) return `${diffMin}m ago`;
-  if (diffHour < 24) return `${diffHour}h ago`;
-  if (diffDay < 7) return `${diffDay}d ago`;
-  return date.toLocaleDateString();
+  if (diffSec < 60) return t`just now`;
+  if (diffMin < 60) return t`${diffMin}m ago`;
+  if (diffHour < 24) return t`${diffHour}h ago`;
+  if (diffDay < 7) return t`${diffDay}d ago`;
+  return date.toLocaleDateString(uiLocale('device'));
 }
 
 /**

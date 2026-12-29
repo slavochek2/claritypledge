@@ -197,7 +197,7 @@ export function useListeningRoster(
       if (!eventId || !userId) return false;
       let memberId = selfRoomMemberId;
       if (!memberId) {
-        const joined = await joinEventRoom(eventId, userName || 'Participant');
+        const joined = await joinEventRoom(eventId, userName || 'Participant'); // i18n-ignore: saved as the name
         memberId = joined.id;
         setSelfRoomMemberId(memberId);
       }
@@ -225,7 +225,7 @@ export function useListeningRoster(
         send: async (isCurrent) => {
           let memberId = selfRoomMemberId;
           if (!memberId) {
-            const joined = await joinEventRoom(eventId, userName || 'Participant');
+            const joined = await joinEventRoom(eventId, userName || 'Participant'); // i18n-ignore: saved as the name
             memberId = joined.id;
             if (isCurrent()) setSelfRoomMemberId(memberId);
           }

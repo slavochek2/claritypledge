@@ -13,7 +13,7 @@ import { cameraBusy, exactConstraints, openWithWish, rememberDevice, trackDevice
 import { watchMicPermission, type MicPermission } from '@/lib/calls/mic-permission';
 import type { DeviceActions } from '@/app/components/calls/device-menu-model';
 import { switchMic } from '@/lib/audio/mic-owner';
-import { HINT_ALLOW_MIC, HINT_BLOCKED, HINT_NO_CAMERA, HINT_NO_MICROPHONE } from './guest-waiting-copy';
+import type { DeviceHint } from './guest-waiting-copy';
 import { useMicHearing } from './use-mic-hearing';
 
 /** What the page needs when the host lets the guest in. */
@@ -36,16 +36,16 @@ function stopTracks(stream: MediaStream | null): void {
 /** Two cameras cannot be open together on some phones: these errors on a switch mean "the old one is in the way". */
 
 /** Reads the two non-prompting hints. Each API may be missing or throw: then no hint. */
-async function micHintNow(): Promise<string | null> {
+async function micHintNow(): Promise<DeviceHint | null> {
   try {
     const status = await navigator.permissions?.query({ name: 'microphone' as PermissionName });
-    if (status?.state === 'denied') return HINT_ALLOW_MIC;
+    if (status?.state === 'denied') return 'allow-mic';
   } catch {
     /* no hint */
   }
   try {
     const devices = await navigator.mediaDevices?.enumerateDevices();
-    if (devices && !devices.some((d) => d.kind === 'audioinput')) return HINT_NO_MICROPHONE;
+    if (devices && !devices.some((d) => d.kind === 'audioinput')) return 'no-mic';
   } catch {
     /* no hint */
   }
@@ -58,8 +58,8 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(false);
   const [stream, setStream] = useState<MediaStream | null>(null);
-  const [micHint, setMicHint] = useState<string | null>(null);
-  const [camHint, setCamHint] = useState<string | null>(null);
+  const [micHint, setMicHint] = useState<DeviceHint | null>(null);
+  const [camHint, setCamHint] = useState<DeviceHint | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const choicesRef = useRef({ micOn: true, camOn: false });
   /** The hint turned the microphone off, not the person. */
@@ -95,7 +95,7 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
     setMic(on);
   }, [setMic]);
 
-  const hintMic = useCallback((hint: string | null) => {
+  const hintMic = useCallback((hint: DeviceHint | null) => {
     setMicHint(hint);
     if (hint) {
       offByHint.current ||= choicesRef.current.micOn;
@@ -114,7 +114,7 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
       return;
     }
     knowMic('denied');
-    hintMic(HINT_ALLOW_MIC);
+    hintMic('allow-mic');
   });
   const retryMic = useCallback(() => {
     micGone.current = false;
@@ -147,7 +147,7 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
       if (live && hint) hintMic(hint);
     });
     const unwatch = watchMicPermission((now) => {
-      hintMic(now === 'denied' ? HINT_ALLOW_MIC : null);
+      hintMic(now === 'denied' ? 'allow-mic' : null);
       onMicPermission.current?.(now);
     });
     return () => {
@@ -251,12 +251,12 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
     } catch (e) {
       if (mine === seq.current) pending.current = false;
       if (!alive.current || mine !== seq.current) return;
-      setCamHint(wasRefused(e) ? HINT_BLOCKED : HINT_NO_CAMERA);
+      setCamHint(wasRefused(e) ? 'blocked' : 'no-camera');
     }
   }, [stopAll, adopt, pickCamera]);
 
   /** Under the microphone: what stands in its way. "Allow microphone" once the browser said it was never asked, or said no. */
-  const micLine = micHint ?? (micSays === 'ask' ? HINT_ALLOW_MIC : micFailed ? HINT_NO_MICROPHONE : null);
+  const micLine: DeviceHint | null = micHint ?? (micSays === 'ask' ? 'allow-mic' : micFailed ? 'no-mic' : null);
   return {
     /** What the person wants, and what is so: sound comes in. */
     micOn, micLive, speaking, micLine, camOn, stream, micHint, camHint, toggleCamera, stopAll, devices,

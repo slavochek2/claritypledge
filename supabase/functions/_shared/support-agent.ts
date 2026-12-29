@@ -7,6 +7,7 @@
  * It sees its guide, this one support chat and the member's display name. Nothing else is passed in.
  * The model has no tools. It names links by id; only ids of the guide leave this module.
  */
+import { supportNames } from './support-names.ts';
 import { costUsd, estimateTokens, quoteData, type GeminiRequest } from './mirror-agent.ts';
 import type { RawGeminiResponse } from './raw-gemini-response.ts';
 import { SUPPORT_GUIDE } from './support-guide.generated.ts';
@@ -17,6 +18,8 @@ import { appGuide, forStoreApp, STORE_APP_PLAN_LINE, STORE_APP_RULES, speaksOfPl
 export const SUPPORT_MODEL = 'gemini-3.8-flash';
 /** The spec's Cost Budget. The price of one answer at these limits is _support_limits().reply_max_usd. */
 export const MAX_IN_TOKENS = 15_000;
+/** The most the button names of a language may add (P1945); a test holds the generated file to it. */
+export const MAX_NAMES_TOKENS = 3_000;
 export const MAX_OUT_TOKENS = 1_200;
 export const MAX_HISTORY_CHARS = 6_000;
 export const MAX_QUESTION_CHARS = 2_000;
@@ -56,6 +59,8 @@ export interface SupportRun {
   history: Array<{ role: 'member' | 'agent'; body: string }>;
   /** Asked inside the Android store app, which may not lead to a payment (P1897). */
   inApp?: boolean;
+  /** P1945: the language this member uses the app in; absent or null: English. */
+  language?: string | null;
 }
 
 /** The same request shape the mirror sends (one definition, P1566). */
@@ -80,11 +85,16 @@ export function requestTokens(r: SupportRequest): number {
 }
 
 export function buildSupportRequest(run: SupportRun, guide: string = SUPPORT_GUIDE): SupportRequest {
-  const rules = run.inApp ? `${SUPPORT_RULES}\n\n${STORE_APP_RULES}` : SUPPORT_RULES;
   const shownGuide = run.inApp ? appGuide(guide) : guide;
+  const names = supportNames(run.language, shownGuide);
+  const rules = [SUPPORT_RULES, names, run.inApp ? STORE_APP_RULES : null].filter(Boolean).join('\n\n');
   const history = run.inApp ? run.history.map((m) => (m.role === 'agent' && speaksOfPlans(m.body) ? { ...m, body: STORE_APP_PLAN_LINE } : m))
     : run.history.filter((m) => m.role !== 'agent' || !isStoreAppPlanLine(m.body)); // said only because it was the app
   // The estimate counts high (mirror-agent.ts). Over the limit, the oldest chat goes first, then the request is refused.
+  // The button names come on top (P1945): counted in, they would push the chat out for everyone who does not use the app in
+  // English. The reservation still covers them: rules and guide are 6,363 tokens by
+  // Gemini's own count (2026-12-28) where the estimate says 13,009, and the names add at most MAX_NAMES_TOKENS.
+  const limit = MAX_IN_TOKENS + (names ? estimateTokens(names) : 0);
   for (let chars = MAX_HISTORY_CHARS; ; chars = Math.floor(chars / 2)) {
     const chat = trimHistory(history, chars);
     const text = [
@@ -111,7 +121,7 @@ export function buildSupportRequest(run: SupportRun, guide: string = SUPPORT_GUI
         },
       },
     };
-    if (requestTokens(req) <= MAX_IN_TOKENS) return req;
+    if (requestTokens(req) <= limit) return req;
     if (chat.length === 0) throw new SupportRequestTooLarge();
   }
 }

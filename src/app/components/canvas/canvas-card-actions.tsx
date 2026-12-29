@@ -5,6 +5,10 @@
  * Delete is the draft's own Remove, only on the owner's open draft (not a pending Clone, not while a run goes). A hand Remove closes Undo on the server, so it asks first (design-system rule 5: red text, then the shared confirm dialog).
  * Below ~360px of card width the three left actions are icon-only (aria-label and tooltip carry the words); Open keeps its label. Every target is at least 40px.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -20,7 +24,7 @@ import { cardEditTestId } from './canvas-point-edit-store';
 const LABEL = '[@container_(max-width:359px)]:hidden';
 const DELETE_TEXT = 'min-h-10 gap-1.5 px-2 text-sm font-medium text-red-600 hover:bg-red-50 hover:text-red-700 focus-visible:ring-2 focus-visible:ring-blue-500';
 
-const DELETE_FAILED_TEXT = 'Could not delete this card. Try again.';
+let DELETE_FAILED_TEXT = follow(() => t`Could not delete this card. Try again.`, (words) => { DELETE_FAILED_TEXT = words; });
 
 export function CanvasCardActions({ point, tag, canEdit, onEdit, onRemove, onOpen }: {
   point: PointWithUserPosition;
@@ -32,6 +36,7 @@ export function CanvasCardActions({ point, tag, canEdit, onEdit, onRemove, onOpe
   onRemove?: () => Promise<boolean>;
   onOpen: () => void;
 }) {
+  useLanguage();
   const words = stripHashtags(point.statement, point.tags);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -66,29 +71,29 @@ export function CanvasCardActions({ point, tag, canEdit, onEdit, onRemove, onOpe
         <div className="flex flex-wrap items-center gap-x-1">
           <MentionInChatButton card tag={pointKey(tag, words)} title={words} testId={`canvas-card-mention-${point.id}`} labelClass={LABEL} />
           {canEdit && (
-            <Button type="button" variant="ghost" onClick={onEdit} aria-label={`Edit: ${words}`} title="Edit" data-testid={cardEditTestId(point.id)} className={CANVAS_QUIET_ACTION}>
-              <Pencil className="h-4 w-4" aria-hidden /><span className={LABEL}>Edit</span>
+            <Button type="button" variant="ghost" onClick={onEdit} aria-label={t`Edit: ${words}`} title={t`Edit`} data-testid={cardEditTestId(point.id)} className={CANVAS_QUIET_ACTION}>
+              <Pencil className="h-4 w-4" aria-hidden /><span className={LABEL}><Trans>Edit</Trans></span>
             </Button>
           )}
           {canDelete && (
-            <Button ref={deleteRef} type="button" variant="ghost" onClick={() => { setFailed(false); setAsking(true); }} aria-label={`Delete: ${words}`} title="Delete" data-testid={`canvas-card-delete-${point.id}`} className={DELETE_TEXT}>
-              <Trash2 className="h-4 w-4" aria-hidden /><span className={LABEL}>Delete</span>
+            <Button ref={deleteRef} type="button" variant="ghost" onClick={() => { setFailed(false); setAsking(true); }} aria-label={t`Delete: ${words}`} title={t`Delete`} data-testid={`canvas-card-delete-${point.id}`} className={DELETE_TEXT}>
+              <Trash2 className="h-4 w-4" aria-hidden /><span className={LABEL}><Trans>Delete</Trans></span>
             </Button>
           )}
         </div>
-        <Button type="button" variant="outline" onClick={onOpen} aria-label={`Open: ${words}`} data-testid={`canvas-card-open-${point.id}`} className={`min-h-10 gap-1 px-3 ${SECONDARY_PILL_COLOURS}`}>
-          Open<ChevronRight className="h-4 w-4" aria-hidden />
+        <Button type="button" variant="outline" onClick={onOpen} aria-label={t`Open: ${words}`} data-testid={`canvas-card-open-${point.id}`} className={`min-h-10 gap-1 px-3 ${SECONDARY_PILL_COLOURS}`}>
+          <Trans>Open</Trans><ChevronRight className="h-4 w-4" aria-hidden />
         </Button>
       </div>
       {failed && <p role="alert" className="px-1 pb-1 text-sm text-red-800" data-testid={`canvas-card-delete-error-${point.id}`}>{DELETE_FAILED_TEXT}</p>}
       <ConfirmDialog
         open={asking && canDelete}
         onOpenChange={open => { if (!busy) setAsking(open); }}
-        title="Delete this card?"
-        description={`"${words}" comes off this draft. Undo can't bring it back.`}
-        confirmLabel="Delete this card"
-        cancelLabel="Keep"
-        loadingLabel="Deleting…"
+        title={t`Delete this card?`}
+        description={t`"${words}" comes off this draft. Undo can't bring it back.`}
+        confirmLabel={t`Delete this card`}
+        cancelLabel={t`Keep`}
+        loadingLabel={t`Deleting…`}
         isLoading={busy}
         onConfirm={() => void confirm()}
       />

@@ -5,6 +5,8 @@
  * keyboard keeps Enter for the new line); the Send button appears once there is something to send,
  * so there is never a dead control. The draft survives switching to another chat.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { AttachControl } from './AttachControl';
@@ -95,6 +97,7 @@ interface Props {
 const fieldMax = (maxLength: number | undefined): number => maxLength ?? 4000;
 
 export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stagedPhotos, staged = null, onUnstage, quote, quoteSendable = false, sendDisabled = false, waiting: waitingProp, focusToken = 0, autoFocus = false, mentions, onMentionStart, mentionsLoading = false, privateTo = null, onPrivateChange, onVoiceNote, leading, first, onSendableChange, maxLength }: Props) {
+  useLanguage();
   const [value, setValue] = useDraft(draftKey);
   const field = useRef<HTMLTextAreaElement>(null);
   const keyNow = useLatest(draftKey);
@@ -153,7 +156,7 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stag
 
   // P1711 D2: a call holds the microphone, so the dictation mic and the voice-note button are not offered.
   const slots = composerSlots(sendable, !!onAttach, !!privateTo, dict, voice, useCallHoldsMic());
-  const hint = privateTo ? `Ask ${privateTo.label} privately` : placeholder;
+  const hint = privateTo ? t`Ask ${privateTo.label} privately` : placeholder;
 
   return (
     <footer className={COMPOSER_FOOTER} data-testid="composer">
@@ -177,7 +180,7 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stag
             <div className="max-h-24 overflow-hidden rounded-xl pr-10">
               <ShareableCard item={staged} announce />
             </div>
-            <button type="button" aria-label={`Remove attachment: ${staged.title}`} onClick={onUnstage} className={cn(ROUND, 'absolute right-3 top-2 bg-background/90 text-muted-foreground shadow-sm', HOVER, FOCUS_RING)}>
+            <button type="button" aria-label={t`Remove attachment: ${staged.title}`} onClick={onUnstage} className={cn(ROUND, 'absolute right-3 top-2 bg-background/90 text-muted-foreground shadow-sm', HOVER, FOCUS_RING)}>
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>

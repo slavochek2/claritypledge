@@ -57,8 +57,8 @@ describe('FeedPointCard shareOnly (chat attachment)', () => {
 });
 
 // jsdom has no stylesheet, so "hidden by the wrapper's CSS" is read from the wrapper's class: it carries the ⋯-hiding rule or it does not.
-const HIDES_MENU = 'More_actions_for_this';
-const HIDES_ADD_STORY = 'Add_a_point_to_this_story';
+const HIDES_MENU = '[data-card-menu]';
+const HIDES_ADD_STORY = '[data-add-point]';
 
 describe('AttachmentCard (rendered, chat attachment)', () => {
   const card = (kind: 'point' | 'story', compact = false) =>

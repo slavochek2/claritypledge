@@ -6,6 +6,7 @@
  * rating step it stands in the rating card, under the question. Round 11, D123: a story shows none of its text until it is
  * opened, at every size and in every step: one quiet line, "See the story".
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { cn } from '@/lib/utils';
 import { TopicOpenMark } from './TopicOpenMark';
@@ -19,11 +20,13 @@ import { CanvasSourceLine } from './CanvasSourceLine';
 import { roundPointOwnerId } from './listening-round-point-owner';
 import { keptTopicText } from './round-topics';
 import { useTopicOpen } from './use-topic-open';
+import { kindWord } from '@/app/components/shared/kind-labels';
 
 type TopicPreview = RoundTopicPreview | null;
 
 function KindLabel({ kind }: { kind: 'point' | 'story' }) {
-  return <span className="mr-1.5 shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-blue-700">{kind}</span>;
+  useLanguage();
+  return <span className="mr-1.5 shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-blue-700">{kindWord(kind)}</span>;
 }
 
 /** The round's point or story as its card: a canvas point through its canvas (P1779), a point, a story, or the words alone. */
@@ -77,6 +80,7 @@ function TopicText({ kind, text, open, bodyId, onToggle }: { kind: 'point' | 'st
  *  short phone, where the line is lower and its reach grows over the text above. Its card is read as it
  *  opens: the last story read shows at once, and one that could not be read is tried again. */
 function StoryTopic({ open, low, onToggle, boxRef, children }: { open: boolean; low: boolean; onToggle: () => void; boxRef: RefObject<HTMLDivElement | null>; children: ReactNode }) {
+  useLanguage();
   const bodyId = useId();
   return (
     <div ref={boxRef} className="shrink-0" data-testid="listening-round-topic" data-topic-open={open ? '' : undefined}>

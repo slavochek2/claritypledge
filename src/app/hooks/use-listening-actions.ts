@@ -3,6 +3,7 @@
  * @description P1725: mutation actions hook extracted from use-listening-game.ts to keep
  * use-listening-game.ts well under the quality-ratchet 400-line limit.
  */
+import { t } from '@lingui/core/macro';
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -73,7 +74,7 @@ export function useListeningActions(opts: {
     try {
       return await fn();
     } catch (err) {
-      const cleaned = serverSays(err, 'Could not complete action');
+      const cleaned = serverSays(err, t`Could not complete action`);
       // The asker cancelled a moment before the answer: say so plainly and show what is true now (perhaps a new request).
       if (/not pending/i.test(cleaned) && (key === 'accept' || key === 'decline')) {
         toast(LISTENING_GAME_UI.requestGone);
@@ -108,7 +109,7 @@ export function useListeningActions(opts: {
         if (!over && created.round.threadRootId) onOpenThreadRef.current?.(created.round.threadRootId, created.round.status);
         return true;
       } catch (err) {
-        const cleaned = serverSays(err, 'Could not start listening round');
+        const cleaned = serverSays(err, t`Could not start listening round`);
         if (/already open/i.test(cleaned)) {
           clearDraft();
           toast(LISTENING_GAME_UI.roundAlreadyOpenNotice());
@@ -145,7 +146,7 @@ export function useListeningActions(opts: {
     async (roundId: string, reason: string) => {
       const trimmed = reason.trim();
       if (!trimmed) {
-        toast.error('Please enter a brief reason to decline.');
+        toast.error(t`Please enter a brief reason to decline.`);
         return false;
       }
       const updated = await runAction('decline', () => declineListeningRound(roundId, trimmed));

@@ -7,6 +7,7 @@
  * it), or inside a full-height page's own column, which then takes the bar from the layout. Only where no slot is mounted
  * does the fallback draw it, at the top of the page.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useLayoutEffect } from 'react';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { useOfflineStripShown } from '@/app/contexts/offline-status-context';
@@ -19,12 +20,14 @@ import { useCaptureInCallBar } from './use-capture-in-call-bar';
 
 /** The bars themselves (call-bars.tsx), loaded at once, in the call screen's own file (call-bars-part.ts). */
 function Bars() {
+  useLanguage();
   const CallBars = useDeferredPart(callBarsPart, { now: true });
   return CallBars && <CallBars />;
 }
 
 /** In the layout's column, stuck under the fixed top nav; draws nothing while a page slot is mounted. */
 export function CallBarSlot({ topNav = 'all' }: { topNav?: BarTopNav }) {
+  useLanguage();
   const ctx = useRoomCall();
   const offline = useOfflineStripShown();
   const register = ctx?.registerBarSlot;
@@ -65,6 +68,7 @@ export function CallBarFallback() {
  * (a page's own) already counts. `barSlotCount` includes this registration, hence `<= 1`.
  */
 function FallbackStack() {
+  useLanguage();
   const { registerBarSlot, barVisible, barSlotCount } = useRoomCapture();
   useLayoutEffect(() => registerBarSlot(), [registerBarSlot]);
   const inCallBar = useCaptureInCallBar();

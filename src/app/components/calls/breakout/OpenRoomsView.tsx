@@ -4,6 +4,7 @@
  * filled green dot says they are where they were sent, a hollow blue one with the room's name that they have not gone there
  * yet. Join stands on every room this person may enter, Return on the main room. The host also has the switch for choosing.
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { SwitchRow } from '@/components/ui/switch-row';
@@ -14,6 +15,7 @@ import { PersonFace } from './PersonFace';
 import type { RoomPerson } from './use-breakout-people';
 
 function PersonLine({ person, copy }: { person: RoomPerson; copy: Breakout }) {
+  useLanguage();
   const at = copy.people[person.id];
   const sent = at && at.assigned !== at.current ? copy.rooms.find((r) => r.id === at.assigned) : undefined;
   const word = sent ? COPY.assignedTo(sent.name) : COPY.here;
@@ -29,6 +31,7 @@ function PersonLine({ person, copy }: { person: RoomPerson; copy: Breakout }) {
 
 /** The main room, or a room: its name, how many are in it, what this person can press, and who is there. */
 function PlaceBox({ name, testId, room, here, people, copy, action }: { name: string; testId: string; room?: string; here: boolean; people: readonly RoomPerson[]; copy: Breakout; action: ReactNode }) {
+  useLanguage();
   return (
     <section aria-label={name} aria-current={here || undefined} data-testid={testId} data-room={room} className={`rounded-lg border p-3 ${here ? 'border-blue-600' : ''}`}>
       <div className="flex min-h-10 items-center gap-2">
@@ -51,6 +54,7 @@ export function OpenRoomsView({ b, copy, people, onJoin, onReturn, onChoose, bus
   onChoose?: (on: boolean) => void;
   busy: boolean;
 }) {
+  useLanguage();
   const at = (id: string | null) => people.filter((p) => (copy.people[p.id]?.current ?? null) === id);
   const mayJoin = (roomId: string) => b.isHost || copy.choose || b.invitedTo?.id === roomId;
   const back = b.room && <Button variant="outline" className="min-h-10 shrink-0" data-testid="breakout-return" onClick={onReturn}>{COPY.returnToMain}</Button>;

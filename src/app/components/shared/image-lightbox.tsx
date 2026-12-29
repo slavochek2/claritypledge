@@ -1,5 +1,8 @@
 "use client";
 
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect, useRef } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
@@ -20,6 +23,7 @@ export function ImageLightbox({
   onOpenChange,
   eventName = "story_image_viewed",
 }: ImageLightboxProps) {
+  useLanguage();
   const tracked = useRef(false);
   useEffect(() => {
     if (open && !tracked.current) {
@@ -39,7 +43,7 @@ export function ImageLightbox({
 
         <DialogPrimitive.Content
           className="fixed inset-0 z-50 flex items-center justify-center"
-          aria-label="Full-size image view"
+          aria-label={t`Full-size image view`}
           onClick={(e) => {
             // Stop all clicks inside the lightbox from reaching card elements underneath
             e.stopPropagation();
@@ -63,7 +67,7 @@ export function ImageLightbox({
 
           <DialogPrimitive.Close className="fixed right-4 top-4 rounded-full bg-black/50 p-2 text-white hover:bg-black/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black/50">
             <X className="h-5 w-5" />
-            <span className="sr-only">Close</span>
+            <span className="sr-only"><Trans>Close</Trans></span>
           </DialogPrimitive.Close>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

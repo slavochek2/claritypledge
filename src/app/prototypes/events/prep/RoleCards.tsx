@@ -10,6 +10,9 @@
  * - On active/requesting call tiles (`showStrap = true`), the black `II` strap sits parked at the top edge
  *   and supports drag-down or tap via optional `onStrapDown`.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useRef, type PointerEvent } from 'react';
 import { cn } from '@/lib/utils';
 import { ROLE_CARDS } from './listening-game';
@@ -126,10 +129,11 @@ export function RoleCard({
   side,
   showStrap = false,
   onStrapDown,
-  strapLabel = 'Slide strap down to end round',
+  strapLabel = t`Slide strap down to end round`,
   compact = false,
   className,
 }: RoleCardProps) {
+  useLanguage();
   if (compact) {
     return (
       <div
@@ -152,7 +156,7 @@ export function RoleCard({
         )}
         <div className="px-2 pt-1.5 pb-1">
           <p className="text-[9px] font-bold leading-none tracking-wide">
-            I AM <span className="sr-only">{side.role}</span>
+            <Trans>I AM <span className="sr-only">{side.role}</span></Trans>
           </p>
           <div aria-hidden="true" className="mt-0.5 text-xs font-extrabold leading-none tracking-tight">
             {side.role}
@@ -160,7 +164,7 @@ export function RoleCard({
         </div>
         <div aria-hidden="true" className="mx-2 h-px bg-white/90" />
         <div className="px-2 pt-1 pb-1.5">
-          <div className="text-[8px] font-medium uppercase leading-none tracking-[0.05em]">Your job:</div>
+          <div className="text-[8px] font-medium uppercase leading-none tracking-[0.05em]"><Trans>Your job:</Trans></div>
           <div className="mt-0.5 space-y-0.5 text-[10px] font-semibold leading-tight">
             {side.job.map((line) => (
               <p key={line}>{line}</p>
@@ -193,11 +197,11 @@ export function RoleCard({
         </div>
       )}
       <p className="absolute inset-x-[11.1%] top-[17.5%] text-[8.9cqw] font-bold leading-none tracking-wide">
-        I AM <span className="sr-only">{side.role}</span>
+        <Trans>I AM <span className="sr-only">{side.role}</span></Trans>
       </p>
       <div aria-hidden="true" className="absolute inset-x-[11.1%] top-[24.3%] whitespace-nowrap text-[18cqw] font-extrabold leading-none tracking-tight">{side.role}</div>
       <div aria-hidden="true" className="absolute inset-x-[11.1%] top-[43.4%] h-[0.75cqw] min-h-px bg-white" />
-      <div className="absolute inset-x-[11.1%] top-[49.2%] text-[6.85cqw] font-medium uppercase leading-none tracking-[0.05em]">Your job:</div>
+      <div className="absolute inset-x-[11.1%] top-[49.2%] text-[6.85cqw] font-medium uppercase leading-none tracking-[0.05em]"><Trans>Your job:</Trans></div>
       <div className="absolute inset-x-[11.1%] top-[56.3%] space-y-[6.5cqw] text-[8.6cqw] font-semibold leading-[1.31]">
         {side.job.map((line) => <p key={line}>{line}</p>)}
       </div>
@@ -206,6 +210,7 @@ export function RoleCard({
 }
 
 export function RoleCards() {
+  useLanguage();
   return (
     <figure className="space-y-3" data-testid="role-cards">
       <div className="flex flex-wrap justify-center gap-4">

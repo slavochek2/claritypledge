@@ -6,6 +6,7 @@
  * - Stop: anyone stops it for everyone behind one confirm. While transcription runs it also asks "Also stop
  *   transcribing?", unticked (default: keep transcribing). Stopping transcription never stops the recording.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useId, useRef, useState } from 'react';
 import { askBeforeSignOut } from '@/app/data/before-sign-out';
 import { Button } from '@/components/ui/button';
@@ -30,6 +31,18 @@ function useBusy(): [boolean, (fn: () => Promise<unknown>) => Promise<void>] {
   return [busy, run];
 }
 
+/** A question that runs one action: not closable while it runs, and a failure shown is forgotten on close. */
+function useFailableAction(onOpenChange: (open: boolean) => void) {
+  const [busy, run] = useBusy();
+  const [failed, setFailed] = useState(false);
+  const close = (next: boolean) => {
+    if (busy) return;
+    setFailed(false);
+    onOpenChange(next);
+  };
+  return { busy, run, failed, setFailed, close };
+}
+
 /** spec 2026-12-08 (a), 2026-12-10: the Record panel's Start recording asks "Make sure everyone is ready" (Cancel / Start);
  *  the recording starts on Start. "Also transcribe" is the panel's, not this question's. A start that failed keeps the
  *  question open and says so (review r2). */
@@ -39,13 +52,8 @@ export function ReadyToRecordDialog({ open, onOpenChange, onStart }: {
   /** True once the recording started; false or a throw keeps the dialog open with a message. */
   onStart: () => Promise<boolean>;
 }) {
-  const [busy, run] = useBusy();
-  const [failed, setFailed] = useState(false);
-  const close = (next: boolean) => {
-    if (busy) return;
-    setFailed(false);
-    onOpenChange(next);
-  };
+  useLanguage();
+  const { busy, run, failed, setFailed, close } = useFailableAction(onOpenChange);
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-md" data-testid="record-start-dialog">
@@ -79,6 +87,7 @@ export function StopRecordingDialog({ open, onOpenChange, transcribing, onStop }
   transcribing: boolean;
   onStop: (alsoStopTranscribing: boolean) => Promise<boolean>;
 }) {
+  useLanguage();
   const [alsoStop, setAlsoStop] = useState(false);
   const [failed, setFailed] = useState(false);
   const [busy, run] = useBusy();
@@ -135,6 +144,7 @@ export function RecordingJoinNotice({ ask, onPhone, held = false, onAnswer }: {
   held?: boolean;
   onAnswer: (join: boolean) => void;
 }) {
+  useLanguage();
   const note = onPhone ? RECORDING_COPY.phoneNotRecorded : held ? RECORDING_COPY.notRecordedHere : null;
   return (
     <Dialog open={ask !== null} onOpenChange={(next) => { if (!next) onAnswer(false); }}>
@@ -154,6 +164,7 @@ export function RecordingJoinNotice({ ask, onPhone, held = false, onAnswer }: {
 
 /** Part 1 (review r2, GLM 1 and Gemini 4): on a phone or tablet the Record control says recording is not available here. */
 export function RecordingUnavailableDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  useLanguage();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm" data-testid="record-unavailable" aria-describedby={undefined}>
@@ -171,6 +182,7 @@ export function RecordingUnavailableDialog({ open, onOpenChange }: { open: boole
 /** spec §6: a sign-out from this tab while recorded video is still uploading asks first. Keep uploading is the default:
  *  closing the dialog any other way keeps the person signed in. */
 export function RecordingSignOutQuestion({ pending, unsaved = false }: { pending: boolean; unsaved?: boolean }) {
+  useLanguage();
   const [ask, setAsk] = useState<((yes: boolean) => void) | null>(null);
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
@@ -206,13 +218,8 @@ export function DeleteRecordingDialog({ open, onOpenChange, onDelete }: {
   onOpenChange: (open: boolean) => void;
   onDelete: () => Promise<boolean>;
 }) {
-  const [busy, run] = useBusy();
-  const [failed, setFailed] = useState(false);
-  const close = (next: boolean) => {
-    if (busy) return;
-    setFailed(false);
-    onOpenChange(next);
-  };
+  useLanguage();
+  const { busy, run, failed, setFailed, close } = useFailableAction(onOpenChange);
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-sm" data-testid="record-delete-dialog" role="alertdialog">

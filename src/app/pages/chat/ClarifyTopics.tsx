@@ -3,6 +3,7 @@
  * @description P1733: the open topic list under a Clarify press ("Another point" opens and closes it). P1632 decision 28: shown as choices,
  * like guesses: the Mirror asks "Which one do you mean?", then one blue-bordered button per topic. Labels are model text: plain React text only.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useState, type ReactNode } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -27,6 +28,7 @@ function RowText({ topic, muted }: { topic: ClarifyTopic; muted: boolean }) {
 /** `starting`: the retry's call is out. Retry stays the same button (focus and the row's height hold) and shows a small spinner and "Starting…" inside
  * it; further taps are ignored by the one-action guard (r62: Codex #4, Gemini #6) */
 function FailLine({ capped, onRetry, starting = false }: { capped: boolean; onRetry?: () => void; starting?: boolean }) {
+  useLanguage();
   return (
     <span role={capped ? 'status' : 'alert'} className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
       <span>{capped ? CAPPED_TEXT : FAILED_TEXT}</span>
@@ -49,6 +51,7 @@ function isStarting(p: ClarifyTopicsControl['pending'], topic: ClarifyTopic): bo
 }
 
 function TopicRow({ topic, control }: { topic: ClarifyTopic; control: ClarifyTopicsControl }) {
+  useLanguage();
   const status = rowStatus(topic);
   const testId = `clarify-topic-${topic.id}`;
   const draftId = topic.draftId;
@@ -85,6 +88,7 @@ function TopicRow({ topic, control }: { topic: ClarifyTopic; control: ClarifyTop
 }
 
 function Footer({ set, control, name, forced }: { set: ClarifyTopicSet; control: ClarifyTopicsControl; name: string; forced: boolean }) {
+  useLanguage();
   const working = control.more === 'loading' || set.moreState === 'running';
   // the cap line answers the press that met the cap, while the list it was pressed in stays open. A set stored as capped, or a list opened after the
   // answer came, offers the press again (the cap is daily), so a capped set never loses its control for good. Pressing while still capped by this app's
@@ -106,6 +110,7 @@ function Footer({ set, control, name, forced }: { set: ClarifyTopicSet; control:
 
 /** The open list: every topic of the newest set except the one the press drafted. */
 export function TopicList({ set, control, name, forced = false }: { set: ClarifyTopicSet; control: ClarifyTopicsControl; name: string; forced?: boolean }) {
+  useLanguage();
   return (
     <div className="px-3 pt-2">
       <div id={listId(set.id)} data-testid={LIST_TESTID} className="min-w-0 space-y-1.5">

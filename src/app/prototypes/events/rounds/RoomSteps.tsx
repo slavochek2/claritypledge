@@ -12,6 +12,10 @@
  *     sales mastermind, `closeOpen`) lets it be tapped before then; it still becomes the current step
  *     only when the host ends the evening.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -22,19 +26,21 @@ export type RoomStep = 'ready' | 'principle' | 'canvas' | 'table' | 'compare' | 
 const TICK_CLASS = 'h-3 w-3 shrink-0 text-blue-600';
 const TICK_STROKE = 3;
 
-export const ROOM_STEPS: { key: RoomStep; label: string }[] = [
-  { key: 'ready', label: 'Ready' },
-  { key: 'principle', label: 'Principle' },
-  { key: 'table', label: 'Table' },
-  { key: 'compare', label: 'Compare' },
+export const ROOM_STEPS: { key: RoomStep; label: string }[] = copyOf(() => ([
+  { key: 'ready', label: t`Ready` },
+  { key: 'principle', label: t`Principle` },
+  { key: 'table', label: t`Table` },
+  { key: 'compare', label: t`Compare` },
   // P1542 UAT / P1548 (founder): the default name is "Feedback"; the key stays 'close'. A series can rename it through its
   // recipe's step labels (P1718: the Sales Mastermind's is "Review").
-  { key: 'close', label: 'Feedback' },
-];
+  { key: 'close', label: t`Feedback` },
+]));
 
 /** P1529 E5: the mastermind's Canvas step (canvas made at the event) sits between Principle and Table; only a room that asks for it shows it. */
-const CANVAS_STEP = { key: 'canvas' as RoomStep, label: 'Canvas' };
-const ALL_STEPS = [...ROOM_STEPS.slice(0, 2), CANVAS_STEP, ...ROOM_STEPS.slice(2)];
+const CANVAS_STEP = copyOf(() => ({ key: 'canvas' as RoomStep, label: t`Canvas` }));
+const doneLabel = (step: string) => t`${step}, done`;
+
+const ALL_STEPS = copyOf(() => [...ROOM_STEPS.slice(0, 2), CANVAS_STEP, ...ROOM_STEPS.slice(2)]);
 const order = (step: RoomStep) => ALL_STEPS.findIndex(s => s.key === step);
 
 /**
@@ -103,6 +109,7 @@ export function RoomSteps({
   /** P1718 R5 (founder 2026-11-24): false for the mastermind, whose bar shows its done ticks from 768px only. */
   phoneTicks?: boolean;
 }) {
+  useLanguage();
   const steps = (withCanvas ? ALL_STEPS : ROOM_STEPS).filter(({ key }) => !hidden.includes(key));
   const columns = steps.length + (learn ? 1 : 0);
   // P1718 (founder 2026-11-24: phones drop the ticks, laptops and tablets keep them): the mastermind's bar (five or six
@@ -120,7 +127,7 @@ export function RoomSteps({
   // and looks it. Every label stays on phones (founder solo test 2026-11-02); the five-step bar takes a 10px face below
   // 430px, and a labelled bar of five or more columns hides its ticks below 768px (P1718).
   return (
-    <nav aria-label="Your evening" className={className} data-testid="room-steps" data-current={current}>
+    <nav aria-label={t`Your evening`} className={className} data-testid="room-steps" data-current={current}>
       <ol className={cn('grid gap-1', labels && 'border-b border-border')} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
         {learn && (
           <li key="learn">
@@ -128,7 +135,7 @@ export function RoomSteps({
               type="button"
               onClick={learn.onOpen}
               aria-current={learn.active ? 'step' : undefined}
-              aria-label={learn.done ? `${learn.label ?? 'Learn'}, done` : undefined}
+              aria-label={learn.done ? doneLabel(learn.label ?? t`Learn`) : undefined}
               data-testid="room-step-learn"
               data-state={learn.active ? 'current' : learn.done ? 'done' : 'reached'}
               // Round 6b: labels sit at the TOP of every step and the bars at the bottom (justify-between), so a label
@@ -148,11 +155,11 @@ export function RoomSteps({
                   {/* Round 6b: the same label on every room view — "Learn (optional)" — with the tick added once learned. */}
                   <span className={cn('inline-flex items-center gap-0.5 max-[359px]:gap-px', learn.label && 'whitespace-normal text-balance')}>
                     {learn.done && <Check className={cn(TICK_CLASS, tickClass)} strokeWidth={TICK_STROKE} aria-hidden="true" data-testid="room-step-learn-check" />}
-                    {learn.label ?? 'Learn'}
+                    {learn.label ?? t`Learn`}
                   </span>
                   {/* Round 6e/7b: "(optional)" is the muted grey at full strength (4.8:1) at EVERY width; below 360px it is
                       also smaller, on its own line. A series that names the step (learn.label) has no suffix at all. */}
-                  {!learn.label && <>{' '}<span className="text-muted-foreground max-[359px]:text-[10px]" data-testid="room-step-learn-optional">(optional)</span></>}
+                  {!learn.label && <>{' '}<span className="text-muted-foreground max-[359px]:text-[10px]" data-testid="room-step-learn-optional"><Trans>(optional)</Trans></span></>}
                 </span>
               </span>
               {/* P1542 founder (B, 2026-10-29): plain tabs — only the shown one is underlined; the feedback's own
@@ -176,7 +183,7 @@ export function RoomSteps({
                 aria-disabled={!open || undefined}
                 onClick={() => onSelect(key)}
                 aria-current={shown ? 'step' : undefined}
-                aria-label={done && (!shown || explicit !== undefined) ? `${label}, done` : undefined}
+                aria-label={done && (!shown || explicit !== undefined) ? t`${label}, done` : undefined}
                 data-testid={`room-step-${key}`}
                 data-state={shown ? 'current' : done ? 'done' : reached ? 'reached' : 'ahead'}
                 className={cn(

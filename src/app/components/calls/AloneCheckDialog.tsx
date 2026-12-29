@@ -4,6 +4,9 @@
  * online event meeting (alone-check-model.ts holds the timing). Rendered by whichever call screen holds the call: the
  * app-wide call provider, or the meeting room's own call.
  */
+import { plural, t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
+import { useLanguage } from '@/i18n/use-language';
 import { useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -24,6 +27,7 @@ export interface AloneCheckDialogProps {
 }
 
 export function AloneCheckDialog({ call, conversationId, onLeave, meetingChat, stillHereOverride }: AloneCheckDialogProps) {
+  useLanguage();
   const listed = useMeetingChat(conversationId);
   const tellServer = useCallback(async () => {
     if (!conversationId) return false;
@@ -35,14 +39,14 @@ export function AloneCheckDialog({ call, conversationId, onLeave, meetingChat, s
     <Dialog open={secondsLeft !== null} onOpenChange={(open) => { if (!open) stay(); }}>
       <DialogContent data-testid="alone-check" className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Are you still there?</DialogTitle>
+          <DialogTitle><Trans>Are you still there?</Trans></DialogTitle>
           <DialogDescription>
-            You have been alone in this meeting for 20 minutes. You will leave it in {seconds} {seconds === 1 ? 'second' : 'seconds'}.
+            {t`You have been alone in this meeting for 20 minutes. You will leave it in ${plural(seconds, { one: '# second', other: '# seconds' })}.`}
           </DialogDescription>
-          {stayFailed && <p role="alert" className="text-sm text-destructive">Could not reach the server. Press Stay again.</p>}
+          {stayFailed && <p role="alert" className="text-sm text-destructive"><Trans>Could not reach the server. Press Stay again.</Trans></p>}
         </DialogHeader>
         <DialogFooter>
-          <Button type="button" className="min-h-11 w-full" onClick={stay} data-testid="alone-check-stay">Stay</Button>
+          <Button type="button" className="min-h-11 w-full" onClick={stay} data-testid="alone-check-stay"><Trans>Stay</Trans></Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

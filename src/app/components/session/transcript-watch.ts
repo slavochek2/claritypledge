@@ -4,6 +4,8 @@
  * browser (a per-viewer convenience: the server derives the state itself) so the toast survives a reload. Every access is guarded:
  * storage can be absent or full, and the toast then simply does not come.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 const KEY = 'cp_transcript_watch';
 /** A watched room is forgotten after this long whatever happened to it. */
 const MAX_AGE_MS = 4 * 3600_000;
@@ -20,8 +22,8 @@ export const THREAD_LOOKUP_DEADLINE_MS = 10_000;
 export const WATCH_BACKOFF_MAX_TICKS = 8;
 
 /** [FOUNDER DECISION: copy, proposed] The toast and its action. */
-export const TRANSCRIPT_READY_TOAST = 'Transcript ready';
-export const TRANSCRIPT_READY_OPEN = 'Open';
+export let TRANSCRIPT_READY_TOAST = follow(() => t`Transcript ready`, (words) => { TRANSCRIPT_READY_TOAST = words; });
+export let TRANSCRIPT_READY_OPEN = follow(() => t`Open`, (words) => { TRANSCRIPT_READY_OPEN = words; });
 
 interface Watched { roomId: string; userId: string; at: number }
 

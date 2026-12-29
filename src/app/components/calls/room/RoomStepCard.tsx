@@ -4,6 +4,7 @@
  * then the whole round, which can be folded to one line. On a desktop asking stands above the tray (RoomAskPair.tsx) and the
  * round in the side panel. A request to you is a notice at the top at every size (D72, RoomNotices.tsx).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { ChevronUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,7 @@ const RoundView = lazy(() => import('@/app/pages/chat/call/ListeningRoundThreadV
 type Game = Omit<RoomGame, 'pinnedIds'>;
 
 function IdleCard({ onAsk, busy, onClarify, optedIn, keepAskPlace }: { onAsk?: () => void; busy: boolean; onClarify?: () => void; optedIn: boolean; keepAskPlace: boolean }) {
+  useLanguage();
   if (!onAsk && !onClarify) return null;
   return (
     <section data-testid="next-step" data-step="idle" data-primary-action="next-step" aria-label={LISTENING_GAME_UI.nextStep} className={cn(PHONE_CARD, 'px-4 py-3 [@media(max-height:500px)]:justify-center')}>
@@ -67,6 +69,7 @@ function FoldedLine({ who, says }: { who: string; says: string }) {
 function RoundCard({ round, game, userId, authors, conversationId, nameOf }: {
   round: ListeningRound; game: Game; userId: string; authors: Record<string, ChatAuthor>; conversationId: string; nameOf: (id: string) => string;
 }) {
+  useLanguage();
   const { folded } = game.round;
   // D65, D74: once it is over there is nothing to hide: × closes it.
   const wayOut = game.over?.round.id === round.id ? { closePanel: game.over.close, closeName: CALL_SCREEN_COPY.close } : { onFold: game.round.fold };
@@ -106,6 +109,7 @@ export function RoomStepCard({ step, game, userId, authors, conversationId, hidd
   /** Absent while neither Clarify nor Transcribe is offered (D16). */
   onClarify?: () => void;
 }) {
+  useLanguage();
   const nameOf = (id: string) => game.authorNames[id] ?? LISTENING_GAME_UI.someone;
   let card: ReactNode;
   // Two others' round has the line under the top bar (round 7, D99): the card stays as it is with nothing running.

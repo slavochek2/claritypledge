@@ -50,7 +50,7 @@ describe('useVerificationGate', () => {
       let allowed!: boolean;
 
       act(() => {
-        allowed = result.current.checkVerified('create a story');
+        allowed = result.current.checkVerified('Sign in to create a story.');
       });
 
       expect(allowed).toBe(true);
@@ -72,7 +72,7 @@ describe('useVerificationGate', () => {
       let allowed!: boolean;
 
       act(() => {
-        allowed = result.current.checkVerified('create a story');
+        allowed = result.current.checkVerified('Sign in to create a story.');
       });
 
       expect(allowed).toBe(false);
@@ -82,17 +82,17 @@ describe('useVerificationGate', () => {
       const { result } = renderHook(() => useVerificationGate());
 
       act(() => {
-        result.current.checkVerified('create a story');
+        result.current.checkVerified('Sign in to create a story.');
       });
 
       expect(toast.error).toHaveBeenCalledTimes(1);
     });
 
-    it('includes the action label in the toast message', () => {
+    it('names the action in the toast message', () => {
       const { result } = renderHook(() => useVerificationGate());
 
       act(() => {
-        result.current.checkVerified('set a position on this point');
+        result.current.checkVerified('Sign in to set a position on this point.');
       });
 
       expect(toast.error).toHaveBeenCalledWith(
@@ -100,11 +100,11 @@ describe('useVerificationGate', () => {
       );
     });
 
-    it('uses the exact message format: "Sign in to {actionLabel}."', () => {
+    it('shows the sentence it was given, word for word', () => {
       const { result } = renderHook(() => useVerificationGate());
 
       act(() => {
-        result.current.checkVerified('create a story');
+        result.current.checkVerified('Sign in to create a story.');
       });
 
       expect(toast.error).toHaveBeenCalledWith('Sign in to create a story.');

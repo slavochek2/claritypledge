@@ -1,0 +1,72 @@
+/*
+ * P1945 A9: the letters our two families do not have. Inter and Playfair Display (index.css) hold every Latin, Vietnamese and
+ * Cyrillic letter the app's languages use, also in the files named "-latin". Every face here names its letters
+ * (unicode-range), so a file is downloaded only when a page shows one of them; none is in the installed app's first download
+ * (src/pwa/workbox-config.ts). Thai, Burmese, Khmer and Hindi letters are given under OUR two family names, so every place
+ * that asks for Inter or Playfair Display gets them without naming another font. Chinese, Japanese and Korean use the
+ * device's own font: every phone and computer has one, and a file with those letters weighs megabytes.
+ * Noto Sans is under the SIL Open Font License: /fonts/OFL.txt
+ */
+@font-face {
+  font-family: 'Inter';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/noto-sans-thai.woff2') format('woff2');
+  unicode-range: U+0E01-0E5B;
+}
+
+@font-face {
+  font-family: 'Playfair Display';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/noto-sans-thai.woff2') format('woff2');
+  unicode-range: U+0E01-0E5B;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/noto-sans-myanmar.woff2') format('woff2');
+  unicode-range: U+1000-109F, U+A92E, U+A9E0-A9FE, U+AA60-AA7F, U+116D0-116E3;
+}
+
+@font-face {
+  font-family: 'Playfair Display';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/noto-sans-myanmar.woff2') format('woff2');
+  unicode-range: U+1000-109F, U+A92E, U+A9E0-A9FE, U+AA60-AA7F, U+116D0-116E3;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/noto-sans-khmer.woff2') format('woff2');
+  unicode-range: U+1780-17FF, U+19E0-19FF;
+}
+
+@font-face {
+  font-family: 'Playfair Display';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/noto-sans-khmer.woff2') format('woff2');
+  unicode-range: U+1780-17FF, U+19E0-19FF;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/noto-sans-devanagari.woff2') format('woff2');
+  unicode-range: U+0900-097F, U+1CD0-1CF4, U+1CF7-1CF9, U+A830-A839, U+A8E0-A8FF, U+11B00-11B0A;
+}
+
+@font-face {
+  font-family: 'Playfair Display';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/noto-sans-devanagari.woff2') format('woff2');
+  unicode-range: U+0900-097F, U+1CD0-1CF4, U+1CF7-1CF9, U+A830-A839, U+A8E0-A8FF, U+11B00-11B0A;
+}

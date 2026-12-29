@@ -7,6 +7,7 @@
  * whole text. The panel scrolls, and the search stays at its top. Round 7, D94: under headings, "In this chat", "Your stories",
  * "Your points", each only when it has something, then each canvas, folded (CanvasTopicGroups.tsx).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -53,6 +54,7 @@ function matching(topics: readonly EligibleRoundTopic[], query: string) {
 
 /** D64: a source that could not be read says so and offers Try again. */
 function ReadFailed({ testId, text, onRetry }: { testId: string; text: string; onRetry?: () => void }) {
+  useLanguage();
   return (
     <li role="status" data-testid={`listening-${testId}-failed`} className="flex items-center justify-between gap-2 p-3 text-sm text-muted-foreground">
       {text}
@@ -64,6 +66,7 @@ function ReadFailed({ testId, text, onRetry }: { testId: string; text: string; o
 }
 
 function FailedReads({ topics, canvas, onRetry, onCanvasRetry }: { topics?: boolean; canvas?: boolean; onRetry?: () => void; onCanvasRetry?: () => void }) {
+  useLanguage();
   return (
     <>
       {topics && <ReadFailed testId="topics" text={LISTENING_GAME_UI.topicsFailed} onRetry={onRetry} />}
@@ -109,6 +112,7 @@ const searched = (hasQuery: boolean, unread: boolean, topics: readonly EligibleR
 
 /** Nothing listed yet: still loading, or no hit for what was typed. */
 function NothingListed({ loading, hasQuery }: { loading: boolean; hasQuery: boolean }) {
+  useLanguage();
   if (loading) return <li className="p-3 text-sm text-muted-foreground" data-testid="listening-topic-loading">{LISTENING_GAME_UI.loadingTopics}</li>;
   return hasQuery ? <li className="p-3 text-sm text-muted-foreground">{LISTENING_GAME_UI.noTopicsFound}</li> : null;
 }
@@ -130,6 +134,7 @@ export function TopicChoiceList({ topics, loading, failed, onRetry, canvas, view
   /** The search has the keyboard: on a phone the panel gives the list the room. */
   onSearching?: (searching: boolean) => void;
 }) {
+  const language = useLanguage();
   const [query, setQueryState] = useState('');
   const onQueryChange = canvas?.onQueryChange;
   const setQuery = (q: string) => {
@@ -157,7 +162,9 @@ export function TopicChoiceList({ topics, loading, failed, onRetry, canvas, view
   // P1779: a point already among the chat's topics is listed once, there.
   const canvasShown = useMemo(
     () => (canvas ? filterCanvasTopics(canvas, query, new Set(topics.filter((t) => t.kind === 'point').map((t) => t.id))) : []),
-    [canvas, query, topics],
+    // The search matches the canvas box titles, which follow the language (filterCanvasTopics reads them itself).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [canvas, query, topics, language],
   );
   const nothing = shown.length === 0 && canvasShown.length === 0;
   const stillLoading = loading || Boolean(canvas?.loading);

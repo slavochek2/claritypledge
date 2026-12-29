@@ -10,6 +10,7 @@
  * "/chats" is signed-in only (it was "/home" before P1545). A signed-out visitor who reaches it (a stale bookmark, a shared
  * link) is sent to the feed. Both ask useHomeReadiness, the same answer the chat provider uses.
  */
+import { Trans } from "@lingui/react/macro";
 import type { ReactNode } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -21,12 +22,12 @@ import { useHomeReadiness } from "./home-readiness";
 function HomeProfileError({ onRetry }: { onRetry: () => void }) {
   return (
     <div role="alert" data-page-stuck className="mx-auto flex max-w-md flex-col items-center gap-4 px-6 py-24 text-center">
-      <p className="text-base text-foreground">We could not load your account. Check your connection and try again.</p>
+      <p className="text-base text-foreground"><Trans>We could not load your account. Check your connection and try again.</Trans></p>
       <Button className="min-h-10 rounded-lg" onClick={onRetry}>
-        Try again
+        <Trans>Try again</Trans>
       </Button>
       <Link to="/feed" className="text-sm text-blue-700 underline underline-offset-2">
-        Go to the feed
+        <Trans>Go to the feed</Trans>
       </Link>
     </div>
   );

@@ -3,6 +3,8 @@
  * @description The action bar of one message: Clarify (where it is offered) and ⋯, nothing else. ⋯ opens the message's one menu (message-menu-items.ts), the same list a
  * right-click or a long press opens. Floats on a desktop hover, or sits in line under a tapped message. MessageRow decides WHETHER it shows; this decides what it carries.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { MoreHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { ChatMessage } from '@/app/data/chat-service';
@@ -30,10 +32,11 @@ interface Props {
 const ICON = 'h-[18px] w-[18px]';
 
 export function MessageToolbar({ message, selected, clarifiable, mirror, actions, hasMenu, hasReactions, onDone, onMore }: Props) {
+  useLanguage();
   return (
     <div
       role="toolbar"
-      aria-label="Message actions"
+      aria-label={t`Message actions`}
       className={cn(
         'flex items-center gap-0.5 rounded-2xl border bg-background p-0.5 shadow',
         selected
@@ -44,7 +47,7 @@ export function MessageToolbar({ message, selected, clarifiable, mirror, actions
       {clarifiable && actions.onClarify && <ClarifyButton mirror={mirror} onClick={() => { onDone(); actions.onClarify?.(message); }} />}
       {hasMenu && (
         <ToolButton
-          label="More actions"
+          label={t`More actions`}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             onMore({ x: r.right - menuWidth(hasReactions), y: r.bottom + 4 });

@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
 import { Pin, Ear } from 'lucide-react';
 import { PositionBadge } from './PositionBadge';
 import { MobileTooltip } from './mobile-tooltip';
@@ -32,13 +35,14 @@ export function PointHeader({
   showLabel = false,
   className,
 }: PointHeaderProps) {
+  useLanguage();
   const iconSize = compact ? 10 : 12;
   const textClass = compact ? 'text-[11px]' : 'text-xs';
 
   return (
     <div className={className ? `flex items-center gap-1.5 ${className}` : 'flex items-center gap-1.5'}>
       {compact && <Pin size={iconSize} className="text-slate-400" />}
-      {showLabel && <span className={`${textClass} text-gray-500`}>Point</span>}
+      {showLabel && <span className={`${textClass} text-gray-500`}><Trans>Point</Trans></span>}
       {authorPosition && (
         <>
           {showLabel && <span className={`${textClass} text-gray-400`}>·</span>}
@@ -48,7 +52,7 @@ export function PointHeader({
           )}
           {/* Ear count - right after name */}
           {authorEarCount !== undefined && (
-            <MobileTooltip content={earTooltip(authorEarCount, authorName || 'They')}>
+            <MobileTooltip content={earTooltip(authorEarCount, authorName || t`They`)}>
               <span className={`flex items-center gap-0.5 ${textClass} text-gray-600`}>
                 <Ear size={iconSize} />
                 {authorEarCount}

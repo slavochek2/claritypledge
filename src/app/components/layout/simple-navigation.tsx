@@ -7,6 +7,10 @@
  *
  * P115: Logged-in dropdown uses "sandwich" pattern - public links on top, separator, account actions below.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { follow } from "@/i18n/copy";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isCanvasPathname } from '@/lib/canvas-boxes';
 import { useState } from "react";
@@ -26,6 +30,7 @@ import { GravatarAvatar } from "@/components/ui/gravatar-avatar";
 // so it holds the same position at every width. It returns null when the layout's `surface` is
 // not `product` (no provider), or when a page has adopted/declined it (useLinksTriggerOverride).
 import { EventLinksButton } from "@/app/components/layout/event-links-menu";
+import { NavCountBadge } from "@/app/components/layout/nav-count-badge";
 import { analytics } from "@/lib/mixpanel";
 import { useNavAuthState } from "@/hooks/use-nav-auth-state";
 import { useUnreadLetterCount } from "@/app/hooks/useUnreadLetterCount";
@@ -83,9 +88,10 @@ function AvatarSlotPlaceholder() {
  * included (P1433 D1), except the page it points to.
  */
 /** P1433 D1 (founder): always this label, every width that shows a label. */
-const TODAYS_EVENT_LABEL = "Today's event";
+let TODAYS_EVENT_LABEL = follow(() => t`Today's event`, (words) => { TODAYS_EVENT_LABEL = words; });
 
 function TonightsEventCta({ device, event }: { device: "desktop" | "mobile"; event: TonightsEvent | null }) {
+  useLanguage();
   const { pathname } = useLocation();
   if (!event) return null;
   const href = tonightsEventHref(event);
@@ -132,6 +138,7 @@ function LoggedOutPrimaryCta({
   sizeClass: string;
   onNavigate?: () => void;
 }) {
+  useLanguage();
   const { pathname } = useLocation();
   const { nextEvent } = useNextWebinar();
   const className = `inline-flex items-center justify-center whitespace-nowrap text-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring shadow rounded-md px-8 bg-blue-500 hover:bg-blue-700 text-white font-semibold gap-2 ${sizeClass}`;
@@ -154,7 +161,7 @@ function LoggedOutPrimaryCta({
     return (
       <Link
         to="/intro"
-        title="Book a 15-min call"
+        title={t`Book a 15-min call`}
         className={className}
         onClick={() => {
           analytics.track("nav_cta_clicked", { cta: "book_discovery_call", device });
@@ -162,7 +169,7 @@ function LoggedOutPrimaryCta({
         }}
       >
         <CalendarIcon className="w-4 h-4" />
-        Book a 15-min call
+        <Trans>Book a 15-min call</Trans>
       </Link>
     );
   }
@@ -205,6 +212,7 @@ function LoggedOutPrimaryCta({
  * destination cannot strand any of them.
  */
 function UseCasesMenu({ pathname }: { pathname: string }) {
+  useLanguage();
   const onUseCase = AUDIENCE_LINKS.some((a) => a.to === pathname);
   return (
     <DropdownMenu>
@@ -213,7 +221,7 @@ function UseCasesMenu({ pathname }: { pathname: string }) {
           onUseCase ? "text-foreground" : "text-muted-foreground hover:text-foreground"
         }`}
       >
-        Use cases
+        <Trans>Use cases</Trans>
         <ChevronDownIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" sideOffset={8} className="w-56">
@@ -258,7 +266,7 @@ function OpenAppCta({ className, onNavigate }: { className: string; onNavigate?:
         onNavigate?.();
       }}
     >
-      Open app
+      <Trans>Open app</Trans>
     </Link>
   );
 }
@@ -308,6 +316,7 @@ function isMyProfilePage(pathname: string, slug: string | null, user: { id: stri
 }
 
 export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { compact?: boolean; logoOnly?: boolean; publicSite?: boolean }) {
+  useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const isScrolled = useIsScrolled();
@@ -408,7 +417,9 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
   // Static routes — no profile data needed, safe to render during profile loading phase.
   // P885: Partners needs the resolved slug, so it only renders when `partnersSlug`
   // is passed (Phase 3a). During profile loading (Phase 2) the slot is omitted.
-  const StaticNavLinks = ({ partnersSlug, reservePartners = false }: { partnersSlug?: string | null; reservePartners?: boolean } = {}) => (
+  const StaticNavLinks = ({ partnersSlug, reservePartners = false }: { partnersSlug?: string | null; reservePartners?: boolean } = {}) => {
+  useLanguage();
+  return (
     <>
       {/* P1801: Chats first, then Feed, as on the shell's sidebar and phone bar. */}
       <Link
@@ -421,16 +432,9 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
       >
         <span className="relative">
           <MessageSquareIcon className="w-5 h-5" />
-          {unreadChats > 0 && (
-            <span
-              data-badge
-              className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 text-[10px] font-bold leading-4 text-white bg-blue-500 rounded-full text-center"
-            >
-              {unreadChats > 99 ? '99+' : unreadChats}
-            </span>
-          )}
+          <NavCountBadge count={unreadChats} />
         </span>
-        <span className="text-xs mt-1 font-medium">Chats</span>
+        <span className="text-xs mt-1 font-medium"><Trans>Chats</Trans></span>
       </Link>
       <Link
         to={FEED_PATH}
@@ -441,7 +445,7 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
         }`}
       >
         <NewspaperIcon className="w-5 h-5" />
-        <span className="text-xs mt-1 font-medium">Feed</span>
+        <span className="text-xs mt-1 font-medium"><Trans>Feed</Trans></span>
       </Link>
       <Link
         to="/artifacts"
@@ -453,21 +457,14 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
       >
         <span className="relative">
           <ShapesIcon className="w-5 h-5" />
-          {lettersBadgeCount > 0 && (
-            <span
-              data-badge
-              className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 text-[10px] font-bold leading-4 text-white bg-blue-500 rounded-full text-center"
-            >
-              {lettersBadgeCount > 99 ? '99+' : lettersBadgeCount}
-            </span>
-          )}
+          <NavCountBadge count={lettersBadgeCount} />
         </span>
-        <span className="text-xs mt-1 font-medium">Artifacts</span>
+        <span className="text-xs mt-1 font-medium"><Trans>Artifacts</Trans></span>
       </Link>
       {/* P1421: while the profile loads, a same-markup inert slot holds Partners' width so
           Groups (and everything after it) is already where it will be once it resolves. */}
       {reservePartners && !partnersSlug && (
-        <NavSlotPlaceholder icon={UsersIcon} label="Partners" />
+        <NavSlotPlaceholder icon={UsersIcon} label={t`Partners`} />
       )}
       {partnersSlug && (
         <Link
@@ -480,16 +477,9 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
         >
           <span className="relative">
             <UsersIcon className="w-5 h-5" />
-            {partnerInviteCount > 0 && (
-              <span
-                data-badge
-                className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 text-[10px] font-bold leading-4 text-white bg-blue-500 rounded-full text-center"
-              >
-                {partnerInviteCount > 99 ? '99+' : partnerInviteCount}
-              </span>
-            )}
+            <NavCountBadge count={partnerInviteCount} />
           </span>
-          <span className="text-xs mt-1 font-medium">Partners</span>
+          <span className="text-xs mt-1 font-medium"><Trans>Partners</Trans></span>
         </Link>
       )}
       <Link
@@ -506,10 +496,11 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
             top-nav link is hand-written (icon above label) while the menus map over
             PUBLIC_NAV_GROUPS. Keep it in step with the "Groups" label there — the
             p1193 source contract asserts no "Events" label survives in this folder. */}
-        <span className="text-xs mt-1 font-medium">Groups</span>
+        <span className="text-xs mt-1 font-medium"><Trans>Groups</Trans></span>
       </Link>
     </>
   );
+};
 
   if (logoOnly) {
     return (
@@ -650,14 +641,14 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
                   disabled={isProfilePending}
                   className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
                 >
-                  Log out
+                  <Trans>Log out</Trans>
                 </button>
                 <OpenAppCta className="h-10 px-8" />
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
                     <button
                       className="flex items-center justify-center hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-md p-2"
-                      aria-label="Menu"
+                      aria-label={t`Menu`}
                     >
                       <MenuIcon className="w-5 h-5" />
                     </button>
@@ -678,7 +669,7 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
               <div className="flex items-center gap-3 transition-opacity duration-150">
                 {!compact && <StaticNavLinks partnersSlug={showUserMenu ? slug : null} reservePartners={isProfilePending} />}
                 {/* My Profile — lit on your own profile only, by the shell's rule (P1939; Partners stays its own entry, P885) */}
-                {!compact && isProfilePending && <NavSlotPlaceholder icon={UserIcon} label="My Profile" />}
+                {!compact && isProfilePending && <NavSlotPlaceholder icon={UserIcon} label={t`My Profile`} />}
                 {!compact && !isProfilePending && (
                   <Link
                     to={slug ? profilePath(slug) : "/me"}
@@ -689,7 +680,7 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
                     }`}
                   >
                     <UserIcon className="w-5 h-5" />
-                    <span className="text-xs mt-1 font-medium">My Profile</span>
+                    <span className="text-xs mt-1 font-medium"><Trans>My Profile</Trans></span>
                   </Link>
                 )}
                 {/* P1351: the session button is gone from the header (it lives in Tools). The only
@@ -714,7 +705,7 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
                   <DropdownMenuTrigger asChild>
                     <button
                       className="flex items-center justify-center hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-md p-2"
-                      aria-label="Menu"
+                      aria-label={t`Menu`}
                     >
                       <GravatarAvatar
                         name={user.name}
@@ -771,7 +762,7 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
                   to="/login"
                   className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
                 >
-                  Log in
+                  <Trans>Log in</Trans>
                 </Link>
                 {/* Menu Trigger - hamburger for logged-out users */}
                 <DropdownMenu modal={false} onOpenChange={(open) => {
@@ -785,7 +776,7 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
                   <DropdownMenuTrigger asChild>
                     <button
                       className="flex items-center justify-center hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-md p-2"
-                      aria-label="Menu"
+                      aria-label={t`Menu`}
                     >
                       <MenuIcon className="w-5 h-5" />
                     </button>
@@ -837,7 +828,7 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
                   className="p-2"
                   aria-expanded={isMobileMenuOpen}
                   aria-controls={MOBILE_MENU_ID}
-                  aria-label={isMobileMenuOpen ? "Close menu" : "Open menu"}
+                  aria-label={isMobileMenuOpen ? t`Close menu` : t`Open menu`}
                 >
                   {isMobileMenuOpen ? (
                     <XIcon className="w-6 h-6" />
@@ -918,7 +909,7 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
                     disabled={isProfilePending}
                     className="text-left text-base font-medium hover:text-primary transition-colors py-2 disabled:opacity-50 disabled:pointer-events-none"
                   >
-                    Log out
+                    <Trans>Log out</Trans>
                   </button>
                 </div>
               )}

@@ -6,6 +6,9 @@
  * Visitors see only what filterAgreementsForViewer permits.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
@@ -50,14 +53,14 @@ function EmptyState({ isOwner }: { isOwner: boolean }) {
       {isOwner ? (
         <>
           <p className="text-sm text-muted-foreground mb-4">
-            No partners yet. Invite someone to get started.
+            <Trans>No partners yet. Invite someone to get started.</Trans>
           </p>
           <Button asChild className="min-h-11">
-            <Link to="/agreements/new">Invite a new partner</Link>
+            <Link to="/agreements/new"><Trans>Invite a new partner</Trans></Link>
           </Button>
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">No agreements to show.</p>
+        <p className="text-sm text-muted-foreground"><Trans>No agreements to show.</Trans></p>
       )}
     </div>
   );
@@ -65,7 +68,14 @@ function EmptyState({ isOwner }: { isOwner: boolean }) {
 
 // ─── Page component ───────────────────────────────────────────────────────────
 
+function partnersTitle(isOwner: boolean, name: string | null | undefined): string {
+  if (isOwner) return t`My Partners`;
+  const firstName = name?.split(' ')[0];
+  return firstName != null ? t`${firstName}'s Partners` : t`User's Partners`;
+}
+
 export function ProfileConnectionsPage() {
+  useLanguage();
   const { id } = useParams<{ id: string }>();
   const { user: currentUser, isLoading: authLoading } = useAuth();
 
@@ -90,7 +100,7 @@ export function ProfileConnectionsPage() {
         }
 
         if (!profileData) {
-          setError('Profile not found.');
+          setError(t`Profile not found.`);
           setLoading(false);
           return;
         }
@@ -118,7 +128,7 @@ export function ProfileConnectionsPage() {
         }
       } catch (err) {
         console.error('ProfileConnectionsPage: Failed to load:', err);
-        setError('Failed to load connections. Please try again.');
+        setError(t`Failed to load connections. Please try again.`);
       } finally {
         setLoading(false);
       }
@@ -134,7 +144,7 @@ export function ProfileConnectionsPage() {
       <PageFrame size="reading">
         {/* P1364: Back returns to where the reader came from; a cold arrival goes to the profile. */}
         <FocusHeader fallback={profilePath(id ?? '')} />
-        <p className="text-sm text-muted-foreground">{error ?? 'Profile not found.'}</p>
+        <p className="text-sm text-muted-foreground">{error ?? t`Profile not found.`}</p>
       </PageFrame>
     );
   }
@@ -150,6 +160,7 @@ export function ProfileConnectionsPage() {
     a => a.status === 'pending' && a.creatorProfileId === viewerProfileId,
   );
   const hasAny = activeAgreements.length > 0 || pendingAgreements.length > 0 || incomingInvitations.length > 0;
+  const invitationLabel = (name: string | undefined) => (name != null ? t`Invitation from ${name}` : t`Invitation from someone`);
 
   return (
     <PageFrame size="reading">
@@ -158,18 +169,18 @@ export function ProfileConnectionsPage() {
           way out, so it keeps Back — declared, returning to where the reader came from (P1364). */}
       {!isOwner && <FocusHeader fallback={profilePath(id ?? '')} />}
       <PageHeader
-        title={isOwner ? 'My Partners' : `${(profile.name ?? 'User').split(' ')[0]}'s Partners`}
+        title={partnersTitle(isOwner, profile.name)}
         actions={isOwner && hasAny ? (
           <Button asChild className="h-10">
-            <Link to="/agreements/new" aria-label="Invite a new partner">
-              <span className="hidden sm:inline">Invite a new partner</span>
-              <span className="sm:hidden">Invite</span>
+            <Link to="/agreements/new" aria-label={t`Invite a new partner`}>
+              <span className="hidden sm:inline"><Trans>Invite a new partner</Trans></span>
+              <span className="sm:hidden"><Trans>Invite</Trans></span>
             </Link>
           </Button>
         ) : undefined}
       />
 
-      <section aria-label="Partner Agreements">
+      <section aria-label={t`Partner Agreements`}>
         {!hasAny ? (
           <EmptyState isOwner={isOwner} />
         ) : (
@@ -177,7 +188,7 @@ export function ProfileConnectionsPage() {
             {incomingInvitations.length > 0 && (
               <div>
                 <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">
-                  Invited to sign ({incomingInvitations.length})
+                  <Trans>Invited to sign ({incomingInvitations.length})</Trans>
                 </h2>
                 <ul className="space-y-0.5">
                   {incomingInvitations.map((agreement) => (
@@ -185,16 +196,16 @@ export function ProfileConnectionsPage() {
                       <Link
                         to={`/agreements/${agreement.id}/accept?token=${encodeURIComponent(agreement.invitationToken)}`}
                         className="flex items-center gap-3 px-4 py-3 min-h-14 rounded-lg hover:bg-muted/50 active:bg-muted transition-colors block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                        aria-label={`Invitation from ${agreement.creator?.name ?? 'someone'}`}
+                        aria-label={invitationLabel(agreement.creator?.name)}
                       >
                         <div className="flex-1 min-w-0">
                           <p className="font-medium text-sm truncate text-foreground">
-                            {agreement.creator?.name ?? 'Someone'}
+                            {agreement.creator?.name ?? t`Someone`}
                           </p>
-                          <p className="text-xs text-muted-foreground truncate">Invited you to co-sign</p>
+                          <p className="text-xs text-muted-foreground truncate"><Trans>Invited you to co-sign</Trans></p>
                         </div>
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                          Review
+                          <Trans>Review</Trans>
                         </span>
                       </Link>
                     </li>
@@ -206,7 +217,7 @@ export function ProfileConnectionsPage() {
             {activeAgreements.length > 0 && (
               <div>
                 <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">
-                  Active ({activeAgreements.length})
+                  <Trans>Active ({activeAgreements.length})</Trans>
                 </h2>
                 <ul className="space-y-0.5">
                   {activeAgreements.map((agreement) => (
@@ -223,7 +234,7 @@ export function ProfileConnectionsPage() {
             {pendingAgreements.length > 0 && (
               <div>
                 <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">
-                  Pending invitation ({pendingAgreements.length})
+                  <Trans>Pending invitation ({pendingAgreements.length})</Trans>
                 </h2>
                 <ul className="space-y-0.5">
                   {pendingAgreements.map((agreement) => (

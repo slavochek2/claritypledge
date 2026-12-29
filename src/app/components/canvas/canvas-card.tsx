@@ -3,6 +3,8 @@
  * @description A box card on the canvas (D4): text to read; the whole card opens the point. P1621: on the owner's open draft (inside a selectable box) the card is not a button: it shows
  * its words, and Edit and Open while its box is selected.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { ChevronRight } from 'lucide-react';
 import { StanceColumn, type Person } from '@/app/components/compare/statement-row';
 import { PointSpreadRow } from '@/app/components/shared/position-spread';
@@ -22,7 +24,7 @@ function firstName(name: string): string {
 }
 
 function stanceLabel(position: PositionType | undefined, firstPerson: boolean): string {
-  if (!position) return 'No position';
+  if (!position) return t`No position`;
   return (firstPerson ? POSITION_FIRST_PERSON : POSITION_FULL_LABELS)[position];
 }
 
@@ -46,6 +48,7 @@ export function CanvasCard({ point, viewerId, positions, compare, selected, shar
   sharedLabel: string | null;
   onOpen: () => void;
 }) {
+  useLanguage();
   // Everyone, the owner included: the same read the open point's card and block count from.
   const box = useBoxCard();
   const counts = levelCounts(positions ?? []);

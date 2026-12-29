@@ -5,13 +5,15 @@
  * and it counts as done. Focus never falls to the page: once the card is gone from the box, it goes to the next card's first action, else Add card, else the box title.
  */
 import { useEffect } from 'react';
+import { copyOf } from '@/i18n/copy';
 import { toast } from 'sonner';
 import { removeCanvasDraftPoint } from '@/app/data/canvas-draft-service';
 import type { PointWithUserPosition } from '@/app/types';
 import { boxAddTestId, boxTitleTestId } from './canvas-box-ids';
 import { requestFocus } from './canvas-focus-request';
 import { mapPointId, REMOVE_AMBIGUOUS_TEXT, resolveTarget } from './canvas-hand-draft';
-import { BUSY_POINT_TEXT, FAILED_POINT_TEXT, STALE_POINT_TEXT, type PointEditConfig } from './canvas-point-edit';
+import { type PointEditConfig } from './canvas-point-edit';
+import { BUSY_POINT_TEXT, FAILED_POINT_TEXT, STALE_POINT_TEXT } from '@/app/components/canvas/canvas-point-edit-copy';
 import { cardEditTestId, closePointEdit, getPointEdits, pointEditKey } from './canvas-point-edit-store';
 
 /** `told`: a sentence was already shown (the draft could not be made): nothing more to say. */
@@ -49,7 +51,9 @@ async function removeOne(edit: PointEditConfig, tag: string, point: PointWithUse
   }
 }
 
-const SENTENCE: Record<Exclude<Outcome, 'done' | 'told'>, string> = { busy: BUSY_POINT_TEXT, stale: STALE_POINT_TEXT, ambiguous: REMOVE_AMBIGUOUS_TEXT, failed: FAILED_POINT_TEXT };
+const SENTENCE = copyOf((): Record<Exclude<Outcome, 'done' | 'told'>, string> => ({
+  busy: BUSY_POINT_TEXT, stale: STALE_POINT_TEXT, ambiguous: REMOVE_AMBIGUOUS_TEXT, failed: FAILED_POINT_TEXT,
+}));
 
 // Module state, not a hook's: the removal starts in the point panel, which closes (and unmounts) when it is done, while the box that holds the card outlives it.
 const busy = new Set<string>();

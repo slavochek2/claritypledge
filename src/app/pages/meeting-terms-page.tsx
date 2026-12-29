@@ -28,6 +28,9 @@
  * Deliberately has no backend: no auth, no email, no row written anywhere. The
  * agreement is witnessed in the room, not recorded.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -41,11 +44,8 @@ import {
   MEETING_TERMS_LADDER,
   type MeetingTermsLevel,
 } from "@/app/content/meeting-terms";
-import {
-  MeetingPrincipleView,
-  PRINCIPLE_TITLE,
-  type PrincipleAnswer,
-} from "@/app/components/agreements/meeting-principle-view";
+import { MeetingPrincipleView, type PrincipleAnswer } from "@/app/components/agreements/meeting-principle-view";
+import { PRINCIPLE_TITLE } from "@/app/components/agreements/meeting-principle-copy";
 
 // P1336: the certificate + bars live in MeetingPrincipleView; the shared class/question
 // constants are imported from there directly (a re-export here breaks fast refresh).
@@ -145,6 +145,7 @@ function writeStored(state: StoredState): void {
 }
 
 export function MeetingTermsPage() {
+  useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   // P1083: /ready sets this on the Continue navigation. Route state, not referrer —
@@ -237,13 +238,13 @@ export function MeetingTermsPage() {
             }
           : resetToChoosing
       }
-      submitLabel={answer === "in" ? "Start meeting" : "Submit"}
+      submitLabel={answer === "in" ? t`Start meeting` : t`Submit`}
       onEndMeeting={resetToChoosing}
       lead={
         <>
           <SEO
             title={PRINCIPLE_TITLE}
-            description="Agree how much verification a conversation will carry, before it starts. Three levels, one tap, nothing stored."
+            description={t`Agree how much verification a conversation will carry, before it starts. Three levels, one tap, nothing stored.`}
             url="/meet"
           />
           {/* The certificate's own <h2> is the visible title. This keeps a single h1
@@ -291,9 +292,10 @@ export function LevelTrack({
   locked: boolean;
   onSelect: (level: MeetingTermsLevel) => void;
 }) {
+  useLanguage();
   return (
     <fieldset disabled={locked}>
-      <legend className="sr-only">How much verification this conversation carries</legend>
+      <legend className="sr-only"><Trans>How much verification this conversation carries</Trans></legend>
 
       {/* Four stops on one line. Native radios in a shared group give arrow-key
           navigation and screen-reader semantics without hand-rolled key handling;

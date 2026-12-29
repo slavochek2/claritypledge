@@ -13,7 +13,7 @@ import { analytics } from '@/lib/mixpanel';
 import { networkFailureCount } from '@/lib/network-outcome';
 import { reduceRoute } from '@/lib/reduce-route';
 import { lastProbeFailureKind } from '@/lib/supabase-probe';
-import { STRIP_OFFLINE_TEXT, STRIP_SLOW_TEXT, stripCachedText } from '@/app/contexts/offline-status-context';
+import { STRIP_OFFLINE_TEXT, STRIP_SLOW_TEXT } from '@/app/contexts/offline-status-context';
 
 export { KNOWN_TOP_LEVEL_SEGMENTS, reduceRoute } from '@/lib/reduce-route';
 export const STRIP_EPISODE_EVENT = 'offline_strip_episode';
@@ -28,15 +28,13 @@ export type StripState = 'slow' | 'offline_cached' | 'offline';
 export type EpisodeCause = 'slow' | 'browser_offline' | 'probe_failed' | 'probe_silent' | 'request_failed' | 'deadline';
 export type EpisodeEnd = 'cleared' | 'unmount';
 
-const CACHED_PREFIX = stripCachedText('just now');
-
 /** Strip text to state. The saved-copy age part is never compared. */
 export function stripStateFromText(text: string | null): StripState | null {
   if (!text) return null;
-  if (text === STRIP_SLOW_TEXT) return 'slow';
-  if (text === STRIP_OFFLINE_TEXT) return 'offline';
-  if (text.startsWith(CACHED_PREFIX)) return 'offline_cached';
-  return null;
+  if (text === STRIP_SLOW_TEXT) return 'slow'; // i18n-ignore: the same message on both sides, in one language
+  if (text === STRIP_OFFLINE_TEXT) return 'offline'; // i18n-ignore: the same message on both sides, in one language
+  // The strip says one of three things, and this one's words hold an age.
+  return 'offline_cached';
 }
 
 const isOnline = () => (typeof navigator !== 'undefined' ? navigator.onLine : true);

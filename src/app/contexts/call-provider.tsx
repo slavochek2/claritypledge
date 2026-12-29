@@ -4,6 +4,7 @@
  * chat or page keeps it running. Owns one `useCall` with the room-call limits (D7: 185 minutes behind the server's 180, P1787; no hidden-page leave),
  * the "a call holds the microphone" flag (D2), the chat's call rows (D1) and the call bar's transcribing line (D10).
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { useAuth } from '@/auth';
 import { isHeldSession } from '@/app/data/guest-account';
@@ -219,6 +220,7 @@ function useNoticeAnswers(confirm: DirectWiring['askJoin']['current'], leaveDire
 type DirectWiring = ReturnType<typeof useDirectWiring>;
 
 export function CallProvider({ children }: { children: ReactNode }) {
+  useLanguage();
   // Review round 15 (Opus L1): the session's person, never the cached profile, which AuthContext keeps for the previous
   // person until the next one's arrives (chat-provider.tsx keys on the session the same way).
   const { session } = useAuth();

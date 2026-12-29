@@ -9,6 +9,7 @@
  * 1. Single-file mode (default): Records entire session, uploads on stop
  * 2. Chunked mode: Produces 5-second chunks for IndexedDB persistence + queued upload
  */
+import { t } from '@lingui/core/macro';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { callHoldsMic } from '@/lib/audio/mic-owner';
 
@@ -180,7 +181,7 @@ export function useAudioRecorder(options: UseAudioRecorderOptions = {}): UseAudi
 
       mediaRecorder.onerror = (event) => {
         console.error('[AudioRecorder] MediaRecorder error:', event);
-        setError('Recording error occurred');
+        setError(t`Recording error occurred`);
         setIsRecording(false);
       };
 
@@ -211,14 +212,14 @@ export function useAudioRecorder(options: UseAudioRecorderOptions = {}): UseAudi
 
       if (err instanceof DOMException) {
         if (err.name === 'NotAllowedError') {
-          setError('Microphone access denied. Please allow microphone access to record.');
+          setError(t`Microphone access denied. Please allow microphone access to record.`);
         } else if (err.name === 'NotFoundError') {
-          setError('No microphone found. Please connect a microphone.');
+          setError(t`No microphone found. Please connect a microphone.`);
         } else {
-          setError(`Microphone error: ${err.message}`);
+          setError(t`Microphone error: ${err.message}`);
         }
       } else {
-        setError('Failed to start recording');
+        setError(t`Failed to start recording`);
       }
       return false;
     }

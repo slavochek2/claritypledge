@@ -3,6 +3,7 @@
  * @description P1820 §5: the rows of Add people, as Google Meet draws them: avatar, name and a line under it, and a
  * checkbox on the right. A person already in the meeting shows "In meeting" and cannot be chosen.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { Mail } from 'lucide-react';
 import type { ChatPerson } from '@/app/data/chat-service';
 import { cn } from '@/lib/utils';
@@ -19,6 +20,7 @@ export function PersonPickRow({ person, inMeeting, checked, disabled, onToggle }
   disabled: boolean;
   onToggle: () => void;
 }) {
+  useLanguage();
   return (
     <li>
       <label className={cn(ROW, !inMeeting && HOVER)} data-testid="add-people-person">
@@ -34,6 +36,7 @@ export function PersonPickRow({ person, inMeeting, checked, disabled, onToggle }
 }
 
 export function EmailPickRow({ email, checked, disabled, onToggle }: { email: string; checked: boolean; disabled: boolean; onToggle: () => void }) {
+  useLanguage();
   return (
     <li>
       <label className={cn(ROW, HOVER)} data-testid="add-people-email">

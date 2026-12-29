@@ -3,6 +3,9 @@
  * @description P1800: the group's member list. The host also sees "Remove" beside each other person, and (P1952)
  * "Add people" above the list: its box replaces this one, and closing it comes back to the list read again.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2, UserPlus } from 'lucide-react';
@@ -36,6 +39,7 @@ function PersonLink({ person, onGo }: { person: ChatAuthor; onGo: () => void }) 
 }
 
 export function MembersDialog({ conversationId, onClose, returnFocusRef }: { conversationId: string; onClose: () => void; returnFocusRef?: RefObject<HTMLButtonElement | null> }) {
+  useLanguage();
   const { session } = useAuth();
   const me = session?.user?.id ?? null;
   const { info } = useMeetingInfo(conversationId);
@@ -119,7 +123,7 @@ export function MembersDialog({ conversationId, onClose, returnFocusRef }: { con
       >
         <DialogHeader className="text-left">
           <DialogTitle>{people ? GROUP_COPY.membersCount(people.length) : GROUP_COPY.members}</DialogTitle>
-          <DialogDescription className="sr-only">The people in this group.</DialogDescription>
+          <DialogDescription className="sr-only"><Trans>The people in this group.</Trans></DialogDescription>
         </DialogHeader>
         {info?.isHost && (
           <Button
@@ -135,9 +139,9 @@ export function MembersDialog({ conversationId, onClose, returnFocusRef }: { con
           </Button>
         )}
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        {loadFailed && <InlineError what="members" compact onRetry={() => void load()} />}
+        {loadFailed && <InlineError message={t`Could not load members. Try again.`} compact onRetry={() => void load()} />}
         {people === null && !loadFailed && (
-          <div role="status" aria-label="Loading members" className="space-y-3 py-2">
+          <div role="status" aria-label={t`Loading members`} className="space-y-3 py-2">
             {[0, 1, 2].map((i) => (
               <div key={i} className="flex items-center gap-3">
                 <Skeleton className="h-10 w-10 rounded-full" />

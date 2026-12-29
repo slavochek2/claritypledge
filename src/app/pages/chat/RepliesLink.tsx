@@ -5,6 +5,8 @@
  * (an open draft: the workspace, on its Thread tab; a published or discarded one: the chat's own thread panel, in place). A root with no draft the viewer can
  * read shows none, and neither does one whose read failed: a link that goes nowhere is worse than none.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useContext, useRef, useState, type MouseEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -33,6 +35,7 @@ const LINK = cn('-ml-1 mt-0.5 flex min-h-10 items-center gap-2 rounded-lg px-1 t
 
 /** The faces and the count, the same for every thread's link. */
 function LinkBody({ stat, authors }: { stat: ThreadStats; authors: Record<string, ChatAuthor> }) {
+  useLanguage();
   const count = stat.count;
   return (
     <>
@@ -44,7 +47,7 @@ function LinkBody({ stat, authors }: { stat: ThreadStats; authors: Record<string
             <PersonMark key={id} person={authors[id] as ChatAuthor} size="xs" />
           ))}
       </span>
-      {count === 1 ? '1 reply' : `${count} replies`}
+      {count === 1 ? t`1 reply` : t`${count} replies`}
     </>
   );
 }
@@ -59,6 +62,7 @@ const isPlainClick = (e: MouseEvent): boolean => e.button === 0 && !e.metaKey &&
  * Thread tab; `from` is where its back arrow returns), a published or discarded one to the chat's own thread panel.
  */
 function CanvasRepliesLink({ server, stat, authors, onThread, viewerId }: { server: ChatMessage; stat: ThreadStats; authors: Record<string, ChatAuthor>; onThread: (m: ChatMessage) => void; viewerId: string }) {
+  useLanguage();
   const chat = useContext(ChatContext);
   const slug = chat?.authors[viewerId]?.slug ?? null;
   const { snap, readNow } = useCanvasRootSlot({ rootId: server.id, viewerId, slug, count: stat.count });
@@ -104,6 +108,7 @@ function CanvasRepliesLink({ server, stat, authors, onThread, viewerId }: { serv
 
 /** P1631: the standard replies link for a Clarify copy; the count is the larger of its chat replies and its drafts, the face the owner's. */
 function ClarifyRepliesLink({ server, stat, authors, onThread, viewerId }: { server: ChatMessage; stat: ThreadStats | undefined; authors: Record<string, ChatAuthor>; onThread: (m: ChatMessage) => void; viewerId: string }) {
+  useLanguage();
   const drafts = useClarifyDraftCount(server.id);
   // first read still out and no chat replies: show nothing yet rather than a zero that jumps to "1 reply"
   if (drafts === null && !stat?.count) return null;

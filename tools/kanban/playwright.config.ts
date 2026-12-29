@@ -8,6 +8,7 @@ export default defineConfig({
   retries: 1,
   reporter: [['list']],
   use: {
+    locale: 'en-US',
     baseURL: 'http://localhost:9050',
     screenshot: 'only-on-failure',
   },

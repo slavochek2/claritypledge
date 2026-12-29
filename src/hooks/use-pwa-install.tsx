@@ -3,6 +3,7 @@
  * @description P493: Core hook for PWA install prompt management.
  * Captures beforeinstallprompt, detects installed state, handles dismiss cooldown.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useState, useEffect, useCallback, createContext, useContext, useRef, type ReactNode } from 'react';
 import { analytics } from '@/lib/mixpanel';
 import { isStoreApp } from '@/lib/store-app';
@@ -253,6 +254,7 @@ type InstallDrawerProps = { open: boolean; variant: 'ios' | 'generic'; onClose: 
 
 /** P1587: the install steps (vaul's drawer) load after the app opens, or at the tap, not with every opening. */
 function DeferredInstallDrawer(props: InstallDrawerProps) {
+  useLanguage();
   const Drawer = useDeferredComponent<InstallDrawerProps>(
     () => import('@/app/components/pwa/ios-install-drawer').then((m) => ({ default: m.IosInstallDrawer })),
     { now: props.open },

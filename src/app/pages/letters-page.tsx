@@ -4,6 +4,9 @@
  * Route: /letters — tab state via ?tab=drafts|sent|inbox search param.
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useCallback, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, Lock, Globe } from 'lucide-react';
@@ -26,6 +29,7 @@ const VALID_TABS = ['drafts', 'sent', 'inbox'] as const;
 type TabValue = (typeof VALID_TABS)[number];
 
 export function LettersPage() {
+  useLanguage();
   const navigate = useNavigate();
   const { user, isLoading, sessionChecked } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -78,30 +82,30 @@ export function LettersPage() {
       const doc = await docsService.createDoc(visibility);
       navigate(`/letters/drafts/${doc.id}`);
     } catch {
-      toast.error("Couldn't create draft.");
+      toast.error(t`Couldn't create draft.`);
       setCreating(false);
     }
   };
 
-  const inboxLabel = unreadCount > 0 ? `Inbox (${unreadCount})` : 'Inbox';
-  const inboxAriaLabel = unreadCount > 0 ? `Inbox, ${unreadCount} unread` : 'Inbox';
+  const inboxLabel = unreadCount > 0 ? t`Inbox (${unreadCount})` : t`Inbox`;
+  const inboxAriaLabel = unreadCount > 0 ? t`Inbox, ${unreadCount} unread` : t`Inbox`;
 
   return (
-    <main aria-label="Clarity Letters" className="min-h-screen">
+    <main aria-label={t`Clarity Letters`} className="min-h-screen">
       {/* P1512 founder round 3: the title row spans the shared frame, so New Draft sits where every
           page's primary action sits; only the list below is capped (a list of short rows reads as
           stretched at full width, and Results stays next to its letter). */}
       <PageFrame size="reading">
         {/* P725: persistent "New Draft" CTA — visible on all three tabs, not gated by activeTab. */}
         <PageHeader
-          title="Clarity Letters"
+          title={t`Clarity Letters`}
           actions={
             <Popover>
               <PopoverTrigger asChild>
-                <Button aria-label="New Draft" className="h-10">
+                <Button aria-label={t`New Draft`} className="h-10">
                   <Plus className="w-4 h-4" />
-                  <span className="hidden sm:inline">New Draft</span>
-                  <span className="sm:hidden">New</span>
+                  <span className="hidden sm:inline"><Trans>New Draft</Trans></span>
+                  <span className="sm:hidden"><Trans>New</Trans></span>
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="end" className="w-64 p-2">
@@ -112,8 +116,8 @@ export function LettersPage() {
                 >
                   <Lock className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                   <div>
-                    <div className="font-medium">Private Draft</div>
-                    <div className="text-xs text-muted-foreground">Only people you share with can see this</div>
+                    <div className="font-medium"><Trans>Private Draft</Trans></div>
+                    <div className="text-xs text-muted-foreground"><Trans>Only people you share with can see this</Trans></div>
                   </div>
                 </button>
                 <button
@@ -123,8 +127,8 @@ export function LettersPage() {
                 >
                   <Globe className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                   <div>
-                    <div className="font-medium">Public Draft</div>
-                    <div className="text-xs text-muted-foreground">Visible on your profile</div>
+                    <div className="font-medium"><Trans>Public Draft</Trans></div>
+                    <div className="text-xs text-muted-foreground"><Trans>Visible on your profile</Trans></div>
                   </div>
                 </button>
               </PopoverContent>
@@ -147,13 +151,13 @@ export function LettersPage() {
                 value="drafts"
                 className="rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 data-[state=active]:shadow-none px-4 py-3"
               >
-                Drafts
+                <Trans>Drafts</Trans>
               </TabsTrigger>
               <TabsTrigger
                 value="sent"
                 className="rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 data-[state=active]:shadow-none px-4 py-3"
               >
-                Published
+                <Trans>Published</Trans>
               </TabsTrigger>
             </TabsList>
           </div>

@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { Link } from "react-router-dom";
 
 /** P1828: the phone header's visible "Log in", the counterpart of the desktop header link (P856).
@@ -10,7 +11,7 @@ export function MobileHeaderLogin({ show }: { show: boolean }) {
       data-testid="mobile-header-login"
       className="flex min-h-10 shrink-0 items-center whitespace-nowrap px-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      Log in
+      <Trans>Log in</Trans>
     </Link>
   );
 }

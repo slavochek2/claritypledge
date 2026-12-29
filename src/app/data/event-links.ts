@@ -24,6 +24,8 @@
  */
 
 /** A resolved, renderable menu entry. `to` is always an internal path. */
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 export interface LinksMenuEntry {
   /** Verbatim rendered label. Never agent-authored — see spec Resolved Decisions 1/1b. */
   label: string;
@@ -166,20 +168,20 @@ export const STANDARD_STAKE_TAGS = [
  * of the two lists and the one still growing, so the deferred spec must cover it rather
  * than giving the shorter list the good ergonomics.
  */
-export const STANDARD_LETTER_ENTRIES: ReadonlyArray<{ code: string; label: string }> = [
+export const STANDARD_LETTER_ENTRIES: ReadonlyArray<{ code: string; label: string }> = copyOf(() => ([
   // P1351 (founder): the CK letter leads — it is the letter the logged-out nav already
   // offers ("Try a Clarity Letter"), so the label reuses that product copy.
-  { code: 'ck', label: 'Clarity Letter' },
-  { code: 'st1', label: 'Three kinds of understanding' },
-  { code: 'st2', label: 'Explain it back' },
-  { code: 'st3', label: 'Shared belief vs common belief' },
-  { code: 'st4', label: 'Explain back without judgment' },
-  { code: 'st5', label: 'Grading your own understanding' },
-  { code: 'st6', label: 'Agreement is not understanding' },
-  { code: 'st7', label: 'Knowing that they know' },
-  { code: 'st8', label: 'Putting it in writing' },
-  { code: 'st9', label: 'A public signal' },
-];
+  { code: 'ck', label: t`Clarity Letter` },
+  { code: 'st1', label: t`Three kinds of understanding` },
+  { code: 'st2', label: t`Explain it back` },
+  { code: 'st3', label: t`Shared belief vs common belief` },
+  { code: 'st4', label: t`Explain back without judgment` },
+  { code: 'st5', label: t`Grading your own understanding` },
+  { code: 'st6', label: t`Agreement is not understanding` },
+  { code: 'st7', label: t`Knowing that they know` },
+  { code: 'st8', label: t`Putting it in writing` },
+  { code: 'st9', label: t`A public signal` },
+]));
 
 /**
  * Path for a letter. Built HERE from a validated code, never taken from data — the same
@@ -213,23 +215,23 @@ export function letterPath(code: string): string {
  *
  * `/presi2` is the frozen June draft (P1218) and is deliberately NOT linked.
  */
-export const STANDARD_TOOL_ENTRIES: ReadonlyArray<{ label: string; to: string; newTab?: boolean; featured?: boolean }> = [
+export const STANDARD_TOOL_ENTRIES: ReadonlyArray<{ label: string; to: string; newTab?: boolean; featured?: boolean }> = copyOf(() => ([
   // P1402: the Clarity process without an event — the explainer anyone can open (founder, 2026-10-04).
-  { label: 'Learn the Clarity process', to: '/prepare' },
+  { label: t`Learn the Clarity process`, to: '/prepare' },
   // P1696: the public Listening Game page.
-  { label: 'Listening Game', to: '/game' },
-  { label: 'Ready', to: '/ready' },
-  { label: 'Clarity meeting principle', to: '/meet' },
-  { label: 'Transcribe', to: '/transcribe' },
+  { label: t`Listening Game`, to: '/game' },
+  { label: t`Ready`, to: '/ready' },
+  { label: t`Clarity meeting principle`, to: '/meet' },
+  { label: t`Transcribe`, to: '/transcribe' },
   // P1347: rate next week's topics. Same tab is fine: /topics is not immersive.
-  { label: 'Pick next topic', to: '/topics' },
-  { label: 'Slides', to: '/presi', newTab: true },
+  { label: t`Pick next topic`, to: '/topics' },
+  { label: t`Slides`, to: '/presi', newTab: true },
   // New tab: /cm is a chrome-free Google Calendar embed with no header, so a same-tab visit
   // would leave the user with no Tools button to come back through.
-  { label: 'Chiang Mai event calendar', to: '/cm', newTab: true },
+  { label: t`Chiang Mai event calendar`, to: '/cm', newTab: true },
   // Last, outlined blue (founder, round 3): marked as the main tool without overshadowing the rest.
-  { label: 'Start a Clarity Session', to: '/live', featured: true },
-];
+  { label: t`Start a Clarity Session`, to: '/live', featured: true },
+]));
 
 /** Path for a stake destination, carrying the event alongside when there is one. */
 export function stakePath(tag: string, eventSlug?: string | null): string {

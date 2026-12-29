@@ -3,36 +3,38 @@
  * @description P1388: the recorder's status copy and the one rule that picks the line — kept
  * out of capture-controls.tsx so that file exports components only (fast refresh).
  */
+import { copyOf, follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
 
-export const STOP_TRANSCRIBING = 'Stop transcribing';
+export let STOP_TRANSCRIBING = follow(() => t`Stop transcribing`, (words) => { STOP_TRANSCRIBING = words; });
 
 /** [FOUNDER DECISION: copy — PROPOSED] status lines. */
-export const STATUS = {
-  running: '● Transcribing for AI insights',
-  stalled: '● Live text has stalled — your words are still being recorded.',
-  paused: 'Paused — not recording',
-  autoPaused: 'Paused while a live session or recording is on',
-  silent: 'No sound is reaching the recording — check the mic',
-  micLost: 'Microphone disconnected — nothing is being recorded',
-  micSwitched: 'Microphone changed — still recording',
-  stopping: 'Stopped — saving the last few seconds…',
-  notRecording: 'Not recording — the recorder could not start. Tap Reconnect to try again',
-  notReaching: "Your audio isn't reaching us",
+export const STATUS = copyOf(() => ({
+  running: t`● Transcribing for AI insights`,
+  stalled: t`● Live text has stalled — your words are still being recorded.`,
+  paused: t`Paused — not recording`,
+  autoPaused: t`Paused while a live session or recording is on`,
+  silent: t`No sound is reaching the recording — check the mic`,
+  micLost: t`Microphone disconnected — nothing is being recorded`,
+  micSwitched: t`Microphone changed — still recording`,
+  stopping: t`Stopped — saving the last few seconds…`,
+  notRecording: t`Not recording — the recorder could not start. Tap Reconnect to try again`,
+  notReaching: t`Your audio isn't reaching us`,
   /** P1802 (founder): muted in the call. Just "Muted": muted already means not transcribed, which is what P1802 makes true. */
-  muted: 'Muted',
-} as const;
+  muted: t`Muted`,
+} as const));
 
 /** A failed upload of a few seconds is not a state a person can act on, so it is not shown (the context still tracks it).
  *  Uploads failing for longer (audioStuck, INBOX-338) are shown: the audio is not reaching us. notReaching makes no
  *  "still trying" promise, because chunks refused for good are not retried (founder decision on the copy).
  *  Short words for the short bar — each state named, never a vague "check mic" for a state
  *  that is not about the mic (adversarial review 2). */
-export const SHORT = {
-  running: 'Transcribing', observing: 'Recording in another tab', stopping: 'Stopping…', micLost: 'Mic lost',
-  paused: 'Paused', autoPaused: 'Paused', micSwitched: 'Mic changed', silent: 'No sound', stalled: 'Live text stalled',
-  notRecording: 'Not recording', notReaching: 'Audio not reaching us', muted: 'Muted',
-} as const;
+export const SHORT = copyOf(() => ({
+  running: t`Transcribing`, observing: t`Recording in another tab`, stopping: t`Stopping…`, micLost: t`Mic lost`,
+  paused: t`Paused`, autoPaused: t`Paused`, micSwitched: t`Mic changed`, silent: t`No sound`, stalled: t`Live text stalled`,
+  notRecording: t`Not recording`, notReaching: t`Audio not reaching us`, muted: t`Muted`,
+} as const));
 
 export type CaptureStatusKind = keyof typeof SHORT;
 

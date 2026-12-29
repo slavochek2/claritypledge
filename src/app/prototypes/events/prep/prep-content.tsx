@@ -4,6 +4,9 @@
  * Q&A and the share targets. Moved here from the approved prototype (/tree/p1336-d) so the
  * product page and the prototype read one copy.
  */
+import { copyOf, follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import type { ReactNode } from 'react';
 import { TELEGRAM_GLYPH, WHATSAPP_GLYPH } from '../components/GroupChatBlock';
 import type { ClipKey } from './prep-plan';
@@ -26,19 +29,19 @@ const CLIP_NAMES: Record<ClipKey, string> = {
   research: 'research-recording',
 };
 
-export const CLIP_PLAY_LABELS: Record<ClipKey, string> = {
-  welcome: 'Play the How we are different video',
-  story: 'Play the cognitive understanding video',
-  principle: 'Play the principle video',
-  research: 'Play the recording video',
-};
+export const CLIP_PLAY_LABELS: Record<ClipKey, string> = copyOf(() => ({
+  welcome: t`Play the How we are different video`,
+  story: t`Play the cognitive understanding video`,
+  principle: t`Play the principle video`,
+  research: t`Play the recording video`,
+}));
 
-export const CLIP_POSTER_ALT: Record<ClipKey, string> = {
-  welcome: 'Slava speaking at Clarity Night #1',
-  story: 'The cognitive understanding video',
-  principle: 'Slava speaking at Clarity Night #1',
-  research: 'Slava speaking at Clarity Night #1',
-};
+export const CLIP_POSTER_ALT: Record<ClipKey, string> = copyOf(() => ({
+  welcome: t`Slava speaking at Clarity Night #1`,
+  story: t`The cognitive understanding video`,
+  principle: t`Slava speaking at Clarity Night #1`,
+  research: t`Slava speaking at Clarity Night #1`,
+}));
 
 /** Public object URL. Faststart MP4s, so playback starts before the whole file arrives. */
 export function clipUrl(clip: ClipKey, kind: 'video' | 'poster'): string {
@@ -53,48 +56,48 @@ export type TranscriptBlock = string | { items: { label?: string; text: string }
  * Each clip's words, from the Night #1 transcript at the clip's in/out points, lightly edited for
  * reading (founder, 2026-10-05): fillers and restarts cut, lists drawn out, no claim added or dropped.
  */
-export const TRANSCRIPTS: Record<ClipKey, TranscriptBlock[]> = {
+export const TRANSCRIPTS: Record<ClipKey, TranscriptBlock[]> = copyOf(() => ({
   welcome: [
-    "When I invited people to this event, some said no, and I asked them why. Generally, people don't come to public discussions about big topics because they think it's a waste of time. It comes down to three things:",
+    t`When I invited people to this event, some said no, and I asked them why. Generally, people don't come to public discussions about big topics because they think it's a waste of time. It comes down to three things:`,
     {
       items: [
-        { label: 'Monologues.', text: "People talk and don't listen to each other." },
-        { label: 'Split rooms.', text: 'Disagreements divide the room, and nobody learns anything.' },
-        { label: 'Agree or hate.', text: 'When events repeat, people end up just agreeing with the host, or hating the host.' },
+        { label: t`Monologues.`, text: t`People talk and don't listen to each other.` },
+        { label: t`Split rooms.`, text: t`Disagreements divide the room, and nobody learns anything.` },
+        { label: t`Agree or hate.`, text: t`When events repeat, people end up just agreeing with the host, or hating the host.` },
       ],
     },
-    "So what is the crux? Why are discussions so often unproductive, in public events like this one, in personal conversations, in professional meetings? I suggest one of the main reasons is a social norm. In many places, admitting that you don't understand, revealing a gap in understanding, isn't tolerated. It's usually punished, because people think: so what, are you stupid? Weren't you paying attention?",
-    "And **if we don't reveal the gap, we can't bridge it.** I suggest every reason I gave at the start can be traced back to this. So today is an experiment. I developed some tools to see if I can create an environment where revealing a gap in understanding is rewarded, so we can bridge it, have a more meaningful discussion, and learn from each other.",
+    t`So what is the crux? Why are discussions so often unproductive, in public events like this one, in personal conversations, in professional meetings? I suggest one of the main reasons is a social norm. In many places, admitting that you don't understand, revealing a gap in understanding, isn't tolerated. It's usually punished, because people think: so what, are you stupid? Weren't you paying attention?`,
+    t`And **if we don't reveal the gap, we can't bridge it.** I suggest every reason I gave at the start can be traced back to this. So today is an experiment. I developed some tools to see if I can create an environment where revealing a gap in understanding is rewarded, so we can bridge it, have a more meaningful discussion, and learn from each other.`,
   ],
   story: [
-    'Let me tell you a quick story. This is someone I love, and we had a conflict. Because understanding is my focus, I wanted to check that I understood her. So I explained back what she said and asked, "Is that what you meant?" She said, "Yes, that\'s what I mean."',
-    'A few days later the conflict escalated, and she wrote to me: "I don\'t want to speak to you anymore, because I didn\'t feel understood."',
-    'So was it a lie, a memory issue, or a misunderstanding? I found that the word "understanding" has three meanings:',
+    t`Let me tell you a quick story. This is someone I love, and we had a conflict. Because understanding is my focus, I wanted to check that I understood her. So I explained back what she said and asked, "Is that what you meant?" She said, "Yes, that's what I mean."`,
+    t`A few days later the conflict escalated, and she wrote to me: "I don't want to speak to you anymore, because I didn't feel understood."`,
+    t`So was it a lie, a memory issue, or a misunderstanding? I found that the word "understanding" has three meanings:`,
     {
       items: [
-        { label: 'Agreement.', text: 'For some people, "you don\'t understand me" means "you don\'t agree with me."' },
-        { label: 'Emotional understanding.', text: 'For others, it means "you don\'t feel what I feel."' },
-        { label: 'Cognitive understanding.', text: 'I repeat back what you meant, then ask: from 0 to 10, how well do you think I understand you?' },
+        { label: t`Agreement.`, text: t`For some people, "you don't understand me" means "you don't agree with me."` },
+        { label: t`Emotional understanding.`, text: t`For others, it means "you don't feel what I feel."` },
+        { label: t`Cognitive understanding.`, text: t`I repeat back what you meant, then ask: from 0 to 10, how well do you think I understand you?` },
       ],
     },
-    "If we both say 10, **we've checked it, and we know I understood you.** We might still disagree, and I might not feel what you feel, but I have exactly the picture in my head that you have.",
+    t`If we both say 10, **we've checked it, and we know I understood you.** We might still disagree, and I might not feel what you feel, but I have exactly the picture in my head that you have.`,
   ],
   principle: [
-    "There's a lot of text here, but the text isn't the important part. It's simple. I call it the Clarity Meeting Principle, and you can opt in or opt out. Both are completely fine. It has three parts:",
+    t`There's a lot of text here, but the text isn't the important part. It's simple. I call it the Clarity Meeting Principle, and you can opt in or opt out. Both are completely fine. It has three parts:`,
     {
       items: [
-        { label: 'Your right.', text: 'We allow each other to ask one specific question.' },
-        { label: 'My promise.', text: 'If you opt in, you promise to answer it.' },
-        { label: 'The exception.', text: "If for some specific reason you can't answer, you explain why." },
+        { label: t`Your right.`, text: t`We allow each other to ask one specific question.` },
+        { label: t`My promise.`, text: t`If you opt in, you promise to answer it.` },
+        { label: t`The exception.`, text: t`If for some specific reason you can't answer, you explain why.` },
       ],
     },
-    'The question is: **from 0 to 10, how much do you think you understand me cognitively?**',
+    t`The question is: **from 0 to 10, how much do you think you understand me cognitively?**`,
   ],
   research: [
-    "This part is optional. If there are volunteers, I have microphones. Your discussions would help my research and development: I'd analyse them with AI to improve the next event, and, if you opt in, to personalise your experience in the future. If you change your mind, I can always delete the file.",
-    "We'll have discussions in pairs. If both of you opt in, you're both recorded, and the recording is diarized, meaning each of you is identified as a speaker. I can't be in every conversation and I don't listen to them, so the analysis is how I see whether I'm actually succeeding in creating meaningful discussions, or not.",
+    t`This part is optional. If there are volunteers, I have microphones. Your discussions would help my research and development: I'd analyse them with AI to improve the next event, and, if you opt in, to personalise your experience in the future. If you change your mind, I can always delete the file.`,
+    t`We'll have discussions in pairs. If both of you opt in, you're both recorded, and the recording is diarized, meaning each of you is identified as a speaker. I can't be in every conversation and I don't listen to them, so the analysis is how I see whether I'm actually succeeding in creating meaningful discussions, or not.`,
   ],
-};
+}));
 
 // ─── research ──────────────────────────────────────────────────────────────────────────
 
@@ -102,27 +105,27 @@ export const TRANSCRIPTS: Record<ClipKey, TranscriptBlock[]> = {
 export const RESEARCH_POLICY_VERSION = 'p1336-research-v1';
 
 /** The deletion address the privacy policy lists (src/app/content/privacy.md), written as that page writes it. */
-const PRIVACY_CONTACT = 'privacy AT claritypledge DOT com';
+let PRIVACY_CONTACT = follow(() => t`privacy AT claritypledge DOT com`, (words) => { PRIVACY_CONTACT = words; });
 
-export const RESEARCH_QA: { q: string; a: ReactNode }[] = [
+export const RESEARCH_QA: { q: string; a: ReactNode }[] = copyOf(() => ([
   {
-    q: 'Who sees the audio recording?',
-    a: 'All people who are part of the recorded conversation at the event. ClarityPledge, as a research programme, reads the conversation transcripts, analysed with AI, for research, and doesn\'t listen to the audio. Event organisers and hosts don\'t read them.',
+    q: t`Who sees the audio recording?`,
+    a: t`All people who are part of the recorded conversation at the event. ClarityPledge, as a research programme, reads the conversation transcripts, analysed with AI, for research, and doesn't listen to the audio. Event organisers and hosts don't read them.`,
   },
   {
-    q: 'Will my peer be recorded too?',
-    a: 'Your microphone is a directional lavalier microphone. It picks up mostly you, but it can record some background sound around you.',
+    q: t`Will my peer be recorded too?`,
+    a: t`Your microphone is a directional lavalier microphone. It picks up mostly you, but it can record some background sound around you.`,
   },
   {
-    q: 'Can I ask you to delete my data?',
+    q: t`Can I ask you to delete my data?`,
     a: (
       <>
-        Yes. Email us and we delete your recording and transcript.{' '}
-        <span className="whitespace-nowrap">({PRIVACY_CONTACT})</span>
+        <Trans>Yes. Email us and we delete your recording and transcript.{' '}
+        <span className="whitespace-nowrap">({PRIVACY_CONTACT})</span></Trans>
       </>
     ),
   },
-];
+]));
 
 export const RESEARCH_PROGRAMME_URL = 'https://github.com/slavochek2/claritypledge/blob/main/docs/research-programme.md';
 
@@ -142,7 +145,7 @@ export const shareTargets = (url: string, text: string) => {
   return [
     { name: 'WhatsApp', glyph: WHATSAPP_GLYPH, href: `https://wa.me/?text=${t}` },
     { name: 'LINE', glyph: LINE_GLYPH, href: `https://line.me/R/msg/text/?${t}` },
-    { name: 'Facebook', glyph: FACEBOOK_GLYPH, href: `https://www.facebook.com/sharer/sharer.php?u=${u}` },
-    { name: 'Telegram', glyph: TELEGRAM_GLYPH, href: `https://t.me/share/url?url=${u}&text=${encodeURIComponent(text)}` },
+    { name: 'Facebook', glyph: FACEBOOK_GLYPH, href: `https://www.facebook.com/sharer/sharer.php?u=${u}` }, // i18n-ignore: brand name
+    { name: 'Telegram', glyph: TELEGRAM_GLYPH, href: `https://t.me/share/url?url=${u}&text=${encodeURIComponent(text)}` }, // i18n-ignore: brand name
   ];
 };

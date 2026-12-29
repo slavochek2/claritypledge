@@ -9,6 +9,8 @@
  * The list is held in component state only: never localStorage, sessionStorage
  * or a persisted query cache. Errors are logged without row data.
  */
+import { uiLocale } from '@/i18n/format';
+import { t } from '@lingui/core/macro';
 import { supabase } from '@/lib/supabase';
 
 export type AdminUserStatus = 'pledged' | 'verified' | 'unverified';
@@ -75,12 +77,12 @@ export function byRecentLogin(a: AdminUser, b: AdminUser): number {
 }
 
 export function formatLastLogin(iso: string | null, now: number = Date.now()): string {
-  if (!iso) return 'Never logged in';
+  if (!iso) return t`Never logged in`;
   const mins = Math.floor((now - new Date(iso).getTime()) / 60000);
-  if (mins < 60) return `${Math.max(mins, 1)}m ago`;
-  if (mins < 60 * 24) return `${Math.floor(mins / 60)}h ago`;
-  if (mins < 60 * 24 * 7) return `${Math.floor(mins / 1440)}d ago`;
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  if (mins < 60) return t`${Math.max(mins, 1)}m ago`;
+  if (mins < 60 * 24) return t`${Math.floor(mins / 60)}h ago`;
+  if (mins < 60 * 24 * 7) return t`${Math.floor(mins / 1440)}d ago`;
+  return new Date(iso).toLocaleDateString(uiLocale('en-GB'), { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export function matchesQuery(user: AdminUser, query: string): boolean {
@@ -121,7 +123,7 @@ export async function getAdminUsers(): Promise<AdminUser[] | null> {
       id: r.id,
       slug: r.slug,
       // No profile row yet (auth sign-up only): show the email as the name.
-      name: r.name || r.email || '(no name)',
+      name: r.name || r.email || t`(no name)`,
       email: r.email ?? '',
       linkedinUrl: r.linkedin_url,
       avatarUrl: r.avatar_url,

@@ -127,6 +127,6 @@ describe('close page and recipe routing (source contracts)', () => {
   });
 
   it("the visible series label is 'Clarity Hike'", () => {
-    expect(readFileSync('src/app/prototypes/events/rounds/mastermind-host-helpers.ts', 'utf8')).toContain("'social-hike': 'Clarity Hike'");
+    expect(readFileSync('src/app/prototypes/events/rounds/mastermind-host-helpers.ts', 'utf8')).toContain("'social-hike': t`Clarity Hike`");
   });
 });

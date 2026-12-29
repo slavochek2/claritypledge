@@ -7,6 +7,7 @@
  * recording runs it says so and holds Stop recording. Once Start worked it closes by itself on every screen (P1853). On a call whose host is on the free plan it says recording is part
  * of Premium instead of offering Start.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { CallRecording } from '@/app/contexts/use-call-recording';
@@ -48,6 +49,7 @@ function RecordPicture() {
 }
 
 function StartPart({ recording, transcribe, onStarted }: { recording: CallRecording; transcribe: TranscribeAction | null; onStarted?: () => void }) {
+  useLanguage();
   const [also, setAlso] = useState(true);
   const [asking, setAsking] = useState(false);
   const boxId = useId();
@@ -78,6 +80,7 @@ function StartPart({ recording, transcribe, onStarted }: { recording: CallRecord
 }
 
 function LivePart({ recording, transcribe }: { recording: CallRecording; transcribe: TranscribeAction | null }) {
+  useLanguage();
   const [asking, setAsking] = useStopAsking(recording);
   // During this device's 3 s countdown Stop cancels at once with no question (spec §1), as on the label.
   const counting = recording.snapshot.mine.kind === 'countdown';
@@ -128,6 +131,7 @@ function usePlanLimit(recording: CallRecording, conversationId?: string) {
 }
 
 function PanelBody({ recording, transcribe, conversationId, onStarted }: { recording: CallRecording; transcribe: TranscribeAction | null; conversationId?: string; onStarted?: () => void }) {
+  useLanguage();
   const { limit, guarded } = usePlanLimit(recording, conversationId);
   const live = recording.snapshot.live !== null || recording.snapshot.mine.kind === 'countdown';
   return (
@@ -155,6 +159,7 @@ export function CallRecordPanel({ recording, transcribe, conversationId, onClose
   /** Below 1024 px there is no side panel: the same content opens as a dialog. */
   asDialog: boolean;
 }) {
+  useLanguage();
   const root = useRef<HTMLElement>(null);
   useEffect(() => { if (!asDialog) root.current?.focus(); }, [asDialog]);
   if (asDialog) {

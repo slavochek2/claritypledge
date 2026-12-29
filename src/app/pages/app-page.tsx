@@ -4,6 +4,9 @@
  * cards side by side (stacked on phones) for Android, iPhone and a computer. Android is a "coming soon" card
  * until the app is public.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Laptop } from 'lucide-react';
@@ -17,19 +20,19 @@ import { usePwaInstall } from '@/hooks/use-pwa-install';
 
 // Copy approved by the founder, 2026-12-22.
 // eslint-disable-next-line react-refresh/only-export-components
-export const APP_PAGE_COPY = {
+export const APP_PAGE_COPY = copyOf(() => ({
   title: 'ClarityPledge',
-  reason: 'Keep your high-stakes meetings from getting stuck. Make sure everyone is understood the way they mean it.',
-  androidName: 'Android',
-  androidAction: 'Get it on Google Play',
-  comingSoon: 'Coming soon',
-  iosName: 'iPhone',
-  iosAction: 'Add to your Home Screen',
-  computerName: 'Computer',
-  computerAction: 'Use it in your browser',
-  computerInstall: 'Install on your computer',
-  credit: 'Android robot: Google, CC BY 3.0.',
-};
+  reason: t`Keep your high-stakes meetings from getting stuck. Make sure everyone is understood the way they mean it.`,
+  androidName: t`Android`,
+  androidAction: t`Get it on Google Play`,
+  comingSoon: t`Coming soon`,
+  iosName: 'iPhone', // i18n-ignore: a product name
+  iosAction: t`Add to your Home Screen`,
+  computerName: t`Computer`,
+  computerAction: t`Use it in your browser`,
+  computerInstall: t`Install on your computer`,
+  credit: t`Android robot: Google, CC BY 3.0.`,
+}));
 
 const LINE_ICON = {
   viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2,
@@ -72,6 +75,7 @@ function AndroidIcon() {
 }
 
 export function AppPage() {
+  useLanguage();
   const copy = APP_PAGE_COPY;
   const { isDesktop, canPrompt, promptInstall } = usePwaInstall();
   const [iosSteps, setIosSteps] = useState(false);

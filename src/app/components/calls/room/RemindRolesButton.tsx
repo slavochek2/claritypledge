@@ -5,6 +5,7 @@
  * End round (D120), so nothing there competes with Submit. Its hint shows on hover and on keyboard focus; after a press it rests for 10 seconds, still shown and
  * still focusable (`aria-disabled`), so the hint stays readable. `iconBelowLg`: on a phone's line it is the bell alone.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { Bell } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MobileTooltip } from '@/app/components/shared/mobile-tooltip';
@@ -23,6 +24,7 @@ export function RemindRolesButton({ game, round, viewerId, authorNames, iconBelo
   iconBelowLg?: boolean;
   quiet?: boolean;
 }) {
+  useLanguage();
   const resting = useRemindResting();
   const hint = remindHint(round, viewerId, firstNameOf(authorNames));
   const press = () => {

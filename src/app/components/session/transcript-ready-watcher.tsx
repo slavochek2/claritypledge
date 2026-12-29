@@ -4,6 +4,7 @@
  * toast "Transcript ready" with an Open action to the thread. No push, no email. Polls only while a room is being watched, at the
  * same pace as the chat's waiting line. Inside the chat itself the waiting line going away is the signal, so no toast there.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -23,6 +24,7 @@ import {
 const hidden = () => document.visibilityState === 'hidden';
 
 export function TranscriptReadyWatcher() {
+  useLanguage();
   const { user } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();

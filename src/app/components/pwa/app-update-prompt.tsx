@@ -14,6 +14,7 @@
  * iframe (an embed on someone else's site), and only after a short delay following the resume, so
  * a tap aimed at the page does not land on it.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
@@ -22,9 +23,8 @@ import { Toaster } from '@/components/ui/sonner';
 import { startAppUpdateWatcher } from '@/lib/app-update-check';
 import { openedByInstalledLaunch } from '@/lib/installed-launch';
 import { useCallPresent } from '@/app/contexts/call-presence';
+import { APP_UPDATE_MESSAGE } from './app-update-copy';
 
-/** [FOUNDER DECISION 2026-10-05] copy approved verbatim. */
-export const APP_UPDATE_MESSAGE = 'New version available, tap to refresh.';
 const TOASTER_ID = 'app-update';
 /** Stable id: re-offering updates the one toast instead of stacking copies. */
 export const APP_UPDATE_TOAST_ID = 'app-update-available';
@@ -77,6 +77,7 @@ function showToast() {
 
 /** `enabled` defaults to production builds only: the dev server has no built entry to compare. */
 export function AppUpdatePrompt({ enabled = import.meta.env.PROD }: { enabled?: boolean }) {
+  useLanguage();
   const { pathname } = useLocation();
   const active = enabled && !isEmbedded();
   const pathRef = useRef(pathname);

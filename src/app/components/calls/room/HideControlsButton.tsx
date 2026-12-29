@@ -3,6 +3,7 @@
  * @description P1909 section 6: the tap on the pictures for whoever cannot see or touch them. A screen reader finds it
  * whenever pressing it would do something; it is drawn only while it holds the keyboard's focus.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, type RefObject } from 'react';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { cn } from '@/lib/utils';
@@ -33,6 +34,7 @@ export function HideControlsButton({ button, controls }: Props) {
 }
 
 function TheButton({ button, controls }: Props) {
+  useLanguage();
   useFocusStaysInCall(button);
   return (
     <button

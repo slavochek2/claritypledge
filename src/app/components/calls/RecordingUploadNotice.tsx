@@ -4,23 +4,27 @@
  * the end of the call says so under its buttons, where it cannot be missed, and every page after it in a bar at the top,
  * in the page's flow so it covers nothing.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { RECORDING_COPY } from './recording-copy';
 import { RecordingProgress } from './RecordingProgress';
 import type { UploadView } from './use-upload-view';
 
 function Progress({ view, className }: { view: UploadView; className: string }) {
+  useLanguage();
   return <RecordingProgress percent={view.percent} label={RECORDING_COPY.uploadingTitle} className={className} testId="recording-upload-progress" />;
 }
 
 /** P1853: nothing until enough was sent to tell. */
 function TimeLeft({ view, className = '' }: { view: UploadView; className?: string }) {
+  useLanguage();
   if (view.minutesLeft === null) return null;
   return <p className={`tabular-nums ${className}`} data-testid="recording-upload-time-left">{RECORDING_COPY.timeLeft(view.minutesLeft)}</p>;
 }
 
 /** Under "You left the call" (or the message a call ended with), on the dark call screen. */
 export function RecordingUploadCard() {
+  useLanguage();
   const view = useRoomCall()?.upload;
   if (!view) return null;
   return (
@@ -35,6 +39,7 @@ export function RecordingUploadCard() {
 
 /** At the top of the page, beside the call bar's place; not while the call screen covers the page and says it itself. */
 export function RecordingUploadBar() {
+  useLanguage();
   const ctx = useRoomCall();
   if (!ctx?.upload || ctx.screenOpen) return null;
   const view = ctx.upload;

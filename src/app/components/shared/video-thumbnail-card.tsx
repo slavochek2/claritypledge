@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { getThumbnailUrl, formatTimecode } from '@/lib/video';
 
 interface VideoThumbnailCardProps {
@@ -42,10 +44,11 @@ export function VideoThumbnailCard({
   durationSeconds,
   sourceHref,
   className = '',
-  alt = 'Video thumbnail',
+  alt = t`Video thumbnail`,
   actionLabel,
   onActivate,
 }: VideoThumbnailCardProps) {
+  useLanguage();
   const thumbnail = getThumbnailUrl(videoUrl);
   if (!thumbnail) return null;
 
@@ -100,7 +103,7 @@ export function VideoThumbnailCard({
         type="button"
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); onActivate(); }}
         data-testid="video-thumbnail-play"
-        aria-label={actionLabel ?? 'Play video'}
+        aria-label={actionLabel ?? t`Play video`}
         className="block w-full"
       >
         {inner}
@@ -115,7 +118,7 @@ export function VideoThumbnailCard({
     <a
       href={target}
       data-testid="video-thumbnail-link"
-      aria-label={actionLabel ?? 'Play video'}
+      aria-label={actionLabel ?? t`Play video`}
       {...(isExternal ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
     >
       {inner}

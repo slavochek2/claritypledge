@@ -3,6 +3,7 @@
  * @description P1738 Part B: the page's side of the store app's ringing. Each call goes to the app's StoreShell plugin,
  * which only answers the trusted page; outside the app, or with an older app build, every call is a no-op.
  * - setAccount: who is signed in here (a ring for anyone else shows nothing) and the anon key the lock-screen Decline uses.
+ * - tellAppLanguage: the language this page shows, for the words the app itself draws.
  * - receive-calls settings: read, turn on or off (on asks for notification permission), open Android's own setting;
  *   and whether this account was already asked on this phone.
  * - callState: the call connected or ended (starts or stops the app's ongoing-call service).
@@ -30,6 +31,8 @@ type Shell = {
   /** P1930 (store-app-messages.ts). */
   clearChat?: (o: { conversationId: string }) => Promise<void>;
   setChatInView?: (o: { conversationId: string | null }) => Promise<void>;
+  /** P1945: the language of the app's own words (a ring on the lock screen, a notice). */
+  setLanguage?: (o: { tag: string }) => Promise<void>;
   addListener?: (event: string, fn: (data: AppEvent) => void) => Promise<Listener> | Listener;
 };
 
@@ -63,6 +66,11 @@ export async function setAppAccount(userId: string | null, anonKey: string | und
   const s = shell();
   if (!s?.setAccount) return;
   await quietly(() => s.setAccount?.({ userId, ...(anonKey ? { anonKey } : {}) }));
+}
+
+/** P1945 A10: the app's own words follow the language this page shows. */
+export async function tellAppLanguage(tag: string): Promise<void> {
+  await quietly(() => shell()?.setLanguage?.({ tag }));
 }
 
 export async function readCallSettings(): Promise<CallSettings | null> {

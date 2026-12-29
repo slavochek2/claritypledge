@@ -5,6 +5,7 @@
  * leaves the text in its buffer.
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
+import { useLanguage } from '@/i18n/use-language';
 import { CANVAS_BOX_CARD_LIMIT, type CanvasBoxTag } from '@/lib/canvas-boxes';
 import type { PointWithUserPosition } from '@/app/types';
 import type { BoxCardValue } from './canvas-box-card-context';
@@ -54,6 +55,7 @@ export interface BoxEditor {
 }
 
 export function useBoxEditor(tag: CanvasBoxTag, points: PointWithUserPosition[] | null, edit: PointEditConfig | undefined, sel: BoxSelectionProps, onMore: () => void): BoxEditor {
+  const language = useLanguage();
   const { selectable, selected, focusEditor, onToggle, onSelect, onDeselect } = sel;
   const titleRef = useRef<HTMLButtonElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
@@ -84,7 +86,9 @@ export function useBoxEditor(tag: CanvasBoxTag, points: PointWithUserPosition[] 
 
   const cardValue = useMemo<BoxCardValue | null>(() => (edit
     ? { selected, runActive: flags.runActive, tag, onRemove: edit.ensure ? undefined : p => removePoint(edit, tag, p, points ?? []), onEdit: p => openPointEdit({ canvasId: edit.canvasId, box: tag, originId: p.id, text: p.statement }) }
-    : null), [edit, selected, flags.runActive, tag, points]);
+    // `language`: what the handlers say (a removal's refusal) follows the language.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    : null), [edit, selected, flags.runActive, tag, points, language]);
 
   /** Escape, or the end of an editor: the box deselects and focus returns to its title (never the page). */
   const leaveBox = () => { onDeselect(); titleRef.current?.focus(); };

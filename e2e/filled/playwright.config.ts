@@ -34,7 +34,7 @@ export default defineConfig({
   expect: { timeout: 20_000 },
   reporter: [['list']],
   globalSetup: path.resolve(REPO_ROOT, 'e2e/filled/global-setup.ts'),
-  use: { baseURL: BASE_URL, serviceWorkers: 'block', trace: 'retain-on-failure' },
+  use: { locale: 'en-US', baseURL: BASE_URL, serviceWorkers: 'block', trace: 'retain-on-failure' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     command: 'node e2e/filled/serve.mjs',

@@ -6,14 +6,16 @@
  * canvas step. Every other flow is untouched. The misunderstanding statements ride the plan's existing statements step ('stake'),
  * whose tag they supply, so counts, snapshots, skipping and Back behave as they do for any statement tag.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { canvasTimingOf } from '@/app/types/event-fields';
 import { eventFlow, recipeForEvent, type FlowEvent } from '../series-recipes';
 import type { PlanStep } from './prep-plan';
 
 export const MISUNDERSTANDING_TAG = 'misunderstanding';
 /** Said once, here: what the statements step is called and asks when it carries the misunderstanding points. [FOUNDER DECISION: copy, taken from /prepare's own labels] */
-export const MISUNDERSTANDING_LABEL = 'Share how you think understanding works between people';
-export const MISUNDERSTANDING_TITLE = "Let's find out how you think understanding works between people";
+export let MISUNDERSTANDING_LABEL = follow(() => t`Share how you think understanding works between people`, (words) => { MISUNDERSTANDING_LABEL = words; });
+export let MISUNDERSTANDING_TITLE = follow(() => t`Let's find out how you think understanding works between people`, (words) => { MISUNDERSTANDING_TITLE = words; });
 
 type TimedEvent = NonNullable<FlowEvent> & { canvasTiming?: string | null; statementTag?: string | null };
 

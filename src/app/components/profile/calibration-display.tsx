@@ -7,6 +7,10 @@
  * - InlineCalibration: Compact bar for embedding in profile cards
  * - CalibrationDisplay: Full card with both listener and speaker calibration
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { plural, t } from '@lingui/core/macro';
 import React, { useState, useCallback, useRef } from 'react';
 import { HelpCircle, Ear } from 'lucide-react';
 import {
@@ -110,32 +114,32 @@ export const gapToPosition = (g: number) => {
  */
 // eslint-disable-next-line react-refresh/only-export-components
 export function getCalibrationLabel(gap: number): string {
-  if (gap < -2) return 'Very overconfident';
-  if (gap < -1) return 'Overconfident';
-  if (gap < -0.5) return 'Somewhat overconfident';
-  if (gap <= 0.5) return 'Well calibrated';
-  if (gap <= 1) return 'Somewhat underconfident';
-  if (gap <= 2) return 'Underconfident';
-  return 'Very underconfident';
+  if (gap < -2) return t`Very overconfident`;
+  if (gap < -1) return t`Overconfident`;
+  if (gap < -0.5) return t`Somewhat overconfident`;
+  if (gap <= 0.5) return t`Well calibrated`;
+  if (gap <= 1) return t`Somewhat underconfident`;
+  if (gap <= 2) return t`Underconfident`;
+  return t`Very underconfident`;
 }
 
 // Used by CalibrationDisplay (full card view on /live results)
-const TOOLTIP_TEXT = {
-  listener: 'How closely their listening confidence matches the speaker\'s feeling after the paraphrase',
-  speaker: 'How closely their speaking confidence matches the listener\'s verified understanding',
-};
+const TOOLTIP_TEXT = copyOf(() => ({
+  listener: t`How closely their listening confidence matches the speaker's feeling after the paraphrase`,
+  speaker: t`How closely their speaking confidence matches the listener's verified understanding`,
+}));
 
 /** Tooltip description for each calibration label — states the measurement, no judgment.
  * Same sign convention as getCalibrationLabel (gap = actual − self; negative = overconfident). */
 // eslint-disable-next-line react-refresh/only-export-components
 export function getCalibrationTooltip(gap: number): string {
-  if (gap < -2) return 'Confidence much higher than verified understanding.';
-  if (gap < -1) return 'Confidence higher than verified understanding.';
-  if (gap < -0.5) return 'Confidence slightly higher than verified understanding.';
-  if (gap <= 0.5) return 'Confidence matches verified understanding.';
-  if (gap <= 1) return 'Confidence slightly lower than verified understanding.';
-  if (gap <= 2) return 'Confidence lower than verified understanding.';
-  return 'Confidence much lower than verified understanding.';
+  if (gap < -2) return t`Confidence much higher than verified understanding.`;
+  if (gap < -1) return t`Confidence higher than verified understanding.`;
+  if (gap < -0.5) return t`Confidence slightly higher than verified understanding.`;
+  if (gap <= 0.5) return t`Confidence matches verified understanding.`;
+  if (gap <= 1) return t`Confidence slightly lower than verified understanding.`;
+  if (gap <= 2) return t`Confidence lower than verified understanding.`;
+  return t`Confidence much lower than verified understanding.`;
 }
 
 /**
@@ -156,20 +160,21 @@ export function InlineCalibration({
   sessionsCompleted?: number;
   action?: React.ReactNode;
 }) {
+  useLanguage();
   const sessions = sessionsCompleted ?? 0;
   const listenerLabel = calibration ? getCalibrationLabel(calibration.listener.avgGap) : null;
 
   const filled = Math.min(sessions, 5);
   const remaining = 5 - filled;
   const progressText = remaining > 0
-    ? (sessions === 0 ? 'Complete 5 sessions in a listener role to unlock your calibration score' : `${remaining} more session${remaining === 1 ? '' : 's'} in a listener role to unlock your calibration score`)
+    ? (sessions === 0 ? t`Complete 5 sessions in a listener role to unlock your calibration score` : plural(remaining, { one: '# more session in a listener role to unlock your calibration score', other: '# more sessions in a listener role to unlock your calibration score' }))
     : null;
 
   // Common header for both states
   const header = (
     <div className="flex items-center gap-1.5">
       <Ear size={12} className="text-muted-foreground" />
-      <span className="text-xs font-medium text-muted-foreground">Listening calibration</span>
+      <span className="text-xs font-medium text-muted-foreground"><Trans>Listening calibration</Trans></span>
       {action}
     </div>
   );
@@ -187,7 +192,7 @@ export function InlineCalibration({
                 <p className="text-xs font-medium">{listenerLabel}</p>
                 <p className="text-xs text-muted-foreground">{getCalibrationTooltip(calibration.listener.avgGap)}</p>
                 <p className="text-xs text-muted-foreground/70 mt-1">
-                  Based on {calibration.listener.sessionCount} session{calibration.listener.sessionCount !== 1 ? 's' : ''} with you as a listener.
+                  {plural(calibration.listener.sessionCount, { one: 'Based on # session with you as a listener.', other: 'Based on # sessions with you as a listener.' })}
                 </p>
               </>
             }
@@ -213,12 +218,12 @@ export function InlineCalibration({
         {header}
         <CalibrationTooltip
           side="top"
-          content={<p className="text-xs">{remaining} more session{remaining === 1 ? '' : 's'} in a listener role to unlock your calibration score.</p>}
+          content={<p className="text-xs">{plural(remaining, { one: '# more session in a listener role to unlock your calibration score.', other: '# more sessions in a listener role to unlock your calibration score.' })}</p>}
         >
           <div className="flex items-center gap-2">
             <div
               className="flex items-center gap-px w-24"
-              aria-label={`${filled} of 5 listener sessions completed`}
+              aria-label={t`${filled} of 5 listener sessions completed`}
             >
               {Array.from({ length: 5 }, (_, i) => (
                 <span
@@ -255,6 +260,7 @@ export function CalibrationDisplay({
   comparisonCalibration,
   userLabel,
 }: CalibrationDisplayProps) {
+  useLanguage();
   const hasComparison = !!comparisonCalibration;
 
   return (
@@ -262,7 +268,7 @@ export function CalibrationDisplay({
       <div className="bg-card rounded-lg border-2 border-blue-200 p-5 shadow-sm">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-semibold text-foreground">
-            {userLabel ? `${userLabel}'s` : 'Your'} Understanding Calibration
+            {userLabel ? t`${userLabel}'s Understanding Calibration` : t`Your Understanding Calibration`}
           </h3>
         </div>
 
@@ -270,11 +276,11 @@ export function CalibrationDisplay({
           <div className="flex items-center gap-3 mb-4 text-xs">
             <div className="flex items-center gap-1.5">
               <div className="w-2.5 h-2.5 rounded-full bg-foreground" />
-              <span className="text-muted-foreground">{userLabel || 'Them'}</span>
+              <span className="text-muted-foreground">{userLabel || t`Them`}</span>
             </div>
             <div className="flex items-center gap-1.5">
               <div className="w-2.5 h-2.5 rounded-full bg-muted-foreground" />
-              <span className="text-muted-foreground">You</span>
+              <span className="text-muted-foreground"><Trans>You</Trans></span>
             </div>
           </div>
         )}
@@ -309,7 +315,8 @@ function CalibrationRow({
   comparisonGap?: number;
   hasComparison?: boolean;
 }) {
-  const label = role === 'listener' ? 'Listener' : 'Speaker';
+  useLanguage();
+  const label = role === 'listener' ? t`Listener` : t`Speaker`;
   const tooltip = TOOLTIP_TEXT[role];
 
   return (
@@ -320,7 +327,7 @@ function CalibrationRow({
           <TooltipTrigger asChild>
             <button
               className="ml-1.5 text-muted-foreground hover:text-foreground"
-              aria-label={`What is ${label.toLowerCase()} calibration?`}
+              aria-label={t`What is ${label.toLowerCase()} calibration?`}
             >
               <HelpCircle size={14} />
             </button>

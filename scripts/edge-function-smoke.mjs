@@ -277,6 +277,11 @@ export const EDGE_FUNCTION_EXPECTATIONS = {
     options: { status: 405, expectCors: false },
     deny: { status: 400, bodyIncludes: 'bad signature' },
   },
+  // P1945: expected, not yet recorded from prod. Keeps JWT verification: signed-out readers send the anon key.
+  'translate-content': {
+    options: { status: 200, expectCors: true },
+    deny: { status: 401, bodyIncludes: 'Missing authorization header' },
+  },
   'transcribe-slice': {
     options: { status: 200, expectCors: true },
     deny: { status: 401, bodyIncludes: 'Missing authorization header' },

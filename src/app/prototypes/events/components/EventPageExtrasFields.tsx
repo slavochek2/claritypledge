@@ -4,6 +4,9 @@
  * shows, and (Clarity Night only) whether registration asks the three meeting questions. Same checkbox + label + helper
  * shape as HiddenEventField.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { demoFilmOf, type DemoFilmChoice } from '@/app/data/meeting-question-model';
@@ -19,10 +22,11 @@ export interface EventPageExtrasFieldsProps {
 }
 
 export function EventPageExtrasFields(p: EventPageExtrasFieldsProps) {
+  useLanguage();
   return (
     <div className="space-y-4" data-testid="event-page-extras">
       <div>
-        <Label htmlFor="demoFilm">Demo film</Label>
+        <Label htmlFor="demoFilm"><Trans>Demo film</Trans></Label>
         <select
           id="demoFilm"
           data-testid="demo-film-select"
@@ -30,9 +34,9 @@ export function EventPageExtrasFields(p: EventPageExtrasFieldsProps) {
           onChange={(e) => p.onDemoFilmChange(demoFilmOf(e.target.value))}
           className="mt-1 block min-h-10 w-full rounded-md border border-input bg-background px-3 text-base"
         >
-          <option value="">None</option>
-          <option value="short">Short film with a link to the full one</option>
-          <option value="full">Full film</option>
+          <option value="">{t`None`}</option>
+          <option value="short">{t`Short film with a link to the full one`}</option>
+          <option value="full">{t`Full film`}</option>
         </select>
       </div>
 
@@ -45,8 +49,8 @@ export function EventPageExtrasFields(p: EventPageExtrasFieldsProps) {
           data-testid="shows-meeting-kinds-checkbox"
         />
         <div>
-          <Label htmlFor="showsMeetingKinds">Show what makes a meeting high-stakes</Label>
-          <p className="mt-1 text-xs text-muted-foreground">Adds a block with the five dimensions and the list of high-stakes meetings.</p>
+          <Label htmlFor="showsMeetingKinds"><Trans>Show what makes a meeting high-stakes</Trans></Label>
+          <p className="mt-1 text-xs text-muted-foreground"><Trans>Adds a block with the five dimensions and the list of high-stakes meetings.</Trans></p>
         </div>
       </div>
 
@@ -60,7 +64,7 @@ export function EventPageExtrasFields(p: EventPageExtrasFieldsProps) {
             data-testid="asks-meeting-questions-checkbox"
           />
           <div>
-            <Label htmlFor="asksMeetingQuestions">Ask registration questions (how often they lead high-stakes meetings, which ones, LinkedIn)</Label>
+            <Label htmlFor="asksMeetingQuestions"><Trans>Ask registration questions (how often they lead high-stakes meetings, which ones, LinkedIn)</Trans></Label>
           </div>
         </div>
       )}

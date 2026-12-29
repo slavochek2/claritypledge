@@ -4,6 +4,7 @@
  * paperclip means "Attach a point or story" and nothing else). One file at a time; the server reads it to text and keeps only the text.
  * Shown only in a canvas thread while drafting is on. The upload itself (and its row in the checklist) lives in use-canvas-uploads.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useRef } from 'react';
 import { Upload } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -14,6 +15,7 @@ import { FOCUS_RING, HOVER, ROUND } from './chat-kit';
 
 /** `quiet` (P1632, the Mirror): drawn like the composer's other icons (the paperclip, the +), not the canvas's blue outline. */
 export function CanvasUploadButton({ busy, onPick, quiet = false }: { busy: boolean; onPick: (file: File | undefined) => void; quiet?: boolean }) {
+  useLanguage();
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -56,6 +58,7 @@ export function CanvasUploadButton({ busy, onPick, quiet = false }: { busy: bool
 
 /** D15: while an update runs, Upload waits: its own spot reads a status (a dashed, quiet circle), never a disabled button. */
 export function CanvasUploadWaits() {
+  useLanguage();
   return (
     <span role="status" aria-label={UPLOAD_WAITS_LABEL} title={UPLOAD_WAITS_LABEL} data-testid="canvas-upload-waits" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-dashed border-muted-foreground/40 text-muted-foreground/60">
       <Upload aria-hidden="true" className="h-4 w-4" />

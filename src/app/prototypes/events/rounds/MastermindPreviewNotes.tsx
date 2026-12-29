@@ -4,6 +4,8 @@
  * (the plan's own list while the tables are the plan's; a fresh check of THIS round after the host swaps two names).
  * Later rounds are not re-checked after a swap, and the note says so. All words are drafts: [FOUNDER DECISION: copy].
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { seatKeys } from '@/app/data/event-rounds-service';
 import type { Seat } from '@/lib/round-grouping';
 import type { MastermindHost } from './use-mastermind-host';
@@ -22,6 +24,7 @@ export function MastermindPreviewNotes({ roundNo, seats, ids, shuffle, host, nam
   /** Whether this person opted out of the principle (H1: a warning, never a seating rule). */
   optedOut: (memberId: string) => boolean;
 }) {
+  useLanguage();
   const plan = host.plan(roundNo, ids, shuffle);
   const swapped = seatKeys(plan.seats).join() !== seatKeys(seats).join();
   const problems = swapped ? host.check(seats, roundNo, ids) : plan.unmet;
@@ -32,7 +35,7 @@ export function MastermindPreviewNotes({ roundNo, seats, ids, shuffle, host, nam
       {problems.length === 0 && !host.previousFailed ? (
         <p className="text-green-700" data-testid="mm-preview-ok">{PLAN_OK_LINE}</p>
       ) : problems.length === 0 ? null : (
-        <ul className="space-y-1" aria-label="Rules this seating breaks">
+        <ul className="space-y-1" aria-label={t`Rules this seating breaks`}>
           {problems.map((p, i) => (
             <li key={i} className="flex gap-2" data-testid="mm-unmet" data-rule={p.rule}>
               <span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />

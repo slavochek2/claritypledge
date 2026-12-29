@@ -33,6 +33,7 @@
  * state means Radix focus-trap naturally lands focus on Continue at open.
  * Reduced-motion users get the static final state without the loop.
  */
+import { Trans } from '@lingui/react/macro';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Lightbulb } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -117,7 +118,7 @@ export function IntensityTutorialModal({ open, onProceed, dismissible = false, t
            rather than an actionable blue CTA — keeps it distinct from "Continue". */}
         <span className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-blue-600 shadow-sm">
           <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
-          Quick tip
+          <Trans>Quick tip</Trans>
         </span>
         <DialogHeader className="items-center text-center sm:items-center pt-1.5">
           {/* P867: single directive line (no separate subtitle) — the looping demo
@@ -126,13 +127,13 @@ export function IntensityTutorialModal({ open, onProceed, dismissible = false, t
              engage-phase tip line, so the modal and the tip never disagree. Centered
              alignment overrides DialogHeader's default left/start. */}
           <DialogTitle className="text-3xl font-bold text-center leading-tight">
-            Tap again if you disagree only Somewhat, or Strongly
+            <Trans>Tap again if you disagree only Somewhat, or Strongly</Trans>
           </DialogTitle>
           {/* sr-only description satisfies Radix aria-describedby a11y wiring
               without showing redundant prose to sighted users. */}
           <DialogDescription className="sr-only">
-            Looping tutorial showing how a position button reveals three intensity
-            levels on a second tap.
+            <Trans>Looping tutorial showing how a position button reveals three intensity
+            levels on a second tap.</Trans>
           </DialogDescription>
         </DialogHeader>
 
@@ -158,7 +159,7 @@ export function IntensityTutorialModal({ open, onProceed, dismissible = false, t
             onClick={handleProceed}
             className="rounded-full px-12 h-12 text-base font-bold min-w-[220px]"
           >
-            Continue
+            <Trans>Continue</Trans>
           </Button>
         </div>
       </DialogContent>

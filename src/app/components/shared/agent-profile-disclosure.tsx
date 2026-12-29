@@ -1,3 +1,6 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Info } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { stripAgentPrefix } from '@/lib/utils';
@@ -47,6 +50,7 @@ export function AgentProfileDisclosure({
   name: string;
   className?: string;
 }) {
+  useLanguage();
   // P1364 §5: remembered per visit — Back reopens what the reader had open (use-return-state.ts).
   const [expanded, setExpanded] = useReturnState(`agent-disclosure:${name}`, false);
   const fullName = stripAgentPrefix(name);
@@ -67,15 +71,15 @@ export function AgentProfileDisclosure({
             with what the machine did and names whose words the quotes are, which is the
             half a reader is most likely to get wrong. */}
         <span data-testid="agent-disclosure-line">
-          The stories on this page are written by a machine. The words in quotes are{' '}
-          {fullName}'s own.
+          <Trans>The stories on this page are written by a machine. The words in quotes are{' '}
+          {fullName}'s own.</Trans>
         </span>
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
           aria-expanded={expanded}
           aria-controls="agent-disclosure-detail"
-          aria-label={expanded ? 'Hide the full agent-account disclosure' : 'What is an agent account?'}
+          aria-label={expanded ? t`Hide the full agent-account disclosure` : t`What is an agent account?`}
           data-testid="agent-disclosure-toggle"
           /* 40x40 is the visual-QA checklist's touch-target floor — a 16px icon is exactly
              the control that ships with a 16px hit area. `-my-2` + `align-middle` keep a
@@ -93,10 +97,10 @@ export function AgentProfileDisclosure({
           className="mt-1 border-l-2 border-border pl-3 text-xs leading-relaxed"
         >
           <p>
-            This account is run by ClarityPledge. It is not {fullName}, and {fullName} has no
+            <Trans>This account is run by ClarityPledge. It is not {fullName}, and {fullName} has no
             part in it. A machine wrote every story here. The words inside quotation marks are
             not the machine's — each one comes from the video that story links to, so you can
-            watch {fullName} say it.
+            watch {fullName} say it.</Trans>
           </p>
           {/* The label says "agent accounts" while the route is still `/machines`: renaming
               a live route is a redirect decision and is explicitly out of scope (spec,
@@ -107,7 +111,7 @@ export function AgentProfileDisclosure({
             data-testid="agent-disclosure-link"
             className="mt-1 inline-block text-blue-500 hover:underline"
           >
-            How agent accounts work →
+            <Trans>How agent accounts work →</Trans>
           </Link>
         </div>
       )}

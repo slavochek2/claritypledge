@@ -7,6 +7,9 @@
  * Events; P1543 swapped Groups out of the bar for Events) and the public-site sections (Use cases, Learn, Pledgers), which one "ClarityPledge website" row
  * stands for, so nothing the bar offers is repeated.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useContext, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { LayoutGridIcon, XIcon } from 'lucide-react';
@@ -63,7 +66,7 @@ const TOOLS_APPEARANCE = {
   content: (
     <>
       <LayoutGridIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
-      <span>Tools</span>
+      <span><Trans>Tools</Trans></span>
     </>
   ),
 };
@@ -73,6 +76,7 @@ const TOOLS_APPEARANCE = {
  * trapped inside and returns to the Me tab on close, Escape closes it. Drawn as a bottom sheet.
  */
 export function MeSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  useLanguage();
   const { pathname } = useLocation();
   const entries = useShellEntries();
   const { user } = useNavAuthState();
@@ -118,18 +122,18 @@ export function MeSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (
         )}
       >
         <div className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b px-4">
-          <DialogTitle className="text-base font-semibold">Menu</DialogTitle>
+          <DialogTitle className="text-base font-semibold"><Trans>Menu</Trans></DialogTitle>
           <button
             type="button"
             onClick={close}
-            aria-label="Close menu"
+            aria-label={t`Close menu`}
             className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <XIcon className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
-        <DialogDescription className="sr-only">Your profile, partners, tools and account.</DialogDescription>
-        <nav aria-label="Account" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-2 pb-6 pt-2">
+        <DialogDescription className="sr-only"><Trans>Your profile, partners, tools and account.</Trans></DialogDescription>
+        <nav aria-label={t`Account`} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-2 pb-6 pt-2">
           {user && profile && <ProfileRow entry={profile} onNavigate={close} />}
           {partners && partners.to !== null && (
             <Link

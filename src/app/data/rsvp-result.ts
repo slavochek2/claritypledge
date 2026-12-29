@@ -13,7 +13,7 @@ export const isSeated = (r: RsvpResult): boolean => r === 'ok' || r === 'already
 
 /** The seat trigger's full refusal (P1927), matched on its hint first, its message as the fallback. */
 export function isFullRefusal(error: { message?: string; hint?: string } | null | undefined): boolean {
-  return error?.hint === 'full' || (error?.message ?? '').includes('this event is full');
+  return error?.hint === 'full' || (error?.message ?? '').includes('this event is full'); // i18n-ignore: the server's own message, matched
 }
 
 /** Maps an insert's or RPC's error to a result. Never called for an anonymous RLS denial (the caller throws first). */

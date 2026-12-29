@@ -5,6 +5,7 @@
  * by RoomColumn), so the pictures move down instead of being covered (it replaced D39's floating card). On a phone the
  * reminder is the bell alone when the words do not fit. Round 9, D117: the line is one line, never two.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { ListeningRound } from '@/app/data/call-listening-game';
@@ -15,6 +16,7 @@ import { firstNameOf } from './remind-roles';
 import { ROUND_LINE_TOP } from './room-style';
 
 export function RoundLine({ round, game, userId }: { round: ListeningRound; game: RoomGame; userId: string }) {
+  useLanguage();
   const nameOf = firstNameOf(game.authorNames);
   const rootId = round.threadRootId;
   const [a, b] = [nameOf(round.speakerId), nameOf(round.listenerId)];

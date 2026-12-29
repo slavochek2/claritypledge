@@ -4,6 +4,8 @@
  * Each renders null when its data is absent, so every section hides independently
  * and an old hike with none of them renders today's page.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -28,6 +30,7 @@ import {
 // ---------------------------------------------------------------------------
 
 export function HikeStatsStrip({ details }: { details: unknown }) {
+  useLanguage();
   const stats = parseHikeDetails(details);
   if (!stats) return null;
   const L = HIKE_LABELS.stats;
@@ -41,9 +44,9 @@ export function HikeStatsStrip({ details }: { details: unknown }) {
   // the unit so the numbers carry the weight, and no wrap inside the value.
   const pair = (a: string, b: string) => <span className="whitespace-nowrap">{a}<span data-testid="hike-or" className="text-sm font-medium">{` ${L.or} `}</span>{b}</span>;
   const options = stats.distanceOptionsKm;
-  if (options) items.push({ key: 'distance', label: L.distance, value: num(pair(km(options[0]), km(options[1])), 'km') });
-  else if (stats.distanceKm !== undefined) items.push({ key: 'distance', label: L.distance, value: num(km(stats.distanceKm), 'km') });
-  if (stats.elevationGainM !== undefined) items.push({ key: 'elevation', label: L.elevation, value: num(String(Math.round(stats.elevationGainM)), 'm') });
+  if (options) items.push({ key: 'distance', label: L.distance, value: num(pair(km(options[0]), km(options[1])), t`km`) });
+  else if (stats.distanceKm !== undefined) items.push({ key: 'distance', label: L.distance, value: num(km(stats.distanceKm), t`km`) });
+  if (stats.elevationGainM !== undefined) items.push({ key: 'elevation', label: L.elevation, value: num(String(Math.round(stats.elevationGainM)), t`m`) });
   if (stats.walkTimeText) {
     const m = stats.walkTimeText.match(/^(.*?)\s*(h|hr|hrs|hours?)$/i);
     const two = m?.[1]?.match(/^(\S+)\s+or\s+(\S+)$/i);
@@ -78,6 +81,7 @@ export function HikeStatsStrip({ details }: { details: unknown }) {
 export function HikeOrganizerLine({ organizer }: {
   organizer: { name: string; slug?: string | null };
 }) {
+  useLanguage();
   const groupPath = organizer.slug ? safeInternalPath(`/groups/${encodeURIComponent(organizer.slug)}`) : undefined;
   return (
     <p className="-mt-2 mb-4 text-sm text-muted-foreground" data-testid="hike-organizer">
@@ -99,6 +103,7 @@ function isAllowedPhotoUrl(url: string): boolean {
 }
 
 export function PastHikePhotos({ photos, mapUrl, onOpenImage }: { photos: SeriesPhoto[]; mapUrl?: string; onOpenImage?: (src: string, alt: string) => void }) {
+  useLanguage();
   // P1517: a video row needs a bucket mp4 AND a bucket poster; anything else is dropped like a bad photo.
   const [playing, setPlaying] = useState<SeriesPhoto | null>(null);
   const shown = photos.filter(p => p.mediaType === 'video'
@@ -125,7 +130,7 @@ export function PastHikePhotos({ photos, mapUrl, onOpenImage }: { photos: Series
         {tiles.map(tile => tile.kind === 'map' ? (
           <li key="route-map" className="snap-start flex-shrink-0 w-[62%] sm:w-56">
             <a href="#hike-route" className="relative block aspect-[4/3] w-full overflow-hidden rounded-lg bg-muted">
-              <img src={tile.src} alt="Route map" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+              <img src={tile.src} alt={t`Route map`} loading="lazy" decoding="async" className="h-full w-full object-cover" />
               <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-1 text-xs font-medium text-foreground shadow-sm">
                 <MapIcon className="h-3.5 w-3.5" aria-hidden="true" /> {HIKE_LABELS.route}
               </span>
@@ -139,7 +144,7 @@ export function PastHikePhotos({ photos, mapUrl, onOpenImage }: { photos: Series
               <button
                 type="button"
                 onClick={() => setPlaying(tile.photo)}
-                aria-label={`Play video: ${tile.photo.alt}`}
+                aria-label={t`Play video: ${tile.photo.alt}`}
                 className="group relative block aspect-[4/3] w-full overflow-hidden rounded-lg bg-black cursor-pointer"
               >
                 <img src={tile.photo.posterUrl} alt={tile.photo.alt} loading="lazy" decoding="async" className="h-full w-full object-cover" />
@@ -161,7 +166,7 @@ export function PastHikePhotos({ photos, mapUrl, onOpenImage }: { photos: Series
               <button
                 type="button"
                 onClick={() => onOpenImage?.(tile.photo.storageUrl, tile.photo.alt)}
-                aria-label={`View photo: ${tile.photo.alt}`}
+                aria-label={t`View photo: ${tile.photo.alt}`}
                 className="block aspect-[4/3] w-full overflow-hidden rounded-lg bg-muted cursor-zoom-in"
               >
                 <img src={tile.photo.storageUrl} alt={tile.photo.alt} loading="lazy" decoding="async" className="h-full w-full object-cover" />
@@ -191,6 +196,7 @@ export function PastHikePhotos({ photos, mapUrl, onOpenImage }: { photos: Series
 // ---------------------------------------------------------------------------
 
 export function SeriesReviews({ reviews, heading = HIKE_LABELS.reviews }: { reviews: SeriesReview[]; heading?: string }) {
+  useLanguage();
   // Founder P1600: every review reads to its last word, with no tap. Mouse users get arrows, since they cannot swipe.
   const rowRef = useRef<HTMLUListElement>(null);
   const [canScroll, setCanScroll] = useState({ back: false, forward: false });
@@ -274,6 +280,7 @@ function osmLinkFor(geo: ReturnType<typeof extractRouteGeometry>): string | unde
 }
 
 export function HikeRouteMap({ geojson, details, showHeading = true, onOpenImage }: { geojson: unknown; details?: unknown; showHeading?: boolean; onOpenImage?: (src: string, alt: string) => void }) {
+  useLanguage();
   const geo = extractRouteGeometry(geojson);
   const stats = parseHikeDetails(details);
   const imageUrl = stats?.routeMapUrl && isAllowedPhotoUrl(stats.routeMapUrl) ? stats.routeMapUrl : undefined;
@@ -282,11 +289,11 @@ export function HikeRouteMap({ geojson, details, showHeading = true, onOpenImage
 
   let picture: ReactNode;
   if (imageUrl) {
-    picture = <img src={imageUrl} alt="Map of the hike route" loading="lazy" decoding="async" className="!m-0 block w-full aspect-[16/9] object-cover" />;
+    picture = <img src={imageUrl} alt={t`Map of the hike route`} loading="lazy" decoding="async" className="!m-0 block w-full aspect-[16/9] object-cover" />;
   } else if (geo) {
     const projected = projectRoute(geo, MAP_W, MAP_H);
     picture = (
-      <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} className="block w-full h-auto max-h-64 bg-muted/40" role="img" aria-label="Hike route line">
+      <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} className="block w-full h-auto max-h-64 bg-muted/40" role="img" aria-label={t`Hike route line`}>
         {projected.paths.map((d, i) => (
           <path key={i} d={d} fill="none" stroke="#2563eb" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
         ))}
@@ -311,13 +318,13 @@ export function HikeRouteMap({ geojson, details, showHeading = true, onOpenImage
       {showHeading && <h2 className="text-xl font-bold text-foreground mt-8 mb-3">{HIKE_LABELS.route}</h2>}
       <figure className="!m-0 rounded-lg border border-border overflow-hidden">
         {imageUrl && onOpenImage
-          ? <button type="button" onClick={() => onOpenImage(imageUrl, 'Map of the hike route')} aria-label="View the route map full size" className="block w-full cursor-zoom-in">{picture}</button>
+          ? <button type="button" onClick={() => onOpenImage(imageUrl, t`Map of the hike route`)} aria-label={t`View the route map full size`} className="block w-full cursor-zoom-in">{picture}</button>
           : href
             ? <a href={href} target="_blank" rel="noopener noreferrer" aria-label={HIKE_LABELS.openMap} className="block">{picture}</a>
             : picture}
         <figcaption className="flex items-center justify-between gap-2 px-3 py-1.5 text-[11px] text-muted-foreground border-t border-border">
           <span>
-            {imageUrl ? 'OpenTopoMap · ' : 'Route data '}
+            {imageUrl ? t`OpenTopoMap · ` : t`Route data `}
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="hover:underline">
               {HIKE_LABELS.osmAttribution}
             </a>

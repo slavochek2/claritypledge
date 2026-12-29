@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const ROWS = 4;
@@ -8,10 +10,11 @@ const ROWS = 4;
  * `ul`. The page header / list settings above stay drawn, so this is never the page loader.
  */
 export function TopicListSkeleton() {
+  useLanguage();
   return (
     <div
       role="status"
-      aria-label="Loading topics"
+      aria-label={t`Loading topics`}
       data-testid="topic-list-skeleton"
       className="mt-3 flex flex-col divide-y divide-border border-t border-border"
     >

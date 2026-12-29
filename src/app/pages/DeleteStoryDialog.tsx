@@ -1,4 +1,7 @@
 /** The story page's delete confirmation. */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,16 +26,17 @@ export function DeleteStoryDialog({
   onCancel: () => void;
   isDeleting: boolean;
 }) {
+  useLanguage();
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onCancel(); }}>
       <DialogContent hideCloseButton>
         <DialogHeader>
-          <DialogTitle>Delete this story?</DialogTitle>
+          <DialogTitle><Trans>Delete this story?</Trans></DialogTitle>
           <DialogDescription asChild>
             <div className="space-y-2">
-              <p>This will permanently remove your story. Points linked to this story will not be deleted — others may still hold positions on them. Any previous versions of this story will also be permanently removed.</p>
+              <p><Trans>This will permanently remove your story. Points linked to this story will not be deleted — others may still hold positions on them. Any previous versions of this story will also be permanently removed.</Trans></p>
               {linkedPointCount > 0 && (
-                <p>This story has {linkedPointCount} linked point(s).</p>
+                <p><Trans>This story has {linkedPointCount} linked point(s).</Trans></p>
               )}
             </div>
           </DialogDescription>
@@ -44,7 +48,7 @@ export function DeleteStoryDialog({
             disabled={isDeleting}
             autoFocus
           >
-            Cancel
+            <Trans>Cancel</Trans>
           </Button>
           <Button
             variant="destructive"
@@ -54,10 +58,10 @@ export function DeleteStoryDialog({
             {isDeleting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin mr-1" />
-                Deleting…
+                <Trans>Deleting…</Trans>
               </>
             ) : (
-              'Delete story'
+              t`Delete story`
             )}
           </Button>
         </DialogFooter>

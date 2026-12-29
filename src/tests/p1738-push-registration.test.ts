@@ -134,11 +134,12 @@ describe('registerThisPhone', () => {
 
   it('after a reload during a token lookup, the new page does not ask again for a minute', async () => {
     const getInfo = app(ON, 50);
-    void registerThisPhone('user-1', 0); // the lookup is running...
+    const oldPage = registerThisPhone('user-1', 0); // the lookup is running...
     await new Promise((ok) => setTimeout(ok, 5));
     __resetPushRegistrationKeepStorageForTests(); // ...when the page reloads
     expect(await registerThisPhone('user-1', 1000)).toBe('skipped');
     expect(getInfo).toHaveBeenCalledTimes(1);
+    await oldPage; // a real reload ends it; here it would answer in the middle of a later test
   });
 
   it('a slow failure is recorded when it happened, so its wait is not already used up', async () => {

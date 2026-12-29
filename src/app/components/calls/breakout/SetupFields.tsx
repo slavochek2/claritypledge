@@ -1,4 +1,5 @@
 /** @file SetupFields.tsx @description P1908: how many rooms, and when they end. */
+import { useLanguage } from '@/i18n/use-language';
 import { useState } from 'react';
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -11,6 +12,7 @@ const ICON_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-fu
 const whole = (typed: string) => (/^\d+$/.test(typed.trim()) ? Number(typed) : NaN);
 
 export function RoomCount({ plan, onPlan }: { plan: Plan; onPlan: (plan: Plan) => void }) {
+  useLanguage();
   const count = plan.rooms.length;
   const [typed, setTyped] = useState<string | null>(null);
   const wrong = typed !== null && !validCount(whole(typed));
@@ -32,6 +34,7 @@ const clock = (s: number) => `${Math.floor(s / 60)} : ${String(s % 60).padStart(
 
 /** `left`: the running timer of open rooms, shown until the host edits it. */
 export function RoomTimer({ plan, left, onPlan }: { plan: Plan; left: number | null; onPlan: (plan: Plan) => void }) {
+  useLanguage();
   const [typed, setTyped] = useState<string | null>(null); // the minutes while they are typed, an empty box included
   const running = !plan.timerChanged && left !== null;
   if (plan.timer === null && !running) {

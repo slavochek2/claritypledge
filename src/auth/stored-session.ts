@@ -18,6 +18,8 @@
  * has used two backends (the two TEST servers, or TEST and prod on localhost) holds a token for
  * each, and only one of them belongs to the client in use.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 export function authStorageKey(url: string | undefined = import.meta.env.VITE_SUPABASE_URL): string | null {
   if (!url) return null;
   try {
@@ -113,7 +115,7 @@ export function isDefiniteAuthRefusal(err: { name?: string; status?: number } | 
 const SESSION_EXPIRED_NOTICE_KEY = 'p1297-session-expired';
 
 /** [FOUNDER DECISION] copy — placeholder until approved. */
-export const SESSION_EXPIRED_MESSAGE = 'Your session expired. Please sign in again.';
+export let SESSION_EXPIRED_MESSAGE = follow(() => t`Your session expired. Please sign in again.`, (words) => { SESSION_EXPIRED_MESSAGE = words; });
 
 /**
  * Survives the full-page navigation to /login (a toast would not). Not written while the person is

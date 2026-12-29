@@ -1,3 +1,5 @@
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect, type ReactNode } from 'react';
 import { BannerImage, BANNER_WIDE_QUERY } from './BannerImage';
 import { BannerCredit } from './BannerCredit';
@@ -56,6 +58,7 @@ export function BannerDisplay({
   concealImage,
   children,
 }: BannerDisplayProps) {
+  useLanguage();
   const [imgError, setImgError] = useState(false);
   const [mobileImgError, setMobileImgError] = useState(false);
   // P1453: the URL of the credited image once it has loaded — the signature never sits on the
@@ -77,13 +80,13 @@ export function BannerDisplay({
       <div
         className={`w-full h-full rounded-t-xl ${fallbackClassName}`}
         role="img"
-        aria-label="Decorative profile banner"
+        aria-label={t`Decorative profile banner`}
       />
     ) : (
       <div
         className="w-full h-full rounded-t-xl"
         role="img"
-        aria-label="Decorative banner"
+        aria-label={t`Decorative banner`}
         style={{
           background: `radial-gradient(at 0% 0%, ${fallbackColor}50 0%, transparent 50%), radial-gradient(at 100% 100%, ${fallbackColor}30 0%, transparent 50%), linear-gradient(135deg, ${fallbackColor}15 0%, ${fallbackColor}08 100%)`,
         }}

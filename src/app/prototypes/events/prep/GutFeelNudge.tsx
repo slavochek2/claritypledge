@@ -6,6 +6,9 @@
  * appears means it never does; one set while it shows leaves it until the person dismisses it. Copy: [FOUNDER DECISION: copy, proposed]
  * except the card's meaning, which is the founder's.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -19,6 +22,7 @@ export const formatCountdown = (s: number) => `${Math.floor(s / 60)}:${String(s 
 
 /** `answered`: positions set on this step so far; `loaded`: the statements are on screen. Render with a key per step so it starts fresh. */
 export function GutFeelNudge({ answered, loaded }: { answered: number; loaded: boolean }) {
+  useLanguage();
   const [phase, setPhase] = useState<Phase>('waiting');
   const [left, setLeft] = useState(NUDGE_SECONDS);
 
@@ -41,18 +45,18 @@ export function GutFeelNudge({ answered, loaded }: { answered: number; loaded: b
   if (phase === 'card') {
     return (
       <div className="relative rounded-lg border border-blue-200 bg-blue-50 p-4 pr-12 text-foreground motion-safe:animate-in motion-safe:fade-in dark:border-blue-900 dark:bg-blue-950" data-testid="gut-nudge">
-        <button type="button" aria-label="Close" className="absolute right-1 top-1 inline-flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-blue-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 dark:hover:bg-blue-900" onClick={() => setPhase('closed')} data-testid="gut-nudge-close">
+        <button type="button" aria-label={t`Close`} className="absolute right-1 top-1 inline-flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-blue-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 dark:hover:bg-blue-900" onClick={() => setPhase('closed')} data-testid="gut-nudge-close">
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
-        <p className="text-base leading-relaxed">Don&apos;t overthink it. Go with your gut: agree, disagree or unsure. There&apos;s no right or wrong, and you can change it later. Can you do these in 2 minutes?</p>
-        <Button variant="outline" className="mt-3 min-h-11" onClick={() => setPhase('counting')} data-testid="gut-nudge-yes">Yes, 2 minutes</Button>
+        <p className="text-base leading-relaxed"><Trans>Don&apos;t overthink it. Go with your gut: agree, disagree or unsure. There&apos;s no right or wrong, and you can change it later. Can you do these in 2 minutes?</Trans></p>
+        <Button variant="outline" className="mt-3 min-h-11" onClick={() => setPhase('counting')} data-testid="gut-nudge-yes"><Trans>Yes, 2 minutes</Trans></Button>
       </div>
     );
   }
   if (phase === 'counting') {
     return (
       <p className="sticky top-2 z-10 w-fit rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-sm font-medium tabular-nums text-blue-700 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-300" role="timer" data-testid="gut-countdown">
-        {left > 0 ? formatCountdown(left) : "Time's up. Finish when you're ready."}
+        {left > 0 ? formatCountdown(left) : t`Time's up. Finish when you're ready.`}
       </p>
     );
   }

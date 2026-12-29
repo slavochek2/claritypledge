@@ -7,6 +7,7 @@
  * Nothing here runs for another flow: every read starts only while the mastermind is the flow, so Clarity Night and
  * Social Hike make no new calls.
  */
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getEveningEnd,
@@ -105,7 +106,7 @@ export function useMastermindHost({ eventId, active, screen, rounds, seatsByRoun
       setReadAt(Date.now());
       setWarning(null);
     } catch {
-      setWarning('Could not read the room just now. What is shown may be out of date.');
+      setWarning(t`Could not read the room just now. What is shown may be out of date.`);
     }
   }, [eventId]);
 

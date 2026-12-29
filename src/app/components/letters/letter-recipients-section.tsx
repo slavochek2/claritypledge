@@ -8,6 +8,9 @@
  *
  * Presentational: the page owns the data and the actions (Add recipient, Preview, Copy link).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
@@ -30,10 +33,10 @@ export interface LetterRecipientsSectionProps {
 
 function statusLabel(status: LetterDelivery['status']): string {
   switch (status) {
-    case 'sent': return 'Invited';
-    case 'opened': return 'Opened';
-    case 'in_progress': return 'In progress';
-    case 'completed': return 'Done';
+    case 'sent': return t`Invited`;
+    case 'opened': return t`Opened`;
+    case 'in_progress': return t`In progress`;
+    case 'completed': return t`Done`;
     default: return status;
   }
 }
@@ -44,14 +47,17 @@ const LINK_FOCUS = 'rounded-sm focus-visible:outline-none focus-visible:ring-2 f
 function PersonRow({
   delivery, letterId, isNew, onOpenResults,
 }: { delivery: LetterDelivery; letterId: string; isNew: boolean; onOpenResults?: (deliveryId: string) => void }) {
-  const name = delivery.receiver_name || delivery.receiver_email || 'Anonymous';
+  useLanguage();
+  const name = delivery.receiver_name || delivery.receiver_email || t`Anonymous`;
   const isRespondent = !delivery.receiver_email;
   // "N of M steps" is progress: it reads only while the person is in progress (Done says Done, nothing else).
-  const showSteps = delivery.status === 'in_progress' && delivery.steps_completed !== undefined && delivery.total_steps !== undefined;
+  const totalSteps = delivery.total_steps;
+  const showSteps = delivery.status === 'in_progress' && delivery.steps_completed !== undefined && totalSteps !== undefined;
+  const stepsDone = Math.min(delivery.steps_completed ?? 0, totalSteps ?? 0);
   const hasResults = delivery.status === 'completed' || (delivery.steps_completed ?? 0) > 0;
   const detail = [
     statusLabel(delivery.status),
-    showSteps ? `${Math.min(delivery.steps_completed ?? 0, delivery.total_steps ?? 0)} of ${delivery.total_steps} steps` : null,
+    showSteps && totalSteps !== undefined ? t`${stepsDone} of ${totalSteps} steps` : null,
     // Public-link respondents are all "Anonymous": when they finished tells the rows apart.
     isRespondent && delivery.status === 'completed' ? agoPhrase(delivery.completed_at) : null,
   ].filter(Boolean).join(' · ');
@@ -76,7 +82,7 @@ function PersonRow({
           ) : (
             <span className={NAME_CLASS} title={name}>{name}</span>
           )}
-          {isNew && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-blue-600" role="img" aria-label="New" />}
+          {isNew && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-blue-600" role="img" aria-label={t`New`} />}
         </div>
         <p className="text-muted-foreground">{detail}</p>
       </div>
@@ -86,6 +92,7 @@ function PersonRow({
 }
 
 export function LetterRecipientsSection({ letterId, isPublic, deliveries, newByDelivery, onOpenResults }: LetterRecipientsSectionProps) {
+  useLanguage();
   const [showAll, setShowAll] = useState(false);
   const time = (iso: string) => { const t = Date.parse(iso); return Number.isNaN(t) ? 0 : t; };
   const byNewest = (a: LetterDelivery, b: LetterDelivery) => time(b.created_at) - time(a.created_at);
@@ -100,23 +107,23 @@ export function LetterRecipientsSection({ letterId, isPublic, deliveries, newByD
 
   return (
     <section aria-labelledby="letter-recipients-heading" data-testid="letter-recipients">
-      <h2 id="letter-recipients-heading" className="mb-1 text-base font-medium text-foreground">Recipients</h2>
+      <h2 id="letter-recipients-heading" className="mb-1 text-base font-medium text-foreground"><Trans>Recipients</Trans></h2>
 
       {empty && (
-        <p className="py-2 text-sm text-muted-foreground">{isPublic ? 'No responses yet' : 'No recipients yet'}</p>
+        <p className="py-2 text-sm text-muted-foreground">{isPublic ? t`No responses yet` : t`No recipients yet`}</p>
       )}
 
       {recipients.length > 0 && (
-        <ul className="divide-y divide-border/60" aria-label="Recipients">{recipients.map(row)}</ul>
+        <ul className="divide-y divide-border/60" aria-label={t`Recipients`}>{recipients.map(row)}</ul>
       )}
 
       {respondents.length > 0 && (
         <>
-          <h3 className="mt-3 text-sm font-medium text-muted-foreground">Public link</h3>
-          <ul className="divide-y divide-border/60" aria-label="Public link respondents">{shownRespondents.map(row)}</ul>
+          <h3 className="mt-3 text-sm font-medium text-muted-foreground"><Trans>Public link</Trans></h3>
+          <ul className="divide-y divide-border/60" aria-label={t`Public link respondents`}>{shownRespondents.map(row)}</ul>
           {respondents.length > RESPONDENT_PAGE && (
             <Button variant="ghost" className="mt-1 min-h-10 text-blue-600" onClick={() => setShowAll(v => !v)}>
-              {showAll ? 'Show less' : `Show all (${respondents.length})`}
+              {showAll ? t`Show less` : t`Show all (${respondents.length})`}
             </Button>
           )}
         </>

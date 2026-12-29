@@ -3,6 +3,10 @@
  * @description P1549: the screens /groups/:slug/join shows before the terms: Part 1 (not learned, or partly learned)
  * and the failed-read screen. The learning itself is /prepare?then=join.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { forgetInFlight } from '@/lib/share-in-flight';
@@ -23,7 +27,7 @@ import { loadTagPoints } from '@/app/prototypes/events/prep/use-prep-state';
 const READ_DEADLINE_MS = 6000;
 const TERMS_MINUTES = 1;
 /** Joining asks no opt-in, so the step reads differently from the event learning's. */
-const JOIN_LABELS: Partial<Record<PlanStep, string>> = { principle: 'See the Clarity Meeting Principle' };
+const JOIN_LABELS: Partial<Record<PlanStep, string>> = copyOf(() => ({ principle: t`See the Clarity Meeting Principle` }));
 
 /** A failed read is never treated as "not a member" or "no progress". */
 export function JoinReadError({ onRetry, fallback }: { onRetry: () => void; fallback: string }) {
@@ -31,8 +35,8 @@ export function JoinReadError({ onRetry, fallback }: { onRetry: () => void; fall
     <div className="min-h-screen px-4 pt-6 pb-16" data-testid="join-read-error">
       <div className="mx-auto max-w-2xl space-y-6">
         <FocusHeader fallback={fallback} />
-        <p className="text-center text-base text-foreground">We could not load this page.</p>
-        <div className="mx-auto w-full max-w-sm"><Button className="min-h-11 w-full" onClick={onRetry}>Try again</Button></div>
+        <p className="text-center text-base text-foreground"><Trans>We could not load this page.</Trans></p>
+        <div className="mx-auto w-full max-w-sm"><Button className="min-h-11 w-full" onClick={onRetry}><Trans>Try again</Trans></Button></div>
       </div>
     </div>
   );
@@ -47,6 +51,7 @@ export function JoinPart1({ groupName, parts, allLearned, viewerId, onStart, fal
   onStart: () => void;
   fallback: string;
 }) {
+  useLanguage();
   const [cards, setCards] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -72,13 +77,13 @@ export function JoinPart1({ groupName, parts, allLearned, viewerId, onStart, fal
 
   return (
     <div className="min-h-screen px-4 pt-6 pb-16" data-testid="join-part-1">
-      <SEO title={`Join ${groupName}`} description={`Learn how ${groupName} works, then decide if you want to join.`} />
+      <SEO title={t`Join ${groupName}`} description={t`Learn how ${groupName} works, then decide if you want to join.`} />
       <div className="mx-auto max-w-2xl space-y-6">
         <FocusHeader fallback={fallback} />
         <div className="space-y-3">
-          <h1 className="text-2xl font-bold" data-testid="join-part-1-title">Join {groupName}</h1>
+          <h1 className="text-2xl font-bold" data-testid="join-part-1-title"><Trans>Join {groupName}</Trans></h1>
           <span className="inline-flex rounded-full bg-muted px-3 py-1 text-sm font-medium text-foreground" data-testid="join-minutes">
-            {started ? `${minutes} min left` : `${minutes} min`}
+            {started ? t`${minutes} min left` : `${minutes} min`}
           </span>
           <PrepWhy paragraphs={WHY_COMMUNITY} />
         </div>
@@ -89,13 +94,13 @@ export function JoinPart1({ groupName, parts, allLearned, viewerId, onStart, fal
               <li key={s} className="flex gap-3" data-testid={`join-step-${s}`} data-done={done ? 'true' : 'false'}>
                 <div className="flex flex-col items-center">
                   <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold', done ? 'bg-blue-500 text-white' : 'bg-muted text-foreground/70')}>
-                    {done ? <Check className="h-4 w-4" aria-label="Done" /> : i + 1}
+                    {done ? <Check className="h-4 w-4" aria-label={t`Done`} /> : i + 1}
                   </span>
                   <span className="my-1 w-px flex-1 bg-border" aria-hidden="true" />
                 </div>
                 <div className={'flex min-w-0 flex-1 items-start justify-between gap-3 pb-6 pt-1'}>
                   <p className={cn('min-w-0 text-base font-medium leading-snug text-foreground', done && 'text-muted-foreground')}>{JOIN_LABELS[s] ?? STEP_LABELS[s]}</p>
-                  <span className="shrink-0 pt-0.5 text-sm tabular-nums text-muted-foreground">{stepMinutes(s, counts, true)} min</span>
+                  <span className="shrink-0 pt-0.5 text-sm tabular-nums text-muted-foreground"><Trans>{stepMinutes(s, counts, true)} min</Trans></span>
                 </div>
               </li>
             );
@@ -103,13 +108,13 @@ export function JoinPart1({ groupName, parts, allLearned, viewerId, onStart, fal
           <li className="flex gap-3" data-testid="join-step-terms">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-bold text-foreground/70">{JOIN_STEPS.length + 1}</span>
             <div className="flex min-w-0 flex-1 items-start justify-between gap-3 pt-1">
-              <p className="min-w-0 text-base font-medium leading-snug text-foreground">Read the group terms and decide</p>
-              <span className="shrink-0 pt-0.5 text-sm tabular-nums text-muted-foreground">{TERMS_MINUTES} min</span>
+              <p className="min-w-0 text-base font-medium leading-snug text-foreground"><Trans>Read the group terms and decide</Trans></p>
+              <span className="shrink-0 pt-0.5 text-sm tabular-nums text-muted-foreground"><Trans>{TERMS_MINUTES} min</Trans></span>
             </div>
           </li>
         </ol>
         <div className="mx-auto w-full max-w-sm">
-          <LetterPrimaryCta label={started ? 'Continue' : 'Start learning'} onClick={onStart} />
+          <LetterPrimaryCta label={started ? t`Continue` : t`Start learning`} onClick={onStart} />
         </div>
       </div>
     </div>

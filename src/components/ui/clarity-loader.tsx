@@ -9,6 +9,9 @@
  * slow-wait deadline (SlowLoadNotice), which touches only its own element.
  */
 
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect, useState, type CSSProperties } from "react";
 import { Button } from "./button";
 import { useInShellContent } from "./loader-context";
@@ -28,6 +31,7 @@ interface ClarityLoaderProps {
 const SIZE_MAP = { sm: 32, md: 48, lg: 64 } as const;
 
 export function ClarityLoader({ size = "md", className, style }: ClarityLoaderProps) {
+  useLanguage();
   const px = SIZE_MAP[size];
 
   return (
@@ -40,7 +44,7 @@ export function ClarityLoader({ size = "md", className, style }: ClarityLoaderPr
       className={className}
       style={style}
       role="img"
-      aria-label="Loading"
+      aria-label={t`Loading`}
     >
       <rect width="128" height="128" rx="16" fill="#2563eb" />
       <path
@@ -87,9 +91,9 @@ function SlowLoadNotice({ startedAgoMs, inColumn = false }: { startedAgoMs: numb
       className={`pointer-events-none fixed right-0 top-1/2 mt-10 flex flex-col items-center gap-3 px-6 text-center ${inColumn ? 'left-[var(--shell-sidebar-w,0px)]' : 'left-0'}`}
     >
       {/* [FOUNDER DECISION: slow page-load copy is a placeholder.] */}
-      <p className="text-sm text-muted-foreground">This is taking longer than usual.</p>
+      <p className="text-sm text-muted-foreground"><Trans>This is taking longer than usual.</Trans></p>
       <Button variant="outline" className="pointer-events-auto min-h-10" onClick={() => window.location.reload()}>
-        Reload
+        <Trans>Reload</Trans>
       </Button>
     </div>
   );

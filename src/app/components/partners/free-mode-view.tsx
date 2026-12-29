@@ -9,6 +9,9 @@
  *
  * Phases handled here: unlocked → success
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import type { LiveSessionState, FreePhase, FreeRoundRecord } from '@/app/types';
 import { getFirstName } from './shared';
@@ -78,6 +81,7 @@ export function FreeModeView({
   partnerAvatarColor,
   partnerHasPledged,
 }: FreeModeViewProps) {
+  useLanguage();
   const displayPartnerName = getFirstName(partnerName);
   const freePhase = liveState.freePhase as FreePhase;
 
@@ -131,8 +135,8 @@ export function FreeModeView({
   const liveSpeakerBelief = isChecker ? localSliderValue : effectivePartnerValue;
 
   const questionText = isChecker
-    ? <>How well do you believe <span className="font-semibold">{displayPartnerName}</span> understands your intended meaning?</>
-    : <>How well do you believe you understand <span className="font-semibold">{displayPartnerName}</span>&apos;s intended meaning?</>;
+    ? <><Trans>How well do you believe <span className="font-semibold">{displayPartnerName}</span> understands your intended meaning?</Trans></>
+    : <><Trans>How well do you believe you understand <span className="font-semibold">{displayPartnerName}</span>&apos;s intended meaning?</Trans></>;
 
   const handleDebouncedSliderChange = useCallback((value: number) => {
     onSliderChange(value);
@@ -184,8 +188,8 @@ export function FreeModeView({
           <div className="bg-muted/50 border border-border rounded-lg p-4 text-left">
             <p className="text-sm text-muted-foreground text-center mb-3">
               {isChecker
-                ? <>{displayPartnerName}&apos;s journey to <span className="font-semibold text-foreground">understand you</span></>
-                : <>Your journey to <span className="font-semibold text-foreground">understand {displayPartnerName}</span></>
+                ? <><Trans>{displayPartnerName}&apos;s journey to <span className="font-semibold text-foreground">understand you</span></Trans></>
+                : <><Trans>Your journey to <span className="font-semibold text-foreground">understand {displayPartnerName}</span></Trans></>
               }
             </p>
 
@@ -195,7 +199,7 @@ export function FreeModeView({
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground w-4 text-right mr-2">{round.label}</span>
                   <span className="text-muted-foreground flex-1">
-                    {isChecker ? `${displayPartnerName}'s belief` : 'Your belief'}
+                    {isChecker ? t`${displayPartnerName}'s belief` : t`Your belief`}
                   </span>
                   <DotBar value={round.listenerConfidence} />
                   <span className="font-medium tabular-nums w-6 text-right ml-1">{round.listenerConfidence}</span>
@@ -203,7 +207,7 @@ export function FreeModeView({
                 <div className="flex items-center justify-between text-sm">
                   <span className="w-4 mr-2" />
                   <span className="font-semibold text-foreground flex-1">
-                    {isChecker ? 'Your belief' : `${displayPartnerName}'s belief`}
+                    {isChecker ? t`Your belief` : t`${displayPartnerName}'s belief`}
                   </span>
                   <DotBar value={round.speakerBelief} />
                   <span className="font-medium tabular-nums w-6 text-right ml-1">{round.speakerBelief}</span>
@@ -216,7 +220,7 @@ export function FreeModeView({
               <div className="flex items-center justify-between text-sm mb-2 pb-2 border-b border-border/50">
                 <span className="text-muted-foreground w-4 text-right mr-2">1</span>
                 <span className="font-semibold text-foreground flex-1">
-                  {isChecker ? 'Your belief' : `${displayPartnerName}'s belief`}
+                  {isChecker ? t`Your belief` : t`${displayPartnerName}'s belief`}
                 </span>
                 <DotBar value={liveState.freeRerating} />
                 <span className="font-medium tabular-nums w-6 text-right ml-1">{liveState.freeRerating}</span>
@@ -227,14 +231,14 @@ export function FreeModeView({
             <div className="space-y-1 pt-1">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground flex-1">
-                  {isChecker ? `${displayPartnerName}'s belief` : 'Your belief'}
+                  {isChecker ? t`${displayPartnerName}'s belief` : t`Your belief`}
                 </span>
                 <DotBar value={liveListenerConfidence} filledClass="text-blue-500" />
                 <span className="font-medium tabular-nums w-6 text-right ml-1">{liveListenerConfidence}</span>
               </div>
               <div className="flex items-center justify-between text-sm">
                 <span className="font-semibold text-foreground flex-1">
-                  {isChecker ? 'Your belief' : `${displayPartnerName}'s belief`}
+                  {isChecker ? t`Your belief` : t`${displayPartnerName}'s belief`}
                 </span>
                 <DotBar value={liveSpeakerBelief} filledClass="text-blue-500" />
                 <span className="font-medium tabular-nums w-6 text-right ml-1">{liveSpeakerBelief}</span>
@@ -244,7 +248,7 @@ export function FreeModeView({
             {/* Both at 10 celebration */}
             {showCelebration && (
               <div className="text-center py-2 animate-pulse">
-                <span className="text-green-600 font-serif text-sm">Both at 10</span>
+                <span className="text-green-600 font-serif text-sm"><Trans>Both at 10</Trans></span>
               </div>
             )}
           </div>
@@ -273,8 +277,8 @@ export function FreeModeView({
           {questionText}
         </h3>
         <div className="flex justify-between mb-1 text-xs text-gray-500">
-          <span>Not at all</span>
-          <span>Complete cognitive understanding</span>
+          <span><Trans>Not at all</Trans></span>
+          <span><Trans>Complete cognitive understanding</Trans></span>
         </div>
         <div className="px-2">
           <SliderTrack
@@ -287,7 +291,7 @@ export function FreeModeView({
           onClick={onSpeakFreely}
           className="text-sm text-muted-foreground hover:text-foreground transition-colors mt-8 mx-auto block min-h-11"
         >
-          Speak freely
+          <Trans>Speak freely</Trans>
         </button>
       </div>
     </div>

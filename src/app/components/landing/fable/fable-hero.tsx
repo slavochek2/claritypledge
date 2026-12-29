@@ -10,6 +10,9 @@
  * Every option defaults to what /builders and /change-managers render: the discovery-call button
  * with the "Take the Pledge" link, a plain sub-line, and the page's scroll cue.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ScrollIndicator, PledgerAvatarStack } from "@/app/components/landing/social-proof";
@@ -39,6 +42,7 @@ type HeroProps = {
 
 /** The discovery call and a quiet second option: the page's demo film when it has one (P1704), else the pledge. */
 function DefaultActions({ demo }: { demo?: UseCaseLocation }) {
+  useLanguage();
   const { pledge } = useFableTracking();
   return (
     <>
@@ -47,7 +51,7 @@ function DefaultActions({ demo }: { demo?: UseCaseLocation }) {
         <WatchDemoLink location={demo} />
       ) : (
         <OrLink to="/sign-pledge" onClick={() => pledge?.()}>
-          Take the Pledge
+          <Trans>Take the Pledge</Trans>
         </OrLink>
       )}
     </>
@@ -89,6 +93,7 @@ function NextCue({ nextId, nextLabel, className }: { nextId?: string; nextLabel?
 }
 
 export function FableHero({ example, nextId, nextLabel, ...text }: HeroProps) {
+  useLanguage();
   if (!example) {
     return (
       <section className="relative flex min-h-[calc(100svh-4rem)] flex-col overflow-hidden px-4 lg:min-h-[calc(100vh-5rem)]">
@@ -107,7 +112,7 @@ export function FableHero({ example, nextId, nextLabel, ...text }: HeroProps) {
         <div className="flex min-h-[calc(100svh-4rem)] flex-col pt-8 lg:col-span-7 lg:min-h-0 lg:pt-0">
           <HeroText {...text} wide={false} />
           {/* The only signpost to the example, so darker than the shared cue's default grey. */}
-          <ScrollIndicator label="See an example" targetId="example" className="pb-5 pt-4 lg:hidden [&_button]:text-foreground/80 [&_svg]:text-foreground/70" />
+          <ScrollIndicator label={t`See an example`} targetId="example" className="pb-5 pt-4 lg:hidden [&_button]:text-foreground/80 [&_svg]:text-foreground/70" />
         </div>
         <div id="example" className="-mx-4 scroll-mt-16 border-t border-border bg-muted/40 px-4 py-12 lg:col-span-5 lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
           <AgreedGraphic example={example} className="mx-auto max-w-md lg:max-w-none" />

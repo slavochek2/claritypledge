@@ -12,6 +12,7 @@
  * does not ask again. The bar shares the screen's one-tap guard: a tap while Continue's save is in flight does nothing,
  * so it can neither record a skip over the answer being saved nor be followed by Continue's own navigation.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useState, type MutableRefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useConnectivity } from '@/app/contexts/offline-status-context';
@@ -68,6 +69,7 @@ export function ReadyStepBar({ event, slug, fromEvent, viewerId, readyDone, leav
   /** The ticks' reads, from `useReadyStepBarReads` in the screen. */
   reads: ReadyStepBarReads;
 }) {
+  useLanguage();
   const navigate = useNavigate();
   const recipe = recipeForEvent(event);
   const learnLabel = recipe.room.steps?.learn;

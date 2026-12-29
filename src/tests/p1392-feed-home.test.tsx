@@ -4,9 +4,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { plainSource } from './helpers/plain-source';
 import { resolve } from 'node:path';
 
-const read = (p: string) => readFileSync(resolve(__dirname, '../..', p), 'utf8');
+const read = (p: string) => plainSource(readFileSync(resolve(__dirname, '../..', p), 'utf8'));
 const app = read('src/App.tsx');
 // P1512: HomeRedirect moved out of App.tsx so it can be unit-tested; it is still the "/" route's element.
 const homeRedirect = read('src/app/routes/home-redirect.tsx');

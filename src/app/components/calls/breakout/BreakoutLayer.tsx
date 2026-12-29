@@ -4,6 +4,7 @@
  * invitation, "You're back in the main room", a Join that did not get in, and to the host a message written in a room. While
  * the call's own screen is open that message is one of its notices (room/RoomNotices.tsx).
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
@@ -50,6 +51,7 @@ function MessageCards({ onOpen }: { onOpen: (rootId: string) => void }) {
 
 /** `onMessage`: the call is minimised and this person is the host: a room's message shows here, and pressing it opens it. */
 export function BreakoutLayer({ b, onMessage }: { b: Breakouts; onMessage: ((rootId: string) => void) | null }) {
+  useLanguage();
   const failed = failedText(b);
   return (
     <>
@@ -75,6 +77,7 @@ export function BreakoutLayer({ b, onMessage }: { b: Breakouts; onMessage: ((roo
 }
 
 function InCall({ ctx, b, callId, conversationId }: { ctx: CallContextValue; b: Breakouts; callId: string; conversationId: string }) {
+  useLanguage();
   useRoomMessages(b, callId, conversationId, ctx.account);
   const open = (rootId: string) => { requestThreadOpen(rootId); ctx.setScreenOpen(true); };
   return <BreakoutLayer b={b} onMessage={b.isHost && !ctx.screenOpen ? open : null} />;

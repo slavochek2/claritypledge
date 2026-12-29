@@ -6,6 +6,8 @@
  * "Remind me by email" records the choice only: the existing 24h reminder ("Tomorrow") is the
  * reminder. No extra email is sent from here.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -32,6 +34,7 @@ export function PrepConfirm({ event, roomWay = null }: {
   /** P1855: the way on to the room, for someone who registered from it. */
   roomWay?: RoomWay | null;
 }) {
+  useLanguage();
   const { user, session, isLoading, sessionChecked } = useAuth();
   const viewerId = session?.user?.id ?? user?.id ?? null;
   const navigate = useNavigate();
@@ -60,14 +63,14 @@ export function PrepConfirm({ event, roomWay = null }: {
     try {
       state.setPrep(await savePreparation(event.id, user.id, { prepChoice: 'remind' }));
     } catch {
-      toast.error('Could not save. Please try again.');
+      toast.error(t`Could not save. Please try again.`);
     } finally {
       setRemindSaving(false);
     }
   };
 
   const proof = state.proof;
-  const proofLine = proof ? socialProofLine('prepared for', proof.preparedPrevious, proof.preparedThis, seriesLabel(event)) : null;
+  const proofLine = proof ? socialProofLine('prepared for', proof.preparedPrevious, proof.preparedThis, seriesLabel(event)) : null; // i18n-ignore: a key socialProofLine switches on, never shown
 
   // P1855 (founder, 2026-12-16): one order for every flow, one step at a time: "You're registered" with its calendar; the room, when
   // the person came from it; the ride; the preparation; and, with no step left, the share icons. Each step waits for the one before.

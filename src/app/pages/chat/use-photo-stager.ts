@@ -4,6 +4,8 @@
  * (resized JPEG + thumbnail) in the background, and `send(caption)` uploads them and posts ONE message. A failed send keeps
  * the photos so Retry sends the same set again (re-committing without uploading when every upload had already succeeded).
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   MAX_ITEMS_PER_MESSAGE, MediaError, isRetryableFailure, TOO_MANY_MESSAGE, preparePhoto, sendPhotos,
@@ -12,7 +14,7 @@ import {
 import { useChat } from './chat-state';
 
 /** Shown when photos are picked while a send is still under way. */
-export const WAIT_FOR_SEND_MESSAGE = 'Wait until these photos are sent, then add more.';
+export let WAIT_FOR_SEND_MESSAGE = follow(() => t`Wait until these photos are sent, then add more.`, (words) => { WAIT_FOR_SEND_MESSAGE = words; });
 
 export type StagedStatus = 'preparing' | 'ready' | 'uploading' | 'done' | 'failed';
 
@@ -127,7 +129,7 @@ export function usePhotoStager(
       return preparePhoto(file).then(
         (prepared) => patch(key, { prepared, status: 'ready' }),
         (e) => {
-          const error = e instanceof MediaError ? e.message : 'This photo could not be read.';
+          const error = e instanceof MediaError ? e.message : t`This photo could not be read.`;
           patch(key, { status: 'failed', error });
           setNotice(error);
         },
@@ -149,7 +151,7 @@ export function usePhotoStager(
     const list = live.current;
     const blocked = list.find((e) => !e.prepared);
     if (blocked) {
-      setNotice(blocked.error ?? 'Your photos are still being prepared.');
+      setNotice(blocked.error ?? t`Your photos are still being prepared.`);
       return false;
     }
     const { conversationId: cid, threadRootId, replyToId } = latest.current;
@@ -186,7 +188,7 @@ export function usePhotoStager(
       const failure = e instanceof MediaError ? e : null;
       // Always replaced: a failure without a receipt (an expired upload) must not leave an older one to resume from.
       sendAttempt.receipt = failure?.receipt;
-      setNotice(failure?.message ?? 'Could not send your photos. Try again.');
+      setNotice(failure?.message ?? t`Could not send your photos. Try again.`);
       setRetryable(isRetryableFailure(failure));
       mark(sent, 'failed');
       return false;

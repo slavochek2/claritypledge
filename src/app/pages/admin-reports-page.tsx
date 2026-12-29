@@ -7,6 +7,7 @@
  * report (note, copy) is shown as plain text. The server does the remove or restrict step and saves the decision together.
  * The list is held in component state only, never in web storage.
  */
+import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/auth';
@@ -32,6 +33,7 @@ const reasonLabel = (v: string) => REPORT_REASONS.find((r) => r.value === v)?.la
 const OUTCOMES = ['no_action', 'restricted', 'removed'] as const;
 
 export function AdminReportsPage() {
+  useLanguage();
   const { user, isLoading: authLoading } = useAuth();
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [busyId, setBusyId] = useState<string | null>(null);

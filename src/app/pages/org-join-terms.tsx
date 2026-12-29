@@ -3,6 +3,11 @@
  * @description The Clarity Group Terms on /groups/:slug/join, in its three forms: a member's accepted version
  * (read-only), a non-member reading them (read-only, P1549 decision 12) and a learner accepting them.
  */
+import { uiLocale } from "@/i18n/format";
+import { TranslatedNote } from "@/i18n/translated-note";
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { Link } from "react-router-dom";
 import { LetterProgressBar } from "@/app/components/letters/letter-progress-bar";
 import { SEO } from "@/app/components/seo";
@@ -13,25 +18,25 @@ import { COA_VERSIONS, CURRENT_COA_VERSION, type CoaVersion } from "@/app/conten
 import type { Organization } from "@/app/data/organizations-service.interface";
 
 function MemberTermsCaption({ org, myTerms, coaVersion }: { org: Organization; myTerms: { version: number; acceptedAt: string }; coaVersion: CoaVersion }) {
+  useLanguage();
+  const version = myTerms.version;
+  const acceptedOn = new Date(myTerms.acceptedAt).toLocaleDateString(uiLocale('device'), {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
   return (
     <p className="text-center text-sm text-muted-foreground">
                   {coaVersion === myTerms.version ? (
-                    <>
-                      You accepted these terms on{" "}
-                      {new Date(myTerms.acceptedAt).toLocaleDateString(undefined, {
-                        year: "numeric",
-                        month: "long",
-                        day: "numeric",
-                      })}
-                      . This is version {myTerms.version}, the one you agreed to
-                      {coaVersion !== CURRENT_COA_VERSION
-                        ? `; the group's current terms are version ${CURRENT_COA_VERSION}.`
-                        : "."}
-                    </>
+                    coaVersion !== CURRENT_COA_VERSION ? (
+                      <Trans>You accepted these terms on {acceptedOn}. This is version {version}, the one you agreed to; the group&apos;s current terms are version {CURRENT_COA_VERSION}.</Trans>
+                    ) : (
+                      <Trans>You accepted these terms on {acceptedOn}. This is version {version}, the one you agreed to.</Trans>
+                    )
                   ) : (
                     <>
-                      You are a member of {org.name}. These are the terms this group
-                      runs on; the version you accepted is no longer on record here.
+                      <Trans>You are a member of {org.name}. These are the terms this group
+                      runs on; the version you accepted is no longer on record here.</Trans>
                     </>
                   )}
                 </p>
@@ -52,6 +57,7 @@ export function OrgJoinTerms({ org, myTerms, viewTerms, joinViaLearning, showAlr
   goBack: () => void;
   onJoinFromView: () => void;
 }) {
+  useLanguage();
   // A member reads the version they accepted; everyone else reads the current one.
   // The registry keeps every version forever precisely so this is possible
   // (coa-versions.ts) — rendering CURRENT to a member pinned to an older version
@@ -66,8 +72,8 @@ export function OrgJoinTerms({ org, myTerms, viewTerms, joinViaLearning, showAlr
   return (
     <div className="min-h-screen px-4 pt-6 pb-16">
       <SEO
-        title={`Join ${org.name}`}
-        description={`Accept the Clarity Group Terms to join ${org.name}.`}
+        title={t`Join ${org.name}`}
+        description={t`Accept the Clarity Group Terms to join ${org.name}.`}
         url={`/groups/${org.slug}/join`}
       />
       <div className="mx-auto max-w-2xl space-y-6">
@@ -76,12 +82,12 @@ export function OrgJoinTerms({ org, myTerms, viewTerms, joinViaLearning, showAlr
           {!myTerms && (
             <div className="mb-3" data-testid="join-terms-step">
               {joinViaLearning
-                ? <LetterProgressBar currentChapter={3} totalChapters={4} stepCount={1} committedSteps={0} label="Step 4 of 4" />
-                : <p className="text-center text-xs text-muted-foreground">Group terms</p>}
+                ? <LetterProgressBar currentChapter={3} totalChapters={4} stepCount={1} committedSteps={0} label={t`Step 4 of 4`} />
+                : <p className="text-center text-xs text-muted-foreground"><Trans>Group terms</Trans></p>}
             </div>
           )}
           <h1 className="text-center text-2xl font-bold md:text-3xl">
-            {myTerms ? `${org.name} — terms` : `Join ${groupName}`}
+            {myTerms ? t`${org.name} — terms` : t`Join ${groupName}`}
           </h1>
           {/* The COA intro is the page subtitle, NOT a line inside the certificate.
               Stating "not legally binding" within the document made the document
@@ -89,7 +95,7 @@ export function OrgJoinTerms({ org, myTerms, viewTerms, joinViaLearning, showAlr
               about to read. Still sourced from the versioned registry so it stays
               pinned to the terms_version a member accepted. */}
           <p className="mt-2 text-center text-muted-foreground" data-testid="terms-subtitle">
-            {showAlreadyLearned ? "The Clarity Group Terms are the Clarity Meeting Principle, promised to every member. Not legally binding." : coa.intro}
+            {showAlreadyLearned ? t`The Clarity Group Terms are the Clarity Meeting Principle, promised to every member. Not legally binding.` : coa.intro}
           </p>
           {myTerms && (
             <p className="mt-2 text-center text-sm">
@@ -99,7 +105,7 @@ export function OrgJoinTerms({ org, myTerms, viewTerms, joinViaLearning, showAlr
                 className="inline-flex min-h-11 items-center font-medium text-blue-600 underline underline-offset-2 dark:text-blue-400"
                 data-testid="review-how-we-talk"
               >
-                Review how we talk
+                <Trans>Review how we talk</Trans>
               </Link>
             </p>
           )}
@@ -108,10 +114,10 @@ export function OrgJoinTerms({ org, myTerms, viewTerms, joinViaLearning, showAlr
         {/* Same certificate shell as the bilateral Clarity Partner Agreement
             (certificate-frame.tsx) — one visual language for every commitment. */}
         <CertificateFrame
-          ariaLabel="Clarity Group Terms"
+          ariaLabel={t`Clarity Group Terms`}
           title={coa.title}
-          kicker="A commitment to every member"
-          epigraph="We all crave being understood. Let's commit to listen."
+          kicker={t`A commitment to every member`}
+          epigraph={t`We all crave being understood. Let's commit to listen.`}
         >
           <CertificateOathBody sections={sections} />
 
@@ -140,7 +146,7 @@ export function OrgJoinTerms({ org, myTerms, viewTerms, joinViaLearning, showAlr
                   className="min-h-11 w-full"
                   onClick={goBack}
                 >
-                  Back to {org.name}
+                  <Trans>Back to {org.name}</Trans>
                 </Button>
               </>
             ) : viewTerms ? (
@@ -149,7 +155,7 @@ export function OrgJoinTerms({ org, myTerms, viewTerms, joinViaLearning, showAlr
                 className="min-h-11 w-full py-4 text-base font-semibold md:py-6 md:text-lg"
                 onClick={onJoinFromView}
               >
-                Join {groupName}
+                <Trans>Join {groupName}</Trans>
               </Button>
             ) : (
             <>
@@ -159,8 +165,9 @@ export function OrgJoinTerms({ org, myTerms, viewTerms, joinViaLearning, showAlr
               size="lg"
               className="min-h-11 w-full py-4 text-base font-semibold md:py-6 md:text-lg"
             >
-              {accepting ? "Joining…" : "Accept and join"}
+              {accepting ? t`Joining…` : t`Accept and join`}
             </Button>
+            <TranslatedNote />
             </>
             )}
           </div>

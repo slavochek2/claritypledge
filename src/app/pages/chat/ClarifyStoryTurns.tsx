@@ -3,6 +3,9 @@
  * @description P1632: the story side of a Clarify thread: the story card (the story list card's frame), its Publish, and the tick list. A link is the product's
  * expander with the product's quoted card inside, read when it is opened.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth';
@@ -46,7 +49,7 @@ function LinkedInside({ item }: { item: Shareable }) {
       <QuotedStory
         story={{ id: s.id, text: s.content, authorId: s.authorId, createdAt: s.createdAt, visibility: s.visibility, linkedPointIds: [], understoodCount: 0 }}
         getStoryAuthor={() => ({ id: s.authorId, name: s.authorName, slug: s.authorSlug })}
-        onClick={() => undefined} openViaDetails noDetails
+        onClick={() => undefined} openViaDetails noDetails noTranslate
       />
     );
   }
@@ -55,6 +58,7 @@ function LinkedInside({ item }: { item: Shareable }) {
 
 /** A point draft's linked story, under its "1 story" expander. */
 export function LinkedHalf({ id, userId, startOpen = false }: { id: string; userId: string; startOpen?: boolean }) {
+  useLanguage();
   const [open, setOpen] = useState(startOpen);
   const [item, setItem] = useState<Shareable | null>(null);
   const toggle = () => {
@@ -64,7 +68,7 @@ export function LinkedHalf({ id, userId, startOpen = false }: { id: string; user
   };
   return (
     <div className="flex w-full min-w-0 flex-col gap-2">
-      <div><CardExpander label="1 story" expanded={open} onToggle={toggle} testId="clarify-linked-expander" /></div>
+      <div><CardExpander label={t`1 story`} expanded={open} onToggle={toggle} testId="clarify-linked-expander" /></div>
       {open && item && (
         <div inert className="pointer-events-none min-w-0" data-testid="clarify-linked-inside">
           <ThreadLineGroup><ThreadLineItem isLast><LinkedInside item={item} /></ThreadLineItem></ThreadLineGroup>
@@ -76,6 +80,7 @@ export function LinkedHalf({ id, userId, startOpen = false }: { id: string; user
 
 /** "You already have a story on this point": that story, shown. */
 export function ExistingStory({ storyId, userId }: { storyId: string | null; userId: string }) {
+  useLanguage();
   return (
     <div className="space-y-2" data-testid="clarify-existing-story">
       <p className="break-words text-sm text-foreground">{EXISTING_STORY_TEXT}</p>
@@ -85,6 +90,7 @@ export function ExistingStory({ storyId, userId }: { storyId: string | null; use
 }
 
 function StoryEditor({ draft, onClose, onSaved }: { draft: ClarifyDraft; onClose: () => void; onSaved: () => void }) {
+  useLanguage();
   const [text, setText] = useState(draft.storyText ?? '');
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -106,15 +112,15 @@ function StoryEditor({ draft, onClose, onSaved }: { draft: ClarifyDraft; onClose
   return (
     <div className="flex flex-col gap-2 pt-1" data-testid="clarify-story-editor">
       <Textarea
-        value={text} onChange={(e) => { setText(e.target.value); setProblem(null); }} maxLength={STORY_TEXT_MAX} rows={5} autoFocus readOnly={saving} aria-label="Draft text"
+        value={text} onChange={(e) => { setText(e.target.value); setProblem(null); }} maxLength={STORY_TEXT_MAX} rows={5} autoFocus readOnly={saving} aria-label={t`Draft text`}
         onKeyDown={(e) => { if (e.key === 'Escape' && !saving) { e.preventDefault(); e.stopPropagation(); onClose(); } }}
         className="min-h-24 resize-y text-base" data-testid="clarify-story-editor-text"
       />
       {problem && <p role="alert" className="break-words text-sm text-red-800 dark:text-red-300">{problem}</p>}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {/* the button rules, as the point's editor: backing out is a ghost, the step forward is filled blue */}
-        <Button type="button" variant="ghost" className="h-11 min-h-11" disabled={saving} onClick={onClose}>Cancel</Button>
-        <Button type="button" className="h-11 min-h-11" disabled={saving} onClick={() => void save()} data-testid="clarify-story-editor-save">Save</Button>
+        <Button type="button" variant="ghost" className="h-11 min-h-11" disabled={saving} onClick={onClose}><Trans>Cancel</Trans></Button>
+        <Button type="button" className="h-11 min-h-11" disabled={saving} onClick={() => void save()} data-testid="clarify-story-editor-save"><Trans>Save</Trans></Button>
       </div>
     </div>
   );
@@ -122,6 +128,7 @@ function StoryEditor({ draft, onClose, onSaved }: { draft: ClarifyDraft; onClose
 
 /** What a card says about itself under its text. */
 function StoryNotes({ draft }: { draft: ClarifyDraft }) {
+  useLanguage();
   const gone = draft.storyPublished === true && !draft.publishedStoryId;
   return (
     <>
@@ -133,6 +140,7 @@ function StoryNotes({ draft }: { draft: ClarifyDraft }) {
 
 /** The story's words without its tags, then the tags as pills. */
 function StoryWords({ draft }: { draft: ClarifyDraft }) {
+  useLanguage();
   const tags = draft.storyTags ?? [];
   return (
     <>
@@ -144,6 +152,7 @@ function StoryWords({ draft }: { draft: ClarifyDraft }) {
 
 /** `toChat`: the story goes to (or sits under) a chat card; its visibility then reads "This chat" (decision 33). */
 export function ClarifyStoryCard({ draft, userId, onChanged, toChat = false, laterPointId }: { draft: ClarifyDraft; userId: string; onChanged: () => void; toChat?: boolean; laterPointId?: string }) {
+  useLanguage();
   const { user } = useAuth();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -168,7 +177,7 @@ export function ClarifyStoryCard({ draft, userId, onChanged, toChat = false, lat
   return (
     <>
       {draft.twoLabels && !published && <p className={NOTE} data-testid="clarify-two-labels">{TWO_LABELS_TEXT}</p>}
-      <article aria-label="Story draft" data-testid={`clarify-draft-${draft.id}`} data-card="story" data-earlier={earlier || undefined} className="min-w-0 rounded-lg border border-l-4 border-border border-l-slate-300 bg-card shadow-sm">
+      <article aria-label={t`Story draft`} data-testid={`clarify-draft-${draft.id}`} data-card="story" data-earlier={earlier || undefined} className="min-w-0 rounded-lg border border-l-4 border-border border-l-slate-300 bg-card shadow-sm">
         <div className="flex items-start gap-3 p-4">
           <GravatarAvatar name={name} photoUrl={author.avatarUrl} avatarColor={author.avatarColor} size="sm" isPledger={author.hasPledged} />
           <div className="min-w-0 flex-1">
@@ -197,7 +206,7 @@ export function ClarifyStoryCard({ draft, userId, onChanged, toChat = false, lat
         )}
         {earlier && <p className="px-4 pb-2 text-right text-sm text-muted-foreground" data-testid="clarify-earlier">{EARLIER_LABEL}</p>}
       </article>
-      {deleting && <ConfirmDialog title={DELETE_TITLE} description={DELETE_DESCRIPTION} confirmLabel="Delete" onConfirm={remove} onClose={() => setDeleting(false)} />}
+      {deleting && <ConfirmDialog title={DELETE_TITLE} description={DELETE_DESCRIPTION} confirmLabel={t`Delete`} onConfirm={remove} onClose={() => setDeleting(false)} />}
     </>
   );
 }
@@ -208,6 +217,7 @@ const QUIET = new Set(['partner_gone', 'earlier_version', 'existing_story', 'nee
 
 /** Publish under the latest story. No position is needed; a public story always asks first, and Go back publishes nothing. */
 export function StoryPublishRow({ draft, all, userId, onChanged }: { draft: ClarifyDraft; all: ClarifyDraft[]; userId: string; onChanged: () => void }) {
+  useLanguage();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [existing, setExisting] = useState<{ storyId: string | null } | null>(null);
@@ -262,6 +272,7 @@ export function StoryPublishRow({ draft, all, userId, onChanged }: { draft: Clar
 
 /** "Which of these did you say?" Nothing is ticked beforehand and only ticked lines are used. */
 export function TickList({ draft, onChanged }: { draft: ClarifyDraft; onChanged: () => void }) {
+  useLanguage();
   const [ticked, setTicked] = useState<string[]>([]);
   const pending = useRef(false);
   const lines = (draft.tickLines ?? []).slice(0, 8);

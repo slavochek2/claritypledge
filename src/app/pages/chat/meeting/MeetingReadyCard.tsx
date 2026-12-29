@@ -5,6 +5,8 @@
  * Closing it hides it until the call ends; the link stays valid. It closes by itself when a second person comes in, and its
  * Add others is blue-bordered (P1857 D110).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState } from 'react';
 import { ShieldCheck, UserPlus, X } from 'lucide-react';
 import { useRoomCall } from '@/app/contexts/call-context';
@@ -21,6 +23,7 @@ import { useMeetingInfo } from './use-meeting-info';
 /** `hideOnPhone`: P1825 §3, the host's "wants to join" popup takes the card's place in the flow on a phone.
  *  `aside`: P1857 D82, a phone's sheet is open or a round runs on it: the pictures stay in view above it. The card is back after it. */
 export function MeetingReadyCard({ conversationId, hideOnPhone = false, aside = false }: { conversationId: string; hideOnPhone?: boolean; aside?: boolean }) {
+  useLanguage();
   const shown = useMeetingReady(conversationId);
   const { info } = useMeetingInfo(shown ? conversationId : null);
   const email = useAuth().session?.user.email ?? null;
@@ -35,7 +38,7 @@ export function MeetingReadyCard({ conversationId, hideOnPhone = false, aside = 
       data-testid="meeting-ready-card"
     >
       <div className="relative rounded-xl bg-background p-5 text-foreground shadow-lg">
-        <button type="button" aria-label="Close" onClick={() => dismissMeetingReady(conversationId)} className={cn('absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-full', HOVER, FOCUS_RING)}>
+        <button type="button" aria-label={t`Close`} onClick={() => dismissMeetingReady(conversationId)} className={cn('absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-full', HOVER, FOCUS_RING)}>
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
         <p className="pr-10 text-lg">{MEETING_COPY.readyTitle}</p>

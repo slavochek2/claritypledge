@@ -7,6 +7,8 @@
  * `canvas_drafts` rows (`listMyOpenCanvasDrafts`, state 'open', the most worked first): that is what tells B from A, and it is the draft "Continue your draft" reopens.
  * One action in flight at a time: it shows its busy label and no other action is tappable.
  */
+import { follow } from '@/i18n/copy';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -25,8 +27,8 @@ import { buildStepView, type MakeAction, type PublishedCanvas } from './canvas-s
 
 export type { CanvasStepState, PublishedCanvas, StepAction } from './canvas-step-view';
 
-const NETWORK_TEXT = 'Could not reach the server. Check your connection and try again.';
-const SHARE_FAILED_TEXT = "Couldn't share your Clarity Canvas. Try again."; // [FOUNDER DECISION: copy, proposed]
+let NETWORK_TEXT = follow(() => t`Could not reach the server. Check your connection and try again.`, (words) => { NETWORK_TEXT = words; });
+let SHARE_FAILED_TEXT = follow(() => t`Couldn't share your Clarity Canvas. Try again.`, (words) => { SHARE_FAILED_TEXT = words; }); // [FOUNDER DECISION: copy, proposed]
 
 const failed = (e: unknown) => toast.error(e instanceof NetworkBlipError || isNetworkBlip(e as Error) ? NETWORK_TEXT : SHARE_FAILED_TEXT);
 
@@ -82,7 +84,7 @@ export function useEventCanvasStep(eventId: string, opts: { returnToPreparation?
   const share = useCallback(async (name: string) => {
     try {
       const result = await setEventCanvas(eventId, name);
-      if (result.status === 'refused') toast.error('Your Clarity Canvas is fixed now that round 1 has started.');
+      if (result.status === 'refused') toast.error(t`Your Clarity Canvas is fixed now that round 1 has started.`);
       await read();
     } catch (e) { failed(e); }
   }, [eventId, read]);

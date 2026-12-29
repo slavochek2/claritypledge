@@ -23,13 +23,15 @@
  *   the new value (see the P1010 migration).
  */
 
+import { copyOf, follow } from "@/i18n/copy";
+import { t } from "@lingui/core/macro";
 import { VERIFIED_UNDERSTANDING_OATH } from "./verified-understanding-oath";
 
-const COA_INTRO = "Members accept these not legally binding terms as a shared intention.";
+let COA_INTRO = follow(() => t`Members accept these not legally binding terms as a shared intention.`, (words) => { COA_INTRO = words; });
 
-export const COA_VERSIONS = {
+export const COA_VERSIONS = copyOf(() => ({
   4: {
-    title: "Clarity Organization Terms",
+    title: t`Clarity Organization Terms`,
     intro: COA_INTRO,
     // Shared, versioned oath body — same object references as the pledge + agreement.
     yourRight: VERIFIED_UNDERSTANDING_OATH[4].yourRight,
@@ -37,7 +39,7 @@ export const COA_VERSIONS = {
     exception: VERIFIED_UNDERSTANDING_OATH[4].exception,
   },
   5: {
-    title: "Clarity Organization Terms",
+    title: t`Clarity Organization Terms`,
     intro: COA_INTRO,
     // P928 wording ("intended meaning"). Shared constant — all surfaces converge.
     yourRight: VERIFIED_UNDERSTANDING_OATH[5].yourRight,
@@ -54,13 +56,13 @@ export const COA_VERSIONS = {
   // agreed to — versions 4 and 5 therefore keep "Clarity Organization Terms" forever,
   // and nothing backfills existing rows onto 6.
   6: {
-    title: "Clarity Group Terms",
+    title: t`Clarity Group Terms`,
     intro: COA_INTRO,
     yourRight: VERIFIED_UNDERSTANDING_OATH[5].yourRight,
     myPromise: VERIFIED_UNDERSTANDING_OATH[5].myPromise,
     exception: VERIFIED_UNDERSTANDING_OATH[5].exception,
   },
-} as const;
+} as const));
 
 export type CoaVersion = keyof typeof COA_VERSIONS;
 

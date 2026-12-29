@@ -14,6 +14,9 @@
  *
  * [FOUNDER DECISION: all copy, the verdict rule and the call to action are agent-proposed placeholders.]
  */
+import { useLanguage } from "@/i18n/use-language";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useEffect, useRef, type RefObject } from "react";
 import { verdictOf } from "./model";
 import { backOf } from "./flow";
@@ -24,6 +27,7 @@ import { ResultView } from "./ResultView";
 import { useMeetingFlow, type MeetingFlow } from "./useMeetingFlow";
 
 export function MeetingTypes() {
+  useLanguage();
   const flow = useMeetingFlow();
   const heading = useRef<HTMLHeadingElement>(null);
   const shown = useRef(flow.step);
@@ -41,33 +45,34 @@ export function MeetingTypes() {
     <main className="mx-auto max-w-2xl px-4 pb-16 text-foreground">
       <StepBar states={flow.states} onSelect={flow.goTo} />
       {/* The page question is a quiet line above step 1, so the step's own heading leads; later steps keep it for screen readers. */}
-      <h1 className={flow.step === "meeting" ? "mt-8 text-sm font-medium text-muted-foreground" : "sr-only"}>Would your meeting benefit from ClarityPledge?</h1>
+      <h1 className={flow.step === "meeting" ? "mt-8 text-sm font-medium text-muted-foreground" : "sr-only"}><Trans>Would your meeting benefit from ClarityPledge?</Trans></h1>
       <CurrentStep flow={flow} headingRef={heading} />
     </main>
   );
 }
 
 function CurrentStep({ flow, headingRef }: { flow: MeetingFlow; headingRef: RefObject<HTMLHeadingElement | null> }) {
+  useLanguage();
   const to = backOf(flow.step);
   const back = to ? () => flow.goTo(to) : undefined;
   switch (flow.step) {
     case "meeting":
       return (
-        <StepFrame title="Your next high-stakes meeting" headingRef={headingRef} next={{ label: "Continue", onClick: flow.next, ready: flow.ready }}>
+        <StepFrame title={t`Your next high-stakes meeting`} headingRef={headingRef} next={{ label: t`Continue`, onClick: flow.next, ready: flow.ready }}>
           <MeetingQuestions meeting={flow.meeting} customName={flow.customName} errors={flow.errors} onMeeting={flow.setMeeting} onCustomName={flow.setCustomName} onSubmit={flow.next} />
         </StepFrame>
       );
     case "stakes":
       return (
-        <StepFrame title="What is at stake" intro={<>How high is each one for <span className="break-words font-medium text-foreground">{flow.name}</span>?</>} headingRef={headingRef} back={back} next={{ label: "Show the impact", onClick: flow.next, ready: flow.ready }}>
+        <StepFrame title={t`What is at stake`} intro={<><Trans>How high is each one for <span className="break-words font-medium text-foreground">{flow.name}</span>?</Trans></>} headingRef={headingRef} back={back} next={{ label: t`Show the impact`, onClick: flow.next, ready: flow.ready }}>
           <StakesQuestions levels={flow.levels} errors={flow.errors} onLevel={flow.setLevel} />
         </StepFrame>
       );
     case "impact": {
       // [FOUNDER DECISION: the call to action's words and where it leads.] Low stakes gets no call to action.
-      const next = verdictOf(flow.levels) === "low" ? undefined : { label: "Try a check in this meeting", to: "/live" };
+      const next = verdictOf(flow.levels) === "low" ? undefined : { label: t`Try a check in this meeting`, to: "/live" };
       return (
-        <StepFrame title="The impact" headingRef={headingRef} back={back} next={next}>
+        <StepFrame title={t`The impact`} headingRef={headingRef} back={back} next={next}>
           <ResultView name={flow.name} levels={flow.levels} />
         </StepFrame>
       );

@@ -4,6 +4,7 @@
  * other flow renders RoundCard with exactly the props the page always gave it. The flow comes from the one resolver
  * (`recipeForEvent`), never from a series name.
  */
+import { useLanguage } from '@/i18n/use-language';
 import type { EventRoomMember, EventRoomSelf, EventWithHost } from '@/app/types';
 import { recipeForEvent } from '../series-recipes';
 import { MastermindRoundCard } from './MastermindRoundCard';
@@ -29,6 +30,7 @@ export function FlowRoundCard({
   /** Mastermind only: whether any round has started. */
   onRoundsStarted?: (started: boolean) => void;
 }) {
+  useLanguage();
   return recipeForEvent(event).mastermind ? (
     <MastermindRoundCard eventId={event.id} self={self} roster={roster} ended={ended} view={view} onMoment={onMoment} onRoundsStarted={onRoundsStarted} />
   ) : (

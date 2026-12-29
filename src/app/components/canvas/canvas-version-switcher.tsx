@@ -5,11 +5,13 @@
  * the list reads "v{seq} · {date}". The internal name is only the option's value, never its text. W7: the picker is a pill in the one
  * secondary look (CANVAS_SECONDARY_PILL) with a chevron; the native select lies invisibly over the whole pill (role=combobox), so any tap opens the list.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { t } from '@lingui/core/macro';
 import { ChevronDown } from 'lucide-react';
 import type { CanvasVersion } from '@/app/data/canvas-service';
 import { cn } from '@/lib/utils';
 import { nextSeqOf, versionLabelOf, type CanvasReady } from './canvas-page-data';
-import { DRAFT_TAG_LABEL } from './canvas-draft-tag';
+import { DRAFT_TAG_LABEL } from '@/app/components/canvas/canvas-label-copy';
 import { CANVAS_SECONDARY_PILL } from './canvas-pill-styles';
 
 /**
@@ -18,17 +20,19 @@ import { CANVAS_SECONDARY_PILL } from './canvas-pill-styles';
  */
 function optionText(v: CanvasVersion, next: number): string {
   if (v.draft) return `v${next} (${DRAFT_TAG_LABEL})`;
-  const label = versionLabelOf(v, next) ?? 'Version';
-  return v.fromSeq != null ? `${label} · from v${v.fromSeq}` : label; // D8: the origin shows to everyone
+  const label = versionLabelOf(v, next) ?? t`Version`;
+  const from = v.fromSeq;
+  return from != null ? t`${label} · from v${from}` : label; // D8: the origin shows to everyone
 }
 
 /** The pill's own text: just the number of the open version. */
 function shortLabel(v: CanvasVersion | undefined, next: number): string {
-  if (!v) return 'Version';
-  return v.draft ? `v${next}` : v.seq != null ? `v${v.seq}` : 'Version';
+  if (!v) return t`Version`;
+  return v.draft ? `v${next}` : v.seq != null ? `v${v.seq}` : t`Version`;
 }
 
 export function VersionSwitcher({ versions, open, onPick }: { versions: CanvasVersion[]; open: string; onPick: (version: string) => void }) {
+  useLanguage();
   const next = nextSeqOf(versions);
   const current = versions.find(v => v.name === open);
   return (
@@ -37,7 +41,7 @@ export function VersionSwitcher({ versions, open, onPick }: { versions: CanvasVe
       <ChevronDown aria-hidden className="pointer-events-none h-4 w-4 shrink-0 opacity-70" data-testid="canvas-version-chevron" />
       <select
         role="combobox"
-        aria-label="Version"
+        aria-label={t`Version`}
         value={open}
         onChange={e => onPick(e.target.value)}
         className="absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-full bg-transparent text-base opacity-0 focus:outline-none"

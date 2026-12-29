@@ -3,6 +3,8 @@
  * @description P1596 (founder, solo test 2026-11-02): an event's transcription page falls back to the event room and
  * says when the clean text comes, with a way to the table's chat. Other rooms keep the plain Back.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
@@ -31,6 +33,7 @@ function TopBack({ eventId, fallback }: { eventId: string | null; fallback: stri
 
 /** The chat's place is resolved on the tap: the table changes every round, and a failed read can be retried. */
 function EventTextNote({ eventId }: { eventId: string }) {
+  useLanguage();
   const navigate = useNavigate();
   const [failed, setFailed] = useState(false);
   // One lookup at a time; leaving the page or changing event drops its answer, so it cannot pull the person away.
@@ -51,11 +54,11 @@ function EventTextNote({ eventId }: { eventId: string }) {
   };
   return (
     <p className="mb-2 shrink-0 text-xs text-muted-foreground" data-testid="transcribe-event-note">
-      This is the live draft. {EVENT_TEXT_ARRIVES}{' '}
+      <Trans>This is the live draft.</Trans> {EVENT_TEXT_ARRIVES}{' '}
       <button type="button" onClick={openChat} className="underline hover:text-foreground" data-testid="transcribe-open-chat">
-        Open the chat
+        <Trans>Open the chat</Trans>
       </button>
-      {failed && <span role="alert"> The chat could not be opened. Try again.</span>}
+      {failed && <span role="alert"> <Trans>The chat could not be opened. Try again.</Trans></span>}
     </p>
   );
 }
@@ -65,11 +68,13 @@ let lastEventCapture: string | null = null;
 
 /** "Now what?" on the ended screen of an event's capture (founder, solo test 2026-11-02). */
 export function EndedEventNote() {
+  useLanguage();
   return lastEventCapture ? <p className="text-sm text-muted-foreground mb-6" data-testid="transcribe-ended-event-note">{EVENT_TEXT_ARRIVES}</p> : null;
 }
 
 /** The page's top: ONE row with its Back on the left and the page's actions on the right, and for a running event capture when the clean text comes. */
 export function TranscribeRoomTop({ running, fallback, actions }: { running: boolean; fallback: string; actions?: ReactNode }) {
+  useLanguage();
   const { eventId, roomId, conversationId } = useRoomCapture();
   const event = running ? eventId : null;
   lastEventCapture = event; // this page's room views only; a read-only or other room clears it

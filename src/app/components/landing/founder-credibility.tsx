@@ -11,6 +11,10 @@
  * P1704 replaced the talk clip with the photo: each page now has one video, the product demo
  * (HowItWorksDemoSection). The "Watch my talk on YouTube" link-out sits under the photo.
  */
+import { useLanguage } from "@/i18n/use-language";
+import { copyOf } from "@/i18n/copy";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useRef, useState, useEffect } from "react";
 import { CheckIcon, Youtube } from "lucide-react";
 import { motion, useReducedMotion, useInView, animate } from "framer-motion";
@@ -23,10 +27,10 @@ export const FOUNDER_FULL_TALK_URL = "https://www.youtube.com/watch?v=goFs8tuw1q
 const FOUNDER_PHOTO = publicMediaUrl("founder/founder-photo-640-v1.jpg");
 
 /** Founder credibility points (first-person, mirrors /presi + ladischenski.com About). */
-const CRED_POINTS = [
-  { text: "Studied why relationships break — wrote about what I learned", link: "https://blog.claritypledge.com/two-skills-next-generation-founders/" },
-  { text: "Published a 60-page research paper on trust-building", link: "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=5101322" },
-] as const;
+const CRED_POINTS = copyOf(() => ([
+  { text: t`Studied why relationships break — wrote about what I learned`, link: "https://blog.claritypledge.com/two-skills-next-generation-founders/" },
+  { text: t`Published a 60-page research paper on trust-building`, link: "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=5101322" },
+] as const));
 
 /** Self-contained scroll-reveal (matches the pages' Reveal feel; keeps the component
  *  dependency-free of any per-page helper). */
@@ -84,18 +88,19 @@ function FullTalkLink({ className }: { className?: string }) {
     >
       <Youtube className="h-4 w-4 shrink-0 text-red-600" aria-hidden />
       {/* The link under the photo: "Watch my talk on YouTube", kept by the founder (P1704). */}
-      Watch my talk on YouTube
+      <Trans>Watch my talk on YouTube</Trans>
     </a>
   );
 }
 
 /** The founder's photo + the talk link. */
 function FounderPhoto() {
+  useLanguage();
   return (
     <div>
       <img
         src={FOUNDER_PHOTO}
-        alt="Vyacheslav Ladischenski, founder of ClarityPledge"
+        alt={t`Vyacheslav Ladischenski, founder of ClarityPledge`}
         width={640}
         height={640}
         loading="lazy"
@@ -108,13 +113,14 @@ function FounderPhoto() {
 
 /** The eyebrow + big-number heading + checked cred points. */
 function CredText() {
+  useLanguage();
   return (
     <div>
       <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700 mb-3">
-        Built by someone who paid for the lesson
+        <Trans>Built by someone who paid for the lesson</Trans>
       </p>
       <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold leading-tight tracking-tight mb-6">
-        I've raised <CountUpMoney target={398} className="text-blue-500 align-baseline" />, built B2B SaaS for six years, and had to close it all down.
+        <Trans>I've raised <CountUpMoney target={398} className="text-blue-500 align-baseline" />, built B2B SaaS for six years, and had to close it all down.</Trans>
       </h2>
       <ul className="space-y-3">
         {CRED_POINTS.map((item) => (

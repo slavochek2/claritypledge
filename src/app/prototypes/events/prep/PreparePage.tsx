@@ -20,6 +20,10 @@
  * read after sign-in; statement answers ride the existing anonymous-position path (P502). So a
  * part done here is skipped in any event's preparation later — one direction only.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { copyOf } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check } from 'lucide-react';
@@ -33,7 +37,8 @@ import { EVENTS_LIST_TO } from '@/app/components/layout/nav-links';
 import { FocusHeader } from '@/app/components/layout/focus-header';
 import { useShellBarSlot } from '@/app/components/layout/app-shell/shell-top-bar-context';
 import { LetterProgressBar } from '@/app/components/letters/letter-progress-bar';
-import { MeetingPrincipleView, PRINCIPLE_TITLE, type PrincipleAnswer } from '@/app/components/agreements/meeting-principle-view';
+import { MeetingPrincipleView, type PrincipleAnswer } from '@/app/components/agreements/meeting-principle-view';
+import { PRINCIPLE_TITLE } from '@/app/components/agreements/meeting-principle-copy';
 import { CertificateFrame, CertificateOathBody } from '@/app/components/agreements/certificate-frame';
 import { sectionsForLevel } from '@/app/content/meeting-terms';
 import { StakePage } from '@/app/pages/stake-page';
@@ -87,32 +92,33 @@ const STEP_DONE_PART: Partial<Record<StandaloneStep, PrepPart>> = {
 const answered = (p: PointWithUserPosition) => !!p.userPosition || !!getAnonPosition(p.id);
 
 // [PROPOSAL — founder decision open] Copy drafted from the founder's UAT words, 2026-10-04.
-const COPY = {
-  title: 'Learn about the Clarity process',
-  start: 'Start here',
-  startAgain: 'Start again',
+const COPY = copyOf(() => ({
+  title: t`Learn about the Clarity process`,
+  start: t`Start here`,
+  startAgain: t`Start again`,
   labels: {
     story: STEP_LABELS.story,
-    principle: 'Learn about the Clarity Meeting Principle',
+    principle: t`Learn about the Clarity Meeting Principle`,
     game: STEP_LABELS.game,
     cmp7: STEP_LABELS.cmp7,
-    misunderstanding: 'Share how you think understanding works between people',
+    misunderstanding: t`Share how you think understanding works between people`,
   } satisfies Record<StandaloneStep, string>,
-  principleQuestion: 'Would you follow this principle in your important conversations?',
-  askerRole: 'Founder of ClarityPledge',
+  principleQuestion: t`Would you follow this principle in your important conversations?`,
+  askerRole: t`Founder of ClarityPledge`,
   optedIn:
-    "Thank you for opting in. You promised that anybody in an important conversation can ask you a specific question, right? Let's try it now, to show how it works.",
+    t`Thank you for opting in. You promised that anybody in an important conversation can ask you a specific question, right? Let's try it now, to show how it works.`,
   optedOut:
-    "Thank you. It's completely okay to opt out. It usually means something is unclear, or you disagree. Before you continue, can I ask you one question?",
-  misunderstandingTitle: "Let's find out how you think understanding works between people",
-  endTitle: 'Introduction complete',
-  endLine: 'You know how to listen for understanding and how to check it.',
-  endPrimary: 'Read the manifesto',
-  endSecondary: 'See upcoming events',
-};
+    t`Thank you. It's completely okay to opt out. It usually means something is unclear, or you disagree. Before you continue, can I ask you one question?`,
+  misunderstandingTitle: t`Let's find out how you think understanding works between people`,
+  endTitle: t`Introduction complete`,
+  endLine: t`You know how to listen for understanding and how to check it.`,
+  endPrimary: t`Read the manifesto`,
+  endSecondary: t`See upcoming events`,
+}));
 
 /** P1549: three shapes of one page: plain, joining a group (?then=join&group=) and reviewing (?review=). */
 export function PreparePage() {
+  useLanguage();
   const gate = useJoinLearningGate();
   if (gate.kind === 'pending') return <ClarityPageLoader />;
   if (gate.kind === 'error') return <JoinReadError onRetry={gate.retry} fallback={gate.fallback} />;
@@ -120,6 +126,7 @@ export function PreparePage() {
 }
 
 function PrepareCore({ join, review, initialRows, viewerRowsKnown }: { join?: JoinMode; review?: ReviewMode; initialRows?: PrepPartRow[]; viewerRowsKnown: boolean }) {
+  useLanguage();
   const navigate = useNavigate();
   const { user, isLoading, sessionChecked } = useAuth();
   const authReady = !isLoading && sessionChecked;
@@ -240,6 +247,7 @@ function PrepareFlow({
   join?: JoinMode;
   review?: ReviewMode;
 }) {
+  useLanguage();
   const navigate = useNavigate();
   // Signed out there is no shell bar, so the end screen draws no Back (see the end screen).
   const { inShell } = useShellBarSlot('left');
@@ -367,14 +375,14 @@ function PrepareFlow({
 
   const askerAvatar = (size: 'sm' | 'xl') => (
     <GravatarAvatar
-      name={asker?.name ?? 'Slava'}
+      name={asker?.name ?? 'Slava' /* i18n-ignore: a person's name */}
       photoUrl={asker?.avatarUrl ?? undefined}
       avatarColor={asker?.avatarColor}
       isPledger={asker?.hasPledged ?? false}
       size={size}
     />
   );
-  const askerName = asker?.name ?? 'Slava';
+  const askerName = asker?.name ?? t`Slava`;
 
   const statementsCount = (s: StatementsStep): StatementsCount => {
     const ids = shownIds[s] ?? [];
@@ -401,7 +409,7 @@ function PrepareFlow({
           <button
             type="button"
             onClick={back}
-            aria-label="Back"
+            aria-label={t`Back`}
             data-testid="header-back"
             className="flex-shrink-0 -ml-1 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-gray-100 transition-colors"
           >
@@ -409,8 +417,8 @@ function PrepareFlow({
           </button>
           {join ? (
             <div className="min-w-0 flex-1" data-testid="learn-join-context">
-              <p className="text-sm font-semibold text-foreground" data-testid="learn-join-title">Joining {join.groupName}</p>
-              <LetterProgressBar currentChapter={stepIndex} totalChapters={steps.length + 1} stepCount={1} committedSteps={0} label={`Step ${stepIndex + 1} of ${steps.length + 1}`} />
+              <p className="text-sm font-semibold text-foreground" data-testid="learn-join-title"><Trans>Joining {join.groupName}</Trans></p>
+              <LetterProgressBar currentChapter={stepIndex} totalChapters={steps.length + 1} stepCount={1} committedSteps={0} label={t`Step ${stepIndex + 1} of ${steps.length + 1}`} />
             </div>
           ) : stepIndex >= 0 ? (
             // The event preparation's header: the step name over LetterProgressBar.
@@ -423,11 +431,11 @@ function PrepareFlow({
                 totalChapters={steps.length}
                 stepCount={screen === 'principle' ? 3 : 1}
                 committedSteps={screen === 'principle' ? (principleIntroDone ? 1 : 0) + (answer !== null ? 1 : 0) : 0}
-                label={`Step ${stepIndex + 1} of ${steps.length}`}
+                label={t`Step ${stepIndex + 1} of ${steps.length}`}
               />
             </div>
           ) : (
-            <p className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground" data-testid="step-name">Clarity process</p>
+            <p className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground" data-testid="step-name"><Trans>Clarity process</Trans></p>
           )}
         </div>
       </div>
@@ -447,8 +455,8 @@ function PrepareFlow({
           }}
           onRatingChange={setRating}
           onRatingSubmit={() => { if (rating !== null) finishPrinciple(); }}
-          submitLabel="Confirm"
-          question="How much do you think you understand my intended meaning behind this principle?"
+          submitLabel={t`Confirm`}
+          question={t`How much do you think you understand my intended meaning behind this principle?`}
           header={
             answer === null ? (
               <h1 className="pt-2 text-center text-2xl font-bold leading-tight text-foreground" data-testid="principle-decision-question">
@@ -493,7 +501,7 @@ function PrepareFlow({
                             done ? 'bg-blue-500 text-white' : 'bg-muted text-foreground/70',
                           )}
                         >
-                          {done ? <Check className="h-4 w-4" aria-label="Done" /> : i + 1}
+                          {done ? <Check className="h-4 w-4" aria-label={t`Done`} /> : i + 1}
                         </span>
                         {!last && <span className="my-1 w-px flex-1 bg-border" aria-hidden="true" />}
                       </div>
@@ -506,7 +514,7 @@ function PrepareFlow({
                         <span className={cn('min-w-0 text-base font-medium leading-snug text-foreground hover:underline', done && 'text-muted-foreground')}>
                           {COPY.labels[s]}
                         </span>
-                        <span className="shrink-0 pt-0.5 text-sm tabular-nums text-muted-foreground">{minutes} min</span>
+                        <span className="shrink-0 pt-0.5 text-sm tabular-nums text-muted-foreground"><Trans>{minutes} min</Trans></span>
                       </button>
                     </li>
                   );
@@ -522,10 +530,10 @@ function PrepareFlow({
           {screen === 'story' && (
             <section className="space-y-5">
               <div className="space-y-2">
-                <Title>What is cognitive understanding?</Title>
+                <Title><Trans>What is cognitive understanding?</Trans></Title>
                 <p className="text-base leading-relaxed text-muted-foreground" data-testid="story-intro">
-                  I explain back your intended meaning, and you rate me 10 out of 10: verified cognitive understanding.
-                  It&apos;s not agreement, and it&apos;s not feeling what you feel.
+                  <Trans>I explain back your intended meaning, and you rate me 10 out of 10: verified cognitive understanding.
+                  It&apos;s not agreement, and it&apos;s not feeling what you feel.</Trans>
                 </p>
               </div>
               <Clip key={clips.attempt.story ?? 0} clip="story" pulse={!clips.played.story} onPlay={clips.markPlayed('story')} onError={clips.markFailed('story')} playRequest={playRequest} />
@@ -539,16 +547,16 @@ function PrepareFlow({
           {screen === 'principle' && !principleIntroDone && (
             <section className="space-y-5">
               <div className="space-y-2">
-                <Title>Introducing the Clarity Meeting Principle</Title>
+                <Title><Trans>Introducing the Clarity Meeting Principle</Trans></Title>
                 <p className="text-base leading-relaxed text-muted-foreground" data-testid="principle-intro">
-                  {join ? 'One question anyone may ask you, and your promise to answer it.' : 'One question anyone may ask you, and your promise to answer it. Watch the video, then decide.'}
+                  {join ? t`One question anyone may ask you, and your promise to answer it.` : t`One question anyone may ask you, and your promise to answer it. Watch the video, then decide.`}
                 </p>
               </div>
               <Clip key={clips.attempt.principle ?? 0} clip="principle" onPlay={clips.markPlayed('principle')} onError={clips.markFailed('principle')} playRequest={playRequest} />
               {/* P1549: joining shows the video and the text it talks about together, with no question after. */}
               {join && (
                 <div data-testid="join-principle-text">
-                  <CertificateFrame ariaLabel={PRINCIPLE_TITLE} title={PRINCIPLE_TITLE} kicker="A promise for one meeting" epigraph="We all crave being understood. Let's commit to listen.">
+                  <CertificateFrame ariaLabel={PRINCIPLE_TITLE} title={PRINCIPLE_TITLE} kicker={t`A promise for one meeting`} epigraph={t`We all crave being understood. Let's commit to listen.`}>
                     <CertificateOathBody sections={sectionsForLevel(PRINCIPLE_LEVEL)} />
                   </CertificateFrame>
                 </div>
@@ -574,8 +582,8 @@ function PrepareFlow({
               <p className="text-lg leading-relaxed text-foreground">{answer === 'in' ? COPY.optedIn : COPY.optedOut}</p>
               <StepActions ref={barRef}>
                 <ActionRow
-                  primary={<LetterPrimaryCta label={answer === 'in' ? 'Try it now' : 'Yes'} onClick={() => { setTryAsked(true); window.scrollTo(0, 0); }} />}
-                  secondary={answer === 'out' ? <LetterPrimaryCta label="No, continue" onClick={finishPrinciple} variant="secondary" /> : undefined}
+                  primary={<LetterPrimaryCta label={answer === 'in' ? t`Try it now` : t`Yes`} onClick={() => { setTryAsked(true); window.scrollTo(0, 0); }} />}
+                  secondary={answer === 'out' ? <LetterPrimaryCta label={t`No, continue`} onClick={finishPrinciple} variant="secondary" /> : undefined}
                 />
               </StepActions>
             </section>
@@ -589,7 +597,7 @@ function PrepareFlow({
           {isStatementsStep(screen) && (
             <section className="space-y-4">
               <Title>
-                {screen === 'cmp7' ? 'What is your value perception of the Clarity Meeting Principle?' : COPY.misunderstandingTitle}
+                {screen === 'cmp7' ? t`What is your value perception of the Clarity Meeting Principle?` : COPY.misunderstandingTitle}
               </Title>
               <GutFeelNudge key={screen} answered={statementsCount(screen).answered} loaded={!!shownIds[screen]} />
               {shownIds[screen] && (

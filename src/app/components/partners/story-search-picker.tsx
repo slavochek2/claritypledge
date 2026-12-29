@@ -1,3 +1,7 @@
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import { countPoints } from '@/app/components/shared/count-labels';
 import { useState, useRef, useEffect } from 'react';
 import { Search } from 'lucide-react';
 import type { StoryWithPoints } from '@/app/types';
@@ -11,6 +15,7 @@ interface StorySearchPickerProps {
 }
 
 export function StorySearchPicker({ stories, onSelectStory, disabled = false, onCancel }: StorySearchPickerProps) {
+  useLanguage();
   const [query, setQuery] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -57,8 +62,8 @@ export function StorySearchPicker({ stories, onSelectStory, disabled = false, on
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           disabled={disabled}
-          placeholder="Search your stories…"
-          aria-label="Search your stories."
+          placeholder={t`Search your stories…`}
+          aria-label={t`Search your stories.`}
           className="w-full pl-9 pr-3 py-2.5 text-base md:text-sm border border-border rounded-xl bg-background text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus:border-blue-300 focus-visible:ring-1 focus-visible:ring-blue-100 disabled:opacity-50"
         />
       </div>
@@ -67,7 +72,7 @@ export function StorySearchPicker({ stories, onSelectStory, disabled = false, on
       <div className="mt-2 space-y-1.5">
         {filtered.length === 0 ? (
           <p className="text-sm text-muted-foreground text-center py-3">
-            No stories match &ldquo;{query}&rdquo;
+            <Trans>No stories match &ldquo;{query}&rdquo;</Trans>
           </p>
         ) : (
           filtered.slice(0, 6).map((story) => {
@@ -84,7 +89,7 @@ export function StorySearchPicker({ stories, onSelectStory, disabled = false, on
                 <span className="block truncate text-foreground">{preview}</span>
                 {pointCount > 0 && (
                   <span className="text-xs text-gray-400 mt-0.5 block">
-                    {pointCount} {pointCount === 1 ? 'point' : 'points'}
+                    {countPoints(pointCount)}
                   </span>
                 )}
               </button>
@@ -99,7 +104,7 @@ export function StorySearchPicker({ stories, onSelectStory, disabled = false, on
         onClick={() => { setQuery(''); onCancel?.(); }}
         className="text-xs text-gray-400 hover:text-gray-600 mx-auto block mt-3 min-h-11 transition-colors"
       >
-        Cancel
+        <Trans>Cancel</Trans>
       </button>
     </div>
   );

@@ -16,7 +16,10 @@
  * finds the statement text on screen cannot — the bare-button version passed exactly that.
  */
 
+import { useLanguage } from '@/i18n/use-language';
 import { useState, useEffect, useMemo, useRef, useId } from 'react';
+import { TranslateLine } from '@/app/components/shared/TranslateLine';
+import { useTranslated } from '@/app/components/shared/use-translated';
 import { Pin, Ear } from 'lucide-react';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { useAgentAccountIds } from '@/app/contexts/agent-accounts-context';
@@ -112,6 +115,7 @@ export function QuotedPointCard({
   onPositionClear,
   openViaDetails = false,
 }: QuotedPointCardProps) {
+  useLanguage();
   const { isAgentAccountId: isAgentQuoted, isLoading: quotedIdentityPending } = useAgentAccountIds();
   const quotedIsAgent = isAgentQuoted(authorId);
   const nameId = useId(); // P1424: describes the nested `Details →` by this point
@@ -158,6 +162,8 @@ export function QuotedPointCard({
     if (landed !== false) savedPosition.current = newPosition;
     else if (seq === clickSeq.current) setUserPosition(savedPosition.current);
   };
+
+  const translated = useTranslated({ kind: 'point', id: point.id }, point.statement);
 
   return (
     <div className="w-full text-left" data-testid="quoted-point-card">
@@ -239,7 +245,8 @@ export function QuotedPointCard({
 
           {/* Content column */}
           <div className="flex-1 min-w-0">
-            <p id={nameId} className="text-sm text-foreground break-words"><InlineVisibilityIcon visibility={point.visibility} />{' '}{linkifyText(stripHashtags(point.statement, point.tags))}</p>
+            <p id={nameId} lang={translated.lang} className="text-sm text-foreground break-words"><InlineVisibilityIcon visibility={point.visibility} />{' '}{linkifyText(stripHashtags(translated.words, point.tags))}</p>
+            <TranslateLine by={translated} here={openViaDetails} />
 
             {/* P503: Tag pills */}
             {((point.tags?.length ?? 0) > 0 || (point.systemTags?.length ?? 0) > 0) && (
@@ -263,6 +270,8 @@ export function QuotedPointCard({
 
         {openViaDetails && <NestedDetailsButton type="point" onOpen={openPoint} describedBy={nameId} />}
       </div>
+      {/* Without `openViaDetails` the box is one control: Translate then goes under it. */}
+      <TranslateLine by={translated} here={!openViaDetails} />
     </div>
   );
 }

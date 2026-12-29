@@ -6,6 +6,10 @@
  * host lets them in. A guest (P1809 D11) stays on this page: their call lies over it, and it reads the meeting again once the
  * call screen closes. Every decision is the server's (circle_peek / circle_ask); this page only shows the answer.
  */
+import { LanguageSelect } from '@/i18n/language-select';
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useCallback, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { GuestWaitingScreen } from './GuestWaitingScreen';
 import { GuestTile } from './GuestTile';
@@ -51,7 +55,10 @@ function Shell({ children, testId, back }: { children: ReactNode; testId: string
     <MeetingStage>
       <div className="mx-auto w-full max-w-sm px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
         {covered && <RoomCaptureBarClaimSilent />}
-        {back ?? (user && !isHeldSession(session) ? <div className={DARK_BACK_SCOPE}><FocusHeader fallback="/chats" /></div> : null)}
+        <div className="flex items-start justify-between gap-2">
+          {back ?? (user && !isHeldSession(session) ? <div className={DARK_BACK_SCOPE}><FocusHeader fallback="/chats" /></div> : null)}
+          <LanguageSelect place="join" look="dark" className="ml-auto" />
+        </div>
         <section className="flex min-h-[80dvh] flex-col items-center justify-center gap-5 text-center" data-testid={testId}>
           {children}
         </section>
@@ -61,9 +68,10 @@ function Shell({ children, testId, back }: { children: ReactNode; testId: string
 }
 
 function HostAvatar({ host }: { host: MeetingHost | null }) {
+  useLanguage();
   return (
     <GravatarAvatar
-      name={host?.name ?? 'Host'}
+      name={host?.name ?? t`Host`}
       photoUrl={host?.avatarUrl ?? undefined}
       avatarColor={host?.avatarColor ?? undefined}
       isPledger={host?.hasPledged ?? false}
@@ -193,6 +201,7 @@ function useWaitingPoll(waiting: boolean, code: string, apply: (p: MeetingPeek) 
 
 /** P1809 D11: a guest who is still let in, behind their call screen or after it closed. */
 function StillInMeeting({ peek, host }: { peek: MeetingPeek; host: string }) {
+  useLanguage();
   const call = useRoomCall();
   return (
     <Shell testId="meeting-link-member">
@@ -211,10 +220,10 @@ function StillInMeeting({ peek, host }: { peek: MeetingPeek; host: string }) {
 function Unreachable({ onRetry }: { onRetry: () => void }) {
   return (
     <Shell testId="meeting-link-offline">
-      <h1 className="text-2xl font-bold">We couldn&apos;t reach the meeting</h1>
-      <p className={DARK_MUTED}>Check your connection and try again.</p>
+      <h1 className="text-2xl font-bold"><Trans>We couldn&apos;t reach the meeting</Trans></h1>
+      <p className={DARK_MUTED}><Trans>Check your connection and try again.</Trans></p>
       <Button size="lg" className={`w-full ${DARK_PRIMARY}`} onClick={onRetry}>
-        Try again
+        <Trans>Try again</Trans>
       </Button>
     </Shell>
   );
@@ -230,7 +239,8 @@ function MeetingState({ peek, tile, question, busy, error, onAsk, onCancel }: {
   onAsk: () => void;
   onCancel: () => void;
 }) {
-  const host = peek.host?.name?.trim() || 'Someone';
+  useLanguage();
+  const host = peek.host?.name?.trim() || t`Someone`;
   switch (peek.state) {
     // P1809 D11: a guest only (anyone else is on the chat page by now), seen once their call screen has closed.
     case 'member':
@@ -242,7 +252,7 @@ function MeetingState({ peek, tile, question, busy, error, onAsk, onCancel }: {
           {tile}
           {question.open ? <MicQuestion question={question} action="ask-to-join" /> : (
             <Button size="lg" className={`w-full ${DARK_PRIMARY}`} onClick={onAsk} disabled={busy} {...{ [PRIMARY_ACTION_ATTR]: 'ask-to-join' }}>
-              Ask to join
+              <Trans>Ask to join</Trans>
             </Button>
           )}
           {error}
@@ -258,13 +268,13 @@ function MeetingState({ peek, tile, question, busy, error, onAsk, onCancel }: {
       return (
         <Shell testId="meeting-link-declined">
           <HostAvatar host={peek.host} />
-          <h1 className="text-xl font-semibold">{host} didn&apos;t let you in</h1>
+          <h1 className="text-xl font-semibold"><Trans>{host} didn&apos;t let you in</Trans></h1>
         </Shell>
       );
     case 'full':
       return (
         <Shell testId="meeting-link-full">
-          <h1 className="text-xl font-semibold">This meeting is full</h1>
+          <h1 className="text-xl font-semibold"><Trans>This meeting is full</Trans></h1>
         </Shell>
       );
     default:
@@ -273,6 +283,7 @@ function MeetingState({ peek, tile, question, busy, error, onAsk, onCancel }: {
 }
 
 function MeetingLinkScreen({ code }: { code: string }) {
+  useLanguage();
   const navigate = useNavigate();
   const { user, session, isLoading, sessionChecked } = useAuth();
   const [peek, setPeek] = useState<MeetingPeek | null>(null);
@@ -404,7 +415,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
 
   const error = failed ? (
     <p className={`text-sm ${DARK_ERROR}`} role="alert" data-testid="meeting-link-error">
-      We couldn&apos;t reach the meeting. Please try again.
+      <Trans>We couldn&apos;t reach the meeting. Please try again.</Trans>
     </p>
   ) : null;
 
@@ -414,7 +425,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
 function Gone() {
   return (
     <Shell testId="meeting-link-gone">
-      <h1 className="text-xl font-semibold">This meeting link no longer works</h1>
+      <h1 className="text-xl font-semibold"><Trans>This meeting link no longer works</Trans></h1>
     </Shell>
   );
 }

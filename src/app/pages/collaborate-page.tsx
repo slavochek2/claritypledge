@@ -4,6 +4,10 @@
  * Public page where anyone can express interest in contributing.
  * Uses Web3Forms for form submission (same pattern as About page).
  */
+import { useLanguage } from "@/i18n/use-language";
+import { copyOf } from "@/i18n/copy";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { SEO } from "@/app/components/seo";
@@ -15,16 +19,17 @@ import { CheckCircleIcon } from "lucide-react";
 import { analytics } from "@/lib/mixpanel";
 import { useAuth } from "@/auth";
 
-const INTEREST_OPTIONS = [
-  { id: "host-event", label: "Hosting an event" },
-  { id: "contribute-code", label: "Contributing code or design" },
-  { id: "share-feedback", label: "Sharing feedback or ideas" },
-  { id: "something-else", label: "Something else" },
-] as const;
+const INTEREST_OPTIONS = copyOf(() => ([
+  { id: "host-event", label: t`Hosting an event` },
+  { id: "contribute-code", label: t`Contributing code or design` },
+  { id: "share-feedback", label: t`Sharing feedback or ideas` },
+  { id: "something-else", label: t`Something else` },
+] as const));
 
 type InterestId = typeof INTEREST_OPTIONS[number]["id"];
 
 export function CollaboratePage() {
+  useLanguage();
   const { user, isLoading: authLoading } = useAuth();
   const hasTrackedPageView = useRef(false);
 
@@ -66,7 +71,7 @@ export function CollaboratePage() {
     e.preventDefault();
 
     if (selectedInterests.size === 0) {
-      toast.error("Please select at least one interest.");
+      toast.error(t`Please select at least one interest.`);
       return;
     }
 
@@ -107,12 +112,12 @@ export function CollaboratePage() {
         setMessage("");
       } else {
         analytics.track('collaborate_form_error', { reason: 'api_rejected' });
-        toast.error("There was an error submitting the form. Please try again later.");
+        toast.error(t`There was an error submitting the form. Please try again later.`);
       }
     } catch (error) {
       console.error("Form submission error:", error);
       analytics.track('collaborate_form_error', { reason: 'network_error' });
-      toast.error("There was an error submitting the form. Please try again later.");
+      toast.error(t`There was an error submitting the form. Please try again later.`);
     } finally {
       setIsSubmitting(false);
     }
@@ -121,18 +126,18 @@ export function CollaboratePage() {
   return (
     <div className="min-h-screen py-20 px-4">
       <SEO
-        title="Co-create"
-        description="Join the ClarityPledge community. Host events, contribute code, share ideas, or help us build better communication tools."
+        title={t`Co-create`}
+        description={t`Join the ClarityPledge community. Host events, contribute code, share ideas, or help us build better communication tools.`}
         url="/co-create"
       />
       <div className="container mx-auto max-w-2xl">
         {/* Hero Section */}
         <div className="text-center mb-12">
           <h1 className="text-4xl sm:text-5xl font-bold mb-4">
-            Co-create With Us
+            <Trans>Co-create With Us</Trans>
           </h1>
           <p className="text-xl text-muted-foreground">
-            ClarityPledge is{" "}
+            <Trans>ClarityPledge is{" "}
             <a
               href="https://github.com/slavochek2/claritypledge"
               target="_blank"
@@ -142,22 +147,22 @@ export function CollaboratePage() {
             >
               open source
             </a>
-            . We're building this together.
+            . We're building this together.</Trans>
           </p>
         </div>
 
         {isSubmitted ? (
           <div className="bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 rounded-lg p-8 text-center">
             <CheckCircleIcon className="w-12 h-12 text-green-600 dark:text-green-400 mx-auto mb-4" />
-            <h2 className="text-xl font-bold mb-2">Thanks for your interest!</h2>
+            <h2 className="text-xl font-bold mb-2"><Trans>Thanks for your interest!</Trans></h2>
             <p className="text-muted-foreground mb-4">
-              We'll be in touch soon to explore how we can work together.
+              <Trans>We'll be in touch soon to explore how we can work together.</Trans>
             </p>
             <Button
               variant="outline"
               onClick={() => setIsSubmitted(false)}
             >
-              Submit another response
+              <Trans>Submit another response</Trans>
             </Button>
           </div>
         ) : (
@@ -166,7 +171,7 @@ export function CollaboratePage() {
               {/* Interests */}
               <fieldset>
                 <legend className="block text-sm font-medium mb-3">
-                  I'm interested in... <span className="text-red-500">*</span>
+                  <Trans>I'm interested in...</Trans> <span className="text-red-500">*</span>
                 </legend>
                 <div className="space-y-3">
                   {INTEREST_OPTIONS.map((option) => (
@@ -190,7 +195,7 @@ export function CollaboratePage() {
               {/* Email */}
               <div>
                 <label htmlFor="email" className="block text-sm font-medium mb-2">
-                  Email <span className="text-red-500">*</span>
+                  <Trans>Email</Trans> <span className="text-red-500">*</span>
                 </label>
                 <Input
                   id="email"
@@ -207,14 +212,14 @@ export function CollaboratePage() {
               {/* Message */}
               <div>
                 <label htmlFor="message" className="block text-sm font-medium mb-2">
-                  Message <span className="text-muted-foreground">(optional)</span>
+                  <Trans>Message <span className="text-muted-foreground">(optional)</span></Trans>
                 </label>
                 <Textarea
                   id="message"
                   name="message"
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Tell us more about what you'd like to work on..."
+                  placeholder={t`Tell us more about what you'd like to work on...`}
                   className="w-full min-h-[100px]"
                 />
               </div>
@@ -226,7 +231,7 @@ export function CollaboratePage() {
                 disabled={isSubmitting}
                 className="w-full font-semibold"
               >
-                {isSubmitting ? "Sending..." : "Send"}
+                {isSubmitting ? t`Sending...` : t`Send`}
               </Button>
             </form>
 

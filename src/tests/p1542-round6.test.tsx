@@ -4,6 +4,7 @@
  * centred CTA wrapper, the group-chat migration's shape, and Clarity Night left as it was.
  */
 import { readFileSync } from 'fs';
+import { plainSource } from './helpers/plain-source';
 import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
@@ -22,12 +23,12 @@ import {
   readPendingWrite,
   groupChatOpenedKey,
   normaliseChatLink,
-  openedChatLabel,
   readLocalGroupChatOpened,
   useGroupChatOpened,
 } from '@/app/prototypes/events/use-group-chat-opened';
+import { classifyGroupChat } from '@/app/prototypes/events/group-chat-utils';
 
-const read = (p: string) => readFileSync(join(__dirname, '../..', p), 'utf8');
+const read = (p: string) => plainSource(readFileSync(join(__dirname, '../..', p), 'utf8'));
 const LINK = 'https://chat.whatsapp.com/AbCdEf123';
 
 describe('round 6 recipes: what changes for a hike, and that Clarity Night does not', () => {
@@ -136,8 +137,8 @@ describe('group chat opened (C): local first, the server as the record', () => {
   });
 
   it('"Join WhatsApp group" reads "Open WhatsApp group" once opened', () => {
-    expect(openedChatLabel('Join WhatsApp group')).toBe('Open WhatsApp group');
-    expect(openedChatLabel('Join Discord server')).toBe('Open Discord server');
+    expect(classifyGroupChat('https://chat.whatsapp.com/x').openLabel).toBe('Open WhatsApp group');
+    expect(classifyGroupChat('https://discord.gg/x').openLabel).toBe('Open Discord server');
   });
 
   it('never opened, server unavailable (migration not applied): false, and the tap flips it at once and records it', async () => {
@@ -283,9 +284,9 @@ describe('round 6c (J): the registration learning invitation (source contract)',
   const room = read('src/app/prototypes/events/prep/PrepRoom.tsx');
   const block = room.slice(room.indexOf('export function LearnInvitation'));
   it('P1595 (founder-approved copy): who organises, why, the one blue button with the length, then "optional"', () => {
-    expect(room).toMatch(/export const LEARN_INVITATION_ORGANISED = 'This hike is organised by';/);
-    expect(room).toMatch(/export const LEARN_INVITATION_SUBTITLE = 'We welcome honest conversations with people who see the world differently\. This short guide shows what to expect\.';/);
-    expect(room).toMatch(/export const LEARN_INVITATION_OPTIONAL = 'Optional\. You can come without it\.';/);
+    expect(room).toMatch(/This hike is organised by \{organiser\}\./);
+    expect(room).toMatch(/subtitle: "We welcome honest conversations with people who see the world differently\. This short guide shows what to expect\."/);
+    expect(room).toMatch(/optional: "Optional\. You can come without it\."/);
     expect(room).toMatch(/`See how we talk \(\$\{minutes\} min\)`/);
     expect(block.indexOf('learn-card-title')).toBeLessThan(block.indexOf('learn-card-reason'));
     expect(block.indexOf('learn-card-reason')).toBeLessThan(block.indexOf('learn-card-cta'));

@@ -16,6 +16,8 @@
  * P1631: from 1280px, Clarify from an open thread shows that thread where the conversation was ("← Chat" brings the conversation back) and the
  * Mirror on the right; closing the Mirror leaves the thread open on the right again, as before.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
 import { useContext } from 'react';
 import { useLocation } from 'react-router-dom';
 import { MessagesSquare } from 'lucide-react';
@@ -32,6 +34,7 @@ import { homeLayout } from './chat-home-layout';
 import { useKeepFresh, useLeftThread, useRecordingOff, useRouteClarify, useSidePanels } from './use-chat-home';
 
 export default function ChatHomePage() {
+  useLanguage();
   const ctx = useContext(ChatContext);
   const { pathname, search } = useLocation();
   const route = parseChatRoute(pathname);
@@ -70,7 +73,7 @@ export default function ChatHomePage() {
         ) : (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-muted-foreground" data-testid="no-chat-selected">
             <MessagesSquare className="h-8 w-8" aria-hidden="true" />
-            <p className="text-sm">Select a chat</p>
+            <p className="text-sm"><Trans>Select a chat</Trans></p>
           </div>
         )}
       </div>

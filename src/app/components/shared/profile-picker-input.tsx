@@ -14,6 +14,10 @@
  * ArrowDown/ArrowUp move the active option, Enter selects, Escape closes
  * (focus stays on the input).
  */
+import { useLanguage } from '@/i18n/use-language';
+import { follow } from '@/i18n/copy';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useId, useRef, useState } from 'react';
 import { BadgeCheck, Loader2, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -22,8 +26,8 @@ import { useProfileSearch, isSearchableQuery } from '@/app/hooks/use-profile-sea
 import type { ProfileSearchResult } from '@/app/data/agreements-service';
 
 // Verbatim UI Contract copy — do not paraphrase (e2e asserts the exact string).
-const EMPTY_STATE_COPY =
-  "No one you've connected with matches. Enter their email to invite them.";
+let EMPTY_STATE_COPY =
+  follow(() => t`No one you've connected with matches. Enter their email to invite them.`, (words) => { EMPTY_STATE_COPY = words; });
 
 interface ProfilePickerInputProps {
   /** Raw input text — a name fragment (search) or an email (first-contact fallback). */
@@ -49,12 +53,13 @@ export function ProfilePickerInput({
   selected,
   onSelect,
   id,
-  placeholder = 'Name or email',
+  placeholder = t`Name or email`,
   ariaLabel,
   hasError = false,
   isBusy = false,
   autoComplete,
 }: ProfilePickerInputProps) {
+  useLanguage();
   const reactId = useId();
   const listboxId = `${reactId}-listbox`;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -133,14 +138,14 @@ export function ProfilePickerInput({
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{selected.name}</span>
         {(selected.isVerified || selected.hasPledged) && (
           <BadgeCheck
-            aria-label={selected.isVerified ? 'Verified' : 'Pledged'}
+            aria-label={selected.isVerified ? t`Verified` : t`Pledged`}
             className="w-4 h-4 text-blue-500 flex-shrink-0"
           />
         )}
         <button
           type="button"
           onClick={handleClear}
-          aria-label="Remove selected person"
+          aria-label={t`Remove selected person`}
           className="flex-shrink-0 p-2 -m-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent"
         >
           <X className="w-4 h-4" />
@@ -222,20 +227,20 @@ export function ProfilePickerInput({
               {result.isVerified ? (
                 <span
                   data-testid="verified-badge"
-                  aria-label="Verified"
+                  aria-label={t`Verified`}
                   className="flex flex-shrink-0 items-center gap-1 text-xs text-blue-600"
                 >
                   <BadgeCheck aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Verified</span>
+                  <span className="hidden sm:inline"><Trans>Verified</Trans></span>
                 </span>
               ) : result.hasPledged ? (
                 <span
                   data-testid="pledged-badge"
-                  aria-label="Pledged"
+                  aria-label={t`Pledged`}
                   className="flex flex-shrink-0 items-center gap-1 text-xs text-blue-600"
                 >
                   <BadgeCheck aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Pledged</span>
+                  <span className="hidden sm:inline"><Trans>Pledged</Trans></span>
                 </span>
               ) : null}
             </div>

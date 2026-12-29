@@ -50,6 +50,20 @@ public class StoreShellPlugin extends Plugin {
         whenTrusted(call, () -> readInfo(call));
     }
 
+    /** P1945: the language the page shows, for the app's own words (a ring on the lock screen). The channels are named again in it. */
+    @PluginMethod
+    public void setLanguage(PluginCall call) {
+        whenTrusted(call, () -> {
+            String tag = call.getString("tag");
+            if (!Words.isTag(tag)) { call.reject("tag"); return; }
+            if (Words.setLanguage(getContext(), tag)) {
+                CallRing.ensureChannels(getContext());
+                MessageNotice.ensureChannel(getContext());
+            }
+            call.resolve();
+        });
+    }
+
     /**
      * P1738 Part B: who is signed in on this page now (null when signed out), and the anon key the page uses. A ring is
      * shown only for this account (Solution 5), and the key lets the lock-screen Decline post the ring token.

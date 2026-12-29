@@ -48,7 +48,7 @@ import {
   CLARIFY_FAILED_TOAST, PUBLISH_LABEL, PUBLISH_NEEDS_POSITION_TOAST, PUBLISH_NOT_AVAILABLE_TOAST, PUBLISH_PUBLISHED_TEXT, RETRY_LABEL, UPDATED_LEAD,
 } from '@/app/pages/chat/clarify-copy';
 import { ClarifyPublishButton } from '@/app/pages/chat/ClarifyPublishButton';
-import { MENTIONED_LABEL, MENTION_IN_CHAT_LABEL } from '@/app/components/canvas/canvas-mention-in-chat';
+import { MENTIONED_LABEL, MENTION_IN_CHAT_LABEL } from '@/app/components/canvas/canvas-label-copy';
 
 vi.mock('@/app/data/clarify-service', async () => {
   const actual = await vi.importActual<typeof import('@/app/data/clarify-service')>('@/app/data/clarify-service');

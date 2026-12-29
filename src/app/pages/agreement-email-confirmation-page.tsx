@@ -11,10 +11,14 @@
  *   - partnerName: string   — re-sent with the resend so auto-accept still fires
  */
 
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FocusHeader } from '@/app/components/layout/focus-header';
-import { MailIcon, RefreshCwIcon, CheckCircle2Icon } from 'lucide-react';
+import { MailIcon } from 'lucide-react';
+import { ResendLinkSection } from '@/app/components/shared/resend-link-section';
 import { requestAgreementSignIn } from '@/lib/agreement-signin';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
 
@@ -28,6 +32,7 @@ interface ConfirmationState {
 }
 
 export function AgreementEmailConfirmationPage() {
+  useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
   const state = location.state as ConfirmationState | null;
@@ -76,7 +81,7 @@ export function AgreementEmailConfirmationPage() {
       }
     } catch {
       localStorage.removeItem(`clarity-pending-accept-${agreementId}`);
-      setResendError('An error occurred. Please try again.');
+      setResendError(t`An error occurred. Please try again.`);
     } finally {
       setIsResending(false);
     }
@@ -95,49 +100,28 @@ export function AgreementEmailConfirmationPage() {
         </div>
 
         <h1 className="text-3xl md:text-4xl font-bold mb-6">
-          {isExistingUser ? 'Sign In to Co-Sign' : 'Almost Done!'}
+          {isExistingUser ? t`Sign In to Co-Sign` : t`Almost Done!`}
         </h1>
 
         <div className="bg-muted/50 p-6 rounded-lg mb-8 border border-border">
-          <p className="text-xl mb-4">We've sent a sign-in link to:</p>
+          <p className="text-xl mb-4"><Trans>We've sent a sign-in link to:</Trans></p>
           <p className="text-2xl font-bold text-primary break-all">{email}</p>
         </div>
 
         <p className="text-lg text-muted-foreground mb-4 leading-relaxed">
           {isExistingUser
-            ? <>Click the link in your email to <strong>sign in and complete signing the Clarity Partner Agreement</strong>.</>
-            : <>Click the link to <strong>complete signing the Clarity Partner Agreement</strong>.</>
+            ? <><Trans>Click the link in your email to <strong>sign in and complete signing the Clarity Partner Agreement</strong>.</Trans></>
+            : <><Trans>Click the link to <strong>complete signing the Clarity Partner Agreement</strong>.</Trans></>
           }
         </p>
 
-        <p className="text-sm text-muted-foreground mb-8">
-          The link expires in <strong>1 hour</strong>. Check your spam folder if you don't see it.
-        </p>
-
-        {/* Resend section */}
-        <div className="mb-8 p-4 bg-muted/30 rounded-lg border border-border">
-          <p className="text-sm text-muted-foreground mb-3">
-            Didn't receive the email?
-          </p>
-          {resendSuccess ? (
-            <div className="flex items-center justify-center gap-2 text-green-600 dark:text-green-400">
-              <CheckCircle2Icon className="w-4 h-4" />
-              <span className="text-sm font-medium">New link sent!</span>
-            </div>
-          ) : (
-            <button
-              onClick={handleResend}
-              disabled={isResending}
-              className="inline-flex items-center justify-center gap-2 text-sm font-medium text-primary hover:text-primary/80 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <RefreshCwIcon className={`w-4 h-4 ${isResending ? 'animate-spin' : ''}`} />
-              {isResending ? 'Sending...' : 'Resend sign-in link'}
-            </button>
-          )}
-          {resendError && (
-            <p className="text-sm text-destructive mt-2">{resendError}</p>
-          )}
-        </div>
+        <ResendLinkSection
+          resendSuccess={resendSuccess}
+          isResending={isResending}
+          resendError={resendError}
+          onResend={handleResend}
+          resendLabel={t`Resend sign-in link`}
+        />
       </div>
     </main>
   );

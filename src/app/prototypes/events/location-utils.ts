@@ -1,5 +1,6 @@
 // Location classification for event forms and display
 
+import { t } from '@lingui/core/macro';
 export type LocationType = 'virtual' | 'maps' | 'address';
 
 export interface LocationHint {
@@ -56,7 +57,7 @@ export function classifyLocation(raw: string | null | undefined): LocationClassi
       href: buildMapsSearchUrl(location),
       hint: {
         level: 'warning',
-        text: 'Looks like a link — add https:// so attendees can open it',
+        text: t`Looks like a link — add https:// so attendees can open it`,
       },
     };
   }
@@ -68,7 +69,7 @@ export function classifyLocation(raw: string | null | undefined): LocationClassi
       href: buildMapsSearchUrl(location),
       hint: {
         level: 'warning',
-        text: 'URL looks malformed — double-check the link',
+        text: t`URL looks malformed — double-check the link`,
       },
     };
   }
@@ -102,7 +103,7 @@ export function classifyLocation(raw: string | null | undefined): LocationClassi
       href: buildMapsSearchUrl(location),
       hint: {
         level: 'info',
-        text: 'Add a specific address or link so attendees can find you',
+        text: t`Add a specific address or link so attendees can find you`,
       },
     };
   }
@@ -117,9 +118,9 @@ export function safeLinkHref(href: string): string | undefined {
 }
 
 export function getLocationDisplayLabel(classification: LocationClassification, raw: string): string {
-  if (classification.type === 'maps') return 'View on Maps';
-  if (classification.type === 'virtual') return 'Join online';
-  if (raw.startsWith('http')) return 'View venue';
+  if (classification.type === 'maps') return t`View on Maps`;
+  if (classification.type === 'virtual') return t`Join online`;
+  if (raw.startsWith('http')) return t`View venue`;
   return raw;
 }
 

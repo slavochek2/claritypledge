@@ -7,6 +7,9 @@
  * flow, not pinned) · AI label · 3 key points · Summary + read time · Timestamps · Go back.
  * RLS serves confirmed rows only, so a draft or checked-but-unconfirmed summary 404s here.
  */
+import { useLanguage } from '@/i18n/use-language';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
@@ -25,6 +28,7 @@ import {
 import { NotFoundPage } from './not-found-page';
 
 export function VideoSummaryPage() {
+  useLanguage();
   const { videoId = '' } = useParams<{ videoId: string }>();
   const playerRef = useRef<StoryVideoPlayerHandle>(null);
   const playerBoxRef = useRef<HTMLDivElement>(null);
@@ -83,14 +87,14 @@ export function VideoSummaryPage() {
       <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:py-8" data-testid="video-summary-error">
         <FocusHeader fallback={BACK_FALLBACK} />
         <p role="alert" className="text-base">
-          Could not load this video summary. Check your connection and try again.
+          <Trans>Could not load this video summary. Check your connection and try again.</Trans>
         </p>
         <button
           type="button"
           onClick={() => setAttempt((n) => n + 1)}
           className="mt-4 inline-flex min-h-11 items-center justify-center rounded-full border border-blue-200 bg-card px-5 text-sm font-medium text-blue-600 transition-colors hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-blue-900 dark:text-blue-400 dark:hover:bg-blue-950/40"
         >
-          Try again
+          <Trans>Try again</Trans>
         </button>
       </div>
     );
@@ -109,7 +113,7 @@ export function VideoSummaryPage() {
 
       <h1 className="text-xl font-semibold leading-snug sm:text-3xl sm:leading-tight">{s.title}</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        {s.channel} · {videoMin}-min video
+        <Trans>{s.channel} · {videoMin}-min video</Trans>
       </p>
 
       <div ref={playerBoxRef} className="mt-5 scroll-mt-20" data-testid="video-summary-player">
@@ -117,12 +121,12 @@ export function VideoSummaryPage() {
       </div>
       <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
         <Sparkles className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span>AI-generated summary</span>
+        <span><Trans>AI-generated summary</Trans></span>
       </p>
 
       {s.keyPoints.length > 0 && (
         <section className="mt-10">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Key points</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"><Trans>Key points</Trans></h2>
           <ol className="mt-3 space-y-3">
             {s.keyPoints.map((k, i) => (
               <li key={i} className="flex gap-3">
@@ -138,7 +142,7 @@ export function VideoSummaryPage() {
 
       <section className="mt-10 border-t border-border pt-8">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Summary <span className="font-normal normal-case tracking-normal">· {readMinutes(s.summary)}-min read</span>
+          <Trans>Summary <span className="font-normal normal-case tracking-normal">· {readMinutes(s.summary)}-min read</span></Trans>
         </h2>
         <div className="mt-3 max-w-[65ch] space-y-6 text-base leading-[1.75] text-foreground">
           {summaryParagraphs(s.summary).map((p, i) => (
@@ -149,7 +153,7 @@ export function VideoSummaryPage() {
 
       {s.moments.length > 0 && (
         <section className="mt-10 border-t border-border pt-8">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Timestamps</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"><Trans>Timestamps</Trans></h2>
           <ul className="mt-3 space-y-3">
             {s.moments.map((m, i) => (
               <li key={`${m.t}-${i}`} className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-3">
@@ -164,7 +168,7 @@ export function VideoSummaryPage() {
       <BottomBackButton
         fallback={BACK_FALLBACK}
         className="mt-10"
-        ariaLabel="Go back from the end of the summary"
+        ariaLabel={t`Go back from the end of the summary`}
       />
     </div>
   );
