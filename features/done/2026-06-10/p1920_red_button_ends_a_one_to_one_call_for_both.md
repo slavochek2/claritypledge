@@ -19,6 +19,7 @@ driver: anomaly
 spec_review_hash: 10e0b0d55757ecfb3a43246a2cdf148b84b298bfc0c538efdec63a6a26c471d6
 spec_review_vendors: [codex, gemini, openrouter]
 completed_at: 2026-12-26
+superseded_by: p1958
 ---
 
 # P1920: The red button ends a one-to-one call for both people
