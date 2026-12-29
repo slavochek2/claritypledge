@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: bug
 rank: 460
 severity: medium
@@ -11,7 +11,6 @@ exec_model: opus
 exec_effort: medium
 tags: [navigation, back, android-app]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: src/tests/p1932-reproduce.test.tsx
@@ -20,6 +19,7 @@ reproduce_artifact:
   surfaces_in_scope: [compare, compare-early-states, terms-of-service, privacy-policy, badge]
   surfaces_deferred: [P1933]
   reproduced_at: 2026-12-26
+completed_at: 2026-12-29
 ---
 
 # P1932: Back is missing on the compare page from a profile, on the terms and privacy pages, and nonstandard on the badge page
