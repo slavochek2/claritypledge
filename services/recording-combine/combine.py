@@ -318,7 +318,8 @@ def build_ffmpeg(devices: list[Device], inputs: dict[tuple[int, str, int], str],
         tile = f"tile{di}"
         card = f"color=c=0x1f2937:s={tw}x{th}:r=30:d={dur:.3f}"
         if font and di in name_files:
-            card += (f",drawtext=fontfile={font}:textfile={name_files[di]}:fontcolor=white:fontsize={max(18, th // 14)}"
+            # expansion=none: a name is drawn as written. By default drawtext reads "%" as a command and a lone one fails the encode.
+            card += (f",drawtext=fontfile={font}:textfile={name_files[di]}:expansion=none:fontcolor=white:fontsize={max(18, th // 14)}"
                      f":x=(w-text_w)/2:y=(h-text_h)/2")
         graph.append(f"{card}[{tile}c0]")
         cur = f"{tile}c0"

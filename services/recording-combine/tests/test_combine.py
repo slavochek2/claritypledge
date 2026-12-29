@@ -5,6 +5,7 @@ Standard library only. The end-to-end cases need ffmpeg and ffprobe on PATH and 
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -470,6 +471,33 @@ class NameCardTests(unittest.TestCase):
         self.assertIn("[tile1c0]", graph)
         self.assertEqual(graph.count("overlay=x="), 2)  # two tiles on the canvas
         self.assertEqual(plan.args.count("-i"), 1)  # the card has no input
+
+    def test_every_name_is_drawn_as_written(self):
+        # P1970: with drawtext's default expansion a lone "%" in one person's name fails the encode for everyone.
+        a = dev(UA, "devAAAAAAAA", [{"track": "av", "span": 0, "segments": 1}])
+        m = {**manifest([{**a, "name": "Ann 100%"}]), "people": [{"user_id": UB, "name": "%{pts} Bo", "on_phone": True}]}
+        plans = {}
+
+        def place(_storage, _rec, devices, *_):
+            devices[0].spans[0].start_ms, devices[0].spans[0].media_ms = float(S0), 10_000.0
+            devices[0].spans[0].objects = ["x"]
+            return {(0, "av", 0): "concat:/mnt/rec/a"}
+
+        real_place, real_encode = M.place, M.encode
+        M.place, M.encode = place, lambda _storage, obj, plan: plans.update({obj: plan}) or 1
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                M.run(m, None, "/font.ttf", tmp)
+                drawn = {}
+                for obj, plan in plans.items():
+                    graph = plan.args[plan.args.index("-filter_complex") + 1]
+                    for f in re.findall(r"drawtext=[^,\[]*", graph):
+                        self.assertIn(":expansion=none:", f)
+                        with open(re.search(r"textfile=([^:]*)", f).group(1), encoding="utf-8") as fh:
+                            drawn.setdefault(obj.split("/")[-1], []).append(fh.read())
+        finally:
+            M.place, M.encode = real_place, real_encode
+        self.assertEqual(drawn, {"combined.mp4": ["Ann 100%", "%{pts} Bo"], f"track-{UA}-devAAAAAAAA.mp4": ["Ann 100%"]})
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg not installed")
     def test_run_adds_the_card_to_combined_only(self):
