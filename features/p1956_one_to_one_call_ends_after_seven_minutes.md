@@ -10,8 +10,8 @@ exec_model: opus
 exec_effort: high
 tags: [calls, hang-up, android, observability]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: reproduce
+pipeline_ran: [create-bug, reproduce]
 ---
 
 # P1956: A one-to-one call ends for both people after about 7 minutes, with nobody pressing anything
@@ -45,6 +45,8 @@ Related: P1949 (shipped 2026-12-28) made a hang-up from Android or a headset end
 - `src/app/contexts/use-incoming-call.ts:231`: an Accept that lost or was dropped
 - `src/app/contexts/use-call-unload.ts:84`, `direct-call-shared.ts:254`: page close or sign-out with a call owed
 - `src/app/contexts/direct-call-shared.ts:280, 282, 331`, `use-direct-call-flow.ts:245, 258`: owed hang-ups and their retries
+
+**Reproduce, 2026-12-29 (desktop): not reproduced.** `e2e/p1956-reproduce.spec.ts` held a one-to-one video call between two desktop Chromium pages on TEST for 10 minutes with nobody touching it: no `hang_up` request, both screens still `direct`, the server row open, both timers past 10:00 (`1 passed (10.9m)`). Its control then passed: A's End call was caught by both the request listener and the stack wrapper, the server recorded `hung_up`, and B left. **H3 is killed for a steady desktop call.** The cause needs a phone, the store app, or a page lifecycle event (hidden, full screen, Back, reload), which this probe deliberately does not create. In production history, no one-to-one call had lasted past 9.5 minutes before these two, and these are the first video calls past 6 minutes. The phone on the founder's USB cable (a Galaxy S22 Ultra) was not used for these calls: its log shows no camera or microphone use between 16:02 and 16:18 local time.
 
 **Hypotheses to test in `/reproduce`:**
 
