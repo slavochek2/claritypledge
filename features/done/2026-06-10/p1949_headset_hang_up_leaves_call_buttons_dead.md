@@ -20,6 +20,7 @@ reproduce_artifact:
   surfaces_deferred: []
   reproduced_at: 2026-12-28
 completed_at: 2026-12-28
+superseded_by: p1963
 ---
 
 # P1949: After a headset hangs up a call, the call buttons do nothing and the other person stays in the call
