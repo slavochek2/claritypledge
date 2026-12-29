@@ -51,8 +51,8 @@ const row = (over: Partial<ChatMessageRow> = {}): ChatMessageRow => ({
   id: 'm1', conversation_id: 'c1', author_id: THEM, body: 'Can you call me? Suggested topic: tonight', created_at: '2026-12-29T10:00:00Z', edited_at: null, deleted_at: null,
   reply_to_id: null, thread_root_id: null, forwarded_from_message_id: null, forward_snapshot: null, kind: 'message', attachment_kind: null, attachment_id: null, call_request: true, ...over,
 }) as ChatMessageRow;
-const stateRow = (over: Record<string, unknown> = {}) => ({ offered: true, last_id: null, next_at: null, phone: false, browsers: 0, browsers_not_ios: 0, emails: true, ...over });
-const reach = (over: Partial<CallRequestState> = {}): CallRequestState => ({ offered: true, lastId: null, nextAt: null, phone: false, browsers: 0, browsersNotIos: 0, emails: true, emailed: false, mailsRequests: false, ...over });
+const stateRow = (over: Record<string, unknown> = {}) => ({ offered: true, last_id: null, next_at: null, phone: false, browsers: 0, browsers_not_ios: 0, ...over });
+const reach = (over: Partial<CallRequestState> = {}): CallRequestState => ({ offered: true, lastId: null, nextAt: null, phone: false, browsers: 0, browsersNotIos: 0, emailed: false, ...over });
 
 beforeEach(() => {
   h.ctx.value = null;
@@ -183,43 +183,25 @@ describe('P1946 my own card', () => {
     expect(screen.queryByTestId('call-request-emailed')).toBeNull();
   });
 
-  it('says an email will go out for the first 10 minutes, then nothing if none did; and nothing where such emails are off', async () => {
-    vi.useFakeTimers();
-    try {
-      const answered = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
-      const soon = "We'll email Alex in a few minutes if the chat isn't opened";
-      const fresh = () => mapMessageRow(row({ author_id: ME, created_at: new Date().toISOString() }));
-      h.rpc.mockResolvedValue({ data: stateRow({ last_id: 'm1' }), error: null });
-      const off = await card(fresh(), { asked: false });
-      await answered();
-      expect(screen.queryByTestId('call-request-will-email')).toBeNull();
-      off.unmount();
-      h.rpc.mockResolvedValue({ data: stateRow({ last_id: 'm1', mails_requests: true }), error: null });
-      await card(fresh(), { asked: false });
-      await answered();
-      expect(screen.getByText(soon)).toBeInTheDocument();
-      await act(async () => { await vi.advanceTimersByTimeAsync(9 * 60_000); });
-      expect(screen.getByText(soon)).toBeInTheDocument();
-      await act(async () => { await vi.advanceTimersByTimeAsync(2 * 60_000); });
-      expect(screen.queryByText(soon)).toBeNull();
-      expect(screen.queryByTestId('call-request-emailed')).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('asks again every minute while a fresh request may still be mailed, and never for an old one', async () => {
+  it('asks every 5 seconds at first, then every minute while the request may still be mailed, and never for an old one', async () => {
     vi.useFakeTimers();
     try {
       h.rpc.mockResolvedValue({ data: stateRow({ last_id: 'm1' }), error: null });
       const asks = () => h.rpc.mock.calls.filter(([fn]) => fn === 'chat_call_request_state').length;
       const fresh = await card(mapMessageRow(row({ author_id: ME, created_at: new Date().toISOString() })), { asked: false });
       expect(asks()).toBe(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      expect(asks()).toBe(2);
+      await act(async () => { await vi.advanceTimersByTimeAsync(55_000); });
+      const minute = asks();
+      expect(minute).toBe(13);
+      await act(async () => { await vi.advanceTimersByTimeAsync(59_000); });
+      expect(asks()).toBe(minute);
       h.rpc.mockResolvedValue({ data: stateRow({ last_id: 'm1', emailed: true }), error: null });
-      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
       expect(screen.getByText('We emailed Alex an invitation to call you back')).toBeInTheDocument();
       await act(async () => { await vi.advanceTimersByTimeAsync(300_000); });
-      expect(asks()).toBe(2); // told: no more questions
+      expect(asks()).toBe(minute + 1); // told: no more questions
       fresh.unmount();
       h.rpc.mockClear();
       h.rpc.mockResolvedValue({ data: stateRow({ last_id: 'm1' }), error: null });
@@ -352,10 +334,22 @@ describe('P1946 the box', () => {
     }
   });
 
+  it('offers the Android app only where it can be had', async () => {
+    vi.stubEnv('VITE_ANDROID_APP_PUBLIC', 'true');
+    try {
+      box(reach());
+      expect(screen.getByTestId('request-call-devices')).toHaveTextContent('This browser rings only while ClarityPledge is open. To be reachable any time, get the Android app.');
+      expect(screen.getByRole('link', { name: 'get the Android app' })).toHaveAttribute('href', '/app');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('opened before the menu had its answer, it reads once itself', async () => {
     h.rpc.mockResolvedValue({ data: stateRow(), error: null });
     box(null);
-    expect(await screen.findByTestId('request-call-devices')).toHaveTextContent('Keep ClarityPledge open to get the call.');
+    expect((await screen.findByTestId('request-call-devices')).textContent).toBe('This browser rings only while ClarityPledge is open.');
+    expect(screen.queryByRole('link')).toBeNull();
     expect(h.rpc).toHaveBeenCalledTimes(1);
     expect(h.rpc).toHaveBeenCalledWith('chat_call_request_state', { p_conversation: 'c1' });
   });
@@ -363,16 +357,16 @@ describe('P1946 the box', () => {
 
 describe('P1946 what can ring me', () => {
   it.each([
-    [reach({ phone: true, browsers: 2 }), false, null],
-    [reach({ browsers: 1, browsersNotIos: 1 }), false, null],
-    [reach({ browsers: 1 }), false, "Keep ClarityPledge open to get the call. If you miss it, we'll email you."],
-    [reach(), false, "Keep ClarityPledge open to get the call. If you miss it, we'll email you."],
-    [reach({ emails: false }), false, 'Keep ClarityPledge open to get the call.'],
-    [reach({ phone: true }), true, "Calls don't ring on iPhone yet. Your other phone will ring."],
-    [reach({ browsers: 2, browsersNotIos: 1 }), true, "Calls don't ring on iPhone yet. You can answer on your computer."],
-    [reach({ browsers: 1 }), true, "Calls don't ring on iPhone yet. Keep ClarityPledge open on a computer to get the call. If you miss it, we'll email you."],
-  ])('%j on iPhone %s: %s', (s, ios, text) => {
-    expect(reachLine(s, ios)).toBe(text);
+    [reach({ phone: true, browsers: 2 }), false, false, null],
+    [reach({ browsers: 1, browsersNotIos: 1 }), false, false, null],
+    [reach({ browsers: 1 }), false, false, { text: 'This browser rings only while ClarityPledge is open.', app: true }],
+    [reach(), false, false, { text: 'This browser rings only while ClarityPledge is open.', app: true }],
+    [reach(), false, true, { text: 'Keep ClarityPledge open to get the call.', app: false }],
+    [reach({ phone: true }), true, false, { text: "Calls don't ring on iPhone yet. Your other phone will ring.", app: false }],
+    [reach({ browsers: 2, browsersNotIos: 1 }), true, false, { text: "Calls don't ring on iPhone yet. You can answer on your computer.", app: false }],
+    [reach({ browsers: 1 }), true, false, { text: "Calls don't ring on iPhone yet. Keep ClarityPledge open on a computer to get the call.", app: false }],
+  ])('%j on iPhone %s, in the app %s: %j', (s, ios, inApp, line) => {
+    expect(reachLine(s, ios, inApp)).toEqual(line);
   });
 });
 

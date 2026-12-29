@@ -11,6 +11,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { getCallRequestState, requestChatCall, type CallRequestState } from '@/app/data/chat-call-requests';
 import { isIOSDevice } from '@/lib/device/is-ios';
+import { getStoreAppInfo } from '@/lib/store-app';
+import { isAndroidAppPublic } from '@/lib/android-app';
 import { chatErrorText } from '../chat-text';
 import { CALL_REQUEST_COPY, CALL_REQUEST_LINE_MAX, firstNameOf, reachLine } from './call-request';
 
@@ -63,7 +65,7 @@ export function RequestCallDialog({ conversationId, name, known, onClose, onSent
     }
   };
 
-  const reach = state?.offered ? reachLine(state, isIOSDevice()) : null;
+  const reach = state?.offered ? reachLine(state, isIOSDevice(), getStoreAppInfo() !== null) : null;
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="w-[calc(100vw-2rem)] rounded-lg sm:max-w-sm" data-testid="request-call-dialog" {...(reach ? {} : { 'aria-describedby': undefined })}>
@@ -76,7 +78,12 @@ export function RequestCallDialog({ conversationId, name, known, onClose, onSent
         >
           <DialogHeader className="text-left">
             <DialogTitle className="pr-8 [overflow-wrap:anywhere]">{CALL_REQUEST_COPY.title(firstNameOf(name))}</DialogTitle>
-            {reach && <DialogDescription data-testid="request-call-devices">{reach}</DialogDescription>}
+            {reach && (
+              <DialogDescription data-testid="request-call-devices">
+                {reach.text}
+                {reach.app && isAndroidAppPublic() && <>{' '}To be reachable any time, <a href="/app" target="_blank" rel="noopener noreferrer" className="font-medium text-blue-700 underline">get the Android app</a>.</>}
+              </DialogDescription>
+            )}
           </DialogHeader>
           <Input
             value={line}

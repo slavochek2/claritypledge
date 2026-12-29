@@ -123,7 +123,7 @@ test('A asks from the menu; B sees the card live with one Call button; A sees th
   await item(pageA).click();
   const box = pageA.getByTestId('request-call-dialog');
   await expect(box.getByRole('heading', { name: 'Ask Robin to call you back' })).toBeVisible();
-  await expect(box.getByTestId('request-call-devices')).toContainText('Keep ClarityPledge open to get the call');
+  await expect(box.getByTestId('request-call-devices')).toContainText('This browser rings only while ClarityPledge is open.');
   await expect(item(pageA)).toHaveCount(0); // the menu has closed behind it
   for (const [width, height] of [[1280, 800], [375, 700], [320, 700]] as const) {
     await pageA.setViewportSize({ width, height });
@@ -167,7 +167,7 @@ async function job(fn: string, args: Record<string, unknown>) {
   return data as unknown;
 }
 
-test('B has not seen it: A reads that an email will go out, one is made, and A reads that it was sent', async () => {
+test('B has not seen it: one email is made, and A reads that it was sent', async () => {
   const shots = async (name: string) => {
     for (const [width, height] of [[1280, 800], [375, 700], [320, 700]] as const) {
       await pageA.setViewportSize({ width, height });
@@ -192,9 +192,6 @@ test('B has not seen it: A reads that an email will go out, one is made, and A r
     const on = await supabaseAdmin.from('message_alert_settings')
       .update({ missed_call_enabled: true, missed_call_since: new Date(Date.now() - 3_600_000).toISOString() }).eq('id', true);
     expect(on.error).toBeNull();
-    await pageA.reload();
-    await expect(pageA.getByTestId('call-request-will-email')).toHaveText("We'll email Robin in a few minutes if the chat isn't opened", { timeout: 45_000 });
-    await shots('own-will-email');
     const mails = await job('message_alert_claim_requests', claim) as Array<{ email_id: string }>;
     expect(mails).toHaveLength(1);
     expect(await job('message_alert_claim_requests', claim)).toHaveLength(0);

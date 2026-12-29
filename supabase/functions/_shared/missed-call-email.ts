@@ -1,11 +1,12 @@
 /**
- * P1946: the missed-call email. PURE: no I/O. Same shape and same guards as the message alert (P1810): plain paragraphs,
+ * P1946: the missed-call email. PURE: no I/O. Same guards as the message alert (P1810):
  * one link to the chat, every name sanitised, the words of a person the reader never wrote to left out. It never says
  * whether a device rang, because that is not always known.
  */
 import {
-  type AlertEnvelope, type AlertItem, type BuiltAlertEmail, greeting, isBrandLikeName, itemLine, renderLines, sanitiseDisplayName,
+  type AlertEnvelope, type AlertItem, type BuiltAlertEmail, greeting, isBrandLikeName, isFirstContact, itemLine, sanitiseDisplayName,
 } from './message-alert-email.ts';
+import { renderCallEmail } from './call-email-layout.ts';
 
 export interface MissedCall {
   call_id: string;
@@ -33,16 +34,18 @@ export function buildMissedCallEmail(
   const name = posing ? 'A member' : sanitiseDisplayName(last.caller_name);
   // [FOUNDER DECISION: copy]
   const when = calls.length === 1 ? `at ${callTime(last.started_at)}` : `${calls.length} times, last at ${callTime(last.started_at)}`;
-  const lines = [
-    { text: greeting(envelope.to_name) },
-    { text: `${name} tried to call you ${when}.` },
-    ...(items.length ? [{ text: items.map(itemLine).join('\n') }] : []),
-    { text: '', link: { url: `${linkBase}/chats/c/${last.conversation_id}`, label: 'Open the chat' } },
-    { text: `Replies to this email don't reach ${posing ? 'anyone' : name}. Answer in the chat.` },
-  ];
+  const subject = `${name} tried to call you`;
   return {
-    subject: `${name} tried to call you`,
-    ...renderLines(lines),
+    subject,
+    ...renderCallEmail({
+      subject,
+      greeting: greeting(envelope.to_name),
+      headline: `${name} tried to call you ${when}`,
+      // a first contact's messages all read the same (no words of theirs): one line says it
+      messages: items.filter((it, i) => !isFirstContact(it) || items.findIndex(isFirstContact) === i).map(itemLine),
+      button: { label: 'Open the chat', url: `${linkBase}/chats/c/${last.conversation_id}` },
+      small: `Replies to this email don't reach ${posing ? 'anyone' : name}. Answer in the chat.`,
+    }),
     fromName: posing ? 'ClarityPledge' : `"${name} (ClarityPledge)"`,
     chatIds: [last.conversation_id],
   };

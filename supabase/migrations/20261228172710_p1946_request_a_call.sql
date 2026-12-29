@@ -3,7 +3,7 @@
 --   2. request_chat_call: posts the request (one in 7 days per person and chat).
 --   3. edit_chat_message: a request keeps its fixed words and its 200-character line.
 --   4. chat_call_request_state: what the menu and the box need to know.
---   5. The two call emails, in P1810's alert job: a missed call, and a request nobody has seen after a minute. One switch
+--   5. The two call emails, in P1810's alert job: a missed call, and a request, about 10 seconds after it. One switch
 --      (off), one daily total, a claim each.
 --
 -- diffed against: 20261211100048_p1800_new_groups.sql (edit_chat_message), 20261209101815_p1810_message_alerts.sql
@@ -105,6 +105,14 @@ BEGIN
     RAISE EXCEPTION 'chat: client id already used' USING ERRCODE = '22023';
   END IF;
   UPDATE public.chat_messages m SET call_request = true WHERE m.id = v_row.id RETURNING * INTO v_row;
+  -- Its email goes out now, not at the job's next round. Whatever fails here, the request stands.
+  IF COALESCE((SELECT s.missed_call_enabled FROM public.message_alert_settings s WHERE s.id), false) THEN
+    BEGIN
+      PERFORM public._message_alerts_post(10);
+    EXCEPTION WHEN OTHERS THEN
+      RAISE WARNING 'request_chat_call: the email job was not started (%)', SQLSTATE;
+    END;
+  END IF;
   RETURN v_row;
 END;
 $$;
@@ -182,7 +190,6 @@ DECLARE
   v_phone boolean := false;
   v_web   integer := 0;
   v_ios   integer := 0;
-  v_mail  boolean;
 BEGIN
   v_conv := public._chat_assert_can_post(p_conversation, v_uid);
   v_other := CASE WHEN v_conv.dm_user_a = v_uid THEN v_conv.dm_user_b ELSE v_conv.dm_user_a END;
@@ -212,15 +219,6 @@ BEGIN
     END IF;
   END IF;
 
-  -- The box promises an email for a missed call only when nothing the person set stands against it: the same standing
-  -- conditions as _message_alert_call_refusal.
-  v_mail := COALESCE((SELECT s.missed_call_enabled FROM public.message_alert_settings s WHERE s.id), false)
-    AND NOT EXISTS (SELECT 1 FROM public.email_kind_stops ks WHERE ks.profile_id = v_uid AND ks.preference = 'messages')
-    AND NOT EXISTS (SELECT 1 FROM public.chat_alert_mutes mu WHERE mu.profile_id = v_uid AND mu.conversation_id = p_conversation)
-    AND NOT EXISTS (SELECT 1 FROM public.chat_member_state st
-                     WHERE st.profile_id = v_uid AND st.conversation_id = p_conversation AND st.archived)
-    AND EXISTS (SELECT 1 FROM public.profiles pf WHERE pf.id = v_uid AND pf.email IS NOT NULL);
-
   RETURN jsonb_build_object(
     'offered', true,
     'last_id', v_id,
@@ -228,10 +226,6 @@ BEGIN
     'phone', v_phone,
     'browsers', v_web,
     'browsers_not_ios', v_web - v_ios,
-    'emails', v_mail,
-    -- requests like mine are mailed at all; nothing about the other person's own settings
-    'mails_requests', COALESCE((SELECT s.missed_call_enabled AND s.missed_call_since <= v_last
-                                  FROM public.message_alert_settings s WHERE s.id), false),
     'emailed', EXISTS (SELECT 1 FROM public.message_alert_items it JOIN public.message_alert_emails em ON em.id = it.email_id
                         WHERE it.message_id = v_id AND it.profile_id = v_other AND em.status = 'sent'
                           AND em.cadence IN ('call_request', 'missed_call')
@@ -316,6 +310,11 @@ BEGIN
                 AND m.system_kind IS NULL AND m.created_at > c.started_at) THEN RETURN 'wrote back'; END IF;
   IF EXISTS (SELECT 1 FROM public.chat_calls o
               WHERE o.conversation_id = c.conversation_id AND o.answered_at > c.started_at) THEN RETURN 'talked since'; END IF;
+  -- nobody answered, so the caller asked for a call back, and that email is handed over: it is the one. Before that the call's
+  -- email takes the request along, so a request email that never goes out loses nothing.
+  IF EXISTS (SELECT 1 FROM public.message_alert_emails em JOIN public.chat_messages m ON m.id = em.request_id
+              WHERE em.profile_id = v_to AND m.conversation_id = c.conversation_id AND m.author_id = c.started_by
+                AND m.created_at > c.started_at AND em.status IN ('sending', 'sent', 'unknown')) THEN RETURN 'asked since'; END IF;
 
   -- what the person called chose
   IF COALESCE(st.archived, false) THEN RETURN 'archived'; END IF;
@@ -541,8 +540,8 @@ BEGIN
 END;
 $$;
 
--- One email per request that nobody has seen after a minute (time to correct or delete it, or for the other person to be
--- there already). Runs after the missed calls and before the normal alerts. A
+-- One email per request nobody has seen. request_chat_call wakes the job, which first waits a few seconds for somebody who has
+-- the chat open; its 5-minute round finds what that missed. Runs after the missed calls and before the normal alerts. A
 -- request refused, or left over at the daily total, is looked at again until it is 2 hours old; the normal alert has it anyway.
 CREATE OR REPLACE FUNCTION public.message_alert_claim_requests(
   p_now timestamptz DEFAULT now(), p_only_emails text[] DEFAULT NULL)
@@ -578,7 +577,8 @@ BEGIN
       JOIN public.chat_conversations cv ON cv.id = m.conversation_id AND cv.kind = 'dm'
       JOIN public.profiles pf ON pf.id = CASE m.author_id WHEN cv.dm_user_a THEN cv.dm_user_b WHEN cv.dm_user_b THEN cv.dm_user_a END
      WHERE m.call_request AND m.deleted_at IS NULL
-       AND m.created_at <= p_now - interval '1 minute' AND m.created_at > p_now - interval '2 hours'
+       -- a run that was not started for this request leaves it to the one that was, 10 seconds after it (clocks may differ)
+       AND m.created_at > p_now - interval '2 hours' AND m.created_at <= p_now - interval '5 seconds'
        AND m.created_at >= COALESCE(s.missed_call_since, 'infinity'::timestamptz)
        AND (p_only_emails IS NULL OR lower(pf.email) = ANY (p_only_emails))
        AND NOT EXISTS (SELECT 1 FROM public.message_alert_emails em WHERE em.request_id = m.id)
@@ -587,10 +587,10 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM public.message_alert_calls d JOIN public.message_alert_emails em ON em.id = d.email_id
                         WHERE d.conversation_id = m.conversation_id AND d.profile_id = pf.id
                           AND em.created_at > p_now - interval '1 hour' AND em.status NOT IN ('cancelled', 'failed'))
-       -- the same person is ringing, or rang and the call is not decided yet: wait, its email takes the request along
+       -- the same person is ringing, or rang after asking and the call is not decided yet: wait, its email takes the request along
        AND NOT EXISTS (SELECT 1 FROM public.chat_calls r
-                        WHERE r.conversation_id = m.conversation_id AND r.started_by = m.author_id AND r.started_at > m.created_at
-                          AND (r.ended_at IS NULL OR (r.ended_at > p_now - interval '1 hour'
+                        WHERE r.conversation_id = m.conversation_id AND r.started_by = m.author_id
+                          AND (r.ended_at IS NULL OR (r.started_at > m.created_at AND r.ended_at > p_now - interval '1 hour'
                                AND NOT EXISTS (SELECT 1 FROM public.message_alert_calls d WHERE d.call_id = r.id))))
        AND public._message_alert_request_refusal(m.id) IS NULL
      ORDER BY m.created_at, m.id
@@ -754,8 +754,8 @@ AS $$
   RETURNING s.missed_call_enabled, s.missed_call_since;
 $$;
 
--- P1810's tick, with one change: it also runs when only missed-call emails are on.
-CREATE OR REPLACE FUNCTION public.send_message_alerts_tick()
+-- The call P1810's tick made, now also used for a request. p_wait: seconds the job waits before it looks.
+CREATE OR REPLACE FUNCTION public._message_alerts_post(p_wait integer)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -766,10 +766,6 @@ DECLARE
   v_secret text;
   v_jwt    text;
 BEGIN
-  -- Nothing to do while both switches are off: no request at all.
-  IF NOT COALESCE((SELECT enabled OR missed_call_enabled FROM public.message_alert_settings WHERE id), false) THEN
-    RETURN;
-  END IF;
   SELECT decrypted_secret INTO v_url    FROM vault.decrypted_secrets WHERE name = 'send_message_alerts_url';
   SELECT decrypted_secret INTO v_secret FROM vault.decrypted_secrets WHERE name = 'dispatch_event_emails_cron_secret';
   SELECT decrypted_secret INTO v_jwt    FROM vault.decrypted_secrets WHERE name = 'dispatch_event_emails_anon_key';
@@ -784,9 +780,24 @@ BEGIN
                  'Content-Type',  'application/json',
                  'Authorization', 'Bearer ' || v_jwt,
                  'x-cron-secret', v_secret),
-    body    := '{}'::jsonb,
+    body    := jsonb_build_object('wait', p_wait),
     timeout_milliseconds := 60000
   );
+END
+$function$;
+
+-- P1810's tick, with two changes: it also runs when only the call emails are on, and _message_alerts_post makes the call.
+CREATE OR REPLACE FUNCTION public.send_message_alerts_tick()
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+BEGIN
+  -- Nothing to do while both switches are off: no request at all.
+  IF COALESCE((SELECT enabled OR missed_call_enabled FROM public.message_alert_settings WHERE id), false) THEN
+    PERFORM public._message_alerts_post(0);
+  END IF;
 END
 $function$;
 
@@ -812,6 +823,7 @@ REVOKE ALL ON FUNCTION public.message_alerts_set_missed_calls(boolean) FROM PUBL
 GRANT EXECUTE ON FUNCTION public.message_alert_claim_missed_calls(timestamptz, text[]) TO service_role;
 GRANT EXECUTE ON FUNCTION public.message_alert_missed_calls_live(uuid, timestamptz) TO service_role;
 GRANT EXECUTE ON FUNCTION public.message_alerts_set_missed_calls(boolean) TO service_role;
+REVOKE ALL ON FUNCTION public._message_alerts_post(integer) FROM PUBLIC, anon, authenticated, service_role;
 
 DO $grants$
 DECLARE

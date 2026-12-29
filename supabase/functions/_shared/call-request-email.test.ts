@@ -13,10 +13,10 @@ const build = (request: AlertItem, others: AlertItem[] = []) => buildCallRequest
 
 Deno.test('who asks, the topic, and one link to the chat', () => {
   const e = build(item());
-  assertEquals(e.subject, 'Anna Smith invites you to call them back');
+  assertEquals(e.subject, 'Anna Smith asked you to call back: the exercise');
   assertEquals(e.fromName, '"Anna Smith (ClarityPledge)"');
   assertStringIncludes(e.text, 'Hi Bob,');
-  assertStringIncludes(e.text, 'Anna Smith invites you to call them back.\nSuggested topic: the exercise');
+  assertStringIncludes(e.text, 'Anna Smith invites you to call them back\nSuggested topic: the exercise');
   assertStringIncludes(e.html, 'href="https://claritypledge.com/chats/c/c1"');
   assert(!e.text.includes('Can you call me?'));
   assertEquals(e.chatIds, ['c1']);
@@ -24,29 +24,41 @@ Deno.test('who asks, the topic, and one link to the chat', () => {
 
 Deno.test('a topic of 200 characters arrives whole', () => {
   const topic = `${'a'.repeat(190)} not Mon.`;
-  assertStringIncludes(build(item({ body: `Can you call me? Suggested topic: ${topic}` })).text, `Suggested topic: ${topic}\n`);
+  const e = build(item({ body: `Can you call me? Suggested topic: ${topic}` }));
+  assertStringIncludes(e.text, `Suggested topic: ${topic}\n`);
+  assertEquals(e.subject, `Anna Smith asked you to call back: ${'a'.repeat(60)}…`);
 });
 
 Deno.test('without a topic there is no topic line', () => {
-  assert(!build(item({ body: 'Can you call me?' })).text.includes('Suggested topic'));
+  const e = build(item({ body: 'Can you call me?' }));
+  assert(!e.text.includes('Suggested topic') && !e.html.includes('Suggested topic'));
+  assertEquals(e.subject, 'Anna Smith asked you to call back');
 });
 
 Deno.test('the chat\'s other unread messages go along; the request is not listed twice', () => {
   const t = build(item(), [item({ body: 'hello there' })]).text;
-  assertStringIncludes(t, 'Anna Smith: hello there');
+  assertStringIncludes(t, 'Also unread:\nAnna Smith: hello there');
+  assert(!build(item()).text.includes('Also unread'));
   assertEquals(t.split('the exercise').length, 2);
 });
 
+Deno.test('markup in a topic, a message or a link is text, not HTML', () => {
+  const { html } = build(item({ body: 'Can you call me? Suggested topic: <img src=x onerror=a>' }), [item({ body: '<b>bold</b>' })]);
+  assert(!/<img|<b>/.test(html));
+  assertStringIncludes(html, '&lt;img src=x onerror=a&gt;');
+});
+
 Deno.test('the topic of a person the reader never wrote to is left out, and a link in one is made inert', () => {
-  const first = build(item({ recipient_wrote_here: false }), [item({ body: 'hello there', recipient_wrote_here: false })]).text;
+  const mail = build(item({ recipient_wrote_here: false }), [item({ body: 'hello there', recipient_wrote_here: false })]);
+  const first = mail.subject + mail.html + mail.text;
   assert(!first.includes('the exercise') && !first.includes('Suggested topic') && !first.includes('hello') && !first.includes('first message'));
   const linked = build(item({ body: 'Can you call me? Suggested topic: https://evil.example.com' }));
-  assert(!linked.html.includes('evil.example.com') && !linked.text.includes('evil.example.com'));
+  assert(!(linked.subject + linked.html + linked.text).includes('evil.example.com'));
 });
 
 Deno.test('a name posing as the product, or carrying a header, reaches neither the subject nor the sender', () => {
   const posing = build(item({ author_name: 'ClarityPledge Support' }));
-  assertEquals([posing.subject, posing.fromName], ['A member invites you to call them back', 'ClarityPledge']);
+  assertEquals([posing.subject, posing.fromName], ['A member asked you to call back: the exercise', 'ClarityPledge']);
   assert(!posing.text.includes('Support') && !posing.html.includes('Support'));
   const eve = build(item({ author_name: 'Eve\r\nBcc: x@evil.example.com" <a>' }));
   assert(!/[\r\n<>]/.test(eve.subject) && !/[\r\n<>]/.test(eve.fromName) && !eve.subject.includes('evil.example.com'));

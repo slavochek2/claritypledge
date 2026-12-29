@@ -21,7 +21,6 @@ export const CALL_REQUEST_COPY = {
   call: (first: string) => `Call ${first}`,
   own: (name: string) => `You asked ${name} to call you back`,
   asked: (name: string) => `${name} invites you to call them back`,
-  willEmail: (first: string) => `We'll email ${first} in a few minutes if the chat isn't opened`,
   emailed: (first: string) => `We emailed ${first} an invitation to call you back`,
   topic: (line: string) => `Suggested topic: ${line}`,
   iphone: "Calls aren't available on iPhone yet. Write back instead.",
@@ -56,11 +55,13 @@ export function askAgainText(nextAt: string): string {
   return `You can ask again on ${new Date(nextAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`;
 }
 
-/** What the person asking has to do to get the call; null when a device of theirs gets it anyway. */
-export function reachLine(s: CallRequestState, ios: boolean): string | null {
-  if (ios && s.phone) return "Calls don't ring on iPhone yet. Your other phone will ring.";
-  if (ios && s.browsersNotIos > 0) return "Calls don't ring on iPhone yet. You can answer on your computer.";
-  if (!ios && (s.phone || s.browsersNotIos > 0)) return null; // an iPhone's browser cannot answer
-  const mail = s.emails ? " If you miss it, we'll email you." : '';
-  return `${ios ? "Calls don't ring on iPhone yet. Keep ClarityPledge open on a computer" : 'Keep ClarityPledge open'} to get the call.${mail}`;
+/** Where the call will reach the person asking; null when a device of theirs rings anyway. `app`: offer the Android app. */
+export function reachLine(s: CallRequestState, ios: boolean, inApp: boolean): { text: string; app: boolean } | null {
+  if (ios && s.phone) return { text: "Calls don't ring on iPhone yet. Your other phone will ring.", app: false };
+  if (ios && s.browsersNotIos > 0) return { text: "Calls don't ring on iPhone yet. You can answer on your computer.", app: false };
+  if (ios) return { text: "Calls don't ring on iPhone yet. Keep ClarityPledge open on a computer to get the call.", app: false };
+  if (s.phone || s.browsersNotIos > 0) return null; // an iPhone's browser cannot answer
+  return inApp
+    ? { text: 'Keep ClarityPledge open to get the call.', app: false }
+    : { text: 'This browser rings only while ClarityPledge is open.', app: true };
 }

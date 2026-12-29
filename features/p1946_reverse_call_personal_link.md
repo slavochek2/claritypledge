@@ -48,6 +48,8 @@ a meeting chat sends no email, so that member learns of it only by opening the a
   something; "Copy link" is gone. A send that gets no answer gives up after 10 seconds.
 - 2026-12-29, second round: the person asked gets an email about the request itself, and the asker's card says when it was
   sent. This replaces "the existing unread-message email is enough".
+- 2026-12-29, third round: the email goes out at once instead of after minutes, looks like the sign-in emails, and has the
+  topic in its subject; the card no longer announces an email; the box says when this browser rings and offers the Android app.
 - 2026-12-29: suggesting times (a calendar with several intervals) was looked at and is **not** built: the topic line already
   takes "weekdays after 18:00", and choosing between intervals is meeting scheduling, which P1852 D4 leaves to calendars. What
   would change this: people typing times into the topic. The drafting agent's recommendation; the founder can overrule it.
@@ -57,8 +59,8 @@ a meeting chat sends no email, so that member learns of it only by opening the a
 1. In our chat I open the three dots and choose **Request a call back**. I can add a topic, such as "Let's try the
    listening exercise".
 2. The request appears in the chat as my message, with a button: **Call <my name>**.
-3. If they have not opened the chat after a minute, they get an email within a few minutes: who asks, the topic, and a link to
-   the chat. My card first says that we will email them, then that we did.
+3. If they don't have the chat open, they get an email within half a minute: who asks, the topic, and a button that opens the
+   chat. My card says that we emailed them once it went out.
 4. They open it, log in if they have to, and are in our chat. They press **Call <my name>** and my devices ring.
 5. If I miss it, I get an email saying who called, with a link to the chat, where I can call back.
 6. The button stays. They can press it tomorrow, or next month: the link in the same email still opens the chat with the button.
@@ -150,27 +152,29 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 
 ### 5. The email about the request
 
-- **One per request**, on the alert job's 5-minute tick, once the request is 1 minute old and the other person has not opened
-  the chat, so 1 to 6 minutes after it. The minute is for correcting or deleting it, or for somebody who is there already; a
-  longer wait has no reason (founder, UAT). With the 7-day limit on requests, that is at most one a week from the same person.
+- **One per request, sent at once.** Sending the request wakes the alert job, which waits 10 seconds, so that somebody who has
+  the chat open reads it there and gets no email; a round that happens to run first leaves a request alone for its first 5
+  seconds. The job's 5-minute round is the second chance if that wake-up fails; a
+  wake-up that fails never stops the request itself. With the 7-day limit on requests, that is at most one a week from the
+  same person. (Founder, UAT: no wait of minutes.)
+- **It looks like the sign-in emails:** the same card, with who asks as the headline, the topic, and one button. The missed-call
+  email looks the same. The subject carries the topic, cut at 60 characters.
 - **Not sent** if they opened the chat, wrote back or called in the meantime, muted or archived the chat, either blocked the
   other, message emails are off or paused, or the request was deleted. Checked again just before it is sent.
   If one of these ends within 2 hours and the request is still unread, the email goes out then.
 - **One email, not two.** It carries that chat's other unread messages, and none of them triggers a normal alert afterwards. If
   a normal alert already lists the request, or a missed call from the same person is mailed first, that email is the one. If I
-  ring after asking, the request waits until that call is decided and goes along in its email. A call I miss after the
+  ring after asking, the request waits until that call is decided and goes along in its email. If I rang first, nobody
+  answered, and I then ask, the request's email is the one, and the call gets none. A call I miss after the
   request's email went out is a new event and gets its own.
 - **It shares the missed-call email's switch and its total of 20 a day.** Over the total it waits up to 2 hours; after that the
   normal alert has it. It also waits an hour after a missed-call email about the same two people; a normal alert may carry it first. A cancelled or failed one is not made again; the request goes back to the normal alert.
 - The same name guards as the missed-call email. When the reader never wrote to me, the topic and my other messages are left out;
   the email says only that I invite them to call.
-- **My card says "We'll email <first name> in a few minutes if the chat isn't opened" for the first 10 minutes**, where the
-  switch is on. The line is the same when the other person muted the chat or turned emails off, so it can be wrong; it tells
-  nothing about them (founder's yes at UAT).
-- **It says "We emailed <first name> an invitation to call you back" only once a call email with the request in it went out.**
-  Otherwise the first line ends and the card does not explain: muted, blocked or switched-off emails are the other person's business. A normal alert is
+- **My card says "We emailed <first name> an invitation to call you back" only once a call email with the request in it went out.**
+  Otherwise the card says nothing: muted, blocked or switched-off emails are the other person's business. A normal alert is
   not reported either, because when those go out tells how long somebody has been away. The card asks when it is shown, every
-  minute for the first 20 minutes, and when I come back to the app.
+  5 seconds for the first minute, every minute up to 20 minutes, and when I come back to the app.
 
 ### What happens when
 
@@ -188,7 +192,7 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 | I delete my account | My messages are emptied, as today; no button | |
 | They used up their call hours | Today's message | Nothing |
 | They read the request and do nothing | Nothing more is sent. No reminder | I see nothing new |
-| They don't open the chat for a minute | One email about the request, also if they got a normal alert that day | First "We'll email <first name> …", then "We emailed <first name> …" |
+| They don't open the chat within 10 seconds | One email about the request, also if they got a normal alert that day | "We emailed <first name> …" |
 | They turned message emails off, or muted or archived the chat | No email | The card says nothing about it |
 
 ## Invariants
@@ -256,26 +260,26 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 |---|---|
 | Menu | "Request a call back" |
 | Box | "Ask <first name> to call you back" · "Suggested topic (optional)" · "Send" |
-| Line in the box | None when my phone or browser gets the call. Otherwise "Keep ClarityPledge open to get the call. If you miss it, we'll email you." |
-| The same on an iPhone | "Calls don't ring on iPhone yet." followed by "Your other phone will ring." / "You can answer on your computer." / "Keep ClarityPledge open on a computer to get the call. If you miss it, we'll email you." |
+| Line in the box | None when my phone or browser gets the call. Otherwise "This browser rings only while ClarityPledge is open. To be reachable any time, get the Android app." (the last words open `/app` in a new tab; the second sentence appears only where the Android app is public) |
+| The same inside the Android app | "Keep ClarityPledge open to get the call." |
+| The same on an iPhone | "Calls don't ring on iPhone yet." followed by "Your other phone will ring." / "You can answer on your computer." / "Keep ClarityPledge open on a computer to get the call." |
 | Message text (chat list, emails) | "Can you call me?" followed by "Suggested topic: <line>" |
 | Card of the person asked | "<name> invites you to call them back" · "Suggested topic: <line>" |
 | Button | "Call <first name>", filled blue |
 | Own card | "You asked <name> to call you back" · "Suggested topic: <line>" |
 | iPhone card | "Calls aren't available on iPhone yet. Write back instead." |
-| Own card, first 10 minutes | "We'll email <first name> in a few minutes if the chat isn't opened" |
 | Own card, once it was mailed | "We emailed <first name> an invitation to call you back" |
 | Missed-call email subject | "<name> tried to call you" |
-| Request email subject | "<name> invites you to call them back" |
-| Request email | "<name> invites you to call them back." · "Suggested topic: <line>" · "Open the chat to call" |
+| Request email subject | "<name> asked you to call back: <topic>"; without a topic it ends after "back" |
+| Request email | "<name> invites you to call them back" · "Suggested topic: <line>" · "Also unread:" and that chat's other messages, if any · button "Open the chat to call" |
 
 ## Acceptance Criteria
 
 - [x] In a one-to-one chat, the three dots offer "Request a call back"; in a group, meeting, event or agent chat they do not. (browser test; SQL suite C1 to C4 (group, event, circle, mirror, agent))
 - [x] After I send it, the other person sees my name, the topic and "Call <my name>"; I see "You asked <name> to call you back". (browser test, unit tests)
 - [x] A send that gets no answer says so after 10 seconds, and trying again cannot make a second request. (unit test; SQL suite)
-- [x] They don't open the chat for 5 minutes: they get one email with my name and the topic, and no second alert about it. (SQL suite I3 to I7, I13, I14, I18, I21, I22, I30; email unit tests)
-- [x] My card says that we will email them, then that we did once it was sent, and nothing if it was not. (browser test, unit tests; SQL suite I8 to I10, I13c, I31, I32)
+- [x] They don't have the chat open: they get one email at once, with my name and the topic, and no second alert about it. (SQL suite D3 to D5, I3 to I7, I13, I14, I18, I21, I22, I30; email unit tests)
+- [x] My card says that we emailed them once it was sent, and nothing if it was not. (browser test, unit tests; SQL suite I8 to I10, I13c)
 - [x] They get no such email if they opened the chat, wrote back, called, muted, archived, blocked or switched message emails off, or I deleted the request. (SQL suite I1, I2, I11)
 - [ ] One real request email arrives on TEST and its link opens the chat.
 - [ ] They press the button and my locked Android phone rings.
@@ -327,8 +331,8 @@ One request, answered on the second try.
 
 | Measure | Per user (one request) | Per hour | Per test run |
 |---|---|---|---|
-| Requests | 1 menu read + 1 send + 1 link opened after login + at most 21 card reads in the first 20 minutes, only while the chat is on screen = 24; the 2 calls are as today | 12 ticks x 2 extra database calls = 24, in the function that already runs | about 25 cases x 4 = 100 |
-| Egress (bytes) | 24 x about 1 KB = 24 KB | 0 | 100 KB |
+| Requests | 1 menu read + 1 send + 1 link opened after login + at most 33 card reads in the first 20 minutes, only while the chat is on screen = 36, and 1 extra run of the alert job; the 2 calls are as today | 12 ticks x 2 extra database calls = 24, in the function that already runs | about 25 cases x 4 = 100 |
+| Egress (bytes) | 36 x about 1 KB = 36 KB | 0 | 100 KB |
 | Log lines | 2 + 2 emails = 4 | 0 when nothing is due | 100 |
 | Email | 1 request + 1 missed call = 2 | at most 1 missed call per pair of people; both kinds together 20 a day in all | 0: sending is stubbed |
 | Call minutes | 45 min x 2 people = 90 for a full Free call; 0 while ringing (nobody connects before Accept, P1711) | 120 while two people talk | 0: no real call |

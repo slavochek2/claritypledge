@@ -1,10 +1,11 @@
 /**
  * The frame shared by the agreement emails (send-agreement-emails) and the sign-in emails for agreements and letters
- * (create-and-sign, create-and-open-letter, request-letter-response-signin). Title is escaped; body is trusted HTML.
+ * (create-and-sign, create-and-open-letter, request-letter-response-signin), and the call emails. Title is escaped; body is
+ * trusted HTML. `narrow`: the card shrinks on a phone.
  */
 import { escapeHtml } from './email-helpers.ts';
 
-export function htmlEmail(title: string, body: string): string {
+export function htmlEmail(title: string, body: string, narrow = false): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -16,7 +17,7 @@ export function htmlEmail(title: string, body: string): string {
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;padding:40px 0;">
     <tr>
       <td align="center">
-        <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden;">
+        <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden;${narrow ? 'width:100%;max-width:560px;' : ''}">
           <tr>
             <td style="background:#002B5C;padding:24px 40px;">
               <span style="color:#ffffff;font-size:18px;font-weight:600;letter-spacing:-0.3px;">ClarityPledge</span>

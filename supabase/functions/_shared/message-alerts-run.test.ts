@@ -286,7 +286,7 @@ Deno.test('P1946: a call request is claimed after the missed calls, before the n
   const order = ['message_alert_claim_missed_calls', 'message_alert_claim_requests', 'message_alerts_due'].map((f) => fns(s.calls).indexOf(f));
   assertEquals(order, [...order].sort((a, b) => a - b));
   assertEquals(order.includes(-1), false);
-  assertEquals(s.requestSends.map((x) => [x.subject, x.chatIds]), [['Anna Smith invites you to call them back', ['c7']]]);
+  assertEquals(s.requestSends.map((x) => [x.subject, x.chatIds]), [['Anna Smith asked you to call back: tonight', ['c7']]]);
   assertEquals(s.missedSends.length, 0);
 });
 

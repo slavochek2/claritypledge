@@ -53,7 +53,7 @@ DECLARE
   v jsonb; v_txt text; n integer; e uuid; e2 uuid; m1 uuid; m2 uuid; rec record; sid uuid; i integer;
   k87 text := 'B' || repeat('A', 86); k22 text := repeat('A', 22);
 BEGIN
-  FOR i IN 1..40 LOOP p := p || gen_random_uuid(); END LOOP;
+  FOR i IN 1..44 LOOP p := p || gen_random_uuid(); END LOOP;
   ppl := ARRAY[a, b, x, ag] || p;
   INSERT INTO auth.users (id, instance_id, aud, role, email, email_confirmed_at, created_at, updated_at)
   SELECT q, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'p1946t-' || q || '@example.invalid', now(), now(), now() FROM unnest(ppl) q;
@@ -173,26 +173,42 @@ BEGIN
     RAISE EXCEPTION 'FAIL D1: a request sends no alert';
   END IF;
 
+  -- ══ D2. A request wakes the email job, and only while its emails are on ══════════════════════
+  UPDATE public.message_alert_settings SET missed_call_enabled = true;
+  PERFORM vault.create_secret('https://p1946-' || a || '.invalid/alerts', q) FROM unnest(ARRAY['send_message_alerts_url', 'dispatch_event_emails_cron_secret', 'dispatch_event_emails_anon_key']) q
+    WHERE NOT EXISTS (SELECT 1 FROM vault.secrets sx WHERE sx.name = q);
+  -- counted by this address: other jobs of the server queue here too
+  SELECT decrypted_secret INTO v_txt FROM vault.decrypted_secrets WHERE name = 'send_message_alerts_url';
+  SELECT count(*) INTO n FROM net.http_request_queue q WHERE q.url = v_txt;
+  k := pg_temp.dm(p[41], p[42]);
+  PERFORM pg_temp.act(p[41]);
+  SET LOCAL ROLE authenticated;
+  r := public.request_chat_call(k, 'wake', NULL);
+  RESET ROLE;
+  IF (SELECT count(*) FROM net.http_request_queue q WHERE q.url = v_txt AND convert_from(q.body, 'UTF8')::jsonb = '{"wait": 10}') <> n + 1 THEN RAISE EXCEPTION 'FAIL D3: the job was not woken'; END IF;
+  UPDATE public.message_alert_settings SET missed_call_enabled = false;
+  PERFORM pg_temp.act(p[42]);
+  SET LOCAL ROLE authenticated;
+  r := public.request_chat_call(k, 'quiet', NULL);
+  RESET ROLE;
+  IF (SELECT count(*) FROM net.http_request_queue q WHERE q.url = v_txt) <> n + 1 THEN RAISE EXCEPTION 'FAIL D4: woken with the switch off'; END IF;
+  UPDATE public.message_alert_settings SET missed_call_enabled = true;
+  -- the call cannot be made: the request stands
+  ALTER FUNCTION public._message_alerts_post(integer) RENAME TO _message_alerts_post_gone;
+  k := pg_temp.dm(p[43], p[44]);
+  PERFORM pg_temp.act(p[43]);
+  SET LOCAL ROLE authenticated;
+  r := public.request_chat_call(k, 'still sent', NULL);
+  RESET ROLE;
+  ALTER FUNCTION public._message_alerts_post_gone(integer) RENAME TO _message_alerts_post;
+  IF NOT r.call_request THEN RAISE EXCEPTION 'FAIL D5'; END IF;
+
   -- ══ E. What can ring me ═════════════════════════════════════════════════════════════════════
   UPDATE public.chat_call_settings SET founder_only = false;
   UPDATE public.chat_conversations SET calls_enabled = true WHERE id = c;
   PERFORM pg_temp.act(a);
   v := public.chat_call_request_state(c);
-  IF v ->> 'phone' <> 'false' OR v ->> 'browsers' <> '0' OR v ->> 'emails' <> 'true' THEN RAISE EXCEPTION 'FAIL E1: %', v; END IF;
-  INSERT INTO public.email_kind_stops (profile_id, preference) VALUES (a, 'messages');
-  IF (public.chat_call_request_state(c)) ->> 'emails' <> 'false' THEN RAISE EXCEPTION 'FAIL E1b: an email is promised to a person who stopped them'; END IF;
-  DELETE FROM public.email_kind_stops WHERE profile_id = a;
-  INSERT INTO public.chat_alert_mutes (profile_id, conversation_id) VALUES (a, c);
-  IF (public.chat_call_request_state(c)) ->> 'emails' <> 'false' THEN RAISE EXCEPTION 'FAIL E1d: an email is promised in a muted chat'; END IF;
-  DELETE FROM public.chat_alert_mutes WHERE profile_id = a;
-  INSERT INTO public.chat_member_state (conversation_id, profile_id, archived) VALUES (c, a, true)
-    ON CONFLICT (conversation_id, profile_id) DO UPDATE SET archived = true;
-  IF (public.chat_call_request_state(c)) ->> 'emails' <> 'false' THEN RAISE EXCEPTION 'FAIL E1e: an email is promised in an archived chat'; END IF;
-  UPDATE public.chat_member_state SET archived = false WHERE conversation_id = c AND profile_id = a;
-  IF (public.chat_call_request_state(c)) ->> 'emails' <> 'true' THEN RAISE EXCEPTION 'FAIL E1f'; END IF;
-  UPDATE public.message_alert_settings SET missed_call_enabled = false;
-  IF (public.chat_call_request_state(c)) ->> 'emails' <> 'false' THEN RAISE EXCEPTION 'FAIL E1c: an email is promised while the switch is off'; END IF;
-  UPDATE public.message_alert_settings SET missed_call_enabled = true;
+  IF v ->> 'phone' <> 'false' OR v ->> 'browsers' <> '0' THEN RAISE EXCEPTION 'FAIL E1: %', v; END IF;
   sid := gen_random_uuid();
   INSERT INTO auth.sessions (id, user_id, created_at, updated_at) VALUES (sid, a, now(), now());
   PERFORM set_config('request.jwt.claims', jsonb_build_object('sub', a, 'role', 'authenticated', 'session_id', sid)::text, true);
@@ -424,11 +440,11 @@ BEGIN
   k := pg_temp.ask(cc[12], p[23], T); UPDATE public.chat_messages SET deleted_at = T, body = NULL WHERE id = k;
   IF public._message_alert_request_refusal(k) IS DISTINCT FROM 'not a request any more' THEN RAISE EXCEPTION 'FAIL I2d: %', public._message_alert_request_refusal(k); END IF;
 
-  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '59 seconds');
-  IF n <> 0 THEN RAISE EXCEPTION 'FAIL I3: before a minute'; END IF;
   SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '5 minutes', ARRAY['nobody@example.invalid']);
   IF n <> 0 THEN RAISE EXCEPTION 'FAIL I3b: a person who is not listed'; END IF;
-  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '1 minute');
+  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '4 seconds');
+  IF n <> 0 THEN RAISE EXCEPTION 'FAIL I3: taken before somebody in the chat could read it'; END IF;
+  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '5 seconds');
   IF n <> 1 THEN RAISE EXCEPTION 'FAIL I4: % emails for one good request', n; END IF;
   SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '6 minutes');
   IF n <> 0 THEN RAISE EXCEPTION 'FAIL I5: a second pass claimed again'; END IF;
@@ -443,15 +459,7 @@ BEGIN
   IF (public.chat_call_request_state(cc[1])) ->> 'emailed' <> 'false' THEN RAISE EXCEPTION 'FAIL I8b: called sent too early'; END IF;
   PERFORM public.message_alert_finish(e, 'sent', 'mg', NULL, T + interval '6 minutes');
   IF (public.chat_call_request_state(cc[1])) ->> 'emailed' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'FAIL I9: the asker is not told'; END IF;
-  -- "we'll email them" follows the switch and its start, and is the same for a chat they muted (cc[13], p[26])
   PERFORM pg_temp.act(p[25]);
-  IF (public.chat_call_request_state(cc[13])) ->> 'mails_requests' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'FAIL I31: a mute shows'; END IF;
-  UPDATE public.message_alert_settings SET missed_call_enabled = false;
-  v_txt := (public.chat_call_request_state(cc[13])) ->> 'mails_requests';
-  UPDATE public.message_alert_settings SET missed_call_enabled = true, missed_call_since = T + interval '1 second';
-  v_txt := v_txt || ((public.chat_call_request_state(cc[13])) ->> 'mails_requests');
-  UPDATE public.message_alert_settings SET missed_call_since = T - interval '30 days';
-  IF v_txt IS DISTINCT FROM 'falsefalse' THEN RAISE EXCEPTION 'FAIL I32: %', v_txt; END IF;
   v := public.chat_call_request_state(cc[13]);
   IF v ->> 'emailed' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'FAIL I10: %', v; END IF;
 
@@ -541,6 +549,26 @@ BEGIN
   PERFORM * FROM public.message_alert_claim_missed_calls(T + interval '8 minutes', ARRAY['p1946t-' || p[8] || '@example.invalid']);
   SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '8 minutes', ARRAY['p1946t-' || p[8] || '@example.invalid']);
   IF n <> 1 THEN RAISE EXCEPTION 'FAIL I23: the request was lost with the call'; END IF;
+  -- nobody answered, then asked: not while it still rings, then one email about the request and none about the call
+  c_g := pg_temp.dm(p[41], p[44]);
+  k := pg_temp.call(c_g, p[41], T, '45 seconds', 'missed');
+  UPDATE public.chat_calls SET ended_at = NULL, end_reason = NULL WHERE id = k;
+  m1 := pg_temp.ask(c_g, p[41], T + interval '1 minute');
+  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '70 seconds', ARRAY['p1946t-' || p[44] || '@example.invalid']);
+  IF n <> 0 THEN RAISE EXCEPTION 'FAIL I34: mailed while it still rings'; END IF;
+  UPDATE public.chat_calls SET ended_at = T, end_reason = 'missed' WHERE id = k;
+  SELECT q.email_id INTO e FROM public.message_alert_claim_requests(T + interval '70 seconds', ARRAY['p1946t-' || p[44] || '@example.invalid']) q;
+  IF NOT public.message_alert_begin_send(e, T + interval '70 seconds') THEN RAISE EXCEPTION 'FAIL I35: not handed over'; END IF;
+  SELECT count(*) INTO n FROM public.message_alert_claim_missed_calls(T + interval '6 minutes', ARRAY['p1946t-' || p[44] || '@example.invalid']);
+  IF e IS NULL OR n <> 0 OR pg_temp.why(k) IS DISTINCT FROM 'asked since' THEN RAISE EXCEPTION 'FAIL I35: % % %', e, n, pg_temp.why(k); END IF;
+  -- the same, but the request's email is not handed over yet: the call's email has both, and the other one is not sent
+  c_g := pg_temp.dm(p[42], p[43]);
+  k := pg_temp.call(c_g, p[42], T, '45 seconds', 'missed');
+  m1 := pg_temp.ask(c_g, p[42], T + interval '1 minute');
+  SELECT q.email_id INTO e FROM public.message_alert_claim_requests(T + interval '70 seconds', ARRAY['p1946t-' || p[43] || '@example.invalid']) q;
+  SELECT q.email_id INTO e2 FROM public.message_alert_claim_missed_calls(T + interval '6 minutes', ARRAY['p1946t-' || p[43] || '@example.invalid']) q;
+  IF e IS NULL OR e2 IS NULL OR (SELECT email_id FROM public.message_alert_items WHERE message_id = m1) IS DISTINCT FROM e2
+     OR EXISTS (SELECT 1 FROM public.message_alert_email_items_live(e)) THEN RAISE EXCEPTION 'FAIL I36: % %', e, e2; END IF;
   -- told about a missed call, then asked: an hour's wait
   c_g := pg_temp.dm(p[5], p[8]);
   k := pg_temp.call(c_g, p[5], T, '45 seconds', 'missed');

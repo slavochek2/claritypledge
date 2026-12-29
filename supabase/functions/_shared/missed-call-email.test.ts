@@ -19,7 +19,7 @@ Deno.test('one call: who, when, and a link to the chat', () => {
   assertEquals(e.subject, 'Anna Smith tried to call you');
   assertEquals(e.fromName, '"Anna Smith (ClarityPledge)"');
   assertStringIncludes(e.text, 'Hi Bob,');
-  assertStringIncludes(e.text, 'Anna Smith tried to call you at 14:05 UTC on 29 December.');
+  assertStringIncludes(e.text, 'Anna Smith tried to call you at 14:05 UTC on 29 December');
   assertStringIncludes(e.html, 'href="https://claritypledge.com/chats/c/c1"');
   assertEquals(e.chatIds, ['c1']);
   assert(!/rang|ring/i.test(e.text), 'it must not claim a device rang');
@@ -28,14 +28,15 @@ Deno.test('one call: who, when, and a link to the chat', () => {
 Deno.test('two calls are one email that says so', () => {
   assertStringIncludes(
     build([call({ started_at: '2026-12-29T14:01:00Z' }), call({ call_id: 'k2' })]).text,
-    'Anna Smith tried to call you 2 times, last at 14:05 UTC on 29 December.',
+    'Anna Smith tried to call you 2 times, last at 14:05 UTC on 29 December',
   );
 });
 
 Deno.test('unread messages go along, with links made inert; the words of a first contact are left out', () => {
   assertStringIncludes(build([call()], [item({ body: 'see https://evil.example.com' })]).text, 'Anna Smith: see evil[.]example[.]com');
-  const first = build([call()], [item({ recipient_wrote_here: false })]).text;
-  assertStringIncludes(first, 'Anna Smith sent you a first message.');
+  const stranger = item({ recipient_wrote_here: false });
+  const first = build([call()], [stranger, stranger]).text;
+  assertEquals(first.split('Anna Smith sent you a first message.').length, 2, 'said once');
   assert(!first.includes('are you free?'));
 });
 

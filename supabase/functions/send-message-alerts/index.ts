@@ -29,6 +29,10 @@ serve(async (req: Request) => {
     return jsonResponse({ error: 'Alert mail domain not configured' }, 503);
   }
 
+  // A call request wakes this job: a few seconds for somebody who has the chat open to read it there.
+  const wait = (await req.json().catch(() => null) as { wait?: unknown } | null)?.wait;
+  if (typeof wait === 'number' && wait > 0) await new Promise((r) => setTimeout(r, Math.min(wait, 20) * 1000));
+
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
   const testRecipients = (Deno.env.get('MESSAGE_ALERTS_TEST_RECIPIENTS') ?? '')
     .split(',')

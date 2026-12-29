@@ -51,48 +51,40 @@ function RequestCard({ message, title, own = false, children }: { message: ChatM
   );
 }
 
-/** The email usually goes out 1 to 6 minutes after the request; the card says it will until then, and asks every minute. */
-const EMAIL_SOON_MS = 10 * 60_000;
+/** The email usually goes out within 20 seconds; the job's 5-minute round is the second chance. */
+const EMAIL_SOON_MS = 60_000;
 const EMAIL_WATCH_MS = 20 * 60_000;
-const EMAIL_POLL_MS = 60_000;
 /** No email goes out later than this (2 hours, and its retries); one more look after it is the last. */
 const EMAIL_LAST_MS = 3 * 3_600_000;
 
-/**
- * That an email will go out, then that it did, only once it did. If none does, the first line ends after its time and nothing
- * replaces it: why not (read, muted, emails off) is the other person's business.
- */
+/** That an email went out, only once it did. Nothing otherwise: why not (read, muted, emails off) is the other person's business. */
 function EmailedNote({ message, first }: { message: ChatMessage; first: string }) {
-  const [note, setNote] = useState<'soon' | 'sent' | null>(null);
-  const emailed = note === 'sent';
+  const [emailed, setEmailed] = useState(false);
   const { id, conversationId, createdAt } = message;
   useEffect(() => {
     if (emailed) return;
     let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const sentAt = new Date(createdAt).getTime();
     const read = () => {
       if (document.visibilityState !== 'visible') return;
       if (Date.now() > sentAt + EMAIL_LAST_MS) document.removeEventListener('visibilitychange', read);
       getCallRequestState(conversationId).then(
-        (s) => {
-          if (!live) return;
-          if (s.lastId === id && s.emailed) setNote('sent');
-          else setNote(s.lastId === id && s.mailsRequests && Date.now() < sentAt + EMAIL_SOON_MS ? 'soon' : null);
-        },
+        (s) => { if (live && s.lastId === id && s.emailed) setEmailed(true); },
         () => { /* no line; the next read may answer */ },
       );
     };
-    const timer = setInterval(() => (Date.now() > sentAt + EMAIL_WATCH_MS ? clearInterval(timer) : read()), EMAIL_POLL_MS);
+    const next = () => {
+      const age = Date.now() - sentAt;
+      if (age < EMAIL_WATCH_MS) timer = setTimeout(() => { read(); next(); }, age < EMAIL_SOON_MS ? 5_000 : 60_000);
+    };
     document.addEventListener('visibilitychange', read); // back in the app
     read();
-    return () => { live = false; clearInterval(timer); document.removeEventListener('visibilitychange', read); };
+    next();
+    return () => { live = false; clearTimeout(timer); document.removeEventListener('visibilitychange', read); };
   }, [emailed, id, conversationId, createdAt]);
-  if (!note) return null;
-  return (
-    <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]" data-testid={emailed ? 'call-request-emailed' : 'call-request-will-email'}>
-      {emailed ? CALL_REQUEST_COPY.emailed(first) : CALL_REQUEST_COPY.willEmail(first)}
-    </p>
-  );
+  if (!emailed) return null;
+  return <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]" data-testid="call-request-emailed">{CALL_REQUEST_COPY.emailed(first)}</p>;
 }
 
 function CallButton({ conversationId, first }: { conversationId: string; first: string }) {
