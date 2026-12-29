@@ -49,7 +49,9 @@ async function askBrowser(withCamera: boolean, wanted: () => boolean): Promise<A
   }
 }
 
-export function useMicQuestion(preview: GuestPreview, step: MicStep) {
+/** `afterAnswer` runs when Allow or "Continue without" answers a question no press is waiting behind (P1955: on the ask step the answer
+ *  asks to join). The tile's own microphone answers the question too, but asks nobody anything else. */
+export function useMicQuestion(preview: GuestPreview, step: MicStep, afterAnswer?: { current: (() => void) | null }) {
   const { setMic, hintMic, micAllowed: allowed, knowMic, onMicPermission, stopAll: stopCamera, micHint, micOn, micLive, retryMic } = preview;
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -69,8 +71,17 @@ export function useMicQuestion(preview: GuestPreview, step: MicStep) {
     answered.current = true;
     end(true);
   }, [end]);
+  const settle = useCallback(() => {
+    const pressed = goOn.current !== null;
+    answer();
+    if (!pressed) afterAnswer?.current?.();
+  }, [answer, afterAnswer]);
   const drop = useCallback(() => end(false), [end]);
   useEffect(() => drop, [drop]); // so does leaving the page
+  // The door went while a guest's press waited behind the question (signed in from another tab): that press is over.
+  useEffect(() => {
+    if (step !== 'door' && goOn.current) drop();
+  }, [step, drop]);
 
   /** One press that asks the browser. A yes turns the microphone on: that is what was pressed. Null: it is no longer wanted. */
   const ask = useCallback(async (withCamera: boolean): Promise<MicPermission | null> => {
@@ -91,14 +102,14 @@ export function useMicQuestion(preview: GuestPreview, step: MicStep) {
   }, [knowMic, setMic, hintMic]);
 
   const allow = useCallback(async () => {
-    if (await ask(true)) answer();
-  }, [answer, ask]);
+    if (await ask(true)) settle();
+  }, [settle, ask]);
 
   const without = useCallback(() => {
     setMic(false);
     stopCamera();
-    answer();
-  }, [setMic, stopCamera, answer]);
+    settle();
+  }, [setMic, stopCamera, settle]);
 
   // After the question, and while they wait (the host's press lets them in, and that brings up no question), the tile's
   // microphone is off where the browser would ask, and a press there asks: a page opened again with the question never

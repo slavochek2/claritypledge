@@ -130,17 +130,16 @@ describe('D84: the question before the browser\'s own', () => {
     }
   });
 
-  it('Allow asks for both, stops what it opened, never turns the camera on, and gives "Ask to join" back', async () => {
+  // Changed (P1955, founder 2026-12-29): the answer is the press that asks to join; "Ask to join" came back for a second one.
+  it('Allow asks for both, stops what it opened, never turns the camera on, and asks to join', async () => {
     await signedIn();
     await question();
     await act(async () => { fireEvent.click(allow()); });
     expect(getUserMedia.mock.calls).toEqual([[{ audio: true, video: true }], [{ audio: true }]]); // the second hears it (D105)
     expect(stops[0]).toHaveBeenCalled();
     expect(stops[1]).not.toHaveBeenCalled();
-    expect(svc.askToJoin).not.toHaveBeenCalled();
-    await press();
     expect(await screen.findByText(WAIT)).toBeInTheDocument();
-    expect(svc.askToJoin).toHaveBeenCalledWith(CODE);
+    expect(svc.askToJoin.mock.calls).toEqual([[CODE]]);
     expect(screen.queryByTestId('guest-preview')).toBeNull();
     expect(camera().getAttribute('aria-pressed')).toBe('false');
     await micIs(true);
@@ -167,7 +166,6 @@ describe('D84: the question before the browser\'s own', () => {
     fireEvent.click(without());
     await act(async () => { refuse(); });
     expect(getUserMedia).toHaveBeenCalledTimes(1);
-    await press();
     expect(await screen.findByText(WAIT)).toBeInTheDocument();
     expect(svc.askToJoin).toHaveBeenCalledTimes(1);
     expect(mic().getAttribute('aria-pressed')).toBe('false');
@@ -182,14 +180,16 @@ describe('D84: the question before the browser\'s own', () => {
     getUserMedia.mockImplementationOnce(() => new Promise((_, reject) => { refuse = () => reject(blocked()); }));
     fireEvent.click(screen.getByTestId('door-ask'));
     fireEvent.click(await screen.findByTestId('mic-question-allow'));
-    await act(async () => {});
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    const settled = () => act(async () => { await new Promise((r) => setTimeout(r, 360)); }); // P1955: a quicker press is a double click
+    await settled();
+    fireEvent.click(screen.getByRole('button', { name: 'Other ways to join' }));
     await act(async () => { refuse(); });
     expect(screen.getByTestId('door-continue-guest')).toBeInTheDocument();
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     expect(sb.signInAnonymously).not.toHaveBeenCalled();
     expect(svc.askToJoin).not.toHaveBeenCalled();
     // The next press starts over, with the question.
+    await settled();
     fireEvent.click(screen.getByTestId('door-continue-guest'));
     expect(screen.queryByTestId('mic-question')).toBeNull();
     fireEvent.click(screen.getByTestId('door-ask'));
@@ -201,7 +201,6 @@ describe('D84: the question before the browser\'s own', () => {
     await question();
     await changePermission('denied');
     fireEvent.click(without());
-    await press();
     expect(await screen.findByText(WAIT)).toBeInTheDocument();
     await changePermission('granted');
     expect(mic().getAttribute('aria-pressed')).toBe('false');
@@ -271,12 +270,24 @@ describe('D84: the question before the browser\'s own', () => {
     expect(mic().getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('the tile\'s own microphone answers the question and asks nobody to be let in: "Ask to join" is still theirs to press (P1955)', async () => {
+    getUserMedia.mockImplementation(async () => { perm.state = 'granted'; return fakeStream(); });
+    await signedIn();
+    await question();
+    await act(async () => { fireEvent.click(mic()); });
+    await micIs(true);
+    expect(screen.queryByTestId('mic-question')).toBeNull();
+    expect(svc.askToJoin).not.toHaveBeenCalled();
+    await press();
+    expect(await screen.findByText(WAIT)).toBeInTheDocument();
+    expect(svc.askToJoin).toHaveBeenCalledTimes(1);
+  });
+
   it('the yes was taken back after the question, with the microphone off: turning it on in the tile asks the browser again', async () => {
     getUserMedia.mockImplementation(async () => { perm.state = 'granted'; return fakeStream(); });
     await signedIn();
     await question();
     await act(async () => { fireEvent.click(allow()); });
-    await press();
     expect(await screen.findByText(WAIT)).toBeInTheDocument();
     await micIs(true);
     fireEvent.click(mic());
@@ -294,7 +305,6 @@ describe('D84: the question before the browser\'s own', () => {
     await signedIn();
     await question();
     await act(async () => { fireEvent.click(allow()); });
-    await press();
     await waitFor(() => expect(svc.askToJoin).toHaveBeenCalledTimes(1));
     await act(async () => { letIn({ ...peek('member'), conversationId: 'conv-1' }); });
     expect(callMock.start).toHaveBeenCalledWith('conv-1', { muted: false, camera: false, micOptional: true });
@@ -305,7 +315,6 @@ describe('D84: the question before the browser\'s own', () => {
     await signedIn();
     await question();
     await act(async () => { fireEvent.click(allow()); });
-    await press();
     expect(await screen.findByText(WAIT)).toBeInTheDocument();
     expect(svc.askToJoin).toHaveBeenCalledTimes(1);
     expect(mic().getAttribute('aria-pressed')).toBe('false');
@@ -322,7 +331,6 @@ describe('D84: the question before the browser\'s own', () => {
     expect(cameraStop).not.toHaveBeenCalled();
     await question();
     fireEvent.click(without());
-    await press();
     expect(await screen.findByText(WAIT)).toBeInTheDocument();
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     expect(cameraStop).toHaveBeenCalled();
@@ -335,7 +343,6 @@ describe('D84: the question before the browser\'s own', () => {
     await signedIn();
     await question();
     fireEvent.click(without());
-    await press();
     await screen.findByText(WAIT);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(askButton()).not.toBeNull());
@@ -348,7 +355,6 @@ describe('D84: the question before the browser\'s own', () => {
     await signedIn();
     await question();
     fireEvent.click(without());
-    await press();
     await screen.findByText(WAIT);
     expect(mic().getAttribute('aria-pressed')).toBe('false');
     expect(getUserMedia).not.toHaveBeenCalled();
@@ -365,7 +371,6 @@ describe('D84: the question before the browser\'s own', () => {
     await signedIn();
     await question();
     fireEvent.click(without());
-    await press();
     await screen.findByText(WAIT);
     getUserMedia.mockImplementationOnce(async () => { perm.state = 'denied'; throw blocked(); });
     await act(async () => { fireEvent.click(mic()); });
@@ -403,7 +408,7 @@ describe('D84: the door checks the name first', () => {
 
   it('a blank name is refused in place with no question; a name opens the question, and nothing is made before the answer', async () => {
     door();
-    fireEvent.click(await screen.findByRole('button', { name: 'Continue as guest' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Join as guest' }));
     fireEvent.change(screen.getByLabelText('Enter your name'), { target: { value: '   ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Ask to join' }));
     expect(await screen.findByTestId('door-error')).toHaveTextContent('Enter your name to join.');

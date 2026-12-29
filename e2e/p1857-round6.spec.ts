@@ -282,7 +282,7 @@ test('smoke, D84: not asked yet: the page asks first; "Continue without" joins w
     await shot(pageB, `01-microphone-question-${s.width}`);
   }
   await pageB.getByTestId('mic-question-without').click();
-  await pageB.getByRole('button', { name: 'Ask to join' }).click(); // D105: the question no longer stands behind this press
+  // P1955: the answer is the press that asks to join.
   await waiting(pageB);
   await size(pageB, PHONE);
   await shot(pageB, '02-waiting-without');
@@ -313,14 +313,15 @@ for (const [what, who, browser, allowed, blocked] of [
       await shot(page, `04-${name}`);
       await page.getByTestId('mic-question-allow').click(); // and the browser says no
     }
-    await expect(button).toBeVisible({ timeout: 60_000 });
+    const answered = !allowed && !blocked; // P1955: the answer to the question asks to join, also when the browser then says no
+    if (!answered) await expect(button).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId('mic-question')).toHaveCount(0);
     if (blocked) {
       await expect(page.getByTestId('guest-hint').first()).toHaveText('Allow microphone'); // D105: it read "Blocked"
       await expect(page.getByTestId('guest-unblock')).toBeVisible();
     }
     if (allowed || blocked) await shot(page, `04-${name}`);
-    await button.click();
+    if (!answered) await button.click();
     await waiting(page);
     await shot(page, `05-${name}-waiting`);
     await admit();

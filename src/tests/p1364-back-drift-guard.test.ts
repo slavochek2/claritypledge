@@ -49,6 +49,10 @@ const ALLOWLIST: Record<string, { kinds: Kind[]; why: string }> = {
     kinds: ['focus-header-onback'],
     why: "The transcript view is one step of Session History's view stack: Back returns to the list (the page's own step back).",
   },
+  'src/app/pages/meeting/use-door-step.ts': {
+    kinds: ['bare-history-pop'],
+    why: '"Other ways to join" on a meeting link (P1955): shown only on a step whose history entry this page pushed itself, so it pops that entry and never leaves the page.',
+  },
   'src/app/pages/letter-preview-page.tsx': {
     kinds: ['bare-history-pop'],
     why: '"Close preview" in a tab opened with _blank: window.close() or pop — out of P1364 scope.',

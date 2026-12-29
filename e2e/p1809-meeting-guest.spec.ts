@@ -145,7 +145,7 @@ test('the door: continue as guest, a name, the terms, and the waiting screen', a
     void r.sizes().then((z) => { traffic.bytes += z.responseBodySize + z.responseHeadersSize; }).catch(() => undefined);
   });
   pageG.on('pageerror', (e) => pageErrors.push(e.message));
-  // Founder, 2026-12-15: the first screen names the host, has the person's own tile, one sign-in choice and no site header.
+  // Founder, 2026-12-15: the first screen names the host, has the person's own tile and no site header; since P1955 Google and email stand before guest.
   await expect(pageG.getByRole('heading', { name: 'Hana Host invited you to a meeting' })).toBeVisible({ timeout: 30_000 });
   await expect(pageG.getByTestId('guest-tile')).toBeVisible();
   await expect(pageG.getByRole('button', { name: 'Create an account' })).toHaveCount(0);
@@ -153,10 +153,10 @@ test('the door: continue as guest, a name, the terms, and the waiting screen', a
   await expect(pageG.getByRole('contentinfo')).toHaveCount(0);
   await pageG.getByRole('button', { name: 'Turn on camera' }).click();
   await cameraPlays('first screen');
-  await expect(pageG.getByText('Or sign in to join')).toBeVisible();
+  await expect(pageG.getByRole('button', { name: /^(Continue|Join as) / })).toHaveText(['Continue with Google', 'Continue with email', 'Join as guest']);
   await shot(pageG, '1-door');
-  await pageG.getByRole('button', { name: 'Continue as guest' }).click();
-  await expect(pageG.getByRole('heading', { name: 'Enter your name to join' })).toBeVisible();
+  await pageG.getByRole('button', { name: 'Join as guest' }).click();
+  await expect(pageG.getByRole('heading', { name: 'Hana Host invited you to a meeting' })).toBeVisible(); // P1955: the title stays
 
   // An empty name makes no account. Changed (founder, 2026-12-16, D13): no tick box; the press accepts the terms under the button.
   await pageG.getByRole('button', { name: 'Ask to join' }).click();
@@ -353,7 +353,7 @@ test('outside the meeting a guest sees "Sign up to continue"', async () => {
 test('a signed-in person opening the link never sees the door', async () => {
   const p = await open(`/m/${code}`, member);
   await expect(p.getByRole('button', { name: 'Ask to join' })).toBeVisible({ timeout: 30_000 });
-  await expect(p.getByRole('button', { name: 'Continue as guest' })).toHaveCount(0);
+  await expect(p.getByRole('button', { name: 'Join as guest' })).toHaveCount(0);
   await expect(p.getByPlaceholder('Enter your name')).toHaveCount(0);
 });
 
@@ -402,7 +402,7 @@ test('in the call, a link that leads outside offers the sign-up; a call that end
 
 test('a leftover guest on the home page: kept while another tab waits, then the normal site', async () => {
   const p = await open(`/m/${code}`);
-  await p.getByRole('button', { name: 'Continue as guest' }).click();
+  await p.getByRole('button', { name: 'Join as guest' }).click();
   await p.getByPlaceholder('Enter your name').fill('Lena Leftover');
   await p.getByRole('button', { name: 'Ask to join' }).click();
   await expect(p.getByText('Please wait until a meeting host brings you into the call')).toBeVisible({ timeout: 30_000 });

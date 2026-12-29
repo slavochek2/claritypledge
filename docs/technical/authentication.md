@@ -93,6 +93,11 @@ resolves. Never send or open that one; build the `/auth/verify` address from `ha
 `e2e/helpers/email-link.ts`, P1086). `letter-reading-page.tsx` handles the hash itself ("Pattern B",
 `decisions.md` 2026-04-15 [technical]).
 
+**A guest in a meeting is asked first (P1955).** Every tab shares one login, so redeeming a link replaces a guest session.
+When that session is in use in a meeting (`guest-session-in-use.ts`), `/auth/verify` shows `GuestInMeeting.tsx` and spends
+the token only on the press. `type=email_change` never asks: it adds an address to the guest's own account.
+A sign-in that did not finish leads back to `/m/{code}` itself when that was its destination (`recovery-href.ts`).
+
 **`source` parameter routing:**
 
 | `source` | Entry point | `has_pledged` for new users |
@@ -209,7 +214,7 @@ Since P396 (2026-02-19) there is **no unverified-profile state**. `getOrCreateGu
 
 ## Held accounts: meeting guests (P1809)
 
-A signed-out person who opens a meeting link (`/m/:code`) and picks "Continue as guest" gets a **held account**: a Supabase
+The first screen of a meeting link (`/m/:code`) offers Google, then email (asked on the page itself; the same link `/signup` sends), then "Join as guest" (P1955). A signed-out person who picks "Join as guest" gets a **held account**: a Supabase
 anonymous user (`is_anonymous` in the token, role `authenticated`) with a `profiles` row, no email, and the accepted terms version.
 This is the one exception to "two user states" above.
 

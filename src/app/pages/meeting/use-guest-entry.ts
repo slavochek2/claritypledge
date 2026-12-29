@@ -10,7 +10,7 @@ import { useAuth } from '@/auth';
 import { cleanGuestName, enterAsGuest } from '@/app/data/guest-account';
 import { rememberGuestCode } from '@/app/data/guest-scope';
 import { whileHoldingGuestSession } from '@/app/data/guest-session-in-use';
-import { askToJoin, type MeetingDoor, type MeetingPeek } from '@/app/data/meeting-service';
+import { askToJoin, cancelAsk, type MeetingDoor, type MeetingPeek } from '@/app/data/meeting-service';
 
 export type DoorError = 'name' | 'failed' | null;
 
@@ -24,6 +24,8 @@ export interface GuestEntry {
   handledRef: MutableRefObject<boolean>;
   error: DoorError;
   submit: () => Promise<void>;
+  /** The person went back while the press runs: nobody is asked any more, unless the ask is already out. */
+  withdraw: () => void;
 }
 
 export function useGuestEntry(opts: {
@@ -57,6 +59,7 @@ export function useGuestEntry(opts: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<DoorError>(null);
   const busyRef = useRef(false);
+  const turn = useRef(0); // which press; withdrawing ends it
   const handledRef = useRef(false);
 
   const type = useCallback((next: string) => {
@@ -74,22 +77,26 @@ export function useGuestEntry(opts: {
     busyRef.current = true;
     setBusy(true);
     setError(null);
-    let accountReady = false;
+    let made = false; // the account exists: the meeting can be read, however the press ends
     const gone = left.current;
+    const mine = (turn.current += 1);
+    const withdrawn = () => !gone.signal.aborted && mine !== turn.current;
+    const over = () => gone.signal.aborted || withdrawn();
     const enter = async () => {
-      if (gone.signal.aborted) return; // they left while this waited for another tab
+      if (over()) return; // they left while this waited for another tab
       // No account for a dead link: the page shows that it is dead. Already a guest: the ask itself answers.
       if (!latest.current.session && (await readLink()).state === 'gone') return;
-      if (gone.signal.aborted) return;
+      if (over()) return;
       await enterAsGuest(given);
-      if (gone.signal.aborted) return; // they left meanwhile: no knock for someone who is not there
-      accountReady = true;
+      made = true;
+      if (over()) return; // they left meanwhile: no knock for someone who is not there
       rememberGuestCode(code);
       action.current += 1; // a read that started before this press never undoes it
       // The profile's reads wait for a visible tab; the knock does not wait for them, so the host sees it at once.
       const profile = latest.current.refreshProfile({ whileVisible: gone.signal });
       const [asked, read] = await Promise.allSettled([askToJoin(code), profile]);
       if (asked.status === 'rejected') throw asked.reason;
+      if (withdrawn()) return cancelAsk(code); // they went back while it was on its way: the host stops seeing them
       if (read.status === 'rejected') throw read.reason;
       handledRef.current = !latest.current.user; // a sign-in already shown starts no look: the flag would swallow the next one
       apply(asked.value);
@@ -97,17 +104,23 @@ export function useGuestEntry(opts: {
     };
     try {
       await whileHoldingGuestSession(enter); // from before the account exists: the home page in another tab never ends it under the press
+      // Withdrawn after the account was made: they are a guest now, and the page shows what the meeting says about them.
+      if (made && withdrawn()) onAccountReady();
     } catch {
       if (gone.signal.aborted) return;
-      setError('failed');
-      if (accountReady) onAccountReady();
+      if (!withdrawn()) setError('failed'); // a press they took back has nothing to say the next time
+      if (made) onAccountReady();
     } finally {
       busyRef.current = false;
       setBusy(false);
     }
   }, [name, code, action, apply, readLink, before, onAccountReady]);
 
+  const withdraw = useCallback(() => {
+    turn.current += 1;
+  }, []);
+
   // The account is there but its profile did not load: the door would stay up without a word. A second press goes on.
   const stalled = entered && !busy && !auth.user;
-  return { name, setName: type, busy, busyRef, handledRef, error: error ?? (stalled ? 'failed' : null), submit };
+  return { name, setName: type, busy, busyRef, handledRef, error: error ?? (stalled ? 'failed' : null), submit, withdraw };
 }

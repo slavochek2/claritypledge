@@ -163,7 +163,9 @@ User views the signup page (`/signup`).
 ### `signup_magic_link_sent`
 Magic link successfully sent for signup.
 
-*No properties*
+| Property | Type | Description |
+|----------|------|-------------|
+| `source` | string | Where it was asked for: `letter-response`, `meeting-link` (P1955); absent on `/signup` itself |
 
 ### `signup_magic_link_error`
 Magic link send failed for signup.
@@ -183,7 +185,7 @@ User clicked "Continue with Google" button.
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `context` | string | Where button was clicked: `login`, `signup`, `live` |
+| `context` | string | Where button was clicked: `login`, `signup`, `live`, `meeting-link` and others (each caller names itself) |
 | `source` | string | Auth flow source: `login`, `signup`, or `pledge` |
 
 ### `google_auth_error`

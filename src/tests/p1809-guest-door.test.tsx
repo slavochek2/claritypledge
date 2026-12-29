@@ -47,7 +47,7 @@ function renderPage() {
   );
 }
 
-const toDoor2 = () => fireEvent.click(screen.getByRole('button', { name: 'Continue as guest' }));
+const toDoor2 = () => fireEvent.click(screen.getByRole('button', { name: 'Join as guest' }));
 const fill = (name: string) => {
   fireEvent.change(screen.getByLabelText('Enter your name'), { target: { value: name } });
 };
@@ -77,20 +77,69 @@ beforeEach(() => {
 });
 
 describe('P1809 door', () => {
-  // Changed (founder, 2026-12-15): one sign-in choice, and the person's own tile with its two toggles.
-  it('door 1 offers Continue as guest, then one way to sign in', async () => {
+  // Changed (founder, 2026-12-15): the person's own tile with its two toggles.
+  // Changed (P1955, founder 2026-12-29): registering comes first (Google, then email), guest is the last and smallest choice.
+  it('door 1 offers Google, then email, then guest, with the terms line above them', async () => {
     renderPage();
     expect(await screen.findByText('Join the meeting')).toBeTruthy();
-    expect(screen.getByText('Or sign in to join')).toBeTruthy();
-    expect(screen.getAllByRole('button').map((b) => b.textContent || b.getAttribute('aria-label'))).toEqual(['Microphone and speaker', 'Turn on microphone', 'Camera', 'Turn on camera', 'Continue as guest', 'Sign in']); // P1857 round 7, D104 (it replaced D59's phone button): each toggle with its device arrow, on a phone as on a desktop. Round 8, D105: this test gives no sound, so the microphone never shows on
+    expect(screen.getAllByRole('button').map((b) => b.textContent || b.getAttribute('aria-label'))).toEqual(['Microphone and speaker', 'Turn on microphone', 'Camera', 'Turn on camera', 'Continue with Google', 'Continue with email', 'Join as guest']); // P1857 round 7, D104 (it replaced D59's phone button): each toggle with its device arrow, on a phone as on a desktop. Round 8, D105: this test gives no sound, so the microphone never shows on
+    const line = screen.getByTestId('signup-terms-line');
+    expect(line.textContent).toBe('By continuing, you agree to our Terms. Read our Privacy Policy.');
+    expect(line.compareDocumentPosition(screen.getByRole('button', { name: 'Continue with Google' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // P1781: read before the press
     expect(svc.peekMeeting).not.toHaveBeenCalled();
   });
 
-  // Changed (founder, 2026-12-16, D13): no tick box; one line under the button, and the press is the acceptance (as P1781).
-  it('door 2: name field, Ask to join, the terms line under it, and a way back to door 1', async () => {
+  // P1955: an ordinary sign-in from a guest session makes a second account and loses the guest's meeting.
+  it('a browser that holds a guest session is never offered Google or email here', async () => {
+    sb.session = { user: { id: 'held-1', is_anonymous: true } };
+    auth.value = { ...auth.value, session: sb.session };
     renderPage();
+    expect(await screen.findByLabelText('Enter your name')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Continue with email' })).toBeNull();
+    expect(screen.queryByTestId('door-other-ways')).toBeNull();
+  });
+
+  // P1955: the usual shape, a guest whose profile is there: the page reads the meeting, and there is no first screen at all.
+  it('a guest with a profile is never offered Google or email here either', async () => {
+    sb.session = { user: { id: 'held-1', is_anonymous: true } };
+    auth.value = { ...auth.value, session: sb.session, user: { id: 'held-1', name: 'Old Guest' } };
+    renderPage();
+    expect(await screen.findByRole('button', { name: 'Ask to join' })).toBeTruthy();
+    for (const name of ['Continue with Google', 'Continue with email', 'Join as guest']) expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+
+  // P1809 D13.2 "a dead link makes no account", now also for the two ways that register (P1955).
+  // Changed (P1955, founder 2026-12-29): the email is asked on this page, so the press that reads the link is the one that sends it.
+  it.each(['Continue with Google', 'Email me a link'])('%s reads the link again: one the host has replaced since leads nowhere', async (name) => {
+    renderPage();
+    await screen.findByText('Join the meeting');
+    if (name !== 'Continue with Google') {
+      fireEvent.click(screen.getByRole('button', { name: 'Continue with email' }));
+      fill('Ana');
+      fireEvent.change(screen.getByLabelText('Enter your email'), { target: { value: 'ana@example.com' } });
+    }
+    svc.peekDoor.mockResolvedValue({ state: 'gone', hostName: null });
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(await screen.findByText('This meeting link no longer works')).toBeTruthy();
+    expect(screen.queryByTestId('elsewhere')).toBeNull();
+    expect(localStorage.getItem('cp-signup-terms-tick')).toBeNull(); // the press records nothing either
+  });
+
+  it('a dead link offers none of the three choices', async () => {
+    svc.peekDoor.mockResolvedValue({ state: 'gone', hostName: null });
+    renderPage();
+    expect(await screen.findByText('This meeting link no longer works')).toBeTruthy();
+    for (const name of ['Continue with Google', 'Continue with email', 'Join as guest']) expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+
+  // Changed (founder, 2026-12-16, D13): no tick box; one line under the button, and the press is the acceptance (as P1781).
+  // Changed (P1955, founder 2026-12-29): the title stays, and the way back stands under the button.
+  it('door 2: the same title, name field, Ask to join, the terms line under it, and a way back to door 1', async () => {
+    renderPage();
+    await screen.findByText('Join the meeting');
     toDoor2();
-    expect(screen.getByText('Enter your name to join')).toBeTruthy();
+    expect(screen.getByText('Join the meeting')).toBeTruthy();
     const field = screen.getByLabelText('Enter your name') as HTMLInputElement;
     expect(field.maxLength).toBe(60);
     expect(screen.queryByRole('checkbox')).toBeNull();
@@ -98,8 +147,10 @@ describe('P1809 door', () => {
     expect(line.textContent).toBe('By joining, you agree to our Terms. Read our Privacy Policy.');
     expect([...line.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/terms-of-service', '/privacy-policy']);
     expect(screen.getByRole('button', { name: 'Ask to join' }).compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(screen.getByTestId('door-back'));
-    expect(await screen.findByText('Join the meeting')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ask to join' }).compareDocumentPosition(screen.getByRole('button', { name: 'Other ways to join' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await act(async () => { await new Promise((r) => setTimeout(r, 360)); }); // P1955: a quicker press is a double click
+    fireEvent.click(screen.getByTestId('door-other-ways'));
+    expect(await screen.findByRole('button', { name: 'Join as guest' })).toBeTruthy();
   });
 
   it('a blank (spaces only) name is refused in place, before any account exists', () => {
@@ -173,7 +224,7 @@ describe('P1809 door', () => {
     ask();
     // The account and profile exist, so the page reads the meeting again and offers the ordinary ask.
     await screen.findByText('Ada Lovelace invited you to a meeting');
-    expect(screen.queryByText('Enter your name to join')).toBeNull();
+    expect(screen.queryByLabelText('Enter your name')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Ask to join' }));
     expect(await screen.findByText(WAITING)).toBeTruthy();
     expect(sb.signInAnonymously).toHaveBeenCalledTimes(1);
@@ -184,8 +235,8 @@ describe('P1809 door', () => {
     sb.session = { user: { id: 'held-1', is_anonymous: true } };
     auth.value = { ...auth.value, session: sb.session, user: null };
     renderPage();
-    expect(screen.getByText('Enter your name to join')).toBeTruthy();
-    expect(screen.queryByTestId('door-back')).toBeNull();
+    expect(screen.getByLabelText('Enter your name')).toBeTruthy();
+    expect(screen.queryByTestId('door-other-ways')).toBeNull();
     expect(screen.queryByTestId('meeting-link-loading')).toBeNull();
     expect(svc.peekMeeting).not.toHaveBeenCalled();
   });
@@ -194,14 +245,14 @@ describe('P1809 door', () => {
     auth.value = { ...auth.value, session: { user: { id: 'held-1', is_anonymous: true } }, user: { id: 'held-1' } };
     renderPage();
     expect(await screen.findByText('Ada Lovelace invited you to a meeting')).toBeTruthy();
-    expect(screen.queryByText('Enter your name to join')).toBeNull();
+    expect(screen.queryByLabelText('Enter your name')).toBeNull();
   });
 
   it('a registered signed-in person sees today\'s page, with no door', async () => {
     auth.value = { ...auth.value, session: { user: { id: 'u1', is_anonymous: false } }, user: { id: 'u1' } };
     renderPage();
     expect(await screen.findByRole('button', { name: 'Ask to join' })).toBeTruthy();
-    expect(screen.queryByText('Continue as guest')).toBeNull();
+    expect(screen.queryByText('Join as guest')).toBeNull();
     expect(sb.signInAnonymously).not.toHaveBeenCalled();
   });
 

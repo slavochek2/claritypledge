@@ -43,11 +43,14 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { AlertCircleIcon } from "lucide-react";
-import { ClarityPageLoader } from "@/components/ui/clarity-loader";
+import { ArrivalLoader } from "@/components/ui/arrival-loader";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { isSafeRedirectPath } from "./redirect-allowlist";
 import { recoveryHref } from "./recovery-href";
 import { rememberEmailIntent } from "./sign-in-intent";
+import { isHeldSession } from "@/app/data/guest-account";
+import { GuestInMeeting } from "./GuestInMeeting";
+import { wouldEndGuestMeeting } from "./guest-in-meeting";
 
 /**
  * OTP types this route will redeem. Narrowed on purpose: `token_hash` arrives from the
@@ -136,6 +139,8 @@ export function AuthVerifyPage() {
   // second is retryable, and only the second leaves the link still usable.
   const [networkError, setNetworkError] = useState(false);
   const [recoverTo, setRecoverTo] = useState('/login');
+  // P1955: set while a guest who is in a meeting has not yet said they want to sign in; pressing runs it.
+  const [signInAnyway, setSignInAnyway] = useState<(() => void) | null>(null);
 
   // Guard against React StrictMode's double-invoke and any re-render: a token_hash is
   // single-use, so a second verifyOtp with the same token fails and would flip a
@@ -186,7 +191,7 @@ export function AuthVerifyPage() {
       setFailed(true);
     };
 
-    supabase.auth
+    const redeem = () => supabase.auth
       .verifyOtp({ token_hash: tokenHash, type: otpType })
       .then(async ({ data: verified, error }) => {
         if (error && isRetryableError(error)) {
@@ -204,7 +209,8 @@ export function AuthVerifyPage() {
           // whoever holds a session, and a dead link must not be able to trigger them.
           try {
             const { data } = await supabase.auth.getSession();
-            if (data?.session) {
+            // P1955: a guest is not "already signed in": their meeting must not open in a second tab here.
+            if (data?.session && !isHeldSession(data.session)) {
               const redirect = forwardedParams.get('redirect');
               navigate(isSafeRedirectPath(redirect) ? redirect : '/', { replace: true });
               return;
@@ -222,7 +228,17 @@ export function AuthVerifyPage() {
         navigate(callbackUrl, { replace: true });
       })
       .catch(retryable);
+
+    void wouldEndGuestMeeting(otpType).then((ask) => {
+      if (!ask) return void redeem();
+      setSignInAnyway(() => () => {
+        setSignInAnyway(null);
+        void redeem();
+      });
+    });
   }, [navigate]);
+
+  if (signInAnyway) return <GuestInMeeting onSignIn={signInAnyway} />;
 
   if (failed) {
     return (
@@ -288,5 +304,5 @@ export function AuthVerifyPage() {
     );
   }
 
-  return <ClarityPageLoader />;
+  return <ArrivalLoader />;
 }

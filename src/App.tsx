@@ -2,7 +2,7 @@ import { useLanguage } from "@/i18n/use-language";
 import { AdminReportsPage, AdminUsersPage, AdminTopicsPage } from "@/app/pages/admin-lazy";
 import { BrowserRouter as Router, Routes, Route, Navigate, useParams, useLocation } from "react-router-dom";
 import { lazy, Suspense, ReactNode, useEffect } from "react";
-import { ClarityPageLoader } from "@/components/ui/clarity-loader";
+import { ArrivalLoader } from "@/components/ui/arrival-loader";
 import * as Sentry from "@sentry/react";
 import { noteCodePending } from "@/lib/app-open";
 import { HelmetProvider } from "react-helmet-async";
@@ -168,7 +168,7 @@ export function LetterRoute() {
     );
   }
   if (!isUUID && resolved) return <Navigate to={`/letter/${resolved}`} replace />;
-  if (!isUUID && !notFound) return <ClarityPageLoader />;
+  if (!isUUID && !notFound) return <ArrivalLoader />;
   return (
     // `/letter/:id` — reading a letter someone sent you IS using the thing. The value is
     // inert in practice: this route matches IMMERSIVE_LETTER_PATH, so the layout's own
@@ -184,7 +184,7 @@ export function LetterRoute() {
 // Loading fallback for lazy routes
 function PageLoader() {
   useEffect(noteCodePending, []); // P1848: this fallback shows only while a page's code downloads
-  return <ClarityPageLoader />;
+  return <ArrivalLoader />;
 }
 
 // Helper component for lazy routes with chunk error handling.

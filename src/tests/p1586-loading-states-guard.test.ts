@@ -41,7 +41,7 @@
  *      name is checked (a file's helper components are not routed).
  *   5. animate-pulse — `animate-pulse` / `animate-[pulse…]` (not `animate-pulse-subtle-green`) in
  *      any string or JSX text outside src/components/ui/skeleton.tsx, the shared primitive.
- *   6. page-loader-in-frame — `<ClarityPageLoader />` (or ClarityContentLoader / ClarityBootLoader,
+ *   6. page-loader-in-frame — `<ClarityPageLoader />` (or ClarityContentLoader / ClarityBootLoader / ArrivalLoader,
  *      under any alias) nested inside another JSX element or an attribute value. The page loader is
  *      a page gate (decisions.md 2026-04-11): it may only be (part of) a component's whole return,
  *      as an early return, a ternary arm, a bare arrow body or inside a fragment whose other children
@@ -343,6 +343,10 @@ const ALLOWLIST: Record<string, { counts: Partial<Record<Kind, number>>; why: st
     counts: { 'page-loader-in-frame': 3 },
     why: 'The three loaders (cover while skipToComplete, complete while the delivery id resolves) sit inside CertificatePageShell, which is a bare centred column with no background or border (certificate-page-shell.tsx), beside viewState branches that are mutually exclusive. Nothing else is drawn while they show.',
   },
+  'src/components/ui/arrival-loader.tsx': {
+    counts: { 'page-loader-in-frame': 1 },
+    why: 'P1955: the page loader on the dark ground of the meeting it leads to, over the whole screen. The ground is all that is drawn around it; everywhere else the file returns the page loader bare.',
+  },
   'src/auth/AuthCallbackPage.tsx': {
     counts: { 'page-loader-in-frame': 1 },
     why: 'Bare `<div data-status>` wrapper that exists only to keep `status` in the render tree (its own comment); it paints nothing, the page loader is the whole page.',
@@ -463,7 +467,7 @@ const SPIN_CLASS = /animate-spin(?![-\w])|animate-\[spin/;
 const PULSE_CLASS = /animate-pulse(?![-\w])|animate-\[pulse/;
 
 const LOADER_NAMES = ['ClarityLoader'];
-const PAGE_LOADER_NAMES = ['ClarityPageLoader', 'ClarityContentLoader', 'ClarityBootLoader'];
+const PAGE_LOADER_NAMES = ['ClarityPageLoader', 'ClarityContentLoader', 'ClarityBootLoader', 'ArrivalLoader'];
 const SPINNER_NAMES = ['Loader2', 'Loader2Icon'];
 
 /** Text a class string can live in: string literals, template parts. */

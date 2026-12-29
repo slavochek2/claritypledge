@@ -11,7 +11,9 @@ vi.mock('@/auth', () => ({ useAuth: () => auth.value }));
 const svc = vi.hoisted(() => ({ peekMeeting: vi.fn(), askToJoin: vi.fn(), cancelAsk: vi.fn(), peekDoor: vi.fn(async () => ({ state: 'open', hostName: null })) }));
 vi.mock('@/app/data/meeting-service', async (orig) => ({ ...(await orig<object>()), ...svc }));
 vi.mock('@/lib/supabase', () => ({ supabase: {} }));
-const analyticsMock = vi.hoisted(() => ({ stopSessionRecording: vi.fn() }));
+const google = vi.hoisted(() => vi.fn(async (): Promise<{ error: Error | null }> => ({ error: null })));
+vi.mock('@/app/data/api', async (orig) => ({ ...(await orig<object>()), signInWithGoogle: google }));
+const analyticsMock = vi.hoisted(() => ({ stopSessionRecording: vi.fn(), track: vi.fn() }));
 vi.mock('@/lib/mixpanel', () => ({ analytics: analyticsMock }));
 const callMock = vi.hoisted(() => ({ start: vi.fn(() => Promise.resolve()) }));
 vi.mock('@/app/contexts/call-context', async (orig) => ({ ...(await orig<object>()), useRoomCall: () => callMock }));
@@ -25,7 +27,8 @@ const host = { name: 'Ada Lovelace', avatarUrl: null, avatarColor: null, hasPled
 const peek = (state: string, extra: Record<string, unknown> = {}) => ({ state, conversationId: null, host, ...extra });
 
 function Where() {
-  return <div data-testid="where">{useLocation().pathname}</div>;
+  const { pathname, search } = useLocation();
+  return <div data-testid="where" data-search={search}>{pathname}</div>;
 }
 function renderAt(code = CODE) {
   return render(
@@ -56,20 +59,43 @@ describe('MeetingLinkPage', () => {
     expect(svc.peekMeeting).not.toHaveBeenCalled();
   });
 
-  // Changed (P1809, founder 2026-12-15): one sign-in choice (an account is made from there); the screens before the call carry the person's tile.
-  it('signed out: the door (P1809 D7): Continue as guest, then one Sign in, and no read of the meeting', async () => {
+  // Changed (P1809, founder 2026-12-15): the screens before the call carry the person's tile.
+  // Changed (P1955, founder 2026-12-29): Google, then email, then guest.
+  it('signed out: the door: Google, email, guest, and no read of the meeting', async () => {
     auth.value = { user: null, isLoading: false, sessionChecked: true };
     renderAt();
     expect(await screen.findByText('Join the meeting')).toBeTruthy();
-    expect(named()).toEqual(['Continue as guest', 'Sign in']);
+    expect(named()).toEqual(['Continue with Google', 'Continue with email', 'Join as guest']);
     expect(svc.peekMeeting).not.toHaveBeenCalled();
   });
 
-  it('signed out: Sign in goes to /login', async () => {
+  it('signed out: Continue with Google signs in with this meeting as the way back', async () => {
     auth.value = { user: null, isLoading: false, sessionChecked: true };
     renderAt();
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect((await screen.findByTestId('where')).textContent).toBe('/login');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' })); });
+    expect(google).toHaveBeenCalledTimes(1);
+    expect(google).toHaveBeenCalledWith('signup', expect.objectContaining({ redirect: `/m/${CODE}` }));
+    expect(svc.askToJoin).not.toHaveBeenCalled(); // signing in seats nobody
+  });
+
+  it('signed out: Google cannot be reached: the page says so, and guest still works', async () => {
+    auth.value = { user: null, isLoading: false, sessionChecked: true };
+    vi.spyOn(console, 'error').mockImplementationOnce(() => undefined);
+    google.mockResolvedValueOnce({ error: new Error('offline') });
+    renderAt();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+    expect(await screen.findByText('Unable to connect to Google. Please try again.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Join as guest' }));
+    expect(screen.getByLabelText('Enter your name')).toBeTruthy();
+  });
+
+  // P1955 (founder, 2026-12-29): the email is asked on this page, not on /signup, which looked like another product.
+  it('signed out: Continue with email stays on this page', async () => {
+    auth.value = { user: null, isLoading: false, sessionChecked: true };
+    renderAt();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with email' }));
+    expect(await screen.findByLabelText('Enter your email')).toBeTruthy();
+    expect(screen.queryByTestId('where')).toBeNull();
   });
 
   it('shows a skeleton while the first look is out', () => {

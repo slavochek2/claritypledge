@@ -75,6 +75,10 @@
           // This stopped page is empty: if the browser ever shows it again from memory, load it properly.
           window.addEventListener('pageshow', function (e) { if (e.persisted) window.location.reload(); });
           window.stop();
+          // P1955: this empty page can show for a moment. On the way into a meeting it is as dark as the meeting's page.
+          if (/[?&]redirect=(\/|%2F)m(\/|%2F)[A-Za-z0-9_-]{22}(&|$)/i.test(window.location.search) && !/[?&]error=/.test(window.location.search)) {
+            document.documentElement.style.background = '#171717';
+          }
           window.history.replaceState(null, '', '/');
           window.history.go(left.length - length - 1);
         } catch (e) { /* storage blocked: the callback runs in place */ }
@@ -517,6 +521,8 @@
       @media (prefers-color-scheme: dark) {
         #app-shell-loader { background: #0a0a0a; }
       }
+      /* P1955: on the way into a meeting, whose page is dark, in every colour scheme. */
+      [data-to-meeting] #app-shell-loader { background: #171717; }
       @keyframes app-shell-breathe {
         0%, 100% { opacity: 0.7; }
         50% { opacity: 1; }
@@ -548,6 +554,18 @@
         #app-shell-slow button { background: #172554; border-color: #3b82f6; color: #93c5fd; }
       }
     </style>
+    <script data-meeting-arrival>
+      // P1955: a meeting's page is dark, so the wait before it is too, also on the way back from Google. The same check as
+      // leadsToMeeting in src/lib/meeting-arrival.ts, which says why; it picks a colour and nothing else.
+      (function () {
+        var path = location.pathname, plain = location.search;
+        try { for (var i = 0; i < 3; i++) plain = decodeURIComponent(plain); } catch (e) { /* read as far as it goes */ }
+        if (/^\/m\/[A-Za-z0-9_-]{22}$/.test(path) || (/^\/auth\/(callback|verify)$/.test(path) &&
+          /[?&]redirect=\/m\/[A-Za-z0-9_-]{22}(&|$)/.test(plain) && !/[?&]error=/.test(plain))) {
+          document.documentElement.setAttribute('data-to-meeting', '');
+        }
+      })();
+    </script>
     <div id="root"></div>
     <div id="app-shell-loader" data-app-shell-loader role="status" aria-label="Loading">
       <!-- Same mark as ClarityLoader (src/components/ui/clarity-loader.tsx), inlined

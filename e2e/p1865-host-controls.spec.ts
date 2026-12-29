@@ -272,7 +272,7 @@ test('A removed guest is out of the meeting, can ask to join again, and the host
   contexts.push(context);
   const g = await context.newPage();
   await g.goto(`/m/${code}`);
-  await g.getByRole('button', { name: 'Continue as guest' }).click({ timeout: 30_000 });
+  await g.getByRole('button', { name: 'Join as guest' }).click({ timeout: 30_000 });
   const guestName = `Gast${RUN}`;
   await g.getByPlaceholder('Enter your name').fill(guestName);
   await g.getByRole('button', { name: 'Ask to join' }).click();
@@ -301,7 +301,7 @@ test('A removed guest is out of the meeting, can ask to join again, and the host
   await expect(g.getByText('You were removed from the call.').first()).toBeVisible({ timeout: 15_000 });
   // Spec D5: out of the meeting, they ask again through the link.
   await g.goto(`/m/${code}`);
-  const cont = g.getByRole('button', { name: 'Continue as guest' });
+  const cont = g.getByRole('button', { name: 'Join as guest' });
   const ask = g.getByRole('button', { name: 'Ask to join' });
   await expect(cont.or(ask).first()).toBeVisible({ timeout: 30_000 });
   await g.waitForLoadState('networkidle');

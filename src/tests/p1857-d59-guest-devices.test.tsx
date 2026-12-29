@@ -160,7 +160,7 @@ describe('P1857 D59 guest devices', () => {
 
   it('nothing opens a device on mount or on opening a menu before Allow', async () => {
     const { result } = setup();
-    render(<GuestTile preview={result.current} name="Grace" />);
+    render(<GuestTile preview={result.current} person={{ name: 'Grace' }} />);
     expect(getUserMedia).not.toHaveBeenCalled();
     await act(async () => { fireEvent.pointerDown(screen.getByTestId('device-menu-mic'), { button: 0, ctrlKey: false }); fireEvent.click(screen.getByTestId('device-menu-mic')); });
     expect(getUserMedia).not.toHaveBeenCalled();
@@ -169,7 +169,7 @@ describe('P1857 D59 guest devices', () => {
   // P1857 round 7, D104 replaced D59's separate device button on a phone: each button keeps its own arrow at every size.
   it('the tile renders both arrow menus and no separate device button', () => {
     const { result } = setup();
-    render(<GuestTile preview={result.current} name="Grace" />);
+    render(<GuestTile preview={result.current} person={{ name: 'Grace' }} />);
     expect(screen.getByTestId('device-menu-mic')).toBeTruthy();
     expect(screen.getByTestId('device-menu-cam')).toBeTruthy();
     expect(screen.queryByTestId('device-menu-all')).toBeNull();

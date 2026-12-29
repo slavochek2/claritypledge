@@ -28,7 +28,7 @@ import { supabase } from "@/lib/supabase";
 import { resolveAvatarFields } from "./resolve-avatar-fields";
 import { useAuth } from "./useAuth";
 import { slugifyName, getProfile, markSelfVerified, setMyPledge, replayLetterPositions } from "@/app/data/api";
-import { ClarityPageLoader } from "@/components/ui/clarity-loader";
+import { ArrivalLoader } from "@/components/ui/arrival-loader";
 import { consumeTermsNonce, readSavedTerms } from "./signup-terms";
 import { isSafeRedirectPath } from "./redirect-allowlist";
 import { escapeLikePattern, escapeRegex, keptSlug } from "./callback-slug";
@@ -655,7 +655,7 @@ export function AuthCallbackPage() {
   // P537 memoized useAuth refs but this wrapper is still needed for render-timing stability.
   return (
     <div data-status={status}>
-      <ClarityPageLoader />
+      <ArrivalLoader />
     </div>
   );
 }

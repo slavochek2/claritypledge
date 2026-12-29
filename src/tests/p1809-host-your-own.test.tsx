@@ -78,21 +78,24 @@ describe('the first screen', () => {
     svc.peekDoor.mockResolvedValue({ state: 'gone', hostName: null });
     link();
     expect(await screen.findByText('This meeting link no longer works')).toBeTruthy();
-    expect(screen.queryByText('Continue as guest')).toBeNull();
+    expect(screen.queryByText('Join as guest')).toBeNull();
   });
 
   it.each([['the lookup failed', () => svc.peekDoor.mockRejectedValue(new Error('net'))], ['the host has no name', () => svc.peekDoor.mockResolvedValue({ state: 'open', hostName: null })]])('%s: the door still works, without a name', async (_l, arrange) => {
     arrange();
     link();
     expect(await screen.findByRole('heading', { name: 'Join the meeting' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Continue as guest' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Join as guest' })).toBeTruthy();
   });
 
-  it('has one sign-in choice, which comes back to the meeting', () => {
+  // Changed (P1955, founder 2026-12-29): Google and email replace the one "Sign in"; email is asked on the same page.
+  it('has one email choice, asked on the same page', async () => {
     link();
     expect(screen.queryByRole('button', { name: 'Create an account' })).toBeNull();
-    press('Sign in');
-    expect(screen.getByTestId('where').textContent).toBe(`/login?redirect=${encodeURIComponent(`/m/${CODE}`)}`);
+    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+    press('Continue with email');
+    expect(await screen.findByLabelText('Enter your email')).toBeTruthy();
+    expect(screen.queryByTestId('where')).toBeNull();
   });
 
   // Changed (P1857 round 8, D105): where the browser already allows it the microphone is heard; the camera still waits for a press.
@@ -114,7 +117,7 @@ describe('the first screen', () => {
     getUserMedia.mockClear();
     press('Turn on camera');
     await screen.findByTestId('guest-preview');
-    press('Continue as guest');
+    press('Join as guest');
     expect(screen.getByTestId('guest-preview')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Enter your name'), { target: { value: 'Gina' } });
     svc.askToJoin.mockResolvedValue(peek('member', 'conv-1'));

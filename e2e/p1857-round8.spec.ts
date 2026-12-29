@@ -76,6 +76,7 @@ test('smoke, D105: the ask step asks as it opens, shows the microphone crossed o
     await w.shot(ben, `01-ask-step-not-allowed-${s.width}`);
   }
   await ben.getByTestId('mic-question-allow').click();
+  await ben.getByRole('button', { name: 'Cancel' }).click({ timeout: STEP }); // P1955: the answer asked to join; taken back, the ask step is there again with the yes
   await expect(mic(ben), 'on once sound comes in').toHaveAttribute('aria-pressed', 'true', { timeout: STEP });
   await expect(ben.getByTestId('mic-question')).toHaveCount(0);
   await expect(ben.getByRole('button', { name: 'Turn on camera' }), 'the camera stays off').toBeVisible();
@@ -112,6 +113,8 @@ test('D105: blocked, or refused at the browser\'s question: crossed out with "Al
   await expect(lee.getByTestId('mic-question')).toHaveCount(0, { timeout: STEP });
   await expect(mic(lee)).toHaveAttribute('aria-pressed', 'false');
   await crossedOut(lee, 'refused');
+  // P1955: the answer asks to join, also when the browser then says no. Taken back here: the next test asks again.
+  await lee.getByRole('button', { name: 'Cancel' }).click({ timeout: STEP });
   await expect(lee.getByRole('button', { name: 'Ask to join' }), 'they can still ask to join').toBeVisible();
 });
 

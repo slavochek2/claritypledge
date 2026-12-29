@@ -30,7 +30,7 @@ beforeEach(() => {
 function tile() {
   const handle = createRef<GuestHandle | null>() as { current: GuestHandle | null };
   const { result } = renderHook(() => useGuestPreview(handle, true));
-  return render(<GuestTile preview={result.current} name="Grace" />);
+  return render(<GuestTile preview={result.current} person={{ name: 'Grace' }} />);
 }
 
 describe('P1857 round 7 D104 guest devices on a phone', () => {

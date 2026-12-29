@@ -69,7 +69,10 @@ function MicToggle({ preview, onPress }: { preview: TilePreview; onPress: () => 
 /** `toggleMic` is the question's (use-mic-question.ts): it knows whether a press must ask the browser. */
 type TilePreview = GuestPreview & { toggleMic: () => void };
 
-export function GuestTile({ preview, name }: { preview: TilePreview; name: string }) {
+/** Before they are signed in only the name they typed is known; after it, their own photo or colour (P1955). */
+interface TilePerson { name: string; avatarUrl?: string | null | undefined; avatarColor?: string | undefined; hasPledged?: boolean | undefined }
+
+export function GuestTile({ preview, person }: { preview: TilePreview; person: TilePerson }) {
   useLanguage();
   const { camOn, stream, micHint, camHint, toggleCamera, devices } = preview;
   const undo = blockedLine(micHint === 'allow-mic', camHint === 'blocked');
@@ -82,11 +85,11 @@ export function GuestTile({ preview, name }: { preview: TilePreview; name: strin
 
   return (
     <div className="flex w-full flex-col gap-3">
-      <div className={`relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-2xl ${DARK_TILE}`} data-testid="guest-tile">
+      <div className={`relative flex aspect-video max-h-[var(--guest-tile-max-h,none)] w-full items-center justify-center overflow-hidden rounded-2xl ${DARK_TILE}`} data-testid="guest-tile">
         {stream ? (
           <video ref={videoRef} autoPlay playsInline muted data-testid="guest-preview" className="h-full w-full -scale-x-100 object-cover" />
         ) : (
-          <PersonAvatar person={{ name: name.trim() || t`You`, hasPledged: false }} size="lg" />
+          <PersonAvatar person={{ name: person.name?.trim() || t`You`, avatarUrl: person.avatarUrl ?? null, hasPledged: person.hasPledged ?? false, ...(person.avatarColor && { avatarColor: person.avatarColor }) }} size="lg" />
         )}
       </div>
       {/* 24 px apart at every size, so two hints of the longest width never touch. */}

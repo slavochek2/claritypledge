@@ -29,6 +29,8 @@ interface GoogleAuthButtonProps {
   extraParams?: Record<string, string>;
   /** Additional class names */
   className?: string;
+  /** Asked on the press, before anything is recorded or the browser leaves; false stops it (P1955: the meeting link died). */
+  beforeLeave?: () => Promise<boolean>;
   /** Whether button is disabled */
   disabled?: boolean;
 }
@@ -74,7 +76,7 @@ function GoogleLogo({ className = "" }: { className?: string }) {
   );
 }
 
-export function GoogleAuthButton({ context, source, redirect, action, extraParams, className = "", disabled = false }: GoogleAuthButtonProps) {
+export function GoogleAuthButton({ context, source, redirect, action, extraParams, className = "", disabled = false, beforeLeave }: GoogleAuthButtonProps) {
   useLanguage();
   const [isLoading, setIsLoading] = useState(false);
   // P1738: in the store app, Google's sign-in opens Chrome and this page stays; reset the button when the person comes back.
@@ -88,6 +90,7 @@ export function GoogleAuthButton({ context, source, redirect, action, extraParam
   const handleClick = async () => {
     setIsLoading(true);
     setError(null);
+    if (beforeLeave && !(await beforeLeave())) return setIsLoading(false);
     analytics.track('google_auth_initiated', { context, source, redirect, action });
 
     rememberGoogleSignup(); // pressed under the terms line

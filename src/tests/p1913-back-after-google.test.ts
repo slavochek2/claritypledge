@@ -109,6 +109,16 @@ describe('the script in index.html', () => {
     expect(r.store.size + r.shared.size).toBe(0);
   });
 
+  it('the empty page it stops on is dark on the way into a meeting, and only then (P1955)', () => {
+    const meeting = encodeURIComponent(`/m/${'Ab_-'.repeat(5)}Zz`);
+    for (const [query, dark] of [[`redirect=${meeting}&code=x`, true], [`code=x&redirect=${meeting}`, true], ['redirect=%2Fme&code=x', false], [`redirect=${meeting}&error=access_denied`, false]] as const) {
+      document.documentElement.style.background = '';
+      load(`/auth/callback?${query}`, { length: 6, store: left(3) });
+      expect(document.documentElement.style.background !== '', query).toBe(dark);
+    }
+    document.documentElement.style.background = '';
+  });
+
   it('back on that entry: it becomes the callback and keeps its place in the app', () => {
     const r = load('/login', { state: { idx: 3, key: 'k', usr: 1, [GOOGLE_ID_STATE]: 'a1' }, shared: kept() });
     expect(r.history.replaceState).toHaveBeenCalledWith({ idx: 3, key: 'k' }, '', '/auth/callback?code=x');

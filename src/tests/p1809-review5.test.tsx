@@ -87,7 +87,7 @@ describe('the first screen', () => {
 
 describe('Ask to join', () => {
   const fill = () => {
-    press('Continue as guest');
+    press('Join as guest');
     fireEvent.change(screen.getByTestId('door-name-input'), { target: { value: 'Gina' } });
   };
 

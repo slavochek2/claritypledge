@@ -18,7 +18,7 @@ function Page({ step }: { step: MicStep }) {
   const held = useRef(handle).current;
   const preview = useGuestPreview(held, step !== null);
   const { question, toggleMic } = useMicQuestion(preview, step);
-  return step && <><GuestTile preview={{ ...preview, toggleMic }} name="Grace Hopper" />{question.open && <MicQuestion question={question} action="ask-to-join" />}</>;
+  return step && <><GuestTile preview={{ ...preview, toggleMic }} person={{ name: 'Grace Hopper' }} />{question.open && <MicQuestion question={question} action="ask-to-join" />}</>;
 }
 
 const perm = { state: 'granted' as PermissionState, listeners: new Set<() => void>() };

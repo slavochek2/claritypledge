@@ -71,7 +71,7 @@ describe('the link is checked before an account is made', () => {
   const toName = () => {
     auth.value = { user: null, session: null, isLoading: false, sessionChecked: true, signOut, refreshProfile: vi.fn(async () => undefined) };
     render(<MemoryRouter initialEntries={[`/m/${CODE}`]}><Routes><Route path="/m/:code" element={<MeetingLinkPage />} /></Routes></MemoryRouter>);
-    press('Continue as guest');
+    press('Join as guest');
     fireEvent.change(screen.getByTestId('door-name-input'), { target: { value: 'Gina' } });
   };
 
@@ -338,7 +338,7 @@ describe('a leftover guest on the home page', () => {
     auth.value = { user: null, session: null, isLoading: false, sessionChecked: true, signOut, refreshProfile: vi.fn(async () => undefined) };
     svc.peekDoor.mockResolvedValue({ state: 'open', hostName: 'Hana' });
     const door = render(<MemoryRouter initialEntries={[`/m/${CODE}`]}><Routes><Route path="/m/:code" element={<MeetingLinkPage />} /></Routes></MemoryRouter>);
-    press('Continue as guest');
+    press('Join as guest');
     fireEvent.change(screen.getByTestId('door-name-input'), { target: { value: 'Gina' } });
     press('Ask to join');
     await settle();
@@ -359,7 +359,7 @@ describe('a leftover guest on the home page', () => {
     auth.value = { user: null, session: null, isLoading: false, sessionChecked: true, signOut, refreshProfile: vi.fn(async () => undefined) };
     svc.peekDoor.mockResolvedValue({ state: 'open', hostName: 'Hana' });
     render(<MemoryRouter initialEntries={[`/m/${CODE}`]}><Routes><Route path="/m/:code" element={<MeetingLinkPage />} /></Routes></MemoryRouter>);
-    press('Continue as guest');
+    press('Join as guest');
     fireEvent.change(screen.getByTestId('door-name-input'), { target: { value: 'Gina' } });
     press('Ask to join');
     await settle();
