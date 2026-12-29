@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: bug
 rank: 463
 severity: medium
@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: high
 tags: [letters, auth, account-switch]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, fix]
+completed_at: 2026-12-29
 ---
 
 # P1935: A letter opened signed out stays on screen when the wrong person signs in
