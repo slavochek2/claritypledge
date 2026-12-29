@@ -6,6 +6,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-30 [technical]: The app's 21 translations are read whole by a second model, and an outside model judges a sample
+
+**Context:** P1945 filled 21 languages with one model. Checks on the form of a text (placeholders, plural forms, names) passed while real mistakes remained, and a back-translation by another model listed them among hundreds of false alarms. The founder does not read samples in any language.
+**Decision:** A run of `scripts/i18n/translate.mjs` ends with a last reader, a stronger model than the translator, that reads every new text beside its English and writes better ones. Before a language is called done, a model from another company judges 120 random texts of it. A mistake with a pattern is fixed in all languages and, where a machine can see it, becomes a rule of the check (the brand word "Clarity" before a name, for example). Layout is measured in every language, not in the "three longest": the narrowest places failed in Spanish, Dutch, Italian, Khmer and Japanese, which no length ranking had named.
+**Alternatives rejected:** A person's read-through per language (nobody available, and the founder ruled it out for himself). Trusting the back-translation flags alone (they miss tone and wrong word choice). Judging with the model that translated (it scores its own work higher).
+**Consequences:** 14 of 2,520 sampled texts were judged clearly wrong, some of them wrongly. No native speaker has read any language, so the first reports from users are the real test. The overflow check now also finds controls that touch, words that end in "…" and hints longer than their field: an independent look at the pictures had found those while the old check was green.
+The app's switch (`LANGUAGES_LIVE`) does not reach what follows the phone by itself: Android picks `values-<language>` from the phone's settings, so those files are written only once the switch is on.
+**Falsifier:** users of a language report wrong or odd wording in more than a handful of places in its first month.
+**References:** [P1945](../features/p1945_app_in_many_languages.md) A6, D15 · [P1974](../features/done/2026-06-10/p1974_app_texts_in_21_languages_land_hidden.md) · `scripts/i18n/README.md`
+
 ## 2026-12-29 [product]: A call I start or join brings an archived chat back to the Inbox, and Members shows who left (P1964, changes P1929). Founder decision
 
 **Context:** A chat made for a meeting eight days ahead had been archived before the meeting took place. After the call its transcript arrived in the archive, where the host did not look. The guest was in neither the members list nor the transcript, so nothing in the chat showed they had been there.

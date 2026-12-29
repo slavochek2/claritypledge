@@ -1,13 +1,14 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-29
+Last updated: 2026-12-30
 
 ---
 
 ## Live Session / Real-time
 - **P1961** (Dec 29) A guest's words reach the meeting's transcript — judge who may post by when they spoke, not when the job runs
 - **P1957** (Dec 29) Nothing ends full screen in a call by itself; messages stand over the picture — a test page must say what the real call's model says, or its test passes on wrong words
+- **P1974** (Dec 30) The app's texts in 21 languages land switched off — Android follows the phone, not our switch: no `values-*` files until it is on
 - **P1954** (Dec 29) The code for the app in many languages lands switched off — a translated word is never a value; words a screen needs later stay out of the first download
 - **P1959** (Dec 29) The host's name in a meeting invitation is tidied like the meeting's name — one shared clean-up for every typed name, never a second routine beside it
 - **P1947** (Dec 29) An unnamed meeting is called after the people in it — work the default name out on every read, never store it; a reconnect is not a join
