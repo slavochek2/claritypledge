@@ -84,7 +84,7 @@ Related: P1949 (shipped 2026-12-28) made a hang-up from Android or a headset end
 
 A one-to-one call goes on until a person ends it or a stated limit is reached. When it ends, the record says which device ended it and by which path. A later report like this one can then be answered from data instead of guesses.
 
-[FOUNDER DECISION: if the cause is Android or a headset sending a hang-up nobody pressed (H1), should that still end the call for both (P1949 as decided), or should a system hang-up that nobody pressed only leave?]
+**Founder decision, 2026-12-29 (reverses part of P1949, whose own falsifier fired: "One-on-one calls keep ending … with nobody pressing its button"):** an Android `callEndedBySystem` (a system or headset hang-up) only takes that person out of a one-to-one call, as P1793's leave does (`leaveDirect('decline')` semantics: ends for both only when nobody else is in the call). Only the red button and a switch to another call end it for both. P1949's other half stays: the direct flow lets go of the call, so Call and Video call work again. Accepted cost: a real headset hang-up also only leaves; the server ends a one-to-one after 5 minutes alone. Also decided: the partner is asked to update the app (1.0 → latest), and the tracking below is built after this change.
 
 ## Actual Behavior
 
