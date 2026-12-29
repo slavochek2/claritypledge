@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: bug
 rank: 472
 severity: medium
@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: high
 tags: [events, analytics]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, fix]
+completed_at: 2026-12-29
 ---
 
 # P1969: Sign-ups are not counted for events that ask questions first
