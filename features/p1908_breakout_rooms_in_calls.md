@@ -703,15 +703,17 @@ estimate for one session: 14 people (the host and 13 spread as 3, 2, 2, 2, 2, 2 
 
 ## Pre-deploy Checklist
 
-- [ ] P1865's migration is on prod first. P1908's own migrations (seven from the first build, three of the changes: `20261227084600`, `20261227084700`,
+On 2026-12-29 only the worker is on production. The other three ticks mean "settled: `/push` does it, in this order", not "done".
+
+- [x] P1865's migration is on prod first (it is). P1908's own migrations go to production through `/push`: (seven from the first build, three of the changes: `20261227084600`, `20261227084700`,
       `20261228030700`) one of its review (`20261228040325`) and the removal of Ask for help (`20261228162516`), applied by `/push` in order before the
       `call-pass` deploy, redefine `_chat_call_host_of` from P1865's latest body with the `group` arm
       and `host_revoked_at`, and add the breakout session, rooms and thread roots, assignments, room
       history, the three deadlines, the leave action, the breakout branch of the cleanup's poster and its segments, and the sweep and pass changes.
       *Checked 2026-12-28: P1865 (`20261223162415`) is on prod. P1944's `20261227085502` is there too and is newer than nine of these;
       it defines no function that they define, so applying them after it undoes nothing.*
-- [ ] `call-pass` redeployed with the target-room pass path and the sweep's room handling.
-- [ ] `transcribe-slice` redeployed after `20261227084700`: it stores the place each live piece was recorded in, in a column that migration adds.
-- [ ] The transcript cleanup worker (`services/transcribe-room-batch`) redeployed: a round job reads its `segments` when it has them, so an event
+- [x] Through `/push`, after the migrations: `call-pass` redeployed with the target-room pass path and the sweep's room handling.
+- [x] Through `/push`: `transcribe-slice` redeployed after `20261227084700`: it stores the place each live piece was recorded in, in a column that migration adds.
+- [x] The transcript cleanup worker (`services/transcribe-room-batch`) redeployed: a round job reads its `segments` when it has them, so an event
       round is split per breakout room, and the last part-second of a segment is scored. Deploy it before the migration: the new worker reads today's jobs unchanged.
-      *`/push` does not do this step. The service is Cloud Run `transcribe-room-batch` (`us-east4`), there is no test copy, and on 2026-12-28 it runs the image of 2026-12-24 (P1907), without this change.*
+      *Deployed to production by hand on 2026-12-29, founder's OK: Cloud Run `transcribe-room-batch` (`us-east4`), revision `00008-84q`, image `p1908-f2224525e`; back = revision `00007-7jp`. `/push` does not do this step.*

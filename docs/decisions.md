@@ -6,6 +6,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-29 [product]: In a call with breakout rooms, only a press tells the server that the host left; "main room" is the one name (P1908). Founder decision
+
+**Context:** Pressing Leave in the floating window, with the call's tab hidden, did not tell the server, so the rooms closed about two minutes later instead of after 30 seconds. The texts said both "main call" and "main room". A slow move between rooms showed the same screen for as long as it took.
+**Decision:** (founder) Leave tells the server also from a hidden tab. The place everyone returns to is "the main room" everywhere. After 8 seconds a move says "Your connection is slow. Still trying…". In the panel, Set up breakout rooms, Open rooms and Save changes are blue and full width, with Cancel as plain text below. (agent) The slow line also shows on the way back to the main room. A headset's hang-up (P1949) counts as a press and goes the same way. The "Are you still there?" countdown leaves without telling the server, because nobody pressed: it sent the request until the review found it.
+**Alternatives rejected:** Telling the server on every leave, timed ones included: a hidden tab would then make a request nobody asked for ([metered-services.md](technical/metered-services.md) rule 3).
+**Consequences:** The call has two leaves in `src/app/contexts/call-provider.tsx`. Anything a person presses gets `leave`, anything a timer starts gets `leaveRoom`; `src/tests/p1908-leave-by-press.test.tsx` checks both. `/push` does not deploy the after-call transcript worker, which must be on production before P1908's migrations: done by hand on 2026-12-29.
+**Falsifier:** Rooms close although the host pressed nothing, or stay open for minutes after a host pressed Leave on a working connection.
+**References:** [P1908](../features/p1908_breakout_rooms_in_calls.md), P1949
+
 ## 2026-12-29 [technical]: A number you set stays on screen until the server has it; no timer decides what is shown (P1950)
 
 **Context:** In a call, a person's own slider in a listening round moved back by itself. The screen showed their number for 4 seconds after the last move and then whatever the server last said, saves went out side by side, and a failed one was never sent again. The 4 seconds were deliberate (P1725, review 27): a number that was never stored must not stay on screen as if it were.

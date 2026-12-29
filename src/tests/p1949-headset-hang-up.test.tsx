@@ -15,7 +15,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@/auth', () => ({ useAuth: () => ({ user: { id: 'u1' }, session: { user: { id: 'u1' } } }) }));
 vi.mock('@/lib/calls/use-call', async (orig) => ({
   ...(await orig<object>()),
-  useCall: () => ({ status: h.status, failure: null, tiles: h.tiles, muted: h.muted, cameraOn: false, join: h.join, leave: h.leave, toggleMute: h.toggleMute, toggleCamera: vi.fn(), endedByServer: vi.fn() }),
+  useCall: () => ({ status: h.status, failure: null, tiles: h.tiles, place: { room: null, session: null, seat: 0 }, moving: null, moveTo: vi.fn().mockResolvedValue(null), takenOver: vi.fn(), muted: h.muted, cameraOn: false, join: h.join, leave: h.leave, toggleMute: h.toggleMute, toggleCamera: vi.fn(), endedByServer: vi.fn() }),
 }));
 vi.mock('@/lib/audio/mic-owner', async (orig) => ({
   ...(await orig<object>()),

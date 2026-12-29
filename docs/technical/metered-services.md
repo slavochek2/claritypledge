@@ -146,7 +146,7 @@ Then three lines:
    Waiting would leave them in no room, and a call whose people all look elsewhere would end as empty. A first join, a
    refresh and every background read still wait until the tab is shown.
    Eighth (founder decision 2026-12-28, P1908): a person's own press of Leave in a call with open breakout rooms, made while the
-   call's tab is hidden (the floating call window), sends its one `chat_call_leave` at once, so a host who leaves closes the
+   call's tab is hidden (the floating call window, or a headset's hang-up, P1949), sends its one `chat_call_leave` at once, so a host who leaves closes the
    rooms after 30 seconds. One request per press, no retry; if it fails, the sweep sees that they left. A leave nobody pressed (the
    "Are you still there?" countdown) sends nothing. A press is a person at the
    keyboard, not background traffic.
