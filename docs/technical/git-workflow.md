@@ -198,7 +198,7 @@ This catches issues before they reach the commit. Run it explicitly rather than 
 | **Build** | Yes | TypeScript errors, import issues |
 | **Tests** | Yes | Regressions |
 | **Secrets scan** | Yes | API keys, tokens, credentials (via gitleaks) |
-| **Bundle size** | Warning | Alerts if dist/ exceeds 20MB |
+| **Opening download** | Warning | Prints the opening's size against the build's limit, from this check's own build; warns under 5 KB of room (P1975) |
 | **console.log** | Warning | Debug logs left in code |
 | **TODO/FIXME** | Warning | New tech debt being added |
 | **@ts-ignore** | Warning | TypeScript escape hatches that bypass type safety |

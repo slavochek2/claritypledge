@@ -30,6 +30,7 @@ The text from `## Problem` on is P1587's, unedited. Where it disagrees with this
 - **Auth pages stay in the entry** (P1257, kept by B6). Moving them is a founder decision, not a test result.
 - **Shared auth helpers that guard writes** (`requireUserId`, `requireAuth`) are not swapped wholesale to `getSession()`: B4 changes read call sites only, or splits the helper, so every write keeps `getUser()`.
 - **Request numbers:** "only go down" means no route's count rises; equal is a pass.
+- **Splitting modules out of the entry was traced on 2026-12-30** and is recorded in P1975, section "Alternatives Considered" (`features/p1975_commit_check_shows_opening_download_room.md`, or under `features/done/` once shipped): which imports hold `api.ts` and the reaction store in the entry, what a split saves with and without sign-in changes, and which tests and marked files it touches. Read it before planning a split, and do not redo the trace.
 - **Installed app launch.** `/?pwa=1` opens from the precached shell; links and tabs take the network (P838 for them). B0 records which kind of launch each measurement is.
 
 ## Problem

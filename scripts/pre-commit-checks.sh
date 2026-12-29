@@ -285,10 +285,28 @@ if [ -n "$RATCHET_STAGED" ]; then
 fi
 
 # 3. Build
+# P1975: the build is asked to record its opening size at a path only this check knows, and step 6 reads
+# that path and nothing else. So the size it prints is this check's own build: never an older build folder,
+# never another session's build in the same checkout. OPENING_BUILD is none, failed, nofile or passed.
+# The file is made only when a build runs. Step 6 removes it; the EXIT trap removes it when the check is
+# interrupted or aborts before step 6. An empty OPENING_REPORT (mktemp failed) asks the build for nothing.
+# The path is handed over through `env`, so only the build has it: a variable set in front of a shell function
+# call stays set afterwards when bash runs in POSIX mode, and the Tests step would then inherit it.
+OPENING_BUILD=none
+OPENING_REPORT=""
 if [ -n "$BUILD_AFFECTING" ]; then
-    if ! run_quiet "Build" npm run build; then
+    OPENING_REPORT="$(mktemp "${TMPDIR:-/tmp}/opening-size.XXXXXX" 2>/dev/null || true)"
+    if [ -n "$OPENING_REPORT" ]; then
+        trap 'rm -f -- "$OPENING_REPORT"' EXIT
+    fi
+    if ! run_quiet "Build" env ENTRY_SIZE_REPORT_PATH="$OPENING_REPORT" npm run build; then
         ERRORS=$((ERRORS + 1))
+        OPENING_BUILD=failed
     else
+        OPENING_BUILD=passed
+        if [ -z "$OPENING_REPORT" ]; then
+            OPENING_BUILD=nofile
+        fi
         # P1705: the TEST-functions banner is dev-only (src/main.tsx imports it behind
         # import.meta.env.DEV). Its marker string in the built JS means it shipped to prod.
         # grep exits 0 found, 1 not found, 2 could not read: only 1 passes (`|| rc=` under set -e).
@@ -1375,24 +1393,28 @@ else
 fi
 echo ""
 
-# 6. Bundle size check
-echo ">>> Checking bundle size..."
-if [ -d "dist" ]; then
-    # Measure only what browsers actually download: JS+CSS, excluding *.map
-    # (source maps are 'hidden' — uploaded to Sentry, never referenced by served JS).
-    SHIPPED_KB=$(find dist -type f \( -name "*.js" -o -name "*.css" \) ! -name "*.map" -exec du -k {} + | awk '{s+=$1} END {print s+0}')
-    SHIPPED_MB=$((SHIPPED_KB / 1024))
-    MAPS_MB=$(find dist -name "*.map" -exec du -k {} + | awk '{s+=$1} END {print int(s/1024)}')
-    echo "Shipped payload (JS+CSS, no maps): ${SHIPPED_MB}MB  |  source maps (Sentry-only): ${MAPS_MB}MB"
-    # Threshold is on the shipped payload, not raw dist. Baseline ~5MB (2026-07).
-    if [ "$SHIPPED_MB" -gt 7 ]; then
-        echo -e "${YELLOW}⚠ Shipped payload exceeds 7MB baseline — check for a new static import in the initial chunk${NC}"
-        WARNINGS=$((WARNINGS + 1))
-    else
-        echo -e "${GREEN}✓ Shipped payload OK${NC}"
-    fi
+# 6. Opening download (P1975) — how much room this branch's build leaves under the build's limit
+#    (src/pwa/entry-size-budget.ts). Information and at most one warning; it never blocks a commit, since
+#    going over the limit is already a failed Build step. The logic is scripts/lib/opening-size-report.mjs,
+#    found beside this script the way run-quiet.sh is: the hook is the MAIN checkout's copy of this file.
+#    It exits 0, or 3 when it printed a warning to count. Anything else means the step itself could not run.
+echo ">>> Opening download..."
+OPENING_STEP="$(dirname "$RUN_QUIET_LIB")/opening-size-report.mjs"
+OPENING_RC=0
+if [ -f "$OPENING_STEP" ]; then
+    node "$OPENING_STEP" "$OPENING_BUILD" "$OPENING_REPORT" || OPENING_RC=$?
 else
-    echo -e "${YELLOW}⚠ No dist folder (run build first)${NC}"
+    OPENING_RC=127
+fi
+if [ "$OPENING_RC" -eq 3 ]; then
+    WARNINGS=$((WARNINGS + 1))
+elif [ "$OPENING_RC" -ne 0 ]; then
+    echo "Opening download: the size step could not run (exit $OPENING_RC), so nothing was measured."
+fi
+if [ -n "$OPENING_REPORT" ]; then
+    # A file that cannot be removed must not end the check: this step never blocks a commit.
+    rm -f -- "$OPENING_REPORT" || true
+    trap - EXIT
 fi
 echo ""
 
