@@ -140,7 +140,7 @@ describe('D125: the Members box', () => {
     expect(onClose, 'the box closes as you go').toHaveBeenCalledTimes(1);
     expect(within(ben!).queryByRole('link')).toBeNull();
     expect(ben).toHaveTextContent('Ben Test');
-    await waitFor(() => expect(mine).toHaveTextContent('Creator'));
+    await waitFor(() => expect(mine).toHaveTextContent('Admin'));
     expect(within(ben!).getByRole('button', { name: 'Remove Ben Test' })).toBeInTheDocument();
   });
 });

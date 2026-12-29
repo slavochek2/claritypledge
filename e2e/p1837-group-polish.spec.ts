@@ -2,7 +2,7 @@
  * @file p1837-group-polish.spec.ts
  * @description P1837: the group screens a person sees after New group, at desktop, 390px and 320px: long names wrap in
  * the chips, a focus ring on the checkboxes, the invite sheet after Create, the people icon in the header, Members
- * count and Creator, progress on Rename and Remove, and Leave naming the group. Screenshots of every state.
+ * count and Admin, progress on Rename and Remove, and Leave naming the group. Screenshots of every state.
  */
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -128,8 +128,8 @@ for (const [w, h] of WIDTHS) {
     await menuItem(page, 'Members');
     const members = page.getByTestId('group-members');
     await expect(members.getByRole('heading', { name: 'Members · 3', exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(members.getByTestId('group-member').filter({ hasText: `Cree${RUN}` })).toContainText('Creator');
-    const creator = members.getByText('Creator', { exact: true });
+    await expect(members.getByTestId('group-member').filter({ hasText: `Cree${RUN}` })).toContainText('Admin');
+    const creator = members.getByText('Admin', { exact: true });
     await expect(creator).toHaveCount(1);
     // The label is inside the dialog and not clipped by the truncating name.
     expect(await creator.evaluate((e) => {

@@ -58,10 +58,9 @@ settings. Do NOT rename "Invite link". Do NOT change who may add, remove or see 
 - [x] As host I see "Add people" in that list, add someone, and see them in it. Others do not see the button. (browser: host adds; a member sees no button)
 - [x] When someone joins, leaves or is removed while I have the chat open, the number changes. (browser: add, leave, removal, host admit. A join through the link writes no chat line, so other members see it when they next open the chat, per Solution 4)
 - [x] One-to-one, channel, event and agent chat titles do what they did before. (only the group branch of the header changed; full unit suite passed on the first build)
-- [ ] A guest in a meeting (P1809) can open the list and sees no "Add people".
 
-> Open, founder decision (2026-12-29): this cannot be met as written. P1809 D11 gives a guest no chat page, only the call
-> screen, so a guest has no title to tap. A guest opening the chat address sees "Sign up to continue".
+> Dropped (founder, 2026-12-29): "A guest in a meeting (P1809) can open the list". P1809 D11 gives a guest no chat page, only
+> the call screen, so a guest has no title to tap.
 
 ## Done-When
 
@@ -73,6 +72,12 @@ settings. Do NOT rename "Invite link". Do NOT change who may add, remove or see 
 ## UI Contract
 
 [FOUNDER DECISION: copy. Placeholders.] "3 members" / "1 member" · "Add people" (the wording already used in the menu).
+
+## Founder Decisions
+
+1. **The label next to the group's maker says "Admin"** (2026-12-29), not "Creator". It still marks who made the group;
+   labelling whoever manages it after they leave is filed as a follow-up (it needs a server change).
+2. **The guest criterion is dropped** (2026-12-29).
 
 ## Cost Budget
 

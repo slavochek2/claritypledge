@@ -30,7 +30,7 @@ export const GROUP_COPY = {
   limitPartial: (n: number) => `Added ${n} ${n === 1 ? 'person' : 'people'}. Today's limit of new chats held the rest back. Send them the invite link.`, // [FOUNDER DECISION: copy]
   alreadyIn: 'Everyone you picked is already in the group.', // [FOUNDER DECISION: copy]
   membersCount: (n: number) => `Members · ${n}`, // P1857 D125 (founder): without "of 100000"
-  creator: 'Creator', // [FOUNDER DECISION: copy]
+  creator: 'Admin', // P1952 (founder, 2026-12-29): "Creator" reads as something else
   memberLine: (n: number) => `${n} ${n === 1 ? 'member' : 'members'}`, // P1952 [FOUNDER DECISION: copy]
 } as const;
 
