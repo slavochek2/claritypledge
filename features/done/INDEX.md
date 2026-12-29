@@ -6,6 +6,7 @@ Last updated: 2026-12-30
 ---
 
 ## Live Session / Real-time
+- **P1965** (Dec 30) "Are you still there?" reaches a host who is not at the call: two minutes, sound, notification, Stay in the pop-out — a dialog's page styles get copied into the pop-out, press it for real
 - **P1961** (Dec 29) A guest's words reach the meeting's transcript — judge who may post by when they spoke, not when the job runs
 - **P1957** (Dec 29) Nothing ends full screen in a call by itself; messages stand over the picture — a test page must say what the real call's model says, or its test passes on wrong words
 - **P1974** (Dec 30) The app's texts in 21 languages land switched off — Android follows the phone, not our switch: no `values-*` files until it is on
