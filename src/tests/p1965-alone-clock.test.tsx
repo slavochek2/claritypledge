@@ -230,6 +230,22 @@ describe('P1965 part 6: a reconnect does not restart the clock', () => {
     expect(leave).toHaveBeenCalledTimes(1);
   });
 
+  it('hidden, a short visit and then a long sleep: awake, the page still waits to see who is there', async () => {
+    setVisibility('hidden');
+    const { see, leave } = mount();
+    await advance(5 * MIN);
+    see('in-call', [me, other]);
+    await advance(20_000);
+    see('in-call', [me]);
+    sleep(30 * MIN); // past the end of the older stretch, and of the one that counts from the visit
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await advance(WAKE_LOOK_MS - 1000);
+    expect(leave).not.toHaveBeenCalled();
+    see('in-call', [me, other]); // came while the page slept
+    await advance(MIN);
+    expect(leave).not.toHaveBeenCalled();
+  });
+
   it('control: hidden, with a visit of 2 minutes, starts the 20 minutes again', async () => {
     setVisibility('hidden');
     const { see } = mount();

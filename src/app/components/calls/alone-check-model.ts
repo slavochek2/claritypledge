@@ -69,6 +69,8 @@ export function useAloneCheck(
   /** A Stay is on its way to the server; `timeUp` marks that the time ran out meanwhile. */
   const staying = useRef<{ timeUp: boolean } | null>(null);
   const open = useRef(false);
+  /** Kept over a new start: a page that just woke has not seen who is there, whichever stretch it then counts. */
+  const wokeAt = useRef(-Infinity);
   useEffect(() => {
     leaveRef.current = leave;
     stillHereRef.current = stillHere;
@@ -111,11 +113,10 @@ export function useAloneCheck(
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     let lookedAt = Date.now();
-    let wokeAt = -Infinity;
     const run = () => {
       clearTimeout(timer);
       const at = Date.now();
-      if (at - lookedAt > SLEPT_MS) wokeAt = at;
+      if (at - lookedAt > SLEPT_MS) wokeAt.current = at;
       lookedAt = at;
       const now = reading(clock.current, at);
       if (now === null) return;
@@ -127,7 +128,7 @@ export function useAloneCheck(
           keep(goesOn); // a new start: this effect runs again
           return;
         }
-        if (clock.current.seen === 'unknown' || at - wokeAt < WAKE_LOOK_MS) {
+        if (clock.current.seen === 'unknown' || at - wokeAt.current < WAKE_LOOK_MS) {
           show(open.current ? 0 : null);
           timer = setTimeout(run, 1000);
           return;
