@@ -13,10 +13,7 @@ tags:
   - blog
 disclosure: public
 delivery_stage: fix
-pipeline_ran:
-  - create-bug
-  - reproduce
-  - fix
+pipeline_ran: [create-bug, reproduce, fix]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
