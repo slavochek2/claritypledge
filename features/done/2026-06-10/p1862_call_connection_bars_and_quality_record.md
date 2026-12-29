@@ -14,6 +14,7 @@ driver: anomaly
 spec_review_hash: d0ebfdbbfcf2eae7050146cc78e5b317a98ab1b72090ab42013fe6a00bd26af6
 spec_review_vendors: [gemini]
 completed_at: 2026-12-16
+superseded_by: p1957
 ---
 
 # P1862: Show whose connection is weak in a call, keep a record of it, and mirror your own picture everywhere
