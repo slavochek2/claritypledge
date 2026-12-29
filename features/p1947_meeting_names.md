@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 468
 workstream: clarity-chat
@@ -196,7 +196,7 @@ In a call, somebody who leaves the meeting and comes back by a link or an email 
 - [x] With only three guests left, the name reads "Ana, Ben & Chris" in join order, with no host — `e2e/integration/p1947-meeting-names.spec.ts` test 2, real guest accounts
 - [x] A meeting with 27 others shows "Anna, Ben, Chris +24 & Slava". At 320 px, a long name is cut off with "…" and does not push the row wider — `e2e/integration/p1947-meeting-names.spec.ts` test 3; cut-off with a 60-character name at 320 px in `e2e/p1947-meeting-names.spec.ts` test 4
 - [x] The host can type a name in New meeting and it is used by "Start an instant meeting", "Create a meeting for later" and "Schedule in calendar"; every member sees it — `e2e/p1947-meeting-names.spec.ts` test 2 (later, calendar), `src/tests/p1748-meeting-new.test.tsx` (instant), `e2e/integration/p1947-meeting-names.spec.ts` test 4 (every member)
-- [ ] Opening New meeting on a real phone shows no keyboard, and "Start an instant meeting" pressed without typing opens the call with no extra step
+- [x] Opening New meeting on a real phone shows no keyboard, and "Start an instant meeting" pressed without typing opens the call with no extra step — 2026-12-29, Chrome 159 on a real Android phone, against this branch: no keyboard on opening; tapping the field raised it (control); Enter put it away; the call opened as "Slava's meeting" with no keyboard
 - [x] Clearing the name with Rename brings back the default — `e2e/p1947-meeting-names.spec.ts` test 4
 - [x] A group made with New group without a name shows the default — `e2e/integration/p1947-meeting-names.spec.ts` test 5, `e2e/integration/p1800-new-groups.spec.ts` test 1
 - [x] "Schedule in calendar" with a typed name opens the calendar with that name as the title. Without one, the title is unchanged — `e2e/p1947-meeting-names.spec.ts` test 2, `e2e/p1852-meeting-first.spec.ts` (unnamed)
