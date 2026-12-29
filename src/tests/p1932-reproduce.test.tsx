@@ -159,7 +159,10 @@ describe('P1932: Back on the compare, terms, privacy and badge pages', () => {
     vi.mocked(api.getProfileBySlug).mockResolvedValue(null as any);
     vi.mocked(api.getProfile).mockResolvedValue({ ...OTHER, slug: null } as any);
     open('/p/other-1/badge', <BadgePage />, undefined, undefined, '/p/:id/badge');
-    fireEvent.click(await back());
+    const control = await back();
+    // The badge's own address too: built from the missing handle it was /p//badge, a page that does not exist.
+    await waitFor(() => expect(document.querySelector('link[rel="canonical"]')?.getAttribute('href')).toMatch(/\/p\/other-1\/badge$/));
+    fireEvent.click(control);
     expect(await screen.findByTestId('where')).toHaveTextContent('/p/other-1');
   });
 

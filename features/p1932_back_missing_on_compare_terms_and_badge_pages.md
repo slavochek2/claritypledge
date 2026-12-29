@@ -85,5 +85,6 @@ As in Root Cause.
 - [x] Terms of Service and Privacy Policy show Back at the top, returning to the page they were opened from; opened cold, Back goes home.
 - [x] The badge page's Back is `FocusHeader` (aria-label "Go back"), returning where the person came from; opened cold, it goes to the profile.
 - [x] `src/tests/p1932-reproduce.test.tsx` fails before the fix and passes after, for every criterion above. (Run against main's four pages: 18 of 19 fail; the one that passes, a way back given in navigation state, is P1337's existing behaviour, which the test pins.)
-- [ ] Browser check owed: /compare/<slug> signed in, opened from a profile (and in the Android app, from the profile page) — Back shows at the top and returns to the profile.
-- [ ] Browser check owed: /p/<slug>/badge signed in, from a profile — Back in the top bar returns to the profile; the not-found state draws Back once, top left.
+- [x] Browser check owed: /compare/<slug> signed in, opened from a profile — Back shows at the top and returns to the profile. Seen 2026-12-29 in Chromium against TEST at 375, 320 and 1280 px via `e2e/p1932-back-compare-badge.spec.ts`, which clicks the profile's own link.
+- [ ] Browser check owed: /compare/<slug> in the Android app, opened from the profile page — Back shows at the top and returns to the profile. No phone was connected on 2026-12-29.
+- [x] Browser check owed: /p/<slug>/badge signed in, from a profile — Back in the top bar returns to the profile; the not-found state draws Back once, top left. Seen 2026-12-29, same run and sizes; an independent visual check found nothing on Back.

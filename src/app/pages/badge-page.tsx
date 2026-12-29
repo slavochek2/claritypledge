@@ -31,7 +31,7 @@ import {
   DropdownMenuContent,
 } from "@/components/ui/dropdown-menu";
 
-/** P1932: Back's cold fallback is the person's profile, by id when it has no handle (the page loads by either). */
+/** P1932: the person's profile, by id when it has no handle (the page loads by either): Back's cold fallback, and the start of the badge's own address. */
 function badgeBack(profile: { slug?: string | null; id: string }): string {
   return profilePath(profile.slug || profile.id);
 }
@@ -43,15 +43,16 @@ function badgeBack(profile: { slug?: string | null; id: string }): string {
 function BadgeNotFound({ back, message, action, outline }: { back: string; message: ReactNode; action: ReactNode; outline?: boolean }) {
   useLanguage();
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    // No min-h-screen: under the layout's fixed header a full-viewport box scrolls with nothing below (as on compare).
+    <div className="bg-background">
       <div className="container mx-auto max-w-5xl px-4 pt-6">
         <FocusHeader fallback={back} />
       </div>
-      <div className="flex flex-1 items-center justify-center px-4 pb-12">
+      <div className="flex justify-center px-4 py-24">
         <div className="text-center space-y-4">
           <h1 className="text-3xl font-bold text-foreground"><Trans>Badge Not Found</Trans></h1>
           <p className="text-muted-foreground">{message}</p>
-          <Button asChild variant={outline ? 'outline' : 'default'}>
+          <Button asChild size="lg" variant={outline ? 'outline' : 'default'}>
             <Link to={back}>{action}</Link>
           </Button>
         </div>
@@ -139,7 +140,7 @@ export function BadgePage() {
       .then((dataUrl) => {
         if (cancelled) return;
         const link = document.createElement("a");
-        link.download = `clarity-badge-${profile.slug}.png`;
+        link.download = `clarity-badge-${profile.slug || profile.id}.png`;
         link.href = dataUrl;
         link.click();
         toast.success(t`Badge downloaded!`);
@@ -187,7 +188,7 @@ export function BadgePage() {
 
   const isOwner = session?.user?.id === profile.id;
 
-  const badgeUrl = `https://claritypledge.com${profilePath(profile.slug)}/badge`;
+  const badgeUrl = `https://claritypledge.com${badgeBack(profile)}/badge`;
 
   // Derive certifier name and slug: use certifierProfile if loaded, otherwise fallback
   const certifierName = certifierProfile?.name ?? "ClarityPledge";
@@ -223,7 +224,7 @@ export function BadgePage() {
       <SEO
         title={t`${profile.name}'s Clarity Badge`}
         description={t`${profile.name} is calibrated on ${verifiedCount} of 9 clarity points.`}
-        url={`${profilePath(profile.slug)}/badge`}
+        url={`${badgeBack(profile)}/badge`}
         type="profile"
       />
 
