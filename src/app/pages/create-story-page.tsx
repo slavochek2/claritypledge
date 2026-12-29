@@ -334,7 +334,7 @@ export function CreateStoryPage() {
         <div className="mb-4">
           <VisibilityLine
             visibility={visibility}
-            source={pointVisibility ? t`Matches point visibility` : t`Visible on your profile`}
+            source={pointVisibility ? t`Matches point visibility` : undefined}
           />
         </div>
       )}

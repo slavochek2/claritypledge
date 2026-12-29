@@ -1,7 +1,8 @@
 /**
- * P1476 visual QA — the parenthesised timezone label must wrap as one unit.
+ * P1476 visual QA — the parenthesised timezone label must never break at its minus sign.
  * At 375px the label broke at its hyphen ("(UTC-" / "8 Los Angeles)"), which
  * separated the minus sign from its digit, so it read as a positive offset.
+ * P1971: a label wider than the card ran out of it, so the city may now wrap; the offset still may not.
  */
 
 import { render, screen, waitFor } from '@testing-library/react';
@@ -72,8 +73,8 @@ function makeEvent(): EventWithHost {
   };
 }
 
-describe('P1476: in-person timezone label wraps as one unit', () => {
-  it('renders "(UTC-7 Los Angeles)" in its own whitespace-nowrap element', async () => {
+describe('P1476: in-person timezone label never breaks at its minus sign', () => {
+  it('renders "(UTC-7" on one line with the end time, and the city right after it', async () => {
     mockGetEventBySlug.mockResolvedValue(makeEvent());
 
     render(
@@ -84,7 +85,35 @@ describe('P1476: in-person timezone label wraps as one unit', () => {
 
     await waitFor(() => expect(screen.getByText('Event A')).toBeInTheDocument());
 
-    const label = screen.getByText('(UTC-7 Los Angeles)');
-    expect(label).toHaveClass('whitespace-nowrap');
+    const offset = screen.getByText(/\(UTC-7$/);
+    expect(offset).toHaveClass('whitespace-nowrap');
+    expect(offset.textContent).toMatch(/^\d+:\d\d [AP]M \(UTC-7$/);
+    // the end time and its label move to a new line together
+    expect(offset.parentElement).toHaveClass('inline-block');
+    expect(offset.parentElement?.textContent).toMatch(/^\d+:\d\d [AP]M \(UTC-7 Los Angeles\)$/);
+  });
+
+  it('an online event keeps the end time and "your time" in one piece, then the host time', async () => {
+    // the visitor is in Berlin (UTC+2 in July), whatever zone this machine is in
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) {
+      return { ...real.call(this), timeZone: 'Europe/Berlin' };
+    });
+    try {
+      mockGetEventBySlug.mockResolvedValue({ ...makeEvent(), location: '', meetingMode: 'online_cp' });
+      render(
+        <MemoryRouter initialEntries={['/events/event-a']}>
+          <Routes><Route path="/events/:slug" element={<EventDetail />} /></Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() => expect(screen.getByText('Event A')).toBeInTheDocument());
+      const start = screen.getByText(/^\d+:\d\d [AP]M your$/);
+      expect(start).toHaveClass('whitespace-nowrap');
+      expect(start.parentElement).toHaveClass('inline-block');
+      expect(start.parentElement?.textContent).toBe('4:00 AM your time');
+      expect(start.parentElement?.parentElement?.textContent).toBe('3:00 AM - 4:00 AM your time (6:00 PM Thu Los Angeles, host time)');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

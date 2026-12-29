@@ -32,9 +32,9 @@ export function NotFoundDrift() {
         </div>
       </div>
 
-      <h2 className="text-xl font-semibold text-foreground mb-2">
+      <h1 className="text-xl font-semibold text-foreground mb-2">
         <Trans>Page not found</Trans>
-      </h2>
+      </h1>
       <p className="text-muted-foreground text-center max-w-sm mb-8">
         <Trans>This page doesn't exist. It may have been moved or the URL is misspelled.</Trans>
       </p>
@@ -72,9 +72,9 @@ export function NotFoundGlitch() {
         </span>
       </div>
 
-      <h2 className="text-xl font-semibold text-foreground mb-2 animate-glitch-reveal">
+      <h1 className="text-xl font-semibold text-foreground mb-2 animate-glitch-reveal">
         <Trans>Page not found</Trans>
-      </h2>
+      </h1>
       <p className="text-muted-foreground text-center max-w-sm mb-8 animate-glitch-reveal" style={{ animationDelay: "0.2s" }}>
         <Trans>This page doesn't exist. It may have been moved or the URL is misspelled.</Trans>
       </p>
@@ -151,9 +151,9 @@ export function NotFoundCompass() {
         <div className="absolute top-1/2 left-1/2 w-2 h-2 -mt-1 -ml-1 rounded-full bg-muted-foreground/30" />
       </div>
 
-      <h2 className="text-xl font-semibold text-foreground mb-2">
+      <h1 className="text-xl font-semibold text-foreground mb-2">
         <Trans>Lost your way?</Trans>
-      </h2>
+      </h1>
       <p className="text-muted-foreground text-center max-w-sm mb-8">
         <Trans>This page doesn't exist. It may have been moved or the URL is misspelled.</Trans>
       </p>

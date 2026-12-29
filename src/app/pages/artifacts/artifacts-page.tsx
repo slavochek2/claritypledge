@@ -406,7 +406,7 @@ function ListBody({ list, data, userSlug, onOpen, onRefresh }: ListProps) {
 
 /** [FOUNDER DECISION: all empty-state copy is a placeholder.] */
 function EmptyLine({ list }: { list: ArtifactList }) {
-  const box = 'flex flex-col items-center gap-2 px-4 py-12 text-center text-sm text-muted-foreground';
+  const box = 'px-4 py-12 text-center text-sm text-muted-foreground';
   switch (list) {
     case 'received':
     case 'shared':

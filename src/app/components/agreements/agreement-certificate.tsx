@@ -103,7 +103,7 @@ function SignatureSlot({ label, name, value, signedAt, isPending, hideLabel, ava
         className={`text-base font-semibold text-[#1A1A1A] leading-tight ${hasProfile ? 'group-hover/slot:text-blue-600 group-hover/slot:underline transition-colors' : ''}`}
         style={{ fontFamily: CERTIFICATE_SERIF }}
       >
-        {shownName || <span className="text-[#1A1A1A]/30 font-normal"><Trans>their name</Trans></span>}
+        {shownName || <span className="text-[#1A1A1A]/65 font-normal"><Trans>their name</Trans></span>}
       </p>
     </>
   );
@@ -111,7 +111,7 @@ function SignatureSlot({ label, name, value, signedAt, isPending, hideLabel, ava
   return (
     <div className="flex flex-col items-center gap-1.5 min-w-0 flex-1">
       {!hideLabel && (
-        <p className="text-[10px] uppercase tracking-[0.15em] text-[#1A1A1A]/50 font-sans">
+        <p className="text-[10px] uppercase tracking-[0.15em] text-[#1A1A1A]/65 font-sans">
           {label}
         </p>
       )}
@@ -123,14 +123,14 @@ function SignatureSlot({ label, name, value, signedAt, isPending, hideLabel, ava
         avatarAndName
       )}
       {signedAt ? (
-        <p className="text-xs text-[#1A1A1A]/60">
+        <p className="text-xs text-[#1A1A1A]/65">
           <Trans>Signed on {formatSignedDate(signedAt)}</Trans>
         </p>
       ) : (
         <div className="flex items-center gap-1.5 mt-1">
           <div className="h-px flex-1 bg-[#1A1A1A]/30" />
           {isPending && (
-            <span className="text-xs text-[#1A1A1A]/50" aria-label={t`Awaiting signature`}>
+            <span className="text-xs text-[#1A1A1A]/65" aria-label={t`Awaiting signature`}>
               ...
             </span>
           )}
@@ -186,7 +186,7 @@ export function AgreementCertificate({
   const partner = partnerProfileUrl && partnerName ? (
     <a href={partnerProfileUrl} className="font-semibold hover:text-blue-600 hover:underline transition-colors">{partnerName}</a>
   ) : (
-    <span className="font-semibold">{partnerName || <span className="text-[#1A1A1A]/30 font-normal"><Trans>their name</Trans></span>}</span>
+    <span className="font-semibold">{partnerName || <span className="text-[#1A1A1A]/65 font-normal"><Trans>their name</Trans></span>}</span>
   );
 
   return (
@@ -219,7 +219,7 @@ export function AgreementCertificate({
                 onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
                 placeholder={partnerNamePlaceholder}
                 maxLength={110}
-                className={`border-0 rounded-none bg-transparent focus-visible:outline-none focus-visible:ring-0 font-serif text-base md:text-lg font-semibold inline-block min-w-[200px] w-auto placeholder:text-[#1A1A1A]/30 placeholder:font-normal ${
+                className={`border-0 rounded-none bg-transparent focus-visible:outline-none focus-visible:ring-0 font-serif text-base md:text-lg font-semibold inline-block w-auto placeholder:text-[#1A1A1A]/65 placeholder:font-normal ${
                   partnerNameReadOnly
                     ? 'cursor-default bg-[#F5F1E8]/50 border-b-2 border-[#1A1A1A]/20'
                     : partnerNameError
@@ -228,8 +228,8 @@ export function AgreementCertificate({
                 }`}
                 style={{
                   fontFamily: '"Playfair Display", Georgia, serif',
-                  width: `${Math.max(200, (partnerNameValue?.length ?? 0) * 12)}px`,
-                  maxWidth: '100%',
+                  width: `${Math.max(240, (partnerNameValue?.length ?? 0) * 12)}px`,
+                  maxWidth: 'calc(100% - 0.5rem)',
                 }}
               />, agree to:</Trans>
             </p>
@@ -260,7 +260,7 @@ export function AgreementCertificate({
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
               <label
                 htmlFor="agreement-terms"
-                className="text-xs uppercase tracking-[0.15em] text-[#1A1A1A]/50 font-sans whitespace-nowrap"
+                className="text-xs uppercase tracking-[0.15em] text-[#1A1A1A]/65 font-sans whitespace-nowrap"
               >
                 <Trans>Our terms:</Trans>
               </label>
@@ -288,7 +288,7 @@ export function AgreementCertificate({
               maxLength={TERMS_MAX}
               onChange={e => onTermsChange(e.target.value)}
               rows={8}
-              className={`w-full resize-y bg-[#F5F1E8] focus:bg-transparent border-0 border-b text-base md:text-sm leading-relaxed text-[#1A1A1A]/80 focus-visible:outline-none focus-visible:ring-0 placeholder:text-[#1A1A1A]/30 min-h-[120px] font-sans transition-colors ${
+              className={`w-full resize-y bg-[#F5F1E8] focus:bg-transparent border-0 border-b text-base md:text-sm leading-relaxed text-[#1A1A1A]/80 focus-visible:outline-none focus-visible:ring-0 placeholder:text-[#1A1A1A]/50 min-h-[120px] font-sans transition-colors ${
                 termsError ? 'border-red-400' : 'border-[#1A1A1A]/20 focus-visible:border-blue-600'
               }`}
             />
@@ -296,7 +296,7 @@ export function AgreementCertificate({
               <span
                 id="terms-char-count"
                 aria-live="polite"
-                className="text-xs text-[#1A1A1A]/40 font-sans mt-1"
+                className="text-xs text-[#1A1A1A]/65 font-sans mt-1"
               >
                 {termsText?.length ?? 0}/{TERMS_MAX}
               </span>
@@ -307,7 +307,7 @@ export function AgreementCertificate({
           </div>
         ) : termsText ? (
           <div className="space-y-1.5 border-t border-[#1A1A1A]/15 pt-4">
-            <p className="text-xs uppercase tracking-[0.15em] text-[#1A1A1A]/50 font-sans">
+            <p className="text-xs uppercase tracking-[0.15em] text-[#1A1A1A]/65 font-sans">
               <Trans>Our terms:</Trans>
             </p>
             <Translatable of={translate} text={termsText}>{(words) => (
@@ -362,7 +362,7 @@ export function AgreementCertificate({
 
             {/* A-active-1: Single "Active since" line below both names */}
             {isActive && partnerSignedAt && (
-              <p className="text-xs text-[#1A1A1A]/60 text-center mt-3 font-sans">
+              <p className="text-xs text-[#1A1A1A]/65 text-center mt-3 font-sans">
                 <Trans>Active since {formatSignedDate(partnerSignedAt)}</Trans>
               </p>
             )}

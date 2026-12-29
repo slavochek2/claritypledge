@@ -1109,6 +1109,7 @@ export function EventDetail() {
                   {(() => {
                     // P1833: visitor time + host time for online events
                     const t = getEventTimeDisplay(eventDate, { hostTz: event.timezone, isOnline: isOnlineEvent, end: endDate });
+                    const [, zoneStart, zoneRest] = /^(\S+)(.*)$/.exec(t.hostPart ? t.label : `(${t.label})`) ?? ['', '', ''];
                     return (
                       <>
                         <span className="font-medium text-foreground">{t.dateLong}</span>
@@ -1116,7 +1117,8 @@ export function EventDetail() {
                         <span>
                           {/* P1476: nowrap so "(UTC-7 …)" never breaks at its minus sign */}
                           {/* P1833: a time never splits from its AM/PM; the label stays with the end time */}
-                          <span className="whitespace-nowrap">{t.timeStart}</span> - <span className="whitespace-nowrap">{t.timeEnd} <span className="whitespace-nowrap">{t.hostPart ? t.label : `(${t.label})`}</span></span>
+                          {/* P1971: inline-block moves the two down together, and lets a label wider than the card wrap inside it */}
+                          <span className="whitespace-nowrap">{t.timeStart}</span> - <span className="inline-block"><span className="whitespace-nowrap">{t.timeEnd} {zoneStart}</span>{zoneRest}</span>
                           {t.hostPart && <> <span className="inline-block">{t.hostPart}</span></>}
                         </span>
                       </>
@@ -1142,9 +1144,8 @@ export function EventDetail() {
                 <div className="relative mb-6" ref={calendarMenuRef}>
                   <Button
                     variant="outline"
-                    size="sm"
                     onClick={() => setCalendarMenuOpen(!calendarMenuOpen)}
-                    className="gap-2 border-blue-500 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+                    className="h-10"
                   >
                     <CalendarPlus className="w-4 h-4" />
                     <Trans>Add to Calendar</Trans>

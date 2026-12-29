@@ -486,9 +486,9 @@ export function EditEvent() {
           <div className="flex gap-3 pt-4">
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               onClick={backToEvent}
-              className="flex-1"
+              className="flex-1 text-muted-foreground"
             >
               <Trans>Cancel</Trans>
             </Button>

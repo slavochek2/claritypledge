@@ -229,7 +229,7 @@ function AddPointForm({
       {/* P610: Visibility banner when adding points */}
       <VisibilityLine
         visibility={docVisibility ?? 'public'}
-        source={docVisibility === 'private' ? t`Matches story visibility` : t`Visible on your profile`}
+        source={docVisibility === 'private' ? t`Matches story visibility` : undefined}
       />
       {orphanPoint && (
         <div className="bg-muted border border-border rounded-lg p-3 text-sm">

@@ -123,6 +123,21 @@ function CompactStoryCard({ story, inChat }: { story: StoryWithAuthor; inChat?: 
   );
 }
 
+/** Running text: a long role wraps like a sentence, and the dot, age and icon stay together after it. */
+function RoleAndAge({ story, inChat }: { story: StoryWithAuthor; inChat?: boolean }) {
+  useLanguage();
+  return (
+    <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+      {story.authorRole && <span>{story.authorRole} </span>}
+      <span className="inline-flex items-center gap-1 whitespace-nowrap align-bottom">
+        {story.authorRole && <span aria-hidden="true">·</span>}
+        <span>{storyAgeByDays(story.createdAt)}</span>
+        <InlineVisibilityIcon visibility={story.visibility ?? 'public'} chat={inChat} />
+      </span>
+    </div>
+  );
+}
+
 export function FeedStoryCard(props: FeedStoryCardProps) {
   return props.compact ? <CompactStoryCard story={props.story} inChat={props.inChat} /> : <FullFeedStoryCard {...props} />;
 }
@@ -310,11 +325,7 @@ function FullFeedStoryCard({
                   )}
                   {!isAgent && !identityPending && <EarBadge count={story.authorEarsCount ?? 0} name={story.authorName} />}
                 </div>
-                <div className="text-xs text-muted-foreground inline-flex items-center gap-1">
-                  {story.authorRole && <span>{story.authorRole} · </span>}
-                  <span>{storyAgeByDays(story.createdAt)}</span>
-                  <InlineVisibilityIcon visibility={story.visibility ?? 'public'} chat={inChat} />
-                </div>
+                <RoleAndAge story={story} inChat={inChat} />
               </div>
               {/* Share only, the author included: the feed has no edit/delete (the profile does). */}
               <CardMenu
