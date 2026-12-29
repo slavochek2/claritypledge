@@ -5,6 +5,7 @@ import { copyOf, follow } from "@/i18n/copy";
 import { t } from "@lingui/core/macro";
 import { SAME_AS_URLS } from "./layout/social-links";
 import { BASE_URL } from "./seo-head";
+import { fullImageUrl } from "@/lib/site-image-url";
 
 export interface SEOProps {
   title?: string;
@@ -161,15 +162,17 @@ export function buildSeoHead({
 }: SEOProps): SeoHeadValues {
   const fullTitle = fullTitleFor(title, profile);
   const fullUrl = url ? `${BASE_URL}${url}` : BASE_URL;
+  // P1973: a stored banner or photo can be a path on this site; the tags and the article data need a full address.
+  const fullImage = fullImageUrl(image, BASE_URL);
 
   const schemas: object[] = [organizationSchema];
   if (profile) schemas.push(profileSchema(profile, fullUrl, description));
-  if (article) schemas.push(articleSchema(article, fullUrl, description, image));
+  if (article) schemas.push(articleSchema(article, fullUrl, description, fullImage));
   if (url === "/" || !url) schemas.push(webSiteSchema);
 
   return {
     title: fullTitle,
-    metas: metaList({ fullTitle, description, type, fullUrl, image }),
+    metas: metaList({ fullTitle, description, type, fullUrl, image: fullImage }),
     // A noindex page has no canonical.
     canonical: noIndex ? null : fullUrl,
     robots: noIndex ? "noindex, nofollow" : "index, follow",

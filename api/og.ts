@@ -1,4 +1,5 @@
 import { getThumbnailUrl } from '../src/lib/video.js';
+import { fullImageUrl } from '../src/lib/site-image-url.js';
 import { HOSPITALS_OG } from '../src/app/content/hospitals-og.js';
 import { CHANGE_MANAGERS_OG } from '../src/app/content/change-managers-og.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
@@ -316,6 +317,8 @@ async function ogForProfile(slug: string): Promise<OgData | null> {
   // collapse to an empty string — it should read as if no name was supplied.
   const name = stripForgeableClaims((row.name as string) || '') || 'A Professional';
   const role = stripForgeableClaims((row.role as string) || '');
+  // P1973: a role that already ends its own sentence (. ! ? … or the full-width 。！？) gets no full stop after it.
+  const roleSentence = /[.!?…。！？]$/.test(role) ? role : `${role}.`;
   const operator = requireAgentOperator(row);
   // An agent account has signed nothing. The pre-P1108 copy asserted the pledge for
   // every profile regardless of `has_pledged` — false for every non-pledger in the
@@ -324,10 +327,10 @@ async function ogForProfile(slug: string): Promise<OgData | null> {
     ? `${name} is a machine-generated reading of a person, operated by ${operator} on ClarityPledge. It is not that person and holds no pledge.`
     : (row.has_pledged === true
       ? (role
-        ? `${name} — ${role}. Signed the Clarity Pledge.`
+        ? `${name} — ${roleSentence} Signed the Clarity Pledge.`
         : `${name} signed the Clarity Pledge — a public commitment to clear communication.`)
       : (role
-        ? `${name} — ${role}.`
+        ? `${name} — ${roleSentence}`
         : `${name} on ClarityPledge.`));
 
   return {
@@ -358,6 +361,8 @@ export const esc = (s: string): string =>
     .replace(/'/g, '&#39;');
 
 function ogHtml(og: OgData): string {
+  // P1973: the one place the picture tags are written, so every kind of card gets a full address.
+  const image = fullImageUrl(og.image, BASE_URL);
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -367,12 +372,12 @@ function ogHtml(og: OgData): string {
   <meta property="og:url" content="${esc(og.url)}" />
   <meta property="og:title" content="${esc(og.title)}" />
   <meta property="og:description" content="${esc(og.description)}" />
-  <meta property="og:image" content="${esc(og.image)}" />
+  <meta property="og:image" content="${esc(image)}" />
   <meta property="og:site_name" content="ClarityPledge" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${esc(og.title)}" />
   <meta name="twitter:description" content="${esc(og.description)}" />
-  <meta name="twitter:image" content="${esc(og.image)}" />
+  <meta name="twitter:image" content="${esc(image)}" />
   <meta name="description" content="${esc(og.description)}" />${og.noIndex ? '\n  <meta name="robots" content="noindex, nofollow" />' : ''}
 </head>
 <body></body>
