@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 431
 severity: medium
@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: medium
 tags: [clarify, mirror, stories, p1632]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
+completed_at: 2026-12-29
 ---
 
 # P1874: A typed reply after a refused Clarify press gets no story offer
