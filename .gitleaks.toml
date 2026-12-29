@@ -18,6 +18,8 @@ useDefault = true
     "b886540753ad0707f606f6bfa6fe787f44cf38ce",  # archived migrations — test DB pw (rotated)
     "0af0f11b927e5b850618eba0eda5ae77046a6311",  # scripts — Supabase anon key (public by design)
     "03ad9743ff23acbc3ffbdcd156e5fe67c7071e45",  # telegram-command-handler.py — bot token (rotated)
+    "a66c963562c8668195c6e35551a8d029b4bb77db",  # draft doc — Supabase anon key (public by design)
+    "2bf5a5066ceb8ae59fd05d36858316d7f5ca5bb7",  # tool manifest — file hashes, not secrets
     "8bb6af461a433c711b40a0eb70d0cd1514e727d9",  # prototype personas.ts — seeded test-project-only accounts, no real data (test fixture)
   ]
 
@@ -31,20 +33,17 @@ useDefault = true
     # Supabase JWT placeholder pattern — header-only followed by literal ellipsis
     '''eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.\.\.''',
     '''eyJhbGciOiJI\.\.\.''',       # Even-shorter ellipsis placeholder
+    '''api:REDACTED\b''',          # The masked value in curl examples
   ]
 
-  # Paths that contain intentionally public keys or example values
+  # Whole paths are skipped only when git never tracks them. A tracked folder is always read, specs included: a skipped
+  # folder hides a real key as well as an example one. Quiet a false hit by its text (regexes above) or its commit.
   paths = [
     '''^scripts/audit-credential-drift\.test\.sh$''',  # P1147 — synthetic FAKE_*/PEM-shaped fixtures by design; see file header
-    '''dist/''',                    # Build output (contains minified code with variable names)
-    '''\.map$''',                   # Source maps
+    '''^dist/''',                   # Build output at the root (gitignored; minified code with variable names)
     '''\.env\.local$''',            # Local env files (gitignored)
     '''\.env\.test\.local$''',      # Test env files (gitignored)
     '''\.mcp\.json$''',             # MCP config (gitignored, local only)
-    '''\.bmad/''',                  # BMAD config (contains file hashes, not secrets)
-    '''features/_drafts/''',        # Draft docs with example values (historical, absent at HEAD)
-    '''features/drafts/''',         # Draft docs with example values
-    '''features/done/''',           # Archived docs with example values
   ]
 
 # Specific rules to ignore entirely
