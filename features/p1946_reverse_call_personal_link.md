@@ -37,20 +37,22 @@ a meeting chat sends no email, so that member learns of it only by opening the a
 
 - Only people I already have a one-to-one chat with. Guests and new people cannot be asked.
 - It rings when they press Call, never when something merely opens. Public links never ring.
-- The menu says "Request a call", with no name in it.
+- The menu says "Request a call back", with no name in it.
 - The request is a message in the chat with a Call button. No separate page, no special sign-in link.
 - It can be used again and again.
 - I get an email when I miss their call.
 - 2026-12-29: hard limits on repeat requests, and a missed call must not add a second email on top of unread messages. The
   numbers and rules below are the drafting agent's proposal, for the founder to confirm at UAT.
+- 2026-12-29, after trying it: the texts say "call back", the card names both people and has its own "Suggested topic" row,
+  the line about what can ring and the "Copy link" button were not understood. The line now appears only when it asks for
+  something; "Copy link" is gone. A send that gets no answer gives up after 10 seconds.
 
 ## The main flow, in plain words
 
-1. In our chat I open the three dots and choose **Request a call**. I can add a line, such as "Let's try the listening
-   exercise".
+1. In our chat I open the three dots and choose **Request a call back**. I can add a topic, such as "Let's try the
+   listening exercise".
 2. The request appears in the chat as my message, with a button: **Call <my name>**.
-3. If they do not read it, the unread-message email they already get tells them, with a link to the chat. I can also copy the
-   chat's link and paste it into WhatsApp.
+3. If they do not read it, the unread-message email they already get tells them, with a link to the chat.
 4. They open it, log in if they have to, and are in our chat. They press **Call <my name>** and my devices ring.
 5. If I miss it, I get an email saying who called, with a link to the chat, where I can call back.
 6. The button stays. They can press it tomorrow, or next month: the link in the same email still opens the chat with the button.
@@ -68,16 +70,16 @@ a meeting chat sends no email, so that member learns of it only by opening the a
 - A menu item in one-to-one chats only, for both people. Hidden where the chat cannot be written in (blocked, deleted
   account) and in chats with an agent.
 - It opens a small box with one optional line, at most 200 characters, and Send.
-- **It is an ordinary message with a mark on it.** Its text reads well on its own ("Can you call me? Let's try the listening
-  exercise"), so emails, notifications, the chat list, search and older versions of the app all show it with no change. It
+- **It is an ordinary message with a mark on it.** Its text reads well on its own ("Can you call me? Suggested topic: Let's try the
+  listening exercise"), so emails, notifications, the chat list, search and older versions of the app all show it with no change. It
   is not a system line: those never send alerts.
 - The words "Can you call me?" are fixed: editing changes only the line, keeps those words and the button, and holds the
   200-character limit. An empty line is fine.
 - It is posted in the chat itself, never in a thread, and only by someone who may write in that chat (the same check as any
   message).
-- The box says in one line what happens when ClarityPledge is closed: a phone can ring, only a browser alert can show, or
-  nothing. It uses the same rules the ring uses, so a signed-out or messages-only phone does not count. On an iPhone it says
-  calls ring only the person's other devices, or that nothing can ring when they have none. It points to Settings and asks for no permission (P1816 owns that).
+- When nothing of mine would get the call, the box says to keep ClarityPledge open; otherwise it says nothing. It uses the same
+  rules the ring uses, so a signed-out or messages-only phone does not count. On an iPhone it says calls don't ring there and
+  what to do. It asks for no permission (P1816 owns that).
 - Only the server sets the mark, and only for one-to-one chats. A forwarded or quoted copy is plain text with no button.
   Deleting removes both.
 
@@ -85,7 +87,7 @@ a meeting chat sends no email, so that member learns of it only by opening the a
 
 - The other person sees **Call <first name>**. It does exactly what Call in the chat's header does, as a voice call: same
   ringing, same limits, same call hours (the caller's, P1892). `chat_call_ring` does not change.
-- The person who asked sees "You asked for a call", their line, and "Copy link" (the chat's own address), not a Call button.
+- The person who asked sees "You asked <name> to call you back" and the topic, with no button.
 - **It never runs out.** No expiry and no count. The only limits are those every call has: 5 unanswered rings in 15 minutes
   (P1805) and 6 calls in 5 minutes. The header's Call button would be there anyway, so a limit here would stop nobody.
 - Nothing is pending anywhere, so there is nothing to cancel or manage. Deleting is the delete every chat message has.
@@ -156,7 +158,7 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 | I delete my account | My messages are emptied, as today; no button | |
 | They used up their call hours | Today's message | Nothing |
 | They read the request and do nothing | Nothing more is sent. No reminder | I see nothing new |
-| They were emailed about unread messages in the last day | The request waits for the next email, up to a day or longer if they ignore them | The chat says nothing about it. I can copy the link into WhatsApp |
+| They were emailed about unread messages in the last day | The request waits for the next email, up to a day or longer if they ignore them | The chat says nothing about it |
 | They turned message emails off, or muted or archived the chat | No email | Same as above |
 
 ## Invariants
@@ -171,7 +173,7 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 
 | Risk | Label | Note |
 |---|---|---|
-| The email about a request is late, because of the one-a-day rule | ACCEPT | The founder accepted the existing email. "Copy link" covers it. If the first 10 requests show this hurting, move requests to the missed-call lane |
+| The email about a request is late, because of the one-a-day rule | ACCEPT | The founder accepted the existing email. If the first 10 requests show this hurting, move requests to the missed-call lane |
 | Someone sends many requests to annoy | MITIGATE | One in 7 days per person; they can also be muted or blocked |
 | The login change sends other logged-out visitors somewhere new | MITIGATE | Only `/chats` and below change. `/` and logging out keep going to the feed, with a test each |
 | Missed-call emails and event mail share one daily allowance | MITIGATE | Own total of 20 a day |
@@ -222,20 +224,22 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 
 | Place | Text |
 |---|---|
-| Menu | "Request a call" |
-| Box | "Ask <first name> to call you" · "What's it about? (optional)" · "Send" |
-| Device line in the box | With ClarityPledge closed: "your phone can ring." / "only a browser alert can show." / "nothing can ring. We'll email you if they call." |
-| Device line on an iPhone | "Calls don't ring on iPhone yet." followed by what the person's other devices do, or "nothing else of yours can ring. We'll email you if they call." |
-| Message text | "Can you call me?" followed by the line |
+| Menu | "Request a call back" |
+| Box | "Ask <first name> to call you back" · "Suggested topic (optional)" · "Send" |
+| Line in the box | None when my phone or browser gets the call. Otherwise "Keep ClarityPledge open to get the call. If you miss it, we'll email you." |
+| The same on an iPhone | "Calls don't ring on iPhone yet." followed by "Your other phone will ring." / "You can answer on your computer." / "Keep ClarityPledge open on a computer to get the call. If you miss it, we'll email you." |
+| Message text (chat list, emails) | "Can you call me?" followed by "Suggested topic: <line>" |
+| Card of the person asked | "<name> invites you to call them back" · "Suggested topic: <line>" |
 | Button | "Call <first name>", filled blue |
-| Own card | "You asked for a call" · "Copy link" |
+| Own card | "You asked <name> to call you back" · "Suggested topic: <line>" |
 | iPhone card | "Calls aren't available on iPhone yet. Write back instead." |
 | Email subject | "<name> tried to call you" |
 
 ## Acceptance Criteria
 
-- [x] In a one-to-one chat, the three dots offer "Request a call"; in a group, meeting, event or agent chat they do not. (browser test; SQL suite C1 to C4 (group, event, circle, mirror, agent))
-- [x] After I send it, the other person sees my line and "Call <my name>"; I see "You asked for a call" and "Copy link". (browser test, live in two browsers)
+- [x] In a one-to-one chat, the three dots offer "Request a call back"; in a group, meeting, event or agent chat they do not. (browser test; SQL suite C1 to C4 (group, event, circle, mirror, agent))
+- [ ] After I send it, the other person sees my name, the topic and "Call <my name>"; I see "You asked <name> to call you back". (unit tests; the browser test has to run once more with these words)
+- [x] A send that gets no answer says so after 10 seconds, and trying again cannot make a second request. (unit test; SQL suite)
 - [ ] They press the button and my locked Android phone rings.
 - [ ] After a call, answered or not, the same button rings me again. A request sent 30 days ago still works, until the same person asks again.
 - [ ] Logged out, they open the link from the email or from WhatsApp, log in, and land in our chat.

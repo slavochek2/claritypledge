@@ -3,6 +3,7 @@
  * ask); see supabase/migrations/*_p1946_request_a_call.sql.
  */
 import { supabase } from '@/lib/supabase';
+import { withDeadline } from '@/lib/with-deadline';
 import { mapMessageRow, type ChatMessage, type ChatMessageRow } from './chat-mappers';
 
 export interface CallRequestState {
@@ -45,13 +46,17 @@ export async function getCallRequestState(conversationId: string): Promise<CallR
   };
 }
 
+/** A send that gets no answer is given up after this, so the box can say so and offer another try. */
+export const REQUEST_TIMEOUT_MS = 10_000;
+
 /** `clientId`: the same on every try of one box, so a lost answer cannot make two requests. */
 export async function requestChatCall(input: { conversationId: string; line: string; clientId: string }): Promise<ChatMessage> {
-  const { data, error } = await supabase.rpc('request_chat_call', {
+  const send = async () => supabase.rpc('request_chat_call', {
     p_conversation: input.conversationId,
     p_line: input.line,
     p_client_id: input.clientId,
   });
+  const { data, error } = await withDeadline(send(), REQUEST_TIMEOUT_MS, 'chat request_chat_call');
   if (error) throw new Error(`chat request_chat_call failed: ${error.message}`);
   return mapMessageRow(data as ChatMessageRow);
 }

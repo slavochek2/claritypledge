@@ -5,21 +5,23 @@
 import type { ChatMessage } from '@/app/data/chat-mappers';
 import type { CallRequestState } from '@/app/data/chat-call-requests';
 
-/** The fixed words the server puts first (_chat_call_request_body); only what follows is the person's own. */
+/** The fixed words the server puts first (_chat_call_request_body); only what follows is the person's own. They are what emails and
+ *  the chat list show; the card has its own sentence. */
 const FIXED_WORDS = 'Can you call me?';
+const FIXED_START = /^Can you call me\?(\s*Suggested topic:)?/;
 export const CALL_REQUEST_LINE_MAX = 200;
 
 // [FOUNDER DECISION: copy] every string below is a placeholder to approve at UAT.
 export const CALL_REQUEST_COPY = {
-  menu: 'Request a call',
-  title: (first: string) => `Ask ${first} to call you`,
-  placeholder: "What's it about? (optional)",
+  menu: 'Request a call back',
+  title: (first: string) => `Ask ${first} to call you back`,
+  placeholder: 'Suggested topic (optional)',
   send: 'Send',
   retry: 'Try again',
-  settings: 'Settings',
   call: (first: string) => `Call ${first}`,
-  own: 'You asked for a call',
-  copyLink: 'Copy link',
+  own: (name: string) => `You asked ${name} to call you back`,
+  asked: (name: string) => `${name} invites you to call them back`,
+  topic: (line: string) => `Suggested topic: ${line}`,
   iphone: "Calls aren't available on iPhone yet. Write back instead.",
 } as const;
 
@@ -31,8 +33,7 @@ export const isRequestText = (body: string | null): boolean => (body ?? '').star
 
 /** The person's own line of a request; '' when they wrote none. */
 export function requestLine(body: string | null): string {
-  const text = body ?? '';
-  return (text.startsWith(FIXED_WORDS) ? text.slice(FIXED_WORDS.length) : text).trim();
+  return (body ?? '').replace(FIXED_START, '').trim();
 }
 
 /** What the edit box holds of a message: a request's line without the fixed words, any other message whole. `stored` already has
@@ -53,16 +54,11 @@ export function askAgainText(nextAt: string): string {
   return `You can ask again on ${new Date(nextAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`;
 }
 
-/** What happens when they call and ClarityPledge is closed. An email is promised only when one would be sent. */
-export function deviceLine(s: CallRequestState, ios: boolean): string {
-  const mail = s.emails ? " We'll email you if they call." : '';
-  if (ios) {
-    const start = "Calls don't ring on iPhone yet.";
-    if (s.phone) return `${start} With ClarityPledge closed, your other phone can ring.`;
-    if (s.browsersNotIos > 0) return `${start} With ClarityPledge closed, only a browser alert can show on your other devices.`;
-    return `${start} Nothing else of yours can ring.${mail}`;
-  }
-  if (s.phone) return 'With ClarityPledge closed, your phone can ring.';
-  if (s.browsers > 0) return 'With ClarityPledge closed, only a browser alert can show.';
-  return `With ClarityPledge closed, nothing can ring.${mail}`;
+/** What the person asking has to do to get the call; null when a device of theirs gets it anyway. */
+export function reachLine(s: CallRequestState, ios: boolean): string | null {
+  if (ios && s.phone) return "Calls don't ring on iPhone yet. Your other phone will ring.";
+  if (ios && s.browsersNotIos > 0) return "Calls don't ring on iPhone yet. You can answer on your computer.";
+  if (!ios && (s.phone || s.browsers > 0)) return null;
+  const mail = s.emails ? " If you miss it, we'll email you." : '';
+  return `${ios ? "Calls don't ring on iPhone yet. Keep ClarityPledge open on a computer" : 'Keep ClarityPledge open'} to get the call.${mail}`;
 }

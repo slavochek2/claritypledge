@@ -56,7 +56,7 @@ const openMenu = (p: Page) => p.getByRole('button', { name: 'More', exact: true 
 
 /** Right-click opens the message's full menu. */
 async function menuOnOwn(p: Page, name: string) {
-  await ownCard(p).getByText('You asked for a call').click({ button: 'right' });
+  await ownCard(p).getByText('You asked Robin Vale to call you back').click({ button: 'right' });
   await p.getByRole('menuitem', { name, exact: true }).click();
 }
 
@@ -119,11 +119,11 @@ test('A asks from the menu; B sees the card live with one Call button; A sees th
   await expect(pageA.getByTestId('composer')).toBeVisible({ timeout: 45_000 });
 
   await openMenu(pageA);
-  await expect(item(pageA)).toHaveText('Request a call');
+  await expect(item(pageA)).toHaveText('Request a call back');
   await item(pageA).click();
   const box = pageA.getByTestId('request-call-dialog');
-  await expect(box.getByRole('heading', { name: 'Ask Robin to call you' })).toBeVisible();
-  await expect(box.getByTestId('request-call-devices')).toContainText('nothing can ring');
+  await expect(box.getByRole('heading', { name: 'Ask Robin to call you back' })).toBeVisible();
+  await expect(box.getByTestId('request-call-devices')).toContainText('Keep ClarityPledge open to get the call');
   await expect(item(pageA)).toHaveCount(0); // the menu has closed behind it
   for (const [width, height] of [[1280, 800], [375, 700], [320, 700]] as const) {
     await pageA.setViewportSize({ width, height });
@@ -136,11 +136,12 @@ test('A asks from the menu; B sees the card live with one Call button; A sees th
   await box.getByRole('button', { name: 'Send' }).click();
   await expect(box).toHaveCount(0);
 
-  await expect(ownCard(pageA)).toContainText('You asked for a call');
+  await expect(ownCard(pageA)).toContainText('You asked Robin Vale to call you back');
   await expect(ownCard(pageA)).toContainText(LINE);
   await expect(callButton(pageA)).toHaveCount(0);
 
-  await expect(card(pageB)).toContainText(`Can you call me? ${LINE}`, { timeout: 30_000 }); // no reload
+  await expect(card(pageB)).toContainText(`Suggested topic: ${LINE}`, { timeout: 30_000 }); // no reload
+  await expect(card(pageB)).toContainText('Bartholomew-Maximilian Featherstonehaugh invites you to call them back');
   await expect(callButton(pageB)).toHaveText('Call Bartholomew-Maximilian');
 });
 
@@ -180,7 +181,7 @@ test('the menu says when A may ask again and goes to the request; B may still as
   await expect(pageA.getByTestId('request-call-dialog')).toHaveCount(0);
   await expect(ownCard(pageA)).toBeInViewport();
   await openMenu(pageB);
-  await expect(item(pageB)).toHaveText('Request a call');
+  await expect(item(pageB)).toHaveText('Request a call back');
   await pageB.keyboard.press('Escape');
 });
 
@@ -194,7 +195,7 @@ test('editing offers only the line and keeps the fixed words and the button', as
   await edit.fill(`tomorrow ${RUN}`);
   await pageA.getByRole('button', { name: 'Save' }).click();
   await expect(ownCard(pageA)).toContainText(`tomorrow ${RUN}`);
-  await expect(card(pageB)).toContainText(`Can you call me? tomorrow ${RUN}`, { timeout: 30_000 });
+  await expect(card(pageB)).toContainText(`Suggested topic: tomorrow ${RUN}`, { timeout: 30_000 });
   await expect(callButton(pageB)).toBeVisible();
 });
 

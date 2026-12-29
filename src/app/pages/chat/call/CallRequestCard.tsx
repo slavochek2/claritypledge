@@ -1,7 +1,7 @@
 /**
  * @file CallRequestCard.tsx
- * @description P1946: a call request in the chat. The person asked sees the words and a Call button that does what the
- * header's Call does, in the same states; the person who asked sees that they asked, and a link to copy. The button follows
+ * @description P1946: a call request in the chat. The person asked sees who invites them, the suggested topic and a
+ * Call button that does what the header's Call does, in the same states; the person who asked sees whom they asked. The button follows
  * the header's own answer to "may I call here" (call-offer-reads.ts) and reads nothing itself.
  */
 import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
@@ -11,8 +11,6 @@ import { callBusy, useRoomCall, type CallContextValue } from '@/app/contexts/cal
 import type { ChatMessage } from '@/app/data/chat-mappers';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { useChat } from '../chat-state';
-import { chatPath } from '../chat-view-model';
-import { copyMessageText } from '../message-copy';
 import { MessageNote } from '../MessageParts';
 import { cachedOffer, subscribeOfferAnswers } from './call-offer-reads';
 import { CALL_REQUEST_COPY, firstNameOf, isRequestText, requestLine } from './call-request';
@@ -24,54 +22,42 @@ const CARD = 'mt-1 flex w-full max-w-sm flex-col items-start gap-2 rounded-lg bo
 export function CallRequestCard({ message, note }: { message: ChatMessage; note: ReactNode }) {
   const { userId, authors, chats } = useChat();
   if (!isRequestText(message.body)) return <>{note}</>;
-  if (message.authorId === userId) return <OwnRequest message={message} />;
   const chat = chats.find((c) => c.conversationId === message.conversationId);
+  if (message.authorId === userId) return <RequestCard message={message} own title={CALL_REQUEST_COPY.own(chat?.other?.name ?? 'them')} />;
   // Blocked either way, or the account is gone: the message stays, the button goes.
   const name = message.authorId ? authors[message.authorId]?.name ?? chat?.other?.name : undefined;
   if (!chat?.canSend || !name) return <>{note}</>;
-  if (isIOSDevice()) {
-    return (
-      <div className={CARD} data-testid="call-request">
-        {note}
-        <p className="text-sm text-muted-foreground">{CALL_REQUEST_COPY.iphone}</p>
-      </div>
-    );
-  }
-  return <CallButtonCard conversationId={message.conversationId} first={firstNameOf(name)} note={note} />;
+  return (
+    <RequestCard message={message} title={CALL_REQUEST_COPY.asked(name)}>
+      {isIOSDevice()
+        ? <p className="text-sm text-muted-foreground">{CALL_REQUEST_COPY.iphone}</p>
+        : <CallButton conversationId={message.conversationId} first={firstNameOf(name)} />}
+    </RequestCard>
+  );
 }
 
-function OwnRequest({ message }: { message: ChatMessage }) {
+function RequestCard({ message, title, own = false, children }: { message: ChatMessage; title: string; own?: boolean; children?: ReactNode }) {
   const line = requestLine(message.body);
   return (
-    <div className={CARD} data-testid="call-request-own">
-      <p className="text-[15px] font-semibold text-foreground">
-        {CALL_REQUEST_COPY.own}
+    <div className={CARD} data-testid={own ? 'call-request-own' : 'call-request'}>
+      <p className="text-[15px] font-semibold text-foreground [overflow-wrap:anywhere]">
+        {title}
         {!line && message.editedAt && <span className="ml-1.5 text-xs font-normal text-muted-foreground" data-testid="edited-mark">(edited)</span>}
       </p>
-      {line && <MessageNote body={line} editedAt={message.editedAt} system={false} />}
-      <Button
-        variant="outline"
-        className="min-h-10"
-        onClick={() => void copyMessageText(`${window.location.origin}${chatPath(message.conversationId)}`)}
-      >
-        {CALL_REQUEST_COPY.copyLink}
-      </Button>
+      {line && <MessageNote body={CALL_REQUEST_COPY.topic(line)} editedAt={message.editedAt} system={false} />}
+      {children}
     </div>
   );
 }
 
-function CallButtonCard({ conversationId, first, note }: { conversationId: string; first: string; note: ReactNode }) {
-  const ctx = useRoomCall();
-  const action = useCallAction(ctx, conversationId, first);
-  if (!action) return <>{note}</>;
+function CallButton({ conversationId, first }: { conversationId: string; first: string }) {
+  const action = useCallAction(useRoomCall(), conversationId, first);
+  if (!action) return null;
   return (
-    <div className={CARD} data-testid="call-request">
-      {note}
-      <Button className="h-auto min-h-11 max-w-full rounded-lg" onClick={action.run} title={action.label} data-testid="call-request-call">
-        <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span className="truncate">{action.label}</span>
-      </Button>
-    </div>
+    <Button className="h-auto min-h-11 max-w-full rounded-lg" onClick={action.run} title={action.label} data-testid="call-request-call">
+      <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span className="truncate">{action.label}</span>
+    </Button>
   );
 }
 

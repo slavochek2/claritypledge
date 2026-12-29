@@ -75,7 +75,7 @@ test.describe.serial('P1946 request a call', () => {
   });
 
   test('a send, a quote, a forward and a direct write never carry the mark', async () => {
-    const words = 'Can you call me? tonight';
+    const words = 'Can you call me? Suggested topic: tonight';
     const plain = await sa.client.rpc('send_chat_message', { p_conversation: conv, p_body: words });
     expect(plain.error).toBeNull();
     const quote = await sb.client.rpc('send_chat_message', { p_conversation: conv, p_body: words, p_reply_to: request });

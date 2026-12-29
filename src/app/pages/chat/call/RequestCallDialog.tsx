@@ -1,11 +1,10 @@
 /**
  * @file RequestCallDialog.tsx
- * @description P1946: the box that asks someone to call: one optional line, and what can ring me with ClarityPledge closed.
- * It asks for no permission (P1816 owns that). A failed send keeps the box, the words and the key, so trying again cannot
+ * @description P1946: the box that asks someone to call: an optional topic and, when no device of mine would
+ * get the call, what to do about it. It asks for no permission (P1816 owns that). A failed send keeps the box, the words and the key, so trying again cannot
  * make two requests. Other words get a new key: if the first request did arrive, the server says so instead of dropping them.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -13,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { getCallRequestState, requestChatCall, type CallRequestState } from '@/app/data/chat-call-requests';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { chatErrorText } from '../chat-text';
-import { CALL_REQUEST_COPY, CALL_REQUEST_LINE_MAX, deviceLine, firstNameOf } from './call-request';
+import { CALL_REQUEST_COPY, CALL_REQUEST_LINE_MAX, firstNameOf, reachLine } from './call-request';
 
 interface Props {
   conversationId: string;
@@ -64,9 +63,10 @@ export function RequestCallDialog({ conversationId, name, known, onClose, onSent
     }
   };
 
+  const reach = state?.offered ? reachLine(state, isIOSDevice()) : null;
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="w-[calc(100vw-2rem)] rounded-lg sm:max-w-sm" data-testid="request-call-dialog">
+      <DialogContent className="w-[calc(100vw-2rem)] rounded-lg sm:max-w-sm" data-testid="request-call-dialog" {...(reach ? {} : { 'aria-describedby': undefined })}>
         <form
           className="grid gap-4"
           onSubmit={(e) => {
@@ -76,14 +76,7 @@ export function RequestCallDialog({ conversationId, name, known, onClose, onSent
         >
           <DialogHeader className="text-left">
             <DialogTitle className="pr-8 [overflow-wrap:anywhere]">{CALL_REQUEST_COPY.title(firstNameOf(name))}</DialogTitle>
-            <DialogDescription className="min-h-10">
-              {state?.offered && (
-                <>
-                  <span data-testid="request-call-devices">{deviceLine(state, isIOSDevice())}</span>{' '}
-                  <Link to="/settings" className="text-blue-700 underline underline-offset-2">{CALL_REQUEST_COPY.settings}</Link>
-                </>
-              )}
-            </DialogDescription>
+            {reach && <DialogDescription data-testid="request-call-devices">{reach}</DialogDescription>}
           </DialogHeader>
           <Input
             value={line}

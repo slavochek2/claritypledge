@@ -60,7 +60,7 @@ BEGIN
   SET LOCAL ROLE authenticated;
   r := public.request_chat_call(c, E'  Let''s try the\n listening exercise ', cl);
   RESET ROLE;
-  IF r.body <> 'Can you call me? Let''s try the listening exercise' OR NOT r.call_request OR r.thread_root_id IS NOT NULL
+  IF r.body <> 'Can you call me? Suggested topic: Let''s try the listening exercise' OR NOT r.call_request OR r.thread_root_id IS NOT NULL
      OR r.system_kind IS NOT NULL OR r.kind <> 'message' OR r.author_id <> a THEN RAISE EXCEPTION 'FAIL A1: %', to_jsonb(r); END IF;
   -- a retry returns the same row
   SET LOCAL ROLE authenticated;
@@ -101,8 +101,8 @@ BEGIN
 
   -- ══ B. Editing ══════════════════════════════════════════════════════════════════════════════
   PERFORM pg_temp.act(b);
-  IF (public.edit_chat_message(r.id, 'tonight?')).body <> 'Can you call me? tonight?' THEN RAISE EXCEPTION 'FAIL B1: the line'; END IF;
-  IF (public.edit_chat_message(r.id, 'Can you call me? tomorrow')).body <> 'Can you call me? tomorrow' THEN RAISE EXCEPTION 'FAIL B2: an older app sends the whole text'; END IF;
+  IF (public.edit_chat_message(r.id, 'tonight?')).body <> 'Can you call me? Suggested topic: tonight?' THEN RAISE EXCEPTION 'FAIL B1: the line'; END IF;
+  IF (public.edit_chat_message(r.id, 'Can you call me? Suggested topic: tomorrow')).body <> 'Can you call me? Suggested topic: tomorrow' THEN RAISE EXCEPTION 'FAIL B2: an older app sends the whole text'; END IF;
   SELECT * INTO r FROM public.edit_chat_message(r.id, '');
   IF r.body <> 'Can you call me?' OR NOT r.call_request THEN RAISE EXCEPTION 'FAIL B3: an empty line'; END IF;
   IF pg_temp.try(b, format('SELECT public.edit_chat_message(%L, %L)', r.id, repeat('y', 201))) <> 'chat: call request too long' THEN RAISE EXCEPTION 'FAIL B4: 201 on edit'; END IF;

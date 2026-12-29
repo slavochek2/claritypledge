@@ -35,7 +35,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { MessageContent } from '@/app/pages/chat/MessageContent';
 import { RequestCallDialog } from '@/app/pages/chat/call/RequestCallDialog';
 import { RequestCallMenuItem } from '@/app/pages/chat/call/RequestCallMenuItem';
-import { deviceLine, editableWords, editErrorText, requestLine } from '@/app/pages/chat/call/call-request';
+import { editableWords, editErrorText, reachLine, requestLine } from '@/app/pages/chat/call/call-request';
 import { readOffer, resetOfferReads } from '@/app/pages/chat/call/call-offer-reads';
 import type { CallRequestState } from '@/app/data/chat-call-requests';
 import { storedFromMessage } from '@/app/pages/chat/mention-text';
@@ -48,7 +48,7 @@ const THEM = 'u2';
 const dm = (over: Partial<ChatSummary> = {}) =>
   ({ conversationId: 'c1', kind: 'dm', canSend: true, other: { id: THEM, name: 'Alex Berg', slug: 'alex' }, ...over }) as ChatSummary;
 const row = (over: Partial<ChatMessageRow> = {}): ChatMessageRow => ({
-  id: 'm1', conversation_id: 'c1', author_id: THEM, body: 'Can you call me? tonight', created_at: '2026-12-29T10:00:00Z', edited_at: null, deleted_at: null,
+  id: 'm1', conversation_id: 'c1', author_id: THEM, body: 'Can you call me? Suggested topic: tonight', created_at: '2026-12-29T10:00:00Z', edited_at: null, deleted_at: null,
   reply_to_id: null, thread_root_id: null, forwarded_from_message_id: null, forward_snapshot: null, kind: 'message', attachment_kind: null, attachment_id: null, call_request: true, ...over,
 }) as ChatMessageRow;
 const stateRow = (over: Record<string, unknown> = {}) => ({ offered: true, last_id: null, next_at: null, phone: false, browsers: 0, browsers_not_ios: 0, emails: true, ...over });
@@ -74,10 +74,11 @@ async function card(m: ChatMessage, { ctx = fakeCtx(), asked = true, inThread = 
 const button = () => screen.queryByTestId('call-request-call');
 
 describe('P1946 the card of the person asked', () => {
-  it('shows the words and one Call button with the first name, which rings a voice call', async () => {
+  it('says who invites, the topic, and one Call button with the first name, which rings a voice call', async () => {
     const ctx = fakeCtx();
     const { container } = await card(mapMessageRow(row()), { ctx });
-    expect(screen.getByText('Can you call me? tonight')).toBeInTheDocument();
+    expect(screen.getByText('Suggested topic: tonight')).toBeInTheDocument();
+    expect(screen.getByText('Alex Berg invites you to call them back')).toBeInTheDocument();
     expect(button()).toHaveTextContent('Call Alex');
     assertOnePrimary(container);
     expect(ctx.ring).not.toHaveBeenCalled(); // seeing it rings nobody
@@ -100,7 +101,7 @@ describe('P1946 the card of the person asked', () => {
     const ringing = fakeDirect({ outgoing: { conversationId: 'c1', video: false, callId: 'k', phase: 'calling', refusal: null } });
     await card(mapMessageRow(row()), { ctx: fakeCtx({ direct: ringing, screenOpen: true }) });
     expect(button()).toBeNull();
-    expect(screen.getByText('Can you call me? tonight')).toBeInTheDocument();
+    expect(screen.getByText('Suggested topic: tonight')).toBeInTheDocument();
   });
 
   it('has no button until the header offers a call here, and none when it does not', async () => {
@@ -110,14 +111,14 @@ describe('P1946 the card of the person asked', () => {
     h.offered.value = false;
     await card(mapMessageRow(row()));
     expect(button()).toBeNull();
-    expect(screen.getByText('Can you call me? tonight')).toBeInTheDocument();
+    expect(screen.getByText('Suggested topic: tonight')).toBeInTheDocument();
   });
 
   it('has no button once either blocked the other', async () => {
     h.chat.value = { ...h.chat.value, chats: [dm({ canSend: false })] };
     await card(mapMessageRow(row()));
     expect(button()).toBeNull();
-    expect(screen.getByText('Can you call me? tonight')).toBeInTheDocument();
+    expect(screen.getByText('Can you call me? Suggested topic: tonight')).toBeInTheDocument();
   });
 
   it('has no button once ClarityPledge has taken the message down', async () => {
@@ -158,15 +159,11 @@ describe('P1946 the card of the person asked', () => {
 });
 
 describe('P1946 my own card', () => {
-  it('says I asked, shows my line and copies the chat link; no Call button', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  it('says whom I asked and the topic; no button at all', async () => {
     await card(mapMessageRow(row({ author_id: ME })));
-    expect(screen.getByText('You asked for a call')).toBeInTheDocument();
-    expect(screen.getByText('tonight')).toBeInTheDocument();
-    expect(button()).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/chats/c/c1`));
+    expect(screen.getByText('You asked Alex Berg to call you back')).toBeInTheDocument();
+    expect(screen.getByText('Suggested topic: tonight')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('says once that it was edited, with a line or without one', async () => {
@@ -180,7 +177,7 @@ describe('P1946 my own card', () => {
 
   it('is the plain message once ClarityPledge has taken it down', async () => {
     await card(mapMessageRow(row({ author_id: ME, body: 'Removed by ClarityPledge' })));
-    expect(screen.queryByText('You asked for a call')).toBeNull();
+    expect(screen.queryByText(/^You asked/)).toBeNull();
     expect(screen.getByText('Removed by ClarityPledge')).toBeInTheDocument();
   });
 });
@@ -194,12 +191,11 @@ const box = (known: CallRequestState | null = reach({ phone: true })) => {
 };
 
 describe('P1946 the box', () => {
-  it('names the person, says what can ring, points to Settings, and sends the line', async () => {
+  it('names the person, says nothing about devices when a phone rings, and sends the line', async () => {
     h.rpc.mockResolvedValue({ data: row({ author_id: ME }), error: null });
     const { onClose, onSent } = box();
-    expect(screen.getByRole('heading', { name: 'Ask Alex to call you' })).toBeInTheDocument();
-    expect(screen.getByTestId('request-call-devices')).toHaveTextContent('With ClarityPledge closed, your phone can ring.');
-    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+    expect(screen.getByRole('heading', { name: 'Ask Alex to call you back' })).toBeInTheDocument();
+    expect(screen.queryByTestId('request-call-devices')).toBeNull();
     const input = screen.getByRole('textbox');
     expect(input).toHaveAttribute('maxlength', '200');
     fireEvent.change(input, { target: { value: 'tonight' } });
@@ -261,10 +257,29 @@ describe('P1946 the box', () => {
     expect(h.rpc).toHaveBeenCalledTimes(1);
   });
 
+  it('a send that never answers is given up after 10 seconds, and trying again uses the same key', async () => {
+    vi.useFakeTimers();
+    try {
+      h.rpc.mockReturnValue(new Promise(() => {}));
+      box();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(9_900); });
+      expect(screen.queryByRole('alert')).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not send. Try again.');
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      const ids = h.rpc.mock.calls.map((c) => (c[1] as { p_client_id: string }).p_client_id);
+      expect(ids).toHaveLength(2);
+      expect(ids[1]).toBe(ids[0]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('opened before the menu had its answer, it reads once itself', async () => {
-    h.rpc.mockResolvedValue({ data: stateRow({ browsers: 1 }), error: null });
+    h.rpc.mockResolvedValue({ data: stateRow(), error: null });
     box(null);
-    expect(await screen.findByTestId('request-call-devices')).toHaveTextContent('only a browser alert can show');
+    expect(await screen.findByTestId('request-call-devices')).toHaveTextContent('Keep ClarityPledge open to get the call.');
     expect(h.rpc).toHaveBeenCalledTimes(1);
     expect(h.rpc).toHaveBeenCalledWith('chat_call_request_state', { p_conversation: 'c1' });
   });
@@ -272,15 +287,15 @@ describe('P1946 the box', () => {
 
 describe('P1946 what can ring me', () => {
   it.each([
-    [reach({ phone: true, browsers: 2 }), false, 'With ClarityPledge closed, your phone can ring.'],
-    [reach({ browsers: 1 }), false, 'With ClarityPledge closed, only a browser alert can show.'],
-    [reach(), false, "With ClarityPledge closed, nothing can ring. We'll email you if they call."],
-    [reach({ emails: false }), false, 'With ClarityPledge closed, nothing can ring.'],
-    [reach({ phone: true }), true, "Calls don't ring on iPhone yet. With ClarityPledge closed, your other phone can ring."],
-    [reach({ browsers: 2, browsersNotIos: 1 }), true, "Calls don't ring on iPhone yet. With ClarityPledge closed, only a browser alert can show on your other devices."],
-    [reach({ browsers: 1 }), true, "Calls don't ring on iPhone yet. Nothing else of yours can ring. We'll email you if they call."],
+    [reach({ phone: true, browsers: 2 }), false, null],
+    [reach({ browsers: 1 }), false, null],
+    [reach(), false, "Keep ClarityPledge open to get the call. If you miss it, we'll email you."],
+    [reach({ emails: false }), false, 'Keep ClarityPledge open to get the call.'],
+    [reach({ phone: true }), true, "Calls don't ring on iPhone yet. Your other phone will ring."],
+    [reach({ browsers: 2, browsersNotIos: 1 }), true, "Calls don't ring on iPhone yet. You can answer on your computer."],
+    [reach({ browsers: 1 }), true, "Calls don't ring on iPhone yet. Keep ClarityPledge open on a computer to get the call. If you miss it, we'll email you."],
   ])('%j on iPhone %s: %s', (s, ios, text) => {
-    expect(deviceLine(s, ios)).toBe(text);
+    expect(reachLine(s, ios)).toBe(text);
   });
 });
 
@@ -304,7 +319,7 @@ describe('P1946 the menu item', () => {
     h.rpc.mockResolvedValue({ data: stateRow({ phone: true }), error: null });
     const { onRequest } = await menu(dm());
     const item = await screen.findByTestId('request-call-item');
-    expect(item).toHaveTextContent(/^Request a call$/);
+    expect(item).toHaveTextContent(/^Request a call back$/);
     await userEvent.click(item);
     expect(onRequest).toHaveBeenCalledWith(expect.objectContaining({ phone: true }));
   });
@@ -362,6 +377,7 @@ describe('P1946 words', () => {
     expect(editableWords(mapMessageRow(row({ call_request: false })), 'Can you call me? tonight')).toBe('Can you call me? tonight');
     const tag = { id: '00000000-0000-4000-8000-000000000001', name: 'Alex Berg', at: 21 };
     expect(editableWords(m, storedFromMessage('Can you call me? ask @Alex Berg', [tag]))).toBe(`ask <@${tag.id}|Alex Berg>`);
+    expect(editableWords(m, 'Can you call me? Suggested topic: tonight')).toBe('tonight');
     expect(requestLine(null)).toBe('');
   });
   it('says why an edit or a request was refused', () => {

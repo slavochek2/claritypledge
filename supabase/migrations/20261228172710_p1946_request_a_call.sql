@@ -38,7 +38,7 @@ BEGIN
   IF char_length(regexp_replace(v_line, '<@[0-9a-fA-F-]{36}\|([^<>|]{1,200})>', '@\1', 'g')) > 200 THEN -- a tag (P1521) counts as the name people read
     RAISE EXCEPTION 'chat: call request too long' USING ERRCODE = '22023';
   END IF;
-  RETURN 'Can you call me?' || COALESCE(' ' || v_line, '');
+  RETURN 'Can you call me?' || COALESCE(' Suggested topic: ' || v_line, '');
 END;
 $$;
 
@@ -140,7 +140,7 @@ BEGIN
 
   v_body := NULLIF(btrim(COALESCE(p_body, '')), '');
   IF v_msg.call_request THEN -- P1946: only the line changes; an app without this change sends the fixed words along
-    v_body := public._chat_call_request_body(regexp_replace(COALESCE(v_body, ''), '^Can you call me\?', ''));
+    v_body := public._chat_call_request_body(regexp_replace(COALESCE(v_body, ''), '^Can you call me\?(\s*Suggested topic:)?', ''));
   END IF;
   IF v_body IS NULL AND v_msg.attachment_id IS NULL AND v_msg.forward_snapshot IS NULL
      AND v_msg.media IS NULL THEN -- P1813
