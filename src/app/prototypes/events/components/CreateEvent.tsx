@@ -5,7 +5,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Calendar, Clock,
-  MessagesSquare, FileText, Globe, Users } from 'lucide-react';
+  MessagesSquare, FileText, Users } from 'lucide-react';
 import { limitError, parseLimit } from '../event-limit';
 import { MeetingModeField, locationValidationError } from './MeetingModeField';
 import { validateGroupChatUrl } from '../group-chat-utils';
@@ -21,7 +21,9 @@ import { organizationsService } from '@/app/data/organizations-service';
 import type { Organization } from '@/app/data/organizations-service.interface';
 import type { EventMeetingMode } from '@/app/types';
 import { meetingModeOf } from '@/app/types/event-fields';
-import { DURATIONS, TIMEZONES } from '../utils';
+import { DURATIONS } from '../utils';
+import { clockIn, momentAt } from '../event-time';
+import { TimezoneSelect } from './TimezoneSelect';
 import { HiddenEventField } from './HiddenEventField';
 import { PrepSettingsFields, defaultPreparation, normalizeStatementTag, validateStatementTag } from '../prep/PrepSettingsFields';
 
@@ -126,7 +128,7 @@ export function CreateEvent() {
         setDurationMinutes(src.durationMinutes);
         setTimezone(src.timezone);
         setMaxAttendees(src.maxAttendees ? String(src.maxAttendees) : '');
-        setTime(new Date(src.datetime).toTimeString().slice(0, 5));
+        setTime(clockIn(src.datetime, src.timezone).time);
         setPreparationTouched(true);
         setPreparationEnabled(src.preparationEnabled ?? false);
         setStatementTag(src.statementTag ?? '');
@@ -187,8 +189,9 @@ export function CreateEvent() {
         newErrors.date = t`Please select a time`;
       } else {
         // P1757: same-day allowed; a start up to 5 minutes ago still counts as "now".
-        const selectedDate = new Date(`${date}T${time}:00`);
-        if (selectedDate.getTime() < Date.now() - 5 * 60 * 1000) {
+        const selectedDate = momentAt(date, time, timezone);
+        // Written so that a date that is no date (a five-digit year) is refused too.
+        if (!(selectedDate.getTime() >= Date.now() - 5 * 60 * 1000)) {
           newErrors.date = t`Event must be now or in the future`;
         }
       }
@@ -220,8 +223,7 @@ export function CreateEvent() {
 
     setIsSubmitting(true);
 
-    // Combine date and time into ISO datetime string
-    const datetime = new Date(`${date}T${time}:00`).toISOString();
+    const datetime = momentAt(date, time, timezone).toISOString(); // P1968: read in the chosen timezone
 
     // Create event via service
     const newEvent = await eventsService.createEvent({
@@ -261,10 +263,8 @@ export function CreateEvent() {
     }
   };
 
-  // P1757: today's LOCAL calendar date (toISOString would give the UTC date).
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const minDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  // P1757: today's calendar date, P1968: in the chosen timezone (toISOString would give the UTC date).
+  const minDate = clockIn(Date.now(), timezone).date;
 
   return (
     <div className="min-h-screen bg-background">
@@ -336,23 +336,7 @@ export function CreateEvent() {
           </div>
 
           {/* Timezone */}
-          <div>
-            <Label className="flex items-center gap-2 mb-2">
-              <Globe className="w-4 h-4" />
-              <Trans>Timezone *</Trans>
-            </Label>
-            <select
-              value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
-              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-            >
-              {TIMEZONES.map(tz => (
-                <option key={tz.value} value={tz.value}>
-                  {tz.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <TimezoneSelect value={timezone} onChange={setTimezone} />
 
           {/* Duration */}
           <div>

@@ -4,7 +4,7 @@ import { t } from '@lingui/core/macro';
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Calendar, Clock,
-  MessagesSquare, FileText, Globe, Users } from 'lucide-react';
+  MessagesSquare, FileText, Users } from 'lucide-react';
 import { limitError, limitForUpdate } from '../event-limit';
 import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 import { MeetingModeField, locationValidationError } from './MeetingModeField';
@@ -20,7 +20,9 @@ import { FocusHeader } from '@/app/components/layout/focus-header';
 import { eventsService } from '@/app/data/events-service';
 import { hikeRegistrationOf, DEFAULT_HIKE_REGISTRATION, type HikeRegistration } from '@/app/data/hike-answer-model';
 import type { EventWithHost, EventMeetingMode } from '@/app/types';
-import { DURATIONS, TIMEZONES } from '../utils';
+import { DURATIONS } from '../utils';
+import { clockIn, momentAt } from '../event-time';
+import { TimezoneSelect } from './TimezoneSelect';
 import { HiddenEventField } from './HiddenEventField';
 import { EventPageExtrasFields } from './EventPageExtrasFields';
 import type { DemoFilmChoice } from '@/app/data/meeting-question-model';
@@ -67,7 +69,7 @@ export function EditEvent() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   // P1757: the date/time as loaded, parsed the same way the form parses them on save.
-  const [originalStart, setOriginalStart] = useState<{ date: string; time: string } | null>(null);
+  const [originalStart, setOriginalStart] = useState<{ date: string; time: string; timezone: string } | null>(null);
 
   // Fetch event data
   useEffect(() => {
@@ -80,16 +82,12 @@ export function EditEvent() {
       setEvent(eventData);
 
       if (eventData) {
-        const eventDate = new Date(eventData.datetime);
         setTitle(eventData.title);
-        // Local calendar date, matching the local time below and how save parses them
-        // (toISOString gave the UTC date: a 00:30 start showed as the previous day).
-        const p2 = (n: number) => String(n).padStart(2, '0');
-        const loadedDate = `${eventDate.getFullYear()}-${p2(eventDate.getMonth() + 1)}-${p2(eventDate.getDate())}`;
-        const loadedTime = eventDate.toTimeString().slice(0, 5);
-        setDate(loadedDate);
-        setTime(loadedTime);
-        setOriginalStart({ date: loadedDate, time: loadedTime });
+        // P1968: the clock in the event's own timezone, as its page shows it and as saving reads it back.
+        const start = clockIn(eventData.datetime, eventData.timezone);
+        setDate(start.date);
+        setTime(start.time);
+        setOriginalStart({ ...start, timezone: eventData.timezone });
         setTimezone(eventData.timezone);
         setDurationMinutes(eventData.durationMinutes);
         setMeetingMode(meetingModeOf(eventData.meetingMode));
@@ -187,10 +185,10 @@ export function EditEvent() {
     );
   }
 
-  // P1757: today's LOCAL calendar date (toISOString would give the UTC date).
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  // P1757: an unchanged start always saves (fixing a link mid-event); a moved one must be in the future.
+  const startUnchanged = originalStart?.date === date && originalStart.time === time && originalStart.timezone === timezone;
+  // P1757: today's calendar date, P1968: in the chosen timezone (toISOString would give the UTC date).
+  const today = clockIn(Date.now(), timezone).date;
   // An in-progress event that started yesterday keeps its own date valid, or the browser's
   // own min check blocks saving a link fix (the form has no noValidate).
   const minDate = originalStart && originalStart.date < today ? originalStart.date : today;
@@ -209,11 +207,10 @@ export function EditEvent() {
       if (!time) {
         newErrors.date = t`Please select a time`;
       } else {
-        // P1757: an unchanged start always saves (fixing a link mid-event); a moved start must be in the future.
-        const startUnchanged = originalStart?.date === date && originalStart?.time === time;
         // Strictly future: a start already passed makes the update email path cancel the
         // scheduled emails and then stop without rescheduling them (send-event-emails handleUpdate).
-        if (!startUnchanged && new Date(`${date}T${time}:00`).getTime() <= Date.now()) {
+        // Written so that a date that is no date (a five-digit year) is refused too.
+        if (!startUnchanged && !(momentAt(date, time, timezone).getTime() > Date.now())) {
           newErrors.date = t`Event must start in the future`;
         }
       }
@@ -245,8 +242,8 @@ export function EditEvent() {
 
     setIsSubmitting(true);
 
-    // Combine date and time into ISO datetime string
-    const datetime = new Date(`${date}T${time}:00`).toISOString();
+    // P1968: read in the chosen timezone; an untouched start keeps its exact stored moment.
+    const datetime = startUnchanged ? event.datetime : momentAt(date, time, timezone).toISOString();
 
     const success = await eventsService.updateEvent(event.id, {
       title,
@@ -345,23 +342,7 @@ export function EditEvent() {
           </div>
 
           {/* Timezone */}
-          <div>
-            <Label className="flex items-center gap-2 mb-2">
-              <Globe className="w-4 h-4" />
-              <Trans>Timezone *</Trans>
-            </Label>
-            <select
-              value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
-              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-            >
-              {TIMEZONES.map(tz => (
-                <option key={tz.value} value={tz.value}>
-                  {tz.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <TimezoneSelect value={timezone} onChange={setTimezone} />
 
           {/* Duration */}
           <div>
