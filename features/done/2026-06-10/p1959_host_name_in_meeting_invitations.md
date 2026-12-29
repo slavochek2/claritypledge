@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 485
 severity: medium
@@ -14,7 +14,6 @@ exec_model: opus
 exec_effort: medium
 tags: [meetings, email, naming]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: supabase/functions/meeting-invite/handler.test.ts
@@ -25,6 +24,7 @@ reproduce_artifact:
   reproduced_at: 2026-12-29
 spec_review_hash: 9973d0992af77c19d312a93dd1361f131b2e5eca181f0cc9095b79666afe6c44
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-29
 ---
 
 # P1959: The host's name in a meeting invitation is tidied the same way as the meeting's name
