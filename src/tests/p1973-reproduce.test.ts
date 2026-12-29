@@ -126,6 +126,18 @@ describe('P1973: the picture in a link preview is a full address', () => {
     expect(picture(STORAGE)).toBe(STORAGE);
   });
 
+  it("P1980: an article's author is given by a full address in its search data", () => {
+    const author = (authorUrl?: string) => {
+      const article = { headline: 'A story', author: 'A Member', datePublished: '2026-01-01', authorUrl };
+      const jsonLd = buildSeoHead({ title: 'A story', url: '/story/s1', article }).jsonLd;
+      const schemas = (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) as Array<Record<string, unknown>>;
+      return schemas.find((s) => s['@type'] === 'Article')?.author;
+    };
+    expect(author('/p/a-member')).toEqual({ '@type': 'Person', name: 'A Member', url: `${SITE}/p/a-member` });
+    expect(author('https://example.com/a-member')).toMatchObject({ url: 'https://example.com/a-member' });
+    expect(author()).toEqual({ '@type': 'Person', name: 'A Member' });
+  });
+
   it('the in-app page metadata leaves a full address and a two-slash address alone', () => {
     const value = (image: string) => buildSeoHead({ title: 'A Member', image }).metas.find((m) => m.key === 'og:image')?.content;
     expect(value(STORAGE)).toBe(STORAGE);

@@ -520,9 +520,14 @@
       }
       @media (prefers-color-scheme: dark) {
         #app-shell-loader { background: #0a0a0a; }
+        html:has(#root:empty, #root[data-filled]) { background-color: #0a0a0a; }
       }
       /* P1955: on the way into a meeting, whose page is dark, in every colour scheme. */
       [data-to-meeting] #app-shell-loader { background: #171717; }
+      /* P1980: the space kept for a scrollbar (index.css) is outside the loader, so the page has the loader's colour
+         while it is up, and fades with it. A rule of its own: a browser without :has() drops the whole rule. */
+      [data-to-meeting]:has(#root:empty, #root[data-filled]) { background-color: #171717; }
+      html { transition: background-color 0.4s ease-out; }
       @keyframes app-shell-breathe {
         0%, 100% { opacity: 0.7; }
         50% { opacity: 1; }

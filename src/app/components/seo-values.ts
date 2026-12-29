@@ -92,7 +92,7 @@ function articleSchema(article: NonNullable<SEOProps["article"]>, fullUrl: strin
     author: {
       "@type": "Person",
       name: article.author,
-      ...(article.authorUrl && { url: article.authorUrl }),
+      ...(article.authorUrl && { url: fullImageUrl(article.authorUrl, BASE_URL) }),
     },
     publisher: organizationSchema,
     datePublished: formatDateWithTimezone(article.datePublished),
