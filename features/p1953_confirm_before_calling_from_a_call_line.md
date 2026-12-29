@@ -60,7 +60,7 @@ Pressing any call line in a direct chat opens a box (not on iPhone and iPad, whe
   +------------------+     +------------------------+
 ```
 
-- **Words (founder, 2026-12-29):** "Want to call {name} back?", "Want to video call {name} back?", "Call", "Cancel". The first wording, "Call {name}?", was replaced after the founder saw it: *"Call Olga Out?\" - werid wording - better : Want to call Olga back? or simialr?"* `{name}` is the first name (`getFirstName` of the chat's title); "Deleted user" stays whole.
+- **Words (founder, 2026-12-29):** "Want to call {name} back?", "Want to video call {name} back?", "Call", "Cancel". The first wording, "Call {name}?", was replaced after the founder saw it: *"Call Olga Out?\" - werid wording - better : Want to call Olga back? or simialr?"* `{name}` is the first word of the chat's title, as written; "Deleted user" stays whole.
 - **Every direct line behaves the same,** whatever it says: missed, cancelled, no answer, busy, declined, outgoing, incoming (the outcomes `answered`, `declined`, `cancelled`, `missed`, `busy`, as read by either side).
 - **Call** closes the box and rings with the line's audio or video. **Cancel**, Escape or a press outside closes it and does nothing.
 - Use the shared `ConfirmDialog` (`src/app/components/shared/confirm-dialog.tsx`), with Call in the primary blue (`variant="default"`, which is the blue; no colour classes, P1568), not the default destructive red.

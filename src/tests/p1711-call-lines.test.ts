@@ -106,6 +106,12 @@ describe('CallLineRow', () => {
     fireEvent.click(screen.getByRole('button'));
     expect(screen.getByRole('dialog', { name: 'Want to call Deleted user back?' })).toBeTruthy();
   });
+  it('P1953: the title keeps the first name as written', () => {
+    render(createElement(CallContext.Provider, { value: { ring: vi.fn() } as never },
+      createElement(CallLineRow, { ...props, chatName: 'Anne-Marie DeWitt', body: body('missed'), direct: true })));
+    fireEvent.click(screen.getByRole('button'));
+    expect(screen.getByRole('dialog', { name: 'Want to call Anne-Marie back?' })).toBeTruthy();
+  });
   it.each(['answered', 'declined', 'cancelled', 'missed', 'busy'].flatMap((o) => [[o, 'me'], [o, 'other']]))(
     'P1953: pressing a %s line (author %s) opens the box and rings no one', (o, authorId) => {
       const ring = vi.fn();

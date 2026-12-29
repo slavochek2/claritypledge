@@ -10,7 +10,6 @@ import { Phone, Video } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { ConfirmDialog } from '@/app/components/shared/confirm-dialog';
-import { getFirstName } from '@/app/components/partners/utils';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { messageTime } from '../chat-view-model';
 import { callLineText, isMissedForReader, parseCallLine } from './call-line';
@@ -35,6 +34,9 @@ interface Props {
   endedCalls?: ReadonlySet<string>;
 }
 
+/** The first name as its owner wrote it ("Anne-Marie", "DJ"): no re-casing. */
+const firstWord = (name: string) => name.trim().split(/\s+/)[0];
+
 /** P1953: the pressable line of a direct chat. A press only opens the box; its Call is what rings. */
 function CallBackButton({ text, video, name = CALL_LINE_COPY.someone, className, onCall, children }: {
   text: string; video: boolean; name?: string; className: string; onCall: () => void; children: ReactNode;
@@ -55,7 +57,7 @@ function CallBackButton({ text, video, name = CALL_LINE_COPY.someone, className,
         open={asking}
         onOpenChange={setAsking}
         // A deleted account's placeholder stays whole: its "first name" would be "Deleted".
-        title={CALL_LINE_COPY.confirmTitle(name === 'Deleted user' ? name : getFirstName(name), video)}
+        title={CALL_LINE_COPY.confirmTitle(name === 'Deleted user' ? name : firstWord(name), video)}
         confirmLabel={CALL_LINE_COPY.confirmCall}
         cancelLabel={CALL_LINE_COPY.confirmCancel}
         variant="default"
