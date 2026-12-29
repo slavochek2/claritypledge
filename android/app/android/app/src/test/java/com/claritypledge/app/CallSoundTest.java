@@ -52,6 +52,7 @@ public class CallSoundTest {
     public void aMicrophoneThatGoesAwayWhileItIsReadDoesNotCrashTheCall() {
         Iterator<Integer> answers = Arrays.asList(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, null).iterator();
         assertEquals(CallSound.HEADSET, CallSound.micOf(answers::next, Integer::intValue, null));
+        assertTrue("read once", answers.hasNext());
     }
 
     @Test

@@ -99,7 +99,7 @@ The fix reaches phones only in a new store app version. `/push` step 7.5 builds 
 
 Reproduced by running the old double read through the same seam: the first answer was a Bluetooth headset, the second was none, and it threw the crash's own `NullPointerException`. The timing itself was not reproduced on a phone.
 
-No other place reads a live audio device twice and uses it: `getCallAudioState()` in `ask()` and `output()` and `getCommunicationDevice()` in `output()` each use one read.
+No other place reads a live audio device twice and uses it. `grep -rnE "getAudioDevice\(|getCommunicationDevice\(|getCallAudioState\("` over `src/main/java` finds three more reads: `getCallAudioState()` in `ask()` (only compared with null) and in `output()` (one read into a local), and `getCommunicationDevice()` in `output()` (one read into a local).
 
 ## Acceptance Criteria
 
