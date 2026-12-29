@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 411
 severity: medium
@@ -11,8 +11,8 @@ exec_model: sonnet
 exec_effort: medium
 tags: [events, timezone]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
+completed_at: 2026-12-29
 ---
 
 # P1839: Event cards show the visitor's time without saying so, even for in-person events
@@ -76,4 +76,4 @@ The card takes its zone, time, label and host time from `getEventTimeDisplay` wi
 
 ## Related
 
-- [P1833](done/2026-06-10/p1833_online_event_dual_timezone_display.md)
+- [P1833](p1833_online_event_dual_timezone_display.md)
