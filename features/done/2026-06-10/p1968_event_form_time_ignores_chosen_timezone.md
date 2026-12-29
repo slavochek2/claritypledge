@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: bug
 rank: 471
 severity: high
@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: high
 tags: [events, timezone]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, fix]
+completed_at: 2026-12-29
 ---
 
 # P1968: An event is saved at the wrong time when its timezone is not the host's own
