@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 473
 severity: low
@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: medium
 tags: [events, moderation, database]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
+completed_at: 2026-12-29
 ---
 
 # P1978: A restricted account can still write its own words when registering for an event
