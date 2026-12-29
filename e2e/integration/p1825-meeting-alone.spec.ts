@@ -1,8 +1,8 @@
 /**
  * @file p1825-meeting-alone.spec.ts
  * @description P1825 section 1: the server's alone rule for a MEETING chat (kind 'circle') against TEST, calling the sweep
- * directly (no call engine, no minutes spent). A person alone in a meeting is kept to 20 minutes and ended past 21 with no
- * Stay; a Stay inside the last 21 minutes keeps it; a plain group chat still ends past 5 minutes alone.
+ * directly (no call engine, no minutes spent). A person alone in a meeting is kept to 21 minutes and ended past 22 (P1965) with no
+ * Stay; a Stay inside the last 22 minutes keeps it; a plain group chat still ends past 5 minutes alone.
  *
  * Run: npx playwright test e2e/integration/p1825-meeting-alone.spec.ts
  */
@@ -142,33 +142,33 @@ test.afterAll(async () => {
   if (failures.length) throw new Error(`p1825 cleanup failed: ${failures.join('; ')}`);
 });
 
-test('1. alone in a meeting chat: kept at 6 and 20 minutes, ended past 21 with no Stay', async () => {
+test('1. alone in a meeting chat: kept at 6 and 21.5 minutes, ended past 22 with no Stay', async () => {
   const call = await startCall(A, meeting);
   const lease = await holdSweep(true);
   try {
     const { sweep, watch } = sweeper(call, A, await sessionOf(sa), lease);
     await watch(6, null);
     expect((await sweep()).end, '6 minutes alone (a group would end at 5): kept').toBeNull();
-    await watch(20, null);
-    expect((await sweep()).end, '20 minutes alone: kept (asked in the browser)').toBeNull();
+    await watch(21.5, null);
+    expect((await sweep()).end, '21.5 minutes alone: kept (asked in the browser, half a minute left)').toBeNull();
     const { data: still } = await supabaseAdmin.from('chat_calls').select('ended_at').eq('id', call).single();
     expect(still?.ended_at, 'the meeting is still running').toBeNull();
-    await watch(21.5, null);
-    expect((await sweep()).end, 'past 21 minutes alone, no Stay: ended').toBe('alone');
+    await watch(22.5, null);
+    expect((await sweep()).end, 'past 22 minutes alone, no Stay: ended').toBe('alone');
   } finally {
     await holdSweep(false);
   }
 });
 
-test('2. a Stay inside the last 21 minutes keeps a meeting; an old one does not', async () => {
+test('2. a Stay inside the last 22 minutes keeps a meeting; an old one does not', async () => {
   const call = await startCall(A, meeting); // the first call ended above: a new pass starts a fresh one
   const lease = await holdSweep(true);
   try {
     const { sweep, watch } = sweeper(call, A, await sessionOf(sa), lease);
-    await watch(21.5, 2);
-    expect((await sweep()).end, 'alone 21.5 minutes, Stay 2 minutes ago: kept').toBeNull();
-    await watch(21.5, 21.5);
-    expect((await sweep()).end, 'alone 21.5 minutes, Stay 21.5 minutes ago: ended').toBe('alone');
+    await watch(22.5, 2);
+    expect((await sweep()).end, 'alone 22.5 minutes, Stay 2 minutes ago: kept').toBeNull();
+    await watch(22.5, 22.5);
+    expect((await sweep()).end, 'alone 22.5 minutes, Stay 22.5 minutes ago: ended').toBe('alone');
   } finally {
     await holdSweep(false);
   }

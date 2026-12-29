@@ -36,7 +36,8 @@ export async function askNotifications(): Promise<NotifyPermission> {
   }
 }
 
-async function registration(): Promise<ServiceWorkerRegistration | null> {
+/** The site's service worker, through which notifications are shown where there is one. */
+export async function noticeWorker(): Promise<ServiceWorkerRegistration | null> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
   try {
     return (await navigator.serviceWorker.getRegistration()) ?? null;
@@ -70,7 +71,7 @@ export async function showCallNotice(n: CallNotice): Promise<void> {
 
 async function show(n: CallNotice, tag: string): Promise<void> {
   const options: NotificationOptions = { body: n.body, tag, icon: n.icon ?? '/icons/icon-192.png', data: { url: n.url }, requireInteraction: true };
-  const reg = await registration();
+  const reg = await noticeWorker();
   if (closed.has(tag)) return;
   try {
     if (reg) {
@@ -95,7 +96,7 @@ export async function closeCallNotice(callId: string): Promise<void> {
   await pending.get(tag);
   pageShown.get(tag)?.close();
   pageShown.delete(tag);
-  const reg = await registration();
+  const reg = await noticeWorker();
   if (!reg) return;
   try {
     const list = await reg.getNotifications({ tag });

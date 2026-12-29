@@ -48,6 +48,8 @@ const ringbackNotes = (from: number): Note[] => [
   { at: from, dur: 0.9, freq: C_SHARP_5, level: 0.12 },
 ];
 
+const stillThereNotes = (from: number): Note[] => [G5, C5, G5].map((freq, i) => ({ at: from + i * 0.18, dur: 0.45, freq, level: 0.45 }));
+
 export const CALL_SOUNDS = {
   // The person called: the chord twice, every 2.8 s.
   ring: { notes: [...ringNotes(0), ...ringNotes(0.95)], period: 2.8 },
@@ -57,6 +59,8 @@ export const CALL_SOUNDS = {
   connected: { notes: [{ at: 0, dur: 0.25, freq: E5, level: 0.26 }, { at: 0.13, dur: 0.5, freq: B5, level: 0.26 }] },
   // A short falling pair.
   ended: { notes: [{ at: 0, dur: 0.3, freq: E5, level: 0.26 }, { at: 0.2, dur: 0.55, freq: B4, level: 0.26 }] },
+  // P1965, "Are you still there?": down and back up, twice over, so it is neither a ring (rising) nor a guest's knock.
+  stillThere: { notes: [...stillThereNotes(0), ...stillThereNotes(0.75)] },
 } satisfies Record<string, Sound>;
 
 /** The ring's period, for what repeats with it (the phone's vibration). */

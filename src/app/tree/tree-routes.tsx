@@ -53,6 +53,7 @@ const GateFixturePositionMovement = /* @__PURE__ */ lazy(() => import("@/app/tre
 const GateFixtureClarifyThread = /* @__PURE__ */ lazy(() => import("@/app/tree/_gate/clarify-thread/GateFixture").then(m => ({ default: m.GateFixture })));
 const GateFixtureListeningGame = /* @__PURE__ */ lazy(() => import('@/app/tree/_gate/listening-game/GateFixture').then(m => ({ default: m.GateFixture })));
 const GateFixtureOfflineStrip = /* @__PURE__ */ lazy(() => import('@/app/tree/_gate/offline-strip/GateFixture').then(m => ({ default: m.GateFixture })));
+const GateFixtureStillThere = /* @__PURE__ */ lazy(() => import('@/app/tree/_gate/still-there/GateFixture').then(m => ({ default: m.GateFixture })));
 
 const OffersPage = /* @__PURE__ */ lazy(() => import("@/app/pages/offers-page").then(m => ({ default: m.OffersPage })));
 const NewMeetingMockups = /* @__PURE__ */ lazy(() => import("@/app/tree/new-meeting/NewMeetingMockups").then(m => ({ default: m.NewMeetingMockups })));
@@ -104,6 +105,7 @@ function hubAndFixtureRoutes(LazyRoute: LazyRouteComponent) {
       {import.meta.env.DEV && <Route path="/tree/_gate/clarify-thread" element={<LazyRoute><GateFixtureClarifyThread /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/_gate/listening-game" element={<LazyRoute><GateFixtureListeningGame /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/_gate/offline-strip" element={<LazyRoute><GateFixtureOfflineStrip /></LazyRoute>} />}
+      {import.meta.env.DEV && <Route path="/tree/_gate/still-there" element={<LazyRoute><GateFixtureStillThere /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/design-audit" element={<LazyRoute><DesignAuditPage /></LazyRoute>} />}
     </>
   );

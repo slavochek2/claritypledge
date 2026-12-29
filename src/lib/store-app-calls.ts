@@ -25,6 +25,8 @@ type Shell = {
   /** P1910 (store-app-call-view.ts). */
   setCallFloat?: (o: { on: boolean; wide: boolean }) => Promise<{ canFloat?: unknown }>;
   setStatusBar?: (o: { hidden: boolean }) => Promise<void>;
+  /** P1965 (store-app-still-there.ts). */
+  setStillThere?: (o: { on: boolean; secondsLeft?: number; quiet?: boolean }) => Promise<{ shown?: unknown; sound?: unknown }>;
   /** P1942 (store-app-call-sound.ts). */
   getCallSound?: () => Promise<unknown>;
   setCallSound?: (o: { output: string; split: boolean; mic?: string }) => Promise<unknown>;

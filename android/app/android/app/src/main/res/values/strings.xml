@@ -12,6 +12,9 @@
     <string name="channel_missed">Missed calls</string>
     <string name="channel_messages">Messages</string>
     <string name="channel_ongoing">Call in progress</string>
+    <string name="channel_still_there">Are you still there?</string>
+    <string name="still_there_title">Are you still there?</string>
+    <string name="still_there_body">You have been alone in this meeting for 20 minutes.</string>
     <string name="incoming_voice">is calling you…</string>
     <string name="incoming_video">Video call…</string>
     <!-- P1943: read out for the caller's name on the locked phone's call screen, and the product's name at its top. -->

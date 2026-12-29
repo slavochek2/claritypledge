@@ -1,121 +1,186 @@
 /**
  * @file alone-check-model.ts
- * @description P1787 Solution 6: a person alone in an online event meeting is asked, after 20 minutes, whether they are
- * still there. "Stay" keeps them in and starts the 20 minutes again; no answer within 60 seconds leaves the meeting.
- * Someone else joining resets the clock. The server ends the meeting by itself 21 minutes after the last company or
- * Stay (chat_call_sweep_call), so a closed laptop is ended too; this browser side only asks first.
+ * @description P1787 Solution 6: a person alone in a meeting is asked, after 20 minutes, whether they are still there. "Stay"
+ * keeps them in and starts the 20 minutes again; no answer within 2 minutes (P1965) leaves the meeting. The server ends the
+ * meeting by itself 22 minutes after the last company or Stay (chat_call_sweep_call), so a closed laptop is ended too; this
+ * browser side only asks first. What counts as alone, and since when, is alone-clock.ts.
  *
  * Covered: online event meetings and meeting chats (chat kind `circle`, P1825, founder decision 2026-12-10). Other chat
  * calls are not (a group or direct call ends after 5 minutes alone).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { UseCall } from '@/lib/calls/use-call';
+import { afterVisit, ALONE_END_MS, CLOCK_OUT, look, reading, stayed, untold, type AloneClock, type Company } from './alone-clock';
 
-/** After this long with nobody else in the meeting, the question is asked. */
-export const ALONE_ASK_MS = 20 * 60 * 1000;
-/** How long the person has to press Stay. */
-export const ALONE_ANSWER_MS = 60 * 1000;
+export type AloneCall = Pick<UseCall, 'status' | 'eventMeeting' | 'tiles'>;
 
-/** The meeting has nobody in it but this person. */
-export function isAlone(call: Pick<UseCall, 'status' | 'eventMeeting' | 'tiles'>, meetingChat = false): boolean {
-  return (call.eventMeeting || meetingChat) && call.status === 'in-call' && !call.tiles.some((t) => !t.isLocal);
+/** Who the page sees in the meeting. `elsewhere`: others are in the call's breakout rooms (P1908), which is company too. */
+export function companyOf(call: AloneCall, meetingChat: boolean, elsewhere: boolean): Company {
+  if (!call.eventMeeting && !meetingChat) return 'out';
+  if (call.status !== 'in-call' && call.status !== 'reconnecting') return 'out';
+  if (elsewhere) return 'company';
+  if (call.status === 'reconnecting') return 'unknown';
+  return call.tiles.some((t) => !t.isLocal) ? 'company' : 'alone';
 }
 
 export interface AloneCheck {
   /** Seconds left to answer while the question is shown; null while it is not. */
   secondsLeft: number | null;
+  /** When the person is out, while the question is shown. */
+  endsAt: number | null;
   /** The last Stay did not reach the server; the question stays open. */
   stayFailed: boolean;
   stay: () => void;
 }
 
+export interface AloneCheckOptions {
+  meetingChat?: boolean;
+  elsewhere?: boolean;
+}
+
+/** While waiting, the time is looked at this often: a page that slept does not count that sleep in one long timer. */
+const LOOK_EVERY_MS = 30_000;
+/** A look this late means the page slept (a hidden tab's timers are at most about a minute late). */
+const SLEPT_MS = 2 * 60_000;
+/** After such a sleep the call needs this long to notice that its connection was lost: until then "alone" is old news. */
+export const WAKE_LOOK_MS = 15_000;
+
 /**
  * Times the question. `stillHere` tells the server; it resolves `false` or throws when the server did not record it.
- * It is also sent, best effort, when an alone stretch starts, so the server's 21 minutes never start before this
- * browser's 20 (a reload or rejoin restarts the browser's clock). Stay closes the question only once the server has it.
- * `leave` runs once when time is up.
+ * It is also sent, best effort, when an alone stretch starts, so the server's limit never starts before this browser's
+ * 20 minutes (a reload or rejoin restarts the browser's clock). Stay closes the question only once the server has it.
+ * `leave` runs once when time is up, without a question if the page wakes after the end. It waits while the page cannot know
+ * who is there (reconnecting, or just awake), and does not run on the older start of a short visit (alone-clock.ts).
  */
 export function useAloneCheck(
-  call: Pick<UseCall, 'status' | 'eventMeeting' | 'tiles'>,
+  call: AloneCall,
   stillHere: () => Promise<unknown>,
   leave: () => Promise<unknown>,
-  meetingChat = false,
+  { meetingChat = false, elsewhere = false }: AloneCheckOptions = {},
 ): AloneCheck {
-  const alone = isAlone(call, meetingChat);
-  const [askedAt, setAskedAt] = useState<number | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  /** Bumped by Stay: restarts the 20 minutes while the person stays alone. */
-  const [round, setRound] = useState(0);
+  const seen = companyOf(call, meetingChat, elsewhere);
+  const clock = useRef<AloneClock>(CLOCK_OUT);
+  const [since, setSince] = useState<number | null>(null);
+  /** The open question. Its end is kept with it: one state, so no render pairs a new start with the question before it. */
+  const [question, setQuestion] = useState<{ secondsLeft: number; endsAt: number } | null>(null);
   const [stayFailed, setStayFailed] = useState(false);
   const leaveRef = useRef(leave);
   const stillHereRef = useRef(stillHere);
-  /** A Stay is on its way to the server; `timeUp` marks that the 60 seconds ran out meanwhile. */
+  /** A Stay is on its way to the server; `timeUp` marks that the time ran out meanwhile. */
   const staying = useRef<{ timeUp: boolean } | null>(null);
+  const open = useRef(false);
   useEffect(() => {
     leaveRef.current = leave;
     stillHereRef.current = stillHere;
   });
 
-  // The 20 minutes, from when the person was first seen alone (or from the last Stay).
-  useEffect(() => {
-    setAskedAt(null);
-    setStayFailed(false);
-    staying.current = null; // a new stretch (or company) cancels a Stay still on its way
-    if (!alone) return;
-    // The still-here write goes from a visible tab only (metered rule 3; /finish round 5, Codex). A hidden tab skips it and
-    // never sends it later: the sweep ends the call 21 minutes after the later of alone_since and alone_ack_at, so a write
-    // sent when the tab is shown would push that end out by up to 20 minutes (/finish round 6, Gemini). Without it the
-    // server counts from when it saw the person alone.
-    if (document.visibilityState === 'visible') void stillHereRef.current().catch(() => {});
-    const id = setTimeout(() => {
-      const t = Date.now();
-      setNow(t);
-      setAskedAt(t);
-    }, ALONE_ASK_MS);
-    return () => clearTimeout(id);
-  }, [alone, round]);
+  const keep = useCallback((next: AloneClock) => {
+    clock.current = next;
+    setSince(next.since);
+  }, []);
+  const show = useCallback((leftMs: number | null) => {
+    const from = clock.current.since;
+    open.current = leftMs !== null;
+    setQuestion(leftMs === null || from === null ? null : { secondsLeft: Math.ceil(leftMs / 1000), endsAt: from + ALONE_END_MS });
+  }, []);
+  /** From a visible tab only (metered rule 3; P1825 /finish rounds 5 and 6): a hidden one skips it and never sends it later. */
+  const tellStart = useCallback((orElse: number | null) => {
+    if (document.visibilityState !== 'visible') return;
+    const started = clock.current.since;
+    const failed = () => { if (started !== null && orElse !== null) keep(untold(clock.current, started, orElse)); };
+    void stillHereRef.current().then((ok) => { if (ok === false) failed(); }, failed);
+  }, [keep]);
 
-  // The 60-second countdown, then the leave.
+  // Who is there changed.
   useEffect(() => {
-    if (askedAt === null) return;
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    const done = setTimeout(() => {
-      if (staying.current) {
-        staying.current.timeUp = true; // the Stay in flight decides
+    const step = look(clock.current, seen, Date.now(), document.visibilityState === 'visible');
+    if (step.clock === clock.current) return;
+    if (step.clock.since !== clock.current.since) {
+      staying.current = null; // company, or a new stretch, cancels a Stay still on its way
+      setStayFailed(false);
+    }
+    keep(step.clock);
+    if (step.starts) tellStart(step.starts.orElse);
+  }, [seen, keep, tellStart]);
+
+  // The 20 minutes, the countdown, then the leave: one timer, which reads the clock each time it runs.
+  useEffect(() => {
+    if (since === null) {
+      show(null);
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let lookedAt = Date.now();
+    let wokeAt = -Infinity;
+    const run = () => {
+      clearTimeout(timer);
+      const at = Date.now();
+      if (at - lookedAt > SLEPT_MS) wokeAt = at;
+      lookedAt = at;
+      const now = reading(clock.current, at);
+      if (now === null) return;
+      if (now === 'over') {
+        const goesOn = afterVisit(clock.current);
+        if (goesOn) {
+          staying.current = null;
+          setStayFailed(false);
+          keep(goesOn); // a new start: this effect runs again
+          return;
+        }
+        if (clock.current.seen === 'unknown' || at - wokeAt < WAKE_LOOK_MS) {
+          show(open.current ? 0 : null);
+          timer = setTimeout(run, 1000);
+          return;
+        }
+        document.removeEventListener('visibilitychange', run);
+        if (staying.current) {
+          staying.current.timeUp = true; // the Stay in flight decides
+          show(0);
+          return;
+        }
+        show(null);
+        void leaveRef.current();
         return;
       }
-      setAskedAt(null);
-      void leaveRef.current();
-    }, ALONE_ANSWER_MS);
-    return () => {
-      clearInterval(tick);
-      clearTimeout(done);
+      if ('askIn' in now) {
+        show(null);
+        timer = setTimeout(run, Math.min(now.askIn, LOOK_EVERY_MS));
+        return;
+      }
+      show(now.leftMs);
+      timer = setTimeout(run, now.leftMs % 1000 || 1000);
     };
-  }, [askedAt]);
+    run();
+    document.addEventListener('visibilitychange', run);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', run);
+    };
+  }, [since, keep, show]);
 
   useEffect(() => () => { staying.current = null; }, []);
 
   const stay = useCallback(() => {
-    if (staying.current) return; // one Stay at a time (a click and an Escape together)
+    if (staying.current || !open.current) return; // one Stay at a time (a click and an Escape, the dialog and the small window)
     const attempt = { timeUp: false };
+    const pressedAt = Date.now();
     staying.current = attempt;
     setStayFailed(false);
     const failed = () => {
       if (staying.current !== attempt) return; // cancelled: someone joined, a new stretch began, or unmounted
       staying.current = null;
       if (!attempt.timeUp) return setStayFailed(true);
-      setAskedAt(null);
+      show(null);
       void leaveRef.current();
     };
     void stillHereRef.current().then((ok) => {
       if (ok === false) return failed();
+      keep(stayed(clock.current, pressedAt)); // also after a visitor came meanwhile: the server has this Stay
       if (staying.current !== attempt) return;
       staying.current = null;
-      setAskedAt(null);
-      setRound((r) => r + 1);
+      tellStart(null);
     }, failed);
-  }, []);
+  }, [keep, show, tellStart]);
 
-  const secondsLeft = askedAt === null ? null : Math.max(0, Math.ceil((askedAt + ALONE_ANSWER_MS - now) / 1000));
-  return { secondsLeft, stayFailed, stay };
+  return { secondsLeft: question?.secondsLeft ?? null, endsAt: question?.endsAt ?? null, stayFailed, stay };
 }

@@ -69,10 +69,12 @@ export function mirrorStyles(from: Document, to: Document): () => void {
   for (const node of from.querySelectorAll(STYLE_SELECTOR)) copy(node);
   const syncRoot = () => {
     to.documentElement.className = from.documentElement.className;
-    to.documentElement.setAttribute('style', from.documentElement.getAttribute('style') ?? '');
+    // The page keeps room for a scrollbar; here, where scrollbars take room, that would cut the window's right edge (P1965).
+    to.documentElement.setAttribute('style', `${from.documentElement.getAttribute('style') ?? ''};scrollbar-gutter:auto;overflow:hidden`);
     to.body.className = `${from.body.className} call-floating-window`.trim();
     // No browser margin or white page while a linked stylesheet is still loading in the window.
-    to.body.setAttribute('style', `margin:0;background:#171717;${from.body.getAttribute('style') ?? ''}`);
+    // An open dialog keeps the page behind it from taking presses; this window is not behind it, and its Stay must work (P1965).
+    to.body.setAttribute('style', `margin:0;background:#171717;${from.body.getAttribute('style') ?? ''};pointer-events:auto!important`);
   };
   syncRoot();
   if (typeof MutationObserver === 'undefined') return () => {};

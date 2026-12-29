@@ -90,6 +90,25 @@ export function useFloatingWindowOpen(): boolean {
   );
 }
 
+let openWindow: Window | null = null;
+const windowListeners = new Set<() => void>();
+
+/** P1965: the floating window itself, so the page can tell when it is the window in use. */
+export function setFloatingWindow(win: Window | null): void {
+  if (openWindow === win) return;
+  openWindow = win;
+  for (const l of windowListeners) l();
+}
+
+export function floatingWindow(): Window | null {
+  return openWindow;
+}
+
+export function subscribeFloatingWindow(l: () => void): () => void {
+  windowListeners.add(l);
+  return () => void windowListeners.delete(l);
+}
+
 /** The browser offers a document picture-in-picture window (feature check only, never a browser name). */
 export function floatingWindowSupported(): boolean {
   return typeof window !== 'undefined' && 'documentPictureInPicture' in window;

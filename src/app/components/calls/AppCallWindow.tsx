@@ -25,6 +25,8 @@ import type { CallTile } from '@/lib/calls/call-config';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { cn } from '@/lib/utils';
 import { appCanFloatCalls, tellAppCallMayFloat, useAppFloating, watchAppFloating } from '@/lib/store-app-call-view';
+import { ALONE_COPY } from './alone-question-copy';
+import { useAloneQuestion } from './alone-question-store';
 import { appCallWindow, type AppCallWindow as Shown } from './app-call-window-model';
 import { screenModel } from './call-screen-model';
 import { CallWave } from './CallWave';
@@ -73,7 +75,9 @@ function Small({ ctx, shown }: { ctx: CallContextValue; shown: Shown }) {
   const [scrolled] = useState(() => window.scrollY);
   useEffect(() => () => { requestAnimationFrame(() => window.scrollTo(0, scrolled)); }, [scrolled]);
   // The call can be over already: Android takes a moment to close the window, and the page must not show through meanwhile.
-  const alone = screenModel(ctx, chat?.chats ?? [], Date.now())?.message ?? (shown.mayFloat ? CALL_SCREEN_COPY.waitingForOthers : '');
+  // P1965: the open question replaces every line of an empty call; the person answers it back in the app.
+  const asked = useAloneQuestion() !== null;
+  const alone = asked ? ALONE_COPY.tapToReturn : screenModel(ctx, chat?.chats ?? [], Date.now())?.message ?? (shown.mayFloat ? CALL_SCREEN_COPY.waitingForOthers : '');
   return createPortal(
     <div data-app-call-window data-testid="app-call-window" className="fixed inset-0 z-[2147483647] overflow-hidden bg-neutral-900 text-white">
       <style>{REST_NOT_DRAWN}</style>

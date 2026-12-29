@@ -24,12 +24,12 @@ import { useServerEndReason } from './use-server-end-reason';
 import { useConfirmRemoval } from './use-removed-by-host';
 import { ringLive } from './direct-call-shared';
 import { ArchivedChatReturns } from './archived-chat-returns';
-import { aloneCheckCall, useBreakouts, useTellLeft } from './use-breakouts';
+import { useBreakouts, useTellLeft } from './use-breakouts';
 import { useCallSignals, useDirectWiring } from './use-direct-wiring';
 import { useAfterLeave } from './use-after-leave';
 import { useReportJoinFailure } from './use-report-join-failure';
 import { useReportCallQuality } from './use-report-call-quality';
-import { AloneCheckDialog } from '@/app/components/calls/AloneCheckDialog';
+import { DeferredAloneCheck } from '@/app/components/calls/DeferredAloneCheck';
 import { useCallRecording, useRecordingUploads } from './use-call-recording';
 import type { RecordingTap } from '@/lib/recording/recording-tap';
 import { useUploadView } from '@/app/components/calls/use-upload-view';
@@ -345,7 +345,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       <ArchivedChatReturns inCall={inCall} held={held} />
       {children}
       <CallRecordingLayer uploads={uploads.progress} joinNotice={joinNotice} onPhone={recording.onPhone} held={held} />
-      <AloneCheckDialog call={aloneCheckCall(call, breakouts)} conversationId={conversationId} onLeave={leaveRoom} />{/* nobody pressed: it tells the server nothing (P1908) */}
+      <DeferredAloneCheck call={call} othersElsewhere={breakouts.othersPresent} conversationId={conversationId} onLeave={leaveRoom} />{/* nobody pressed: it tells the server nothing (P1908) */}
     </CallContext.Provider>
   );
 }

@@ -232,6 +232,11 @@ const gateFixtures = [
     label: 'Gate fixture: Offline strip',
     description: 'The offline strip on its own: slow (no icon), cached and offline (?phase=)'
   },
+  {
+    path: '/tree/_gate/still-there',
+    label: 'Gate fixture: Are you still there?',
+    description: 'The question for a person alone in a meeting, on the page and in the floating call window (?view=)'
+  },
 ];
 
 const notFoundVariants = [

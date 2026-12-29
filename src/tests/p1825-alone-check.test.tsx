@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { ChatContext } from '@/app/pages/chat/chat-state';
 import { AloneCheckDialog } from '@/app/components/calls/AloneCheckDialog';
-import { ALONE_ASK_MS } from '@/app/components/calls/alone-check-model';
+import { ALONE_ASK_MS } from '@/app/components/calls/alone-clock';
 import type { CallTile } from '@/lib/calls/use-call';
 
 vi.mock('@/app/data/chat-calls', () => ({ stillHere: vi.fn(async () => true) }));
@@ -102,7 +102,7 @@ describe('P1825 /finish round 5: the still-here write goes from a visible tab on
     expect(stillHere).toHaveBeenCalledTimes(1);
   });
 
-  // /finish round 6 (Gemini): a write sent when the tab is shown later would move the sweep's end (21 minutes after the
+  // /finish round 6 (Gemini): a write sent when the tab is shown later would move the sweep's end (22 minutes after the
   // later of alone_since and alone_ack_at) out by up to 20 minutes, so a hidden tab never sends it, even when shown.
   it('alone while hidden: no write, not even when the tab is shown later', async () => {
     setVisibility('hidden');

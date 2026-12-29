@@ -1,6 +1,6 @@
 /**
  * P1787: calls and event meetings last long enough.
- *  - the alone check of an event meeting (20 minutes alone, Stay, 60-second countdown; chat calls not covered)
+ *  - the alone check of an event meeting (20 minutes alone, Stay, a countdown of 2 minutes since P1965; chat calls not covered)
  *  - the server's limits (latest _chat_call_limits migration) agree with the browser's constants
  */
 import { PICK_MAX } from '@/app/pages/chat/group/group-copy';
@@ -9,7 +9,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { AloneCheckDialog } from '@/app/components/calls/AloneCheckDialog';
-import { ALONE_ANSWER_MS, ALONE_ASK_MS } from '@/app/components/calls/alone-check-model';
+import { ALONE_ANSWER_MS, ALONE_ASK_MS } from '@/app/components/calls/alone-clock';
 import { ROOM_CALL_MAX_MS, MEETING_BROWSER_LAG_MS } from '@/lib/calls/call-config';
 import {
   MEETING_GRACE_AFTER_MS,
@@ -38,15 +38,15 @@ describe('P1787: the alone check in an event meeting', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('asks after 20 minutes alone, counts down 60 seconds, then leaves', async () => {
+  it('asks after 20 minutes alone, counts down from 2:00, then leaves', async () => {
     const { leave } = setup();
     await advance(ALONE_ASK_MS - 1000);
     expect(screen.queryByTestId('alone-check')).toBeNull();
     await advance(1000);
     expect(screen.getByText('Are you still there?')).toBeTruthy();
-    expect(screen.getByText(/leave it in 60 seconds/)).toBeTruthy();
+    expect(screen.getByText(/leave it in 2:00\./)).toBeTruthy();
     await advance(30_000);
-    expect(screen.getByText(/leave it in 30 seconds/)).toBeTruthy();
+    expect(screen.getByText(/leave it in 1:30\./)).toBeTruthy();
     expect(leave).not.toHaveBeenCalled();
     await advance(ALONE_ANSWER_MS - 30_000);
     expect(leave).toHaveBeenCalledTimes(1);
@@ -81,7 +81,7 @@ describe('P1787: the alone check in an event meeting', () => {
     expect(leave).not.toHaveBeenCalled();
   });
 
-  it('tells the server when the alone stretch starts, so its 21 minutes never start before the 20 here', async () => {
+  it('tells the server when the alone stretch starts, so its 22 minutes never start before the 20 here', async () => {
     const { stillHere } = setup();
     await advance(0);
     expect(stillHere).toHaveBeenCalledTimes(1);
@@ -107,7 +107,7 @@ describe('P1787: the alone check in an event meeting', () => {
     expect(leave).not.toHaveBeenCalled();
   });
 
-  it('a Stay still on its way when the 60 seconds run out keeps the person in if it lands, and leaves if it fails', async () => {
+  it('a Stay still on its way when the time runs out keeps the person in if it lands, and leaves if it fails', async () => {
     let answer: (ok: boolean) => void = () => {};
     const stillHere = vi.fn(async (): Promise<boolean> => true);
     const { leave } = setup(true, stillHere);
@@ -119,7 +119,7 @@ describe('P1787: the alone check in an event meeting', () => {
     await act(async () => answer(true));
     expect(screen.queryByTestId('alone-check')).toBeNull();
     expect(leave).not.toHaveBeenCalled();
-    await advance(ALONE_ASK_MS);
+    await advance(ALONE_ASK_MS - ALONE_ANSWER_MS); // the 20 minutes count from the press (P1965)
     stillHere.mockImplementationOnce(() => new Promise<boolean>((r) => { answer = r; }));
     fireEvent.click(screen.getByTestId('alone-check-stay'));
     await advance(ALONE_ANSWER_MS);
@@ -156,11 +156,11 @@ describe('P1787: the alone check in an event meeting', () => {
     expect(leave).not.toHaveBeenCalled();
   });
 
-  it('counts down to "1 second", singular', async () => {
+  it('counts down to 0:01', async () => {
     setup();
     await advance(ALONE_ASK_MS);
     await advance(ALONE_ANSWER_MS - 1000);
-    expect(screen.getByText(/leave it in 1 second\./)).toBeTruthy();
+    expect(screen.getByText(/leave it in 0:01\./)).toBeTruthy();
   });
 
   it('a chat call (not an event meeting) is never asked', async () => {

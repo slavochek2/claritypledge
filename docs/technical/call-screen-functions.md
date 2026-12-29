@@ -100,7 +100,7 @@ Every function of the call screen, made from the code on `main` before P1857 mov
 | 62 | Camera refused, share refused | Notice | All | Same | p1780-call-share-controls, p1711-call-screen |
 | 63 | Sound blocked, turn on | Notice | All | Same | p1711-call-screen |
 | 64 | Plan notices, time left, upgrade | Banner | All | Same | p1845-plan-limit-notices |
-| 65 | "Are you still there?" | Dialog | All | Unchanged | p1825-alone-check |
+| 65 | "Are you still there?" | Dialog, floating call window (with Stay), Android small window (a line), notification while away, two sounds (P1965) | M E | Unchanged | p1825-alone-check, p1965-alone-clock, p1965-alone-signals, p1965-question-windows, p1965-still-there-notice |
 | 66 | Offer to be told about calls | Card after a call | All | Unchanged | p1770-call-notify-card |
 
 ## Chat during the call

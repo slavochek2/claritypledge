@@ -154,6 +154,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         if (callView != null) callView.destroyed();
+        StillThereNotice.clear(this); // P1965: the page that asked goes with the activity
         openChat = null;
         super.onDestroy();
     }

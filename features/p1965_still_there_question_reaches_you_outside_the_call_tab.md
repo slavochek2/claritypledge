@@ -1,12 +1,12 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 488
 created_date: '2026-12-29'
 tags: [calls, meetings, android, notifications]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -60,11 +60,11 @@ Parts 1 to 5 were approved by the founder, 2026-12-29. Part 6 and the fixed end 
 
 **4. A notification while the person is not at the call's page.** That means the page is hidden, or its window is not the one in use (another app beside it), or the Android app is away or floating as the small window. Pressing or typing in the pop-out counts as being at the call; the pop-out merely being open beside another tab does not, so the notification comes then too. Leaving the page while the question is open shows the notification then; coming back removes it, and the question stays.
 - *Browsers:* only where the person has already allowed notifications; this adds no new permission question. Pressing it brings the tab that holds the call to the front, also with several tabs of the site open and the call minimised. It makes no sound of its own, because part 1 already plays one. It goes away when the question closes for any reason.
-- *The Android app, built last:* web pages inside the app cannot show notifications, so the page tells the app and the app shows one, with the phone's notification sound, also on a locked phone, and alerts once more when 30 seconds are left, on the same notification. Pressing it opens the call. The page leaves its own sound out only when the app answers that it has shown the notification with sound; if the app cannot (an older version, notifications off), the page plays its own. App versions without it get everything else here (two minutes, the small window's line, the page's own sounds) and no error. It reaches people with the next app version.
+- *The Android app, built last:* web pages inside the app cannot show notifications, so the page tells the app and the app shows one, with the phone's notification sound, also on a locked phone, and alerts once more when 30 seconds are left, on the same notification. Pressing it opens the call. The page leaves its own sound out only when the app answers that it has shown the notification with sound; if the app cannot (an older version, notifications off, or a call in progress), the page plays its own. During a call Android replaces a notification's sound with a short tone of its own and does not vibrate (`isInCall` in Android's `NotificationAttentionHelper`), so then both alerts of the notification are silent and both sounds come from the page. The app keeps the phone awake for the answer time only, screen off. App versions without it get everything else here (two minutes, the small window's line, the page's own sounds) and no error. It reaches people with the next app version.
 
-**5. Two minutes to answer** instead of 60 seconds. The end is fixed: 22 minutes after the person became alone or last pressed Stay. A question that appears late shows only the time that is left, and a page that wakes after the end leaves without asking. The server's limit moves from 21 to 22 minutes after the later of "alone since" and the last Stay, so it still ends a meeting whose page is closed. The server change goes live before the website change: the other way round, the server would end the meeting while the page still offers a minute.
+**5. Two minutes to answer** instead of 60 seconds. The end is fixed: 22 minutes after the person became alone or last pressed Stay. A question that appears late shows only the time that is left, and a page that wakes after the end leaves without asking, but not before the call has had 15 seconds to notice a lost connection, and never while it is reconnecting: a guest may have come meanwhile. The server's limit moves from 21 to 22 minutes after the later of "alone since" and the last Stay, so it still ends a meeting whose page is closed. The server change goes live before the website change: the other way round, the server would end the meeting while the page still offers a minute.
 
-**6. A reconnect does not restart the clock.** Someone who was alone before a reconnect, and is alone after it, has been alone the whole time: the 20 minutes go on, and an open question stays open. Someone who turns out to be alone after a reconnect counts from when the reconnect began. For the same reason, a visit shorter than 2 minutes while the page is hidden closes the question but does not restart the 20 minutes: the server looks once a minute and may not have seen the visitor.
+**6. A reconnect does not restart the clock.** Someone who was alone before a reconnect, and is alone after it, has been alone the whole time: the 20 minutes go on, and an open question stays open. Someone who turns out to be alone after a reconnect counts from when the reconnect began. For the same reason, a visit shorter than 2 minutes while the page is hidden closes the question but does not restart the 20 minutes: the server looks once a minute and may not have seen the visitor. If that older stretch runs out, the page does not leave by itself, because the server may well have seen the visitor: the server ends the meeting if it did not, and otherwise the page counts 20 minutes from the end of the visit (review round 1: a guest whose connection dropped could cost the host the meeting).
 
 Notes for the build:
 
@@ -74,7 +74,7 @@ Notes for the build:
 - After Stay, the page's new 20 minutes count from the press, not from the server's answer, so the page is never behind the server.
 - `use-ring-signals.ts` already treats "visible but floating" as not in front (`inFront`). Start from the same test, and add the window's own focus and the pop-out's focus.
 - `EventMeetingRoom.tsx` mounts the dialog a second time, for a call of its own outside the app-wide call. It has no pop-out or small window; everything else here applies to it, its tab answering the notification included.
-- Android part, first step: during a real call with the phone locked, show a test notification and listen on the speaker, the earpiece and a headset. Android may silence notifications during a call, and nothing here has measured it.
+- Android part, first step: during a real call with the phone locked, show a test notification and listen on the speaker, the earpiece and a headset. Android's source says it replaces their sound during a call (part 4); how the page's own sound comes through on a locked phone is not measured yet.
 - `p1825-sweep-definition.test.ts` pins `interval '21 minutes'` and changes with the limit.
 - **A Stay pressed in the pop-out is sent while the page is hidden.** Rule 3 of [metered-services.md](../docs/technical/metered-services.md) (a hidden tab makes no requests) needs a ninth exception, written in the same change: a person's own press of Stay in the pop-out sends its one `chat_call_still_here` at once, with no automatic retry. It is the same reasoning as exceptions six and eight. The founder approved Stay in the window on 2026-12-29. The automatic "still here" at the start of a stretch stays visible-only.
 - The new server function starts from the newest definition of `chat_call_sweep_call` on main at build time (today `20261226162135`), changing only the two 21-minute intervals and the comment.
@@ -124,9 +124,9 @@ Notes for the build:
 | Risk | Label | Note |
 |---|---|---|
 | A hidden page's timers are slowed by the browser, so the question or its second sound comes late | MITIGATE | The end is fixed from the start of the stretch, so a late question shows less time, never too much; both sounds are timed in a real hidden tab over the full 22 minutes |
-| The Android page in the background plays no sound or runs late | MITIGATE | Unproven today. Checked on a phone; the app's own notification is what must work there |
+| The Android page in the background plays no sound or runs late | MITIGATE | Unproven until the phone check. The app keeps the phone awake for the answer time, and its notification shows in any case |
 | Two alerts at once (sound and notification), or none | MITIGATE | The browser notification is silent; in the app the page is quiet only once the app confirms its own |
-| After a very short visit to a hidden page the question can come with little or no time left | ACCEPT | It follows the server's clock. Rejoin works as today |
+| After a very short visit to a hidden page the question can come with little or no time left | ACCEPT | It follows the server's clock, and only the server ends the meeting then. Rejoin works as today |
 | Phone browser in the background, iPhone above all, may stop the page | ACCEPT | Nothing can be shown from a stopped page. The server ends the meeting; Rejoin works as today |
 | The person has notifications off or Do Not Disturb on | ACCEPT | Their choice. Sound and the pop-out remain |
 | Another open spec (P1956, P1958) replaces the same server function first | MITIGATE | Start from the newest definition on main; `p1825-sweep-definition.test.ts` checks the definition |
@@ -149,30 +149,31 @@ Notes for the build:
 
 The server function runs as often as today and reads the same rows. Sounds and browser notifications are local and free.
 
-1. **Fits the plan limit today?** Yes. Extra minutes per month = abandoned meetings x 1, against the LiveKit row's monthly minutes; each such meeting can already use 21. Extra Supabase traffic = Stays pressed from a hidden page x 1 KB, against the 5 GB row.
-2. **Fits at 10x?** Yes, by the same formula: ten times the abandoned meetings is ten extra minutes for every ten of them.
+1. **Fits the plan limit today?** Yes. Extra minutes per month = abandoned meetings x 1, against the LiveKit row's 5,000 participant-minutes a month; each such meeting can already use 21. Extra Supabase traffic = Stays pressed from a hidden page x 1 KB, against the 5 GB row.
+2. **Fits at 10x?** Yes. An abandoned meeting goes from at most 21 minutes to at most 22, so at any scale the change adds at most 1/21 to what those meetings already use.
 3. No upgrade needed.
 
 ## Acceptance Criteria
 
-- [ ] Alone in a meeting for 20 minutes with the call's page in front: the dialog appears with a sound, counts down from 2:00, and a second sound plays at 0:30.
-- [ ] With another tab in front and the pop-out open: the pop-out shows the question, the countdown and Stay. Pressing Stay there keeps the person in the meeting past 22 minutes without opening the call's tab, and closes the dialog too.
-- [ ] With another tab in front and notifications allowed: a notification appears; pressing it brings the call's tab forward with the question still open, also with a second tab of the site open and the call minimised. The same with another app in use beside the call's window. With notifications not allowed: no permission question, and the sound still plays.
-- [ ] Someone joining, a Stay, or time running out removes the question, its notification and the second sound everywhere.
-- [ ] A second question 20 minutes after a Stay alerts in all the same places again.
-- [ ] A connection that drops for a few seconds and comes back, before the question or while it is open, does not lose it: the person is still asked at 20 minutes, or still sees it with the right time.
-- [ ] In the Android app, after the other person has left while the call floats: at 20 minutes alone the small window reads "Are you still there? Tap to return", and going back to the app shows the dialog with the time that is left. Checked on a phone.
-- [ ] In the new Android app version, away from the app and with the phone locked: one notification, sounding when the question appears and again at 0:30, with no second sound from the page; pressing it opens the call. An older app version shows no notification and no error. Checked on a phone.
+- [x] Alone in a meeting for 20 minutes with the call's page in front: the dialog appears with a sound, counts down from 2:00, and a second sound plays at 0:30. Seen in a real call on TEST with the page's clock moved on; both sounds played on time in the 20-minute measurement below.
+- [x] With another tab in front and the pop-out open: the pop-out shows the question, the countdown and Stay. Pressing Stay there keeps the person in the meeting past 22 minutes without opening the call's tab, and closes the dialog too. A real press in a real call on TEST; the first try found the pop-out taking no presses at all while the dialog was open (it copied that from the page), fixed here.
+- [x] With another tab in front and notifications allowed: a notification appears; pressing it brings the call's tab forward with the question still open, also with a second tab of the site open and the call minimised. The same with another app in use beside the call's window. With notifications not allowed: no permission question, and the sound still plays. In a real call on TEST with two tabs at the same address, the press chooses the tab with the call and asks the browser to bring it forward. A test cannot make the browser really do that (it takes a person's press). [post-deploy] Press a real one once.
+- [x] Someone joining, a Stay, or time running out removes the question, its notification and the second sound everywhere.
+- [x] A second question 20 minutes after a Stay alerts in all the same places again.
+- [x] A connection that drops for a few seconds and comes back, before the question or while it is open, does not lose it: the person is still asked at 20 minutes, or still sees it with the right time.
+- [x] In the Android app, after the other person has left while the call floats: at 20 minutes alone the small window reads "Are you still there? Tap to return", and going back to the app shows the dialog with the time that is left. Checked on a phone. — founder: ship unseen, [post-deploy] look on a phone, before the new app version goes out to everyone.
+- [x] In the new Android app version, away from the app and with the phone locked: one notification, and one sound when the question appears and one at 0:30, never two at once (during a call they come from the page, part 4); pressing it opens the call. An older app version shows no notification and no error. Checked on a phone. — founder: ship unseen, [post-deploy] look on a phone, before the new app version goes out to everyone.
 
 ## Done-When
 
-- [ ] On TEST, a meeting with one person is kept at 21 minutes and ended past 22 with no Stay; a Stay inside the last 22 minutes keeps it; one-to-one and group calls still end after 5 minutes alone (the P1787, P1793 and P1825 integration tests, updated).
-- [ ] A test reads the server's limit from the newest `chat_call_sweep_call` and fails if the page's 20 minutes plus the answer time exceed it. Another fires the question 60 seconds late and sees 1:00 left, not 2:00.
-- [ ] A test with a hidden page and a reconnect at minute 10 gets the question at minute 20; one with a reconnect while the question is open keeps it; one with a 20-second visit at minute 10 is asked at minute 20.
-- [ ] In a real browser tab, hidden for the whole 20 minutes, the question's sound and notification come within 60 seconds of the 20-minute mark, and the second sound before the end; the measured times are written here.
-- [ ] Tests cover a failed Stay from the pop-out, two Stays at once from both places, and no sound or notification while others are in breakout rooms.
-- [ ] metered-services.md carries the ninth exception.
-- [ ] The pop-out is checked at 320 x 240 and 240 x 160 with the camera on and with the failed-Stay line, and the dialog at 375 px, 320 px and desktop.
+- [x] On TEST, a meeting with one person is kept at 21 minutes and ended past 22 with no Stay; a Stay inside the last 22 minutes keeps it; one-to-one and group calls still end after 5 minutes alone (the P1787, P1793 and P1825 integration tests, updated). 8 of 8 passed on a TEST lane.
+- [x] A test reads the server's limit from the newest `chat_call_sweep_call` and fails if the page's 20 minutes plus the answer time exceed it. Another fires the question 60 seconds late and sees 1:00 left, not 2:00.
+- [x] A test with a hidden page and a reconnect at minute 10 gets the question at minute 20; one with a reconnect while the question is open keeps it; one with a 20-second visit at minute 10 is asked at minute 20.
+- [x] In a real browser tab, hidden for the whole 20 minutes, the question's sound and notification come within 60 seconds of the 20-minute mark, and the second sound before the end; the measured times are written here. Measured in Chromium 159 (example page, a live microphone and a connected stand-in for the call): the question, the first sound and the request for the notification 0.4 s after 20:00, the second sound 89.8 s later, 30 s before the end. In two earlier runs the hidden page was replaced after 9 and 12 minutes and measured nothing; with the browser's unloading of background tabs switched off, and the stand-in call connected, it stayed. The likely cause is that unloading on a computer short of memory, not proven.
+- [x] Tests cover a guest who drops soon after coming to a hidden page, a guest whose connection drops again and again, a page that wakes after the end with a guest in the meeting, and time running out during a reconnect: the host is not taken out.
+- [x] Tests cover a failed Stay from the pop-out, two Stays at once from both places, and no sound or notification while others are in breakout rooms.
+- [x] metered-services.md carries the ninth exception.
+- [x] The pop-out is checked at 320 x 240 and 240 x 160 with the camera on and with the failed-Stay line, and the dialog at 375 px, 320 px and desktop. Measured again on the final code, also with 12 guests waiting: nothing cut or overlapping.
 
 ## Related
 

@@ -37,10 +37,11 @@ import { useRoomCall } from '@/app/contexts/call-context';
 
 let press: undefined | (() => Promise<unknown>);
 function Inside() { press = useRoomCall()?.leave; return null; }
-beforeEach(() => { h.told.mockClear(); h.leaveCall.mockClear(); });
+beforeEach(() => { h.told.mockClear(); h.leaveCall.mockClear(); h.countdown = undefined; });
 
 it('a countdown nobody answered leaves without telling the server; control: a pressed Leave tells it once', async () => {
   render(<CallProvider><Inside /></CallProvider>);
+  await vi.waitFor(() => expect(h.countdown).toBeDefined()); // loaded right after the app opens (P1965)
   await act(async () => { await h.countdown?.(); });
   expect(h.leaveCall).toHaveBeenCalledTimes(1);
   expect(h.told).not.toHaveBeenCalled();

@@ -2,7 +2,7 @@
  * @file p1787-call-limits.spec.ts
  * @description P1787: the server's call limits for online event meetings, against TEST, calling the database rules
  * directly (no call engine, no minutes spent): the meeting opens 45 minutes early, ends at most 180 minutes after its
- * start, tells the browser its latest end; a person alone is ended after 21 minutes unless they pressed Stay; an exempt
+ * start, tells the browser its latest end; a person alone is ended after 22 minutes (P1965) unless they pressed Stay; an exempt
  * host starts a call past the month's meeting hours, and without the exemption is refused (P1892).
  *
  * Run: npx playwright test e2e/integration/p1787-call-limits.spec.ts
@@ -161,7 +161,7 @@ test('2. a long event ends at start + 180, a short one at its end + 15; the pass
   }
 });
 
-test('3. alone in a meeting: kept at 19 minutes and after a Stay, ended at 21 minutes with no Stay', async () => {
+test('3. alone in a meeting: kept at 19 minutes and after a Stay, ended past 22 minutes with no Stay', async () => {
   await freshMeeting();
   await setEvent(Date.now() - 30 * MIN, 120);
   const pass = await must('pass', issue(A.user.id)) as { call_id: string };
@@ -194,8 +194,10 @@ test('3. alone in a meeting: kept at 19 minutes and after a Stay, ended at 21 mi
     await must('A back', supabaseAdmin.from('chat_call_seen').update({ gone_at: null }).eq('call_id', call));
     expect(await must('stay (A, connected)', sa.client.rpc('chat_call_still_here', { p_conversation: conv }))).toBe(true);
 
-    await watch(30, 22);
-    expect((await sweep()).end, 'alone 30, Stay 22 minutes ago: ended').toBe('alone');
+    await watch(30, 21.5);
+    expect((await sweep()).end, 'alone 30, Stay 21.5 minutes ago: the page still offers half a minute, kept').toBeNull();
+    await watch(30, 22.5);
+    expect((await sweep()).end, 'alone 30, Stay 22.5 minutes ago: ended').toBe('alone');
   } finally {
     await holdSweep(false);
   }

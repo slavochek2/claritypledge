@@ -106,6 +106,7 @@ final class CallView {
     void forget() {
         setMayFloat(false, false);
         setStatusBarHidden(false);
+        StillThereNotice.clear(activity); // P1965: nobody is left to ask
     }
 
     /** From the call service, which runs on the main thread too. */

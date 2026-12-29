@@ -24,11 +24,11 @@ function newestDefinition(fn: string): { file: string; body: string } {
 }
 
 describe('P1825 sweep definition', () => {
-  it('the newest chat_call_sweep_call still gives a meeting chat (kind circle) the 21-minute alone rule', () => {
+  it('the newest chat_call_sweep_call still gives a meeting chat (kind circle) the 22-minute alone rule', () => {
     const { file, body } = newestDefinition('chat_call_sweep_call');
     const why = `${file} redefines chat_call_sweep_call without P1825's meeting rule: rebuild it from the newest body`;
     expect(body, why).toContain('v_long_alone');
     expect(body, why).toMatch(/cv\.kind = 'circle'/);
-    expect(body, why).toContain("interval '21 minutes'");
+    expect(body, why).toContain("interval '22 minutes'");
   });
 });

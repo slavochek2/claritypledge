@@ -18,6 +18,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import com.google.firebase.messaging.FirebaseMessaging;
+import java.util.Objects;
 
 /**
  * Lets the page learn that it runs inside the store app, the app's version and its push token.
@@ -59,6 +60,7 @@ public class StoreShellPlugin extends Plugin {
             if (Words.setLanguage(getContext(), tag)) {
                 CallRing.ensureChannels(getContext());
                 MessageNotice.ensureChannel(getContext());
+                StillThereNotice.ensureChannel(getContext());
             }
             call.resolve();
         });
@@ -75,6 +77,8 @@ public class StoreShellPlugin extends Plugin {
             String anon = call.getString("anonKey");
             if (user != null && !CallRing.UUID.matcher(user).matches()) { call.reject("userId"); return; }
             if (anon != null && (anon.length() < 20 || anon.length() > 2048 || !anon.matches("[A-Za-z0-9._-]+"))) { call.reject("anonKey"); return; }
+            // P1965: the question was asked of the previous person.
+            if (!Objects.equals(user, CallRing.account(getContext()))) StillThereNotice.clear(getContext());
             MessageNotice.changeAccount(getContext(), user, anon);
             call.resolve(callSettings());
         });
@@ -121,6 +125,28 @@ public class StoreShellPlugin extends Plugin {
             } catch (Exception e) {
                 call.reject("unavailable");
             }
+        });
+    }
+
+    /**
+     * P1965: the page's "Are you still there?" as a notification, `secondsLeft` to answer; `on` false takes it away.
+     * The page plays its own sound unless the answer says the notification was shown with one.
+     */
+    @PluginMethod
+    public void setStillThere(PluginCall call) {
+        whenTrusted(call, () -> {
+            StillThereNotice.Result result = new StillThereNotice.Result(false, false);
+            if (Boolean.TRUE.equals(call.getBoolean("on", false))) {
+                Integer secondsLeft = call.getInt("secondsLeft");
+                if (!StillThereNotice.validSeconds(secondsLeft)) { call.reject("secondsLeft"); return; }
+                result = StillThereNotice.show(getContext(), secondsLeft, Boolean.TRUE.equals(call.getBoolean("quiet", false)));
+            } else {
+                StillThereNotice.clear(getContext());
+            }
+            JSObject r = new JSObject();
+            r.put("shown", result.shown);
+            r.put("sound", result.sound);
+            call.resolve(r);
         });
     }
 

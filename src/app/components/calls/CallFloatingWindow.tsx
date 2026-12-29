@@ -3,7 +3,8 @@
  * @description P1796: the floating call window, a second view of the same call drawn into a document picture-in-picture
  * window. Loaded only once a call is live (the host lazy-imports this file). It shows the other person (video, or name and
  * initial), this person's own camera small in a corner while it is on, and the call page's own Mute, camera, Share screen /
- * Stop sharing and End call / Leave (founder, 2026-12-08, after Google Meet's window; End call in a one-on-one, P1920 D1); alone, "Waiting for others to join".
+ * Stop sharing and End call / Leave (founder, 2026-12-08, after Google Meet's window; End call in a one-on-one, P1920 D1); alone, "Waiting for others to join",
+ * and while "Are you still there?" is open that question with Stay (P1965).
  * It adds no track of its own and only attaches tracks this page already receives or sends; the engine counts video
  * attached in a document picture-in-picture window as visible, so the adaptive stream keeps it moving while the tab is hidden.
  */
@@ -19,7 +20,9 @@ import { TrackVideo } from './CallVideo';
 import { ConnectionBars, CornerBars } from './ConnectionBars';
 import { EMPTY_SPEAKER_MEMORY, pickShownTile, rememberSpeakers } from './floating-window-model';
 import { useFloatingWindow } from './use-floating-window';
-import { setFloatingWindowOpen } from './floating-window-store';
+import { setFloatingWindow, setFloatingWindowOpen } from './floating-window-store';
+import { useAloneQuestion, type AloneQuestion } from './alone-question-store';
+import { FloatingAloneQuestion } from './FloatingAloneQuestion';
 import { WaitingChip } from './WaitingChip';
 import { HostMutedLine } from './HostMutedLine';
 
@@ -63,16 +66,17 @@ function Person({ tile }: { tile: CallTile }) {
 }
 
 /** The other person large; this person's own camera small in a corner while it is on, mirrored as on the call page. */
-function FloatingStage({ call, shown, notice }: { call: UseCall; shown: CallTile | null; notice?: string | null }) {
+function FloatingStage({ call, shown, notice, question, chip }: { call: UseCall; shown: CallTile | null; notice?: string | null; question: AloneQuestion | null; chip: boolean }) {
   useLanguage();
-  const self = call.tiles.find((t) => t.isLocal);
+  // P1965: with the question open the person's own picture is not drawn, so the question fits the smallest window.
+  const self = question ? undefined : call.tiles.find((t) => t.isLocal);
   // Centred content (initial and name, or the waiting line) sits above the self-view, never under it: the self-view's
   // height is about 17% of the window's width (30% wide, 16:9).
   const clearSelfView = !!self?.video && !shown?.video;
   return (
     <div className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden ${clearSelfView ? 'pb-[18vw]' : ''}`} data-testid="floating-call-stage">
-      {shown ? <Person tile={shown} /> : <p className="px-3 text-center text-sm text-white/80" data-testid="floating-call-waiting">{notice ?? CALL_SCREEN_COPY.waitingForOthers}</p>}
-      {shown?.video && shown.name.trim() && (
+      {question ? <FloatingAloneQuestion question={question} narrow={chip} /> : shown ? <Person tile={shown} /> : <p className="px-3 text-center text-sm text-white/80" data-testid="floating-call-waiting">{notice ?? CALL_SCREEN_COPY.waitingForOthers}</p>}
+      {!question && shown?.video && shown.name.trim() && (
         <span className="absolute bottom-1 left-1.5 flex max-w-[60%] items-center gap-1 rounded bg-black/50 px-1.5 text-xs">
           <ConnectionBars quality={shown.quality} />
           <span className="min-w-0 truncate" data-testid="floating-call-name">{shown.name}</span>
@@ -116,11 +120,12 @@ function FloatingControls({ call, direct = false, onEnd }: Props) {
 
 /** No ⋮ menu (founder, 2026-12-08): the window holds the stage and the four call buttons only. */
 export function FloatingCallView({ call, direct, onEnd, shown, notice, waiting = 0, onOpenPeople }: Props & { shown: CallTile | null }) {
+  const question = useAloneQuestion();
   return (
     <div data-testid="floating-call-window" className="relative flex h-screen w-screen flex-col overflow-hidden bg-neutral-900 text-white">
-      {onOpenPeople && <WaitingChip count={waiting} onClick={onOpenPeople} fullText className="absolute right-1.5 top-1.5 z-10" />}
-      <FloatingStage call={call} shown={shown} notice={notice} />
-      <HostMutedLine call={call} testId="floating-call-host-muted" className="shrink-0 px-2 pt-1 text-center text-xs" />
+      {onOpenPeople && <WaitingChip count={waiting} onClick={onOpenPeople} words={question ? 'number' : 'full'} className="absolute right-1.5 top-1.5 z-10" />}
+      <FloatingStage call={call} shown={shown} notice={notice} question={question} chip={waiting > 0} />
+      {!question && <HostMutedLine call={call} testId="floating-call-host-muted" className="shrink-0 px-2 pt-1 text-center text-xs" />}
       <FloatingControls call={call} direct={direct} onEnd={onEnd} />
     </div>
   );
@@ -139,6 +144,11 @@ export default function CallFloatingWindow(props: Props) {
   useEffect(() => {
     setFloatingWindowOpen(win !== null);
     return () => setFloatingWindowOpen(false);
+  }, [win]);
+  // P1965: the window in use may be this one, not the page's.
+  useEffect(() => {
+    setFloatingWindow(win);
+    return () => setFloatingWindow(null);
   }, [win]);
   return win ? createPortal(<FloatingCallView {...props} shown={shown} />, win.document.body) : null;
 }

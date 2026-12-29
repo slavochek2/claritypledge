@@ -162,9 +162,6 @@ export function placesOf(copy: Breakout | null, open: boolean, me: string | null
   return { invitedTo: given && given.id !== place.room ? given : null, othersPresent: Object.entries(copy.people).some(([id, p]) => id !== me && p.present) };
 }
 
-/** Others in the call's other rooms: the person is not alone, whatever their own room shows. */
-export const aloneCheckCall = (call: UseCall, b: Breakouts): UseCall => (b.othersPresent ? { ...call, status: 'idle' } : call);
-
 export function useBreakouts(call: MovingCall, { running, putBreakout }: { running: ReadonlyMap<string, ChatCall>; putBreakout: (conversationId: string, b: Breakout | null) => void }, { me, conversationId, callId, roomGone }: {
   me: string | null;
   conversationId: string | null;
