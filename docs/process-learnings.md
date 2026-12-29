@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 675
+**Next ID:** 678
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6454,5 +6454,38 @@ Found while wrapping texts for P1945, pre-existing, read in code and not reprodu
 **due:** week
 
 P1945: scripts/i18n/translate.mjs reaches Claude Sonnet and Haiku through a stand-in for ask-model that lives outside the repo, so new texts cannot be translated the chosen way (D15) by another session. Add a `claude:` lane to the script (claude -p on the subscription, at most 6 at once, answers cached so a stopped run resumes) and a stop at a weekly allowance share read from ~/.claude/.quota-cache.json.
+
+---
+
+## Before languages go live: make room on the meeting link page (P1955, P1945)
+
+**ID:** INBOX-675
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+With languages on, the language list stands above the meeting door and the email step's last button no longer fits a 643 px phone screen (`src/app/pages/meeting/MeetingShell.tsx`); an error already on the email step also keeps the old language (`use-door-email.ts`). Done when `e2e/p1955-meeting-link-registers.spec.ts` measures the steps with languages on and passes. Drop it if languages are never switched on.
+
+---
+
+## Founder: confirm the three texts of the late sign-in email page (P1955)
+
+**ID:** INBOX-676
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** week
+
+A guest in a running meeting who opens an older sign-in email reads "You're in a meeting as a guest", "To stay in it, go back to the meeting's tab. If you sign in now, you leave the meeting and have to ask to join again." and "Sign in and leave the meeting". They shipped as drafts. Done when the founder confirms or rewords them and the open copy markers leave `src/auth/GuestInMeeting.tsx`, `src/app/pages/meeting/door-copy.ts` and the spec.
+
+---
+
+## Dev server: load the call's libraries up front, so a first run does not reload pages mid-test
+
+**ID:** INBOX-677
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+On a fresh or just merged worktree Vite meets `livekit-client` and `framer-motion` late and reloads every open page; two runs of `e2e/p1809-meeting-guest.spec.ts` failed on it on 2026-12-29 (P1955), and P1937 hit the same trap. Try adding both to `optimizeDeps.include` in `vite.config.ts`. Done when that test passes on a server started with an empty Vite cache; drop it if the include does not stop the reload.
 
 ---

@@ -6,6 +6,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-29 [product]: A meeting link asks people to register first; the calendar's link is the one invitation (P1955, changes P1809)
+
+**Context:** The founder wanted a person invited through a calendar to end up registered when they click. The link's first screen made "Continue as guest" its one big button, and its sign-in was a page for people who already have an account. A separate email from us had been considered: it carries no meeting time and another link than the calendar's, so the person gets two invitations they cannot tell apart.
+**Decision:** (founder) One invitation, the calendar's. Its link opens on "Continue with Google" (the one filled button), "Continue with email" for any address, and "Join as guest" as the quiet last choice. All steps are one screen: title and tile stay in place, the way back stands under the step's main button, and it stays dark through signing in. "Joining as ..." says who the host will see, and answering the microphone question is the press that asks. The host still lets everyone in.
+**Alternatives rejected:** A link that signs the person in by itself: the calendar's link is the same for everyone and gets forwarded, so it proves nobody's identity. Our own invitation email next to the calendar's. "Skip and continue as guest": too close to "Continue with email".
+**Consequences:** Someone in a meeting as a guest who opens an older sign-in email is asked before it takes them out of the meeting, because all tabs share one login. A person who signs in elsewhere while this page waits does not have their call taken over.
+**Falsifier:** Fewer people reach the meeting from a link than before, or most still press "Join as guest".
+**References:** [P1955](../features/done/2026-06-10/p1955_meeting_link_asks_people_to_register_first.md) · [P1809](../features/done/2026-06-10/p1809_meeting_placeholder_guests.md)
+
 ## 2026-12-29 [process]: The app's texts are translated by Claude Sonnet on the subscription, and outside models judge (P1945)
 
 **Context:** P1945 planned one paid Gemini model for 21 languages, with the founder judging Russian samples blind. The founder found the samples too many and asked why the work should cost cash at all.
