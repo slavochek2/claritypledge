@@ -21,6 +21,10 @@ import type { DirectDeparture, DirectLeave } from './use-direct-leave';
 
 type Leaving = Omit<LeftCall, 'ended'>;
 
+/** How a person leaves: `afterLeave`, the button shows the leave screen after it; `bySystem`, Android or a headset ended
+ *  the call from outside the page (P1963). */
+export interface LeaveOptions { afterLeave?: boolean; bySystem?: boolean }
+
 /** The direct flow's part: the direct call this tab is in, its Leave and its Rejoin. */
 export interface AfterLeaveDirect {
   directCallId: string | null;
@@ -193,13 +197,13 @@ export function useAfterLeave(
   const ended = leaving ? endedOnRejoin || leftEnded(leaving, running.get(leaving.conversationId)) : false;
   const left = useMemo<LeftCall | null>(() => (leaving ? { ...leaving, ended } : null), [leaving, ended]);
   const { leave: leaveCall, muted } = call;
-  const leave = useCallback(async (opts?: { afterLeave?: boolean }) => {
+  const leave = useCallback(async (opts?: LeaveOptions) => {
     ++attempt.current; // review round 13 (Gemini 1): a switch still waiting on the old call's leave does not join after this
-    // P1920: every caller of this leave is a red button, or a hang-up from the phone or its headset (P1949), which ends a
-    // direct call for both ('ended', with no leave screen: there is nothing to rejoin). 'left' remains only for a join into a
-    // call answered on another device (D8).
+    // P1920: every other caller of this leave is a red button, which ends a direct call for both ('ended', with no leave
+    // screen: there is nothing to rejoin). 'left' then remains only for a join into a call answered on another device (D8).
+    // P1963: a hang-up from the phone or its headset takes only this person out.
     const was = directCallId;
-    const kept = leaveDirect('hang-up');
+    const kept = leaveDirect(opts?.bySystem ? 'system' : 'hang-up');
     if (opts?.afterLeave && conversationId && callBusy(status) && kept !== 'ended') {
       setLeft({ conversationId, muted, cameraOn, directCallId: kept === 'left' ? was : null, lost: false });
     }

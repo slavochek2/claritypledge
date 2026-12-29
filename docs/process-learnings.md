@@ -6229,7 +6229,7 @@ In scripts/lib/android_release.py, commit_to_main() raises Refused before its di
 **Status:** proposed
 **due:** week
 
-P1949 was shipped without a phone check. With a Bluetooth headset, call somebody one-to-one from the Android app and hang up from the headset: the other side's call ends, and Call and Video call both ring again at once. Also connect the headset in the middle of a call: if the call ends with no button pressed, file a bug (P1949 does not prevent that). Done when both were tried; droppable if the store app stops handling headset buttons.
+P1949 was shipped without a phone check. With a Bluetooth headset, call somebody one-to-one from the Android app and hang up from the headset: the other side stays in the call (P1963 changed this), and Call and Video call both put the Android side back into it at once. Also connect the headset in the middle of a call: if the call ends with no button pressed, file a bug (P1949 does not prevent that). Done when both were tried; droppable if the store app stops handling headset buttons.
 
 ---
 

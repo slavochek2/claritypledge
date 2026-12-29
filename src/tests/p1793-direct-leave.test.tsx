@@ -230,6 +230,15 @@ describe('P1920 leaveDirect by departure', () => {
     expect(hook.result.current.leaveDirect('decline')).toBe('ended');
     expect(deps.hangUpDirect).toHaveBeenCalledTimes(1);
   });
+  it('system (Android or a headset, P1963) follows the decline rule: only leaves while the other person is here', () => {
+    const here = wired();
+    expect(here.hook.result.current.leaveDirect('system')).toBe('left');
+    expect(here.deps.hangUpDirect).not.toHaveBeenCalled();
+    expect(here.deps.directRef.current).toBeNull();
+    const alone = wired({ others: false });
+    expect(alone.hook.result.current.leaveDirect('system')).toBe('ended');
+    expect(alone.deps.hangUpDirect).toHaveBeenCalledTimes(1);
+  });
   it.each(['hang-up', 'switch'] as const)('%s in the render before the let-go effect of a lost or taken-over connection sends no hang-up', (departure) => {
     for (const failure of ['connection_lost', 'taken_over'] as const) {
       const { deps, hook } = wired({ status: 'failed', failure, others: false });
@@ -264,10 +273,46 @@ describe('P1920 leaveDirect by departure', () => {
       expect(deps.hangUpDirect).not.toHaveBeenCalled();
       expect(deps.dropJoin).toHaveBeenCalled();
     });
-    it('own Rejoin then decline: only the join is dropped, no hang-up', () => {
+    // P1963: Call after a system hang-up joins the same call back, which is this person's own, not another device's.
+    it.each(['hang-up', 'switch'] as const)('back into the call the phone took this person out of, still connecting: %s ends it for both', (departure) => {
+      const { deps, hook } = wired();
+      hook.result.current.leaveDirect('system');
+      hook.rerender({ status: 'idle', failure: null, others: false });
+      Object.assign(deps.directRef, { current: 'd1' });
+      Object.assign(deps.rejoined, { current: 'd1' });
+      deps.awaiting.current = 'started';
+      hook.rerender({ status: 'joining', failure: null, others: false });
+      expect(hook.result.current.leaveDirect(departure)).toBe('ended');
+      expect(deps.hangUpDirect).toHaveBeenCalledTimes(1);
+    });
+    it('once back in that call it is forgotten: a later takeover join (D8) is only dropped', () => {
+      const { deps, hook } = wired();
+      hook.result.current.leaveDirect('system');
+      Object.assign(deps.directRef, { current: 'd1' });
+      hook.rerender({ status: 'joining', failure: null, others: false });
+      hook.rerender({ status: 'in-call', failure: null, others: true });
+      hook.rerender({ status: 'joining', failure: null, others: false });
+      Object.assign(deps.rejoined, { current: 'd1' });
+      expect(hook.result.current.leaveDirect('hang-up')).toBe('left');
+      expect(deps.hangUpDirect).not.toHaveBeenCalled();
+    });
+    it.each([['another one-to-one', 'd2'], ['a group call', null]] as const)('%s in between does not make it forgotten: hang-up on the way back still ends it for both', (_name, between) => {
+      const { deps, hook } = wired();
+      hook.result.current.leaveDirect('system');
+      Object.assign(deps.directRef, { current: between });
+      hook.rerender({ status: 'joining', failure: null, others: false });
+      hook.rerender({ status: 'in-call', failure: null, others: true });
+      hook.rerender({ status: 'idle', failure: null, others: false });
+      Object.assign(deps.directRef, { current: 'd1' });
+      Object.assign(deps.rejoined, { current: 'd1' });
+      hook.rerender({ status: 'joining', failure: null, others: false });
+      expect(hook.result.current.leaveDirect('hang-up')).toBe('ended');
+      expect(deps.hangUpDirect).toHaveBeenCalledTimes(1);
+    });
+    it.each(['decline', 'system'] as const)('own Rejoin then %s: only the join is dropped, no hang-up', (departure) => {
       const { deps, hook } = own();
       hook.result.current.rejoinDirect('d1', 'conv', false);
-      expect(hook.result.current.leaveDirect('decline')).toBe('left');
+      expect(hook.result.current.leaveDirect(departure)).toBe('left');
       expect(deps.hangUpDirect).not.toHaveBeenCalled();
       expect(deps.dropJoin).toHaveBeenCalled();
     });

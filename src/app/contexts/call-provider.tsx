@@ -335,7 +335,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const callId = busy ? callIdRef.current : null; // P1865: read at render (a status change re-renders this); null out of a call
   const breakouts = useBreakouts(call, calls, { me: account, conversationId, callId, roomGone });
   const leave = useTellLeft(leaveRoom, callIdRef, breakouts);
-  useCallSignals(direct, call, conversationId, leave); // P1949: the red button's leave, never the engine's alone
+  useCallSignals(direct, call, conversationId, leave); // P1949: the provider's leave, never the engine's alone
   const value = useMemo<CallContextValue>(
     () => ({ call: shownCall, account, held, conversationId, lastConversationId: target, endReason, callId, removedByHost, running, readChat, start: startRoom, leave, left: leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen: screenOpen || opening !== null, opening, setScreenOpen, breakouts, recording, uploads: uploads.progress, upload }),
     [shownCall, account, held, conversationId, target, endReason, callId, removedByHost, running, readChat, startRoom, leave, leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, opening, breakouts, recording, uploads.progress, upload],

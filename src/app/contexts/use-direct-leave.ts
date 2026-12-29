@@ -6,6 +6,8 @@
  *   call answered on another device of mine (D8) is that device's call: a press while it connects drops only the join.
  * - Leave in a direct call's recording join notice ('decline') keeps P1793's rule: only this tab goes while the other
  *   person is in the call; with nobody else there, or before this tab's first join finished, it ends for both.
+ * - P1963 (founder, reversing P1949): a call end from Android or a headset ('system') follows that same rule, since it may
+ *   come with nobody pressing anything. Call in the chat then joins the running call back, as this person's own call.
  * - A lost connection (or a takeover by another tab) lets go of the call without a hang-up, so Rejoin and Call in the chat
  *   can bring the person back; a press or a switch in the render before that let-go sends none either.
  * - Rejoin connects to the same call as a takeover join (connectTo with `rejoin`), so a failed rejoin only leaves and its
@@ -25,8 +27,9 @@ export type DirectLeave = 'none' | 'left' | 'ended';
 
 /** P1920: why this tab leaves its direct call, named at each call site. `hang-up`: the red button (call screen, call bar,
  *  floating window). `switch`: starting or joining a group, event or meeting call (D3). Both end the call for both.
- *  `decline`: Leave in the recording join notice, or a connect overtaken while it asks; P1793's leave rule, unchanged. */
-export type DirectDeparture = 'hang-up' | 'switch' | 'decline';
+ *  `decline`: Leave in the recording join notice, or a connect overtaken while it asks; P1793's leave rule, unchanged.
+ *  `system`: Android or a headset ended the call from outside the page (P1963); the same rule. */
+export type DirectDeparture = 'hang-up' | 'switch' | 'decline' | 'system';
 
 /** Whether leaving now keeps the call going for the other person. Read at the moment of leaving, never captured.
  *  P1920: `endsForBoth` (a red-button press or a switch) keeps only the let-go of a lost or taken-over connection; page
@@ -78,13 +81,19 @@ export function useDirectLeave(d: DirectLeaveDeps) {
   useEffect(() => {
     if (engineStatus === 'in-call' || engineStatus === 'failed' || engineStatus === 'idle') ownRejoin.current = null;
   }, [engineStatus]);
+  /** P1963: the call the phone took this person out of, until they are back in it: a join back into it is their own too,
+   *  however often it is tried and whatever call came in between, so the red button during it ends the call for both. */
+  const takenOut = useRef<string | null>(null);
+  useEffect(() => {
+    if (engineStatus === 'in-call' && directRef.current === takenOut.current) takenOut.current = null;
+  }, [engineStatus, directRef]);
 
   const leaveDirect = useCallback((departure: DirectDeparture): DirectLeave => {
     const id = directRef.current;
-    const own = id !== null && ownRejoin.current === id;
+    const own = id !== null && (ownRejoin.current === id || takenOut.current === id);
     ownRejoin.current = null;
     if (!id) return 'none';
-    const endsForBoth = departure !== 'decline';
+    const endsForBoth = departure === 'hang-up' || departure === 'switch';
     if (rejoined.current === id && endsForBoth && own) {
       // P1920: the red button (or a switch) while this tab's own Rejoin still connects ends the call for both.
       rejoined.current = null;
@@ -109,6 +118,10 @@ export function useDirectLeave(d: DirectLeaveDeps) {
     // The join finished (awaiting is 'no'), so no held media or carried mute is left to let go: only the call is.
     directRef.current = null;
     setDirectCallId(null);
+    if (departure === 'system') {
+      takenOut.current = id;
+      playEndTone(); // the only sign to a person whose phone is in a pocket
+    }
     return 'left';
   }, [directRef, rejoined, dropJoin, releaseHeld, leavesOnly, hangUpDirect, setDirectCallId]);
 

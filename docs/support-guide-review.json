@@ -617,8 +617,8 @@
     },
     "2026-12-28 [product]: A hang-up from a headset or from Android ends a one-on-one call for both, like the red button (P1949)": {
       "at": "12aaba9f228e",
-      "guide": "no change",
-      "why": "Only a note that it is reversed in part was added; the reversal (P1963) is not live yet, so the guide sentence still holds."
+      "guide": "changed",
+      "why": "Reversed in part by P1963, which lands with this change; the guide sentence now says such a hang-up takes only you out."
     },
     "P1949": {
       "at": "56de81699d80",
@@ -727,8 +727,8 @@
     },
     "2026-12-29 [product]: A hang-up from Android or a headset only takes that person out of a one-on-one call (P1956, reverses part of P1949)": {
       "at": "a9a8dcdd5b4a",
-      "guide": "no change",
-      "why": "Built in P1963, which is not on main yet; the guide keeps saying such a hang-up ends a one-on-one for both until it lands."
+      "guide": "changed",
+      "why": "P1963 lands with this change; the guide now says a headset or Android hang-up takes only you out, and Call goes back in."
     },
     "2026-12-29 [product]: A hard minimum store-app version, set to the first release with the crash fix (P1956, P1960)": {
       "at": "f42b4021be46",

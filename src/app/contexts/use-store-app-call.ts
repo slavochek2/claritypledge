@@ -14,6 +14,8 @@ import {
 } from '@/lib/store-app-calls';
 import { watchCallSound } from '@/lib/store-app-call-sound';
 
+export type LeaveBySystem = (opts: { bySystem: true }) => unknown;
+
 interface Args {
   incomingCallId: string | null;
   accept: () => void;
@@ -23,9 +25,9 @@ interface Args {
   toggleMute: () => unknown;
   /** Accept was pressed on the page's own card (Android's microphone question may now pause the app). */
   answering?: boolean;
-  /** Android ended the call from outside the page (a headset's hang-up): the red button's leave, so a one-to-one ends for
-   *  both and the direct flow lets go of it (P1949). The engine's own leave would do neither. */
-  leave?: () => unknown;
+  /** Android ended the call from outside the page (a headset's hang-up): the provider's leave, so the direct flow lets go of
+   *  a one-to-one too (P1949), told that the phone did it: only this person goes (P1963). */
+  leave?: LeaveBySystem;
 }
 
 export function useStoreAppCall({ incomingCallId, accept, connected, conversationId, muted, toggleMute, leave, answering }: Args): void {
@@ -129,7 +131,7 @@ export function useStoreAppCall({ incomingCallId, accept, connected, conversatio
   leaveRef.current = leave;
   useEffect(() => {
     if (!connected) return;
-    return onCallEndedBySystem(() => { void leaveRef.current?.(); });
+    return onCallEndedBySystem(() => { void leaveRef.current?.({ bySystem: true }); });
   }, [connected]);
 }
 
@@ -138,7 +140,7 @@ export function useStoreAppCallFor(
   direct: { incoming: { callId: string; noticeOnly?: boolean; answering?: boolean } | null; accept: () => void },
   call: { status: string; muted: boolean; toggleMute: () => unknown },
   conversationId: string | null,
-  leave?: () => unknown,
+  leave?: LeaveBySystem,
 ): void {
   useStoreAppCall({
     incomingCallId: direct.incoming && !direct.incoming.noticeOnly ? direct.incoming.callId : null,

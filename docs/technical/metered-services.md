@@ -137,7 +137,9 @@ Then three lines:
    waits until the tab is shown. While the hang-up is still owed (until its retry settles), a page close or a sign-out
    hands it to their own sender, which sends it once more (P1793's owed-request takeover). At most 3 requests per
    press: the first try, one retry once shown, one takeover. In the Android app a hang-up from a headset or from Android
-   itself counts as such a press (P1949): it often arrives with the screen locked, and is sent once in the same way.
+   itself (P1949) often arrives with the screen locked. It takes only that person out and sends nothing while the other
+   person is in the call (founder decision 2026-12-29, P1963); with nobody else in it, its one `hang_up` is sent in the
+   same way. It may come with nobody pressing anything: it is allowed as one request per call ended, not as a press.
    This exception covers these presses only: the older hang-ups that also go out
    first try from a hidden tab (an answered join that failed, a switch to another one-on-one) predate it and are
    filed for a decision (INBOX-647).
@@ -150,7 +152,8 @@ Then three lines:
    call's tab is hidden (the floating call window, or a headset's hang-up, P1949), sends its one `chat_call_leave` at once, so a host who leaves closes the
    rooms after 30 seconds. One request per press, no retry; if it fails, the sweep sees that they left. A leave nobody pressed (the
    "Are you still there?" countdown) sends nothing. A press is a person at the
-   keyboard, not background traffic.
+   keyboard, not background traffic. A headset's or Android's hang-up may come without a press (P1963); it stays allowed
+   here as one request per call left.
    Ninth (founder decision 2026-12-29, P1965): a person's own press of Stay in the floating call window, made while the call's
    tab is hidden, sends its one `chat_call_still_here` at once, so the meeting is kept. One request per press, no automatic
    retry; if it fails the window says so and the person can press again. The "still here" the page sends by itself as someone

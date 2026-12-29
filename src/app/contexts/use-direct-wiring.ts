@@ -9,7 +9,7 @@ import { useDirectConnect } from './use-direct-connect';
 import { useDirectCallFlow } from './use-direct-call-flow';
 import { useRingSignals } from './use-ring-signals';
 import { useConnectedSound } from './use-connected-sound';
-import { useStoreAppCallFor } from './use-store-app-call';
+import { useStoreAppCallFor, type LeaveBySystem } from './use-store-app-call';
 
 /**
  * The ring's sound and title (useRingSignals), and P1738: inside the store app, a connected call (direct, group, or an
@@ -20,7 +20,7 @@ export function useCallSignals(
   direct: ReturnType<typeof useDirectCallFlow>,
   call: UseCall,
   conversationId: string | null,
-  leaveCall: () => unknown,
+  leaveCall: LeaveBySystem,
 ) {
   useRingSignals(direct.incoming, direct.outgoing);
   useConnectedSound(direct.directCallId, call.status === 'in-call', call.tiles.some((t) => !t.isLocal));

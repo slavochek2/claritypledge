@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -13,8 +13,10 @@ tags:
   - android
 created_date: 2026-12-29
 disclosure: public
-delivery_stage: change-request
-pipeline_ran: [change-request]
+delivery_stage: dev
+pipeline_ran: [change-request, dev]
+spec_review_hash: defed4d41d6f28736843d02690fcbabf4cf1bf00b9ebbcd79a4a844048734906
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1963: When Android or a headset ends a one-to-one call, only that person leaves it
@@ -73,8 +75,9 @@ P1949's bug needed only half of what `hang-up` does. The buttons were dead becau
 |---|---|---|
 | Android or a headset ends a one-to-one, the other person in the call | ends for both | **only this person leaves; no `hang_up` is sent** |
 | The same while this phone is reconnecting, the other person last seen in the call | ends for both | only this person leaves |
-| The same, nobody else in the call | ends for both | ends for both, one `hang_up` |
+| The same, nobody else in the call as this phone sees it (this includes the other person having dropped out, or not having connected yet) | ends for both | ends for both, one `hang_up` |
 | Call or Video call in the same chat afterwards | rings a new call | **the call is still running, so it puts the person back into it.** If it has ended meanwhile, it rings a new one |
+| The red button (or a switch) while that Call is still connecting | cancels the new ring | **ends the running call for both**: it is this person's own call |
 | The red button, a switch to another call | end for both | unchanged |
 | Group, event and meeting calls | only this person leaves; the server is told when breakout rooms are open (P1908) | unchanged |
 | A phone call answered meanwhile | holds the call | unchanged |
@@ -82,18 +85,22 @@ P1949's bug needed only half of what `hang-up` does. The buttons were dead becau
 **After, one-to-one:**
 ```
  A's phone: Android ends the call        B
- A leaves, nothing is sent         →     stays in the call, reads that A left
+ A leaves, nothing is sent         →     stays in the call; the screen says so after 5 seconds
  A presses Call                    →     A is back in the same call
- A does not come back              →     the server ends it after 5 minutes alone
+ A does not come back              →     the server ends it after 5 to 7 minutes alone
 ```
 
-What A sees does not change: the call screen closes and the chat is there, with no Rejoin screen, as with P1949 today.
+What A sees and hears does not change: the call screen closes with the end tone and the chat is there, with no Rejoin screen, as with P1949 today. One thing is different behind it: the call may still be running, and nothing on A's chat says so (Risks).
 
-**How:** a fourth named reason, `system`, for `leaveDirect`. It follows the `decline` rule. A name of its own, rather than reusing `decline`, because the hang-up it sends when nobody else is there must be told apart from a declined recording notice in the call record P1956 asks for.
+**How:** a fourth named reason, `system`, for `leaveDirect`. It follows the `decline` rule, so the test for "ends for both" names the two reasons that do (`hang-up`, `switch`) instead of the one that does not. A name of its own, rather than reusing `decline`, because the hang-up it sends when nobody else is there must be told apart from a declined recording notice in the call record P1956 asks for. The name stops at `leaveDirect` here; P1967 carries it to the server.
 
-"Call puts the person back" needs no new code: `chat_call_ring` answers `answered` for a chat whose call is running (`20261222073413_p1892_meeting_hours.sql`), and `ring` then joins that call (`use-direct-call-flow.ts`, `connectTo`). A failure of that join only leaves.
+"Call puts the person back" needs no new code: `chat_call_ring` answers `answered` for a chat whose call is running (`20261222073413_p1892_meeting_hours.sql`), and `ring` then joins that call (`use-direct-call-flow.ts`, `connectTo`). A failure of that join only leaves. Two things need code: the end tone, which only the hang-up played, and the red button during that join. The direct flow treats every such join as a call answered on another device of mine and only drops it, so it has to remember the call the phone took this person out of.
 
-**Accepted cost (founder):** a real press on a headset's hang-up button also only leaves. The other person then reads that A left, and the server ends the call after 5 minutes alone (checked once a minute).
+As with every press of Call, the person comes back with the microphone on, also if they were muted before; a call being recorded asks first.
+
+During a pressed Rejoin, or a call coming back by itself (P1958), no system end can arrive: Android holds a call for the page only while the page says it is connected (`CallConnection.java`, `use-store-app-call.ts`). If one were ever reported there, `leaveDirect` would drop the join and send nothing.
+
+**Accepted cost (founder):** a real press on a headset's hang-up button also only leaves. The other person then reads that A left, and the server ends the call after 5 to 7 minutes alone (5 minutes from the first of its once-a-minute checks that finds them alone).
 
 ## Predecessor Sections Superseded
 
@@ -113,35 +120,41 @@ What A sees does not change: the call screen closes and the chat is there, with 
 2. The direct flow lets go of the call at once, also with the page hidden, so Call and Video call in that chat work (P1949's root cause stays fixed).
 3. Group, event and meeting calls: unchanged, the P1908 notice included.
 4. With nobody else in the call, one `hang_up` is sent, also from a hidden page.
-5. A second system event for the same call does nothing more.
-6. `docs/technical/metered-services.md` rule 3, sixth exception, says what is now true: a system end sends a `hang_up` only when nobody else is in the call.
+5. A second system event for the same call sends nothing more.
+6. `docs/technical/metered-services.md` rule 3 says what is now true. Sixth exception: a system end sends its one `hang_up` only when nobody else is in the call. Sixth and eighth: such an end may come without a press; each is allowed because it is one request per end, not because somebody pressed.
+7. The red button or a switch during the join that puts the person back ends the call for both.
+8. The end tone still plays for the person taken out.
+9. The support guide says the new rule (`docs/support-guide.md`, and the copy generated from it).
 
 ## Invariants
 
 Carried forward from P1949 in full:
 
-- Every way this tab ends its one-to-one call by a person's act goes through `leaveDirect` with a named reason, never through the engine's `leave` alone.
+- Every way this tab ends its one-to-one call by a person's act goes through `leaveDirect` with a named reason, never through the engine's `leave` alone. So does a call end from Android or a headset, which may come with nobody acting (this spec).
 - A lost connection and a page close still only leave (P1920 D2).
 
 Added:
 
-- A call end that Android or a headset reports never ends a one-to-one for another person who is in it.
+- A call end that Android or a headset reports never ends a one-to-one for another person whom this phone sees in it (or last saw in it, while this phone reconnects).
 
 ## What Stays the Same
 
 - The red button, the floating window's End call, a switch to another call, sign-out, page close, a declined recording notice.
-- The server: no migration, no edge function, the 5-minute alone rule.
+- The server: no migration, no change to a function's logic, the 5-minute alone rule. The support assistant's function carries the generated guide, so it is deployed again for the new sentence.
+- A host's headset hang-up in a group call with breakout rooms still tells the server at once (P1908, founder 2026-12-28), although it may come without a press.
 - The Android app: no new version is needed. The app loads the live website, so older app versions get the change with the page.
-- What the person who left sees.
+- What the person who left sees and hears.
 
 ## Surfaces in Scope
 
 **In scope:**
-- `src/app/contexts/use-direct-leave.ts`: the reason `system`
+- `src/app/contexts/use-direct-leave.ts`: the reason `system`, the end tone, the red button during the return
 - `src/app/contexts/use-after-leave.ts`: `leave` passes it on
-- `src/app/contexts/use-store-app-call.ts`: the system event names it
-- `src/tests/p1949-headset-hang-up.test.tsx`: reworked to the new rule
-- `docs/technical/metered-services.md`: rule 3, sixth exception
+- `src/app/contexts/use-store-app-call.ts`, `use-direct-wiring.ts`: the system event names it, and the types that carry it
+- `src/tests/p1949-headset-hang-up.test.tsx`: reworked to the new rule. Its fixture answered every ring as answered by that very press; a ring into a running call is not, and takes the return path
+- `e2e/p1963-system-hang-up.spec.ts`: two people in a real call on TEST, the phone's event sent to one of them
+- `docs/technical/metered-services.md`: rule 3, sixth and eighth exceptions
+- `docs/support-guide.md` and its generated copy
 
 **Out of scope:**
 - Why Android ended the call on 2026-12-29 (P1956), and the record of who ended a call by which path (its own spec)
@@ -153,19 +166,20 @@ Added:
 
 | Risk | Label | Note |
 |---|---|---|
-| A person presses the headset button to end the call, and the other person waits up to about 6 minutes for the end | ACCEPT | Founder, 2026-12-29. The other person sees that they left and can press End call |
-| The change hides P1956's cause: calls no longer end for both, so nobody reports it | MITIGATE | The path record filed next to this spec names `system` ends; P1956 stays open until its cause is read from it |
-| P1958 changes the same `leave` in its own worktree | MITIGATE | Keep the change in that function to one argument; whoever ships second resolves it |
+| A person presses the headset button to end the call, and the other person waits 5 to 7 minutes for the end | ACCEPT | Founder, 2026-12-29. The other person sees that they left and can press End call |
+| The change hides P1956's cause: calls no longer end for both, so nobody reports it, and a system end now sends no `hang_up` that could carry its path | MITIGATE | The call-tracking spec puts how a person's time in the call ended on the `call_quality` event, which goes out anyway. P1956 stays open until its cause is read there |
+| The person taken out does not see that the call still runs and the other person waits; the chat shows the same Call icons as ever | ACCEPT | As P1949 today, and out of scope here. Put to the founder as a possible follow-up (the "You left the call" screen with Rejoin exists) |
+| "Nobody else in the call" is what this phone sees, so a system end while the other person has dropped out, or has not connected yet, ends the call for them too | ACCEPT | The founder's rule as P1793 implements it for `decline`. The gap needs two faults in the same seconds |
+| A person taken out on the phone joins the same call on another device, then presses Call on the phone and the red button before it connects: the call ends for both, although it runs on their other device | ACCEPT | The server's answer to Call does not say where the call is running. It takes four steps within one call, and the button says End call |
+| P1958 changes the same `leave` in its own worktree | MITIGATE | Keep the change in that function to one argument; whoever ships second resolves it. P1958's sentence that a headset ends the call for both during a pressed Rejoin is replaced by this spec |
 
 ## Acceptance Criteria
 
-- [ ] In an answered one-to-one, a call end from Android or a headset takes only that person out; the other person stays in the call and no hang-up is sent
-- [ ] Right after it, Call and Video call in the same chat both work: they put the person back into the running call, or ring if it has ended
-- [ ] With nobody else in the call, the same event ends it, with exactly one hang-up, also with the screen locked
-- [ ] The red button and a switch to another call still end a one-to-one for both; a group call is still only left, and a phone call still only holds (regression)
+- [x] In an answered one-to-one, a call end from Android or a headset takes only that person out; the other person stays in the call and no hang-up is sent. Also while that person's phone is reconnecting, and with the screen locked Evidence: `p1949-headset-hang-up.test.tsx`, tests "only this person leaves", "while this phone reconnects", "with the screen locked"; red on the old code, green now
+- [x] Right after it, Call and Video call in the same chat both work: they put the person back into the running call, or ring if it has ended. If getting back in fails, the other person's call goes on Evidence: `p1949-headset-hang-up.test.tsx`, the same tests for Call and Video call (ring sent, join started, same call id), and "getting back in fails"; "the call has ended meanwhile" for the ring
+- [x] With nobody else in the call, the same event ends it, with exactly one hang-up, also with the screen locked; a second event sends nothing more Evidence: `p1949-headset-hang-up.test.tsx`, "nobody else in the call", screen shown and locked
+- [x] The red button and a switch to another call still end a one-to-one for both, also while Call is putting the person back; a group call is still only left, and a phone call still only holds (regression) Evidence: `p1949-headset-hang-up.test.tsx`, "the red button while Call is putting the person back" and the controls; `p1793-direct-leave.test.tsx` for the switch
 - [ ] All existing call tests pass; the only assertions changed are P1949's "ends for both"
-- [ ] Proven in the tests by replaying the phone's own event through the real call provider. `[post-deploy]` On the S22 with a Bluetooth headset: hang up from the headset, the other side stays in the call, and Call puts the S22 back into it
+- [x] Two people in a real call on TEST: the phone's event reaches one of them, the other stays in the call past 15 seconds, and Call brings the first one back. Evidence: `e2e/p1963-system-hang-up.spec.ts` passes on TEST in 35 s (functions confirmed matching); with P1949's behaviour put back it fails at "B is still in the call" `[post-deploy]` On the S22 with a Bluetooth headset: hang up from the headset, the other side stays in the call, and Call puts the S22 back into it
+- [x] The support guide and the metered-services rules say the new rule Evidence: `node scripts/support-guide.mjs --check` passes; `metered-services.md` rule 3 updated
 
-## Next Steps
-
-- Scope is clear and the change is targeted: the spec review, then `/dev`.
