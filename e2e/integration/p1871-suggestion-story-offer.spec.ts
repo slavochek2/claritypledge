@@ -4,6 +4,7 @@
  * Mirror refused) takes the story plan that refused press made, so Publish offers its story like a direct press. Never a second offer: not after a
  * finished point (even one since deleted), and "Another point" without an instruction is unchanged. Calls the real RPCs as signed-in owners; the
  * refused and done states the edge function would write are set with the admin client, shaped like the prod rows of 2026-12-17.
+ * P1874: the same for a reply typed in the thread instead of a tapped suggestion (clarify_message).
  */
 import { test, expect } from '@playwright/test';
 import { supabaseAdmin as admin } from '../helpers/supabase-admin';
@@ -45,6 +46,9 @@ test.describe('P1871: a tapped suggestion is offered its story', () => {
 
   const tap = (who: SignedIn, root: string, instruction: string | null) =>
     ok<Res>(who.client.rpc('clarify_another', instruction ? { p_thread_root: root, p_instruction: instruction } : { p_thread_root: root }), 'clarify_another');
+
+  const type = (who: SignedIn, root: string, text: string) =>
+    ok<Res>(who.client.rpc('clarify_message', { p_thread_root: root, p_text: text }), 'clarify_message');
 
   test.afterAll(async () => {
     await deleteTestUsers(created.map((u) => u.user.id));
@@ -107,5 +111,41 @@ test.describe('P1871: a tapped suggestion is offered its story', () => {
     expect((await draftOf((await tap(v.who, v.root, null)).draft_id)).story_plan).toBe('none');
     const u = await refusedThread(false);
     expect((await draftOf((await tap(u.who, u.root, 'Clarify whether giving birth matters')).draft_id)).story_plan).toBe('none');
+  });
+
+  test('P1874: a typed reply after a refused press is offered its story on Publish; after a deleted published point it is not', async () => {
+    const { who, root } = await refusedThread(true);
+    const r = await type(who, root, 'Giving birth is why women matter more');
+    expect(r.status).toBe('started');
+    expect((await draftOf(r.draft_id)).story_plan).toBe('ask'); // the bug: 'none'
+    const pt = await drafted(who, r.draft_id);
+    const pub = await ok<Res>(who.client.rpc('clarify_publish', { p_draft: r.draft_id, p_visibility: 'private' }), 'clarify_publish');
+    expect(pub.offer?.kind).toBe('reason');
+    expect((await draftOf(r.draft_id)).offer_state).toBe('offered');
+    const tapped = await tap(who, root, 'Clarify something else'); // the typed reply used up this press's offer for a tapped suggestion too
+    expect((await draftOf(tapped.draft_id)).story_plan).toBe('none');
+    expect((await admin.from('clarify_drafts').update({ state: 'refused' }).eq('id', tapped.draft_id)).error).toBeNull();
+    expect((await admin.from('points').delete().eq('id', pt)).error).toBeNull(); // the draft's point_id becomes NULL
+    expect((await draftOf((await type(who, root, 'Another thought')).draft_id)).story_plan).toBe('none');
+  });
+
+  test('P1874: a typed reply carries a computed plan over whole; an unverified owner gets none', async () => {
+    const { who, root } = await refusedThread(true);
+    const line = '00000000-0000-4000-8000-000000001874';
+    expect((await admin.from('clarify_drafts').update({ story_plan: 'tick', plan_lines: [line], reason_line_ids: [line] }).eq('thread_root_id', root).eq('is_press', true)).error).toBeNull();
+    const d = await draftOf((await type(who, root, 'Giving birth is why women matter more')).draft_id);
+    expect([d.story_plan, d.plan_lines, d.reason_line_ids]).toEqual(['tick', [line], [line]]);
+    const u = await refusedThread(false);
+    expect((await draftOf((await type(u.who, u.root, 'Giving birth is why women matter more')).draft_id)).story_plan).toBe('none');
+  });
+
+  test('P1874: a press whose offer was used stays used when its story is deleted, for a typed reply and a tapped suggestion', async () => {
+    const { who, root } = await refusedThread(true);
+    // the press made its story at once (nothing to claim, a reason found) and the owner deleted it: only the press still says so
+    expect((await admin.from('clarify_drafts').update({ story_plan: 'tick', offer_state: 'offered' }).eq('thread_root_id', root).eq('is_press', true)).error).toBeNull();
+    const typed = await type(who, root, 'Giving birth is why women matter more');
+    expect((await draftOf(typed.draft_id)).story_plan).toBe('none');
+    expect((await admin.from('clarify_drafts').update({ state: 'refused' }).eq('id', typed.draft_id)).error).toBeNull();
+    expect((await draftOf((await tap(who, root, 'Clarify whether giving birth matters')).draft_id)).story_plan).toBe('none');
   });
 });
