@@ -6,6 +6,22 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-30 [product]: "Are you still there?" gives two minutes and reaches people who are not at the call (P1965, reverses part of P1787)
+
+**Context:** The question was only a dialog on the call's page, with no sound and 60 seconds to answer. A host waiting for late guests is usually in another tab or app, and lost the meeting without seeing it.
+**Decision:** (founder approved the parts, 2026-12-29) A sound when the question appears and one at 30 seconds left; the question with Stay in the pop-out call window; a line in the Android small window; a notification while the person is away from the call; two minutes to answer instead of 60 seconds. (agent) The end is fixed at 22 minutes after being alone or the last Stay, on the page and on the server, so a late question shows less time and never too much. A reconnect does not restart the 20 minutes, and neither does a visit under 2 minutes to a hidden page, but the page never takes the host out on that older count: only the server may, because the visitor may still be coming back.
+**Alternatives rejected:** A button back to the call, as Meet has: Stay in the window saves the trip. Asking after 10 minutes: the founder chose 20 (P1787). A push from the server: the page is running and knows. A notification permission question: nobody is asked for this.
+**Consequences:** The server change goes to prod before the website, or the server ends the meeting while the page still offers a minute. On Android the sounds during a call come from the page, because Android replaces a notification's sound during a call. The founder let it ship before the phone was checked, on the condition that it is checked before the new app version goes to everyone.
+**Falsifier:** Hosts still lose a meeting they were waiting in, with the question shown and unanswered. Then the time or the alert is still not enough.
+**References:** [P1965](../features/p1965_still_there_question_reaches_you_outside_the_call_tab.md), [metered-services.md](technical/metered-services.md) (ninth exception), 2026-12-10 "Calls run up to 180 minutes" (P1787)
+
+## 2026-12-30 [technical]: The pop-out call window must undo what a dialog does to the page, and only a real press proves a button works (P1965)
+
+**Context:** The pop-out copies the page's root and body styles. An open dialog sets the page's body to take no presses, so while any dialog was open, no button in the pop-out worked: Stay, Mute or Leave. Unit tests passed, because a click fired by a script on an element ignores what covers or disables it. The first press in a real call found it.
+**Decision:** The copied body style ends with presses allowed (`use-floating-window.ts`). A control in the pop-out is proven by a real press in `e2e/p1965-still-there-in-a-call.spec.ts`, not by `fireEvent`.
+**Consequences:** Anything else that is set on the page's `html` or `body` for a dialog or a lock reaches the pop-out too; check it there. Facts that cost time: a TEST lane has no call engine by design, so a test with a real call runs on the main TEST server; the small headless browser refuses notifications, and the full one needs `--disable-features=NativeNotifications,SystemNotifications` to list them on a Mac; to time something in a hidden tab, use plain CDP and detach from the page, because Playwright keeps every page counted as in view, and switch the unloading of background tabs off.
+**References:** [P1965](../features/p1965_still_there_question_reaches_you_outside_the_call_tab.md), `src/tests/p1965-question-windows.test.tsx`
+
 ## 2026-12-30 [technical]: The app's 21 translations are read whole by a second model, and an outside model judges a sample
 
 **Context:** P1945 filled 21 languages with one model. Checks on the form of a text (placeholders, plural forms, names) passed while real mistakes remained, and a back-translation by another model listed them among hundreds of false alarms. The founder does not read samples in any language.
@@ -1822,6 +1838,8 @@ entries were not reached in this run. What the check found for the entries that 
 ---
 
 ## 2026-12-10 [technical]: Calls run up to 180 minutes; event meetings ask "still there?" after 20 minutes alone (P1787)
+
+**Reversed in part 2026-12-30, see "'Are you still there?' gives two minutes and reaches people who are not at the call". Still in force: the question after 20 minutes alone, the 180-minute ceiling, and the server ending a forgotten meeting.**
 
 **Context:** 60-minute calls cut event meetings short, and a meeting left open by one person burned engine minutes.
 **Decision:** One 180-minute ceiling for every call, enforced by the database sweep; the browser's own floor sits 5 minutes past it. Event meetings open 45 minutes early and end at event end + 15 (never past start + 180). In event meetings only, a person alone for 20 minutes gets a 60-second Stay prompt; the server ends the meeting at 21 minutes without a recorded Stay, so a closed laptop still ends it. Stay counts only from someone in the meeting now. Per-person share exemptions live in a table filled by hand on prod, never in code.
