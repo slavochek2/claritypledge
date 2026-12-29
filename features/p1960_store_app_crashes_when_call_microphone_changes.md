@@ -10,8 +10,8 @@ exec_model: sonnet
 exec_effort: medium
 tags: [calls, android, crash, store-app]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 date_resolved: 2026-12-29
 root_cause: "mic() asked Android for the recording's microphone twice; it can be gone between the two answers"
 resolution: "Each recording's microphone is read once, in micOf(); a missing one reads as not known"
