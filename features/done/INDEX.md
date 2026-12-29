@@ -7,6 +7,7 @@ Last updated: 2026-12-29
 
 ## Live Session / Real-time
 - **P1954** (Dec 29) The code for the app in many languages lands switched off — a translated word is never a value; words a screen needs later stay out of the first download
+- **P1959** (Dec 29) The host's name in a meeting invitation is tidied like the meeting's name — one shared clean-up for every typed name, never a second routine beside it
 - **P1947** (Dec 29) An unnamed meeting is called after the people in it — work the default name out on every read, never store it; a reconnect is not a join
 - **P1953** (Dec 29) A call line asks before calling back — check a dialog with a long unbroken name at phone width; it pushed Call off screen
 - **P1950** (Dec 29) The round slider keeps your number on a weak connection — show the unsaved value until the server confirms it; never let a timer decide

@@ -6,6 +6,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-29 [technical]: The host's name in a meeting invitation gets the meeting name's clean-up, side effects included (P1959)
+
+**Context:** P1947 gave the meeting's name the shared `safeText()`. The host's name in the same sentence kept an older routine of its own.
+**Decision:** (founder) Both names go through `safeText()`, and the older routine is gone. (agent) Its small side effects on names are accepted rather than worked around: "St.John" gets brackets round the dot, "ª" becomes "a", and the invisible joiner in some Persian and Sinhala names is dropped.
+**Alternatives rejected:** A second routine for names beside the shared one: that is how the two came to differ. Changing `safeText()` here: the message alerts and phone notifications use it too.
+**Consequences:** None of the 294 names on production on 2026-12-29 changes, counted read-only with a control that proved the query can find such names. If a spelling must be kept, change the shared routine, for every place at once.
+**Falsifier:** Somebody reports their own name misspelled in an invitation.
+**References:** [P1959](../features/done/2026-06-10/p1959_host_name_in_meeting_invitations.md) · [P1947](../features/done/2026-06-10/p1947_meeting_names.md) · `supabase/functions/meeting-invite/email.ts`
+
 ## 2026-12-29 [product]: A meeting link asks people to register first; the calendar's link is the one invitation (P1955, changes P1809)
 
 **Context:** The founder wanted a person invited through a calendar to end up registered when they click. The link's first screen made "Continue as guest" its one big button, and its sign-in was a page for people who already have an account. A separate email from us had been considered: it carries no meeting time and another link than the calendar's, so the person gets two invitations they cannot tell apart.
