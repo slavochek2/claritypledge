@@ -71,6 +71,9 @@ export const EMAIL_KINDS = {
   missed_call: {
     tier: 'notification', sendingClass: 'notification', owner: 'P1946', sentBy: 'our-code', preference: 'messages',
   },
+  call_request: {
+    tier: 'notification', sendingClass: 'notification', owner: 'P1946', sentBy: 'our-code', preference: 'messages',
+  },
 } as const satisfies Record<string, EmailKindSpec>;
 
 export type EmailKind = keyof typeof EMAIL_KINDS;

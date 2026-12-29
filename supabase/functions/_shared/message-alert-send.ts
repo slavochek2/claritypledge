@@ -35,7 +35,7 @@ export function mapSendResult(r: unknown, sentinels: { stopped: unknown; stopUnk
   return { outcome: 'rejected', error: 'unexpected send result' };
 }
 
-/** The two emails of the alert job. Each names its registered kind literally (p1815-email-registry.test.ts finds the send sites). */
+/** The three emails of the alert job. Each names its registered kind literally (p1815-email-registry.test.ts finds the send sites). */
 export function sendMessageAlert(input: AlertSendInput): Promise<AlertSendOutcome> {
   return outcomeOf(() => sendEmail({ kind: 'message_alert', ...fieldsOf(input) }));
 }
@@ -43,6 +43,11 @@ export function sendMessageAlert(input: AlertSendInput): Promise<AlertSendOutcom
 /** P1946: stopped by the same "messages" setting, and tagged on its own. */
 export function sendMissedCallAlert(input: AlertSendInput): Promise<AlertSendOutcome> {
   return outcomeOf(() => sendEmail({ kind: 'missed_call', ...fieldsOf(input) }));
+}
+
+/** P1946: the same, to the person who was asked to call back. */
+export function sendCallRequestAlert(input: AlertSendInput): Promise<AlertSendOutcome> {
+  return outcomeOf(() => sendEmail({ kind: 'call_request', ...fieldsOf(input) }));
 }
 
 function fieldsOf(input: AlertSendInput) {

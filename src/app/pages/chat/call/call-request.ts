@@ -21,6 +21,7 @@ export const CALL_REQUEST_COPY = {
   call: (first: string) => `Call ${first}`,
   own: (name: string) => `You asked ${name} to call you back`,
   asked: (name: string) => `${name} invites you to call them back`,
+  emailed: (first: string) => `Email sent to ${first}`,
   topic: (line: string) => `Suggested topic: ${line}`,
   iphone: "Calls aren't available on iPhone yet. Write back instead.",
 } as const;
@@ -58,7 +59,7 @@ export function askAgainText(nextAt: string): string {
 export function reachLine(s: CallRequestState, ios: boolean): string | null {
   if (ios && s.phone) return "Calls don't ring on iPhone yet. Your other phone will ring.";
   if (ios && s.browsersNotIos > 0) return "Calls don't ring on iPhone yet. You can answer on your computer.";
-  if (!ios && (s.phone || s.browsers > 0)) return null;
+  if (!ios && (s.phone || s.browsersNotIos > 0)) return null; // an iPhone's browser cannot answer
   const mail = s.emails ? " If you miss it, we'll email you." : '';
   return `${ios ? "Calls don't ring on iPhone yet. Keep ClarityPledge open on a computer" : 'Keep ClarityPledge open'} to get the call.${mail}`;
 }

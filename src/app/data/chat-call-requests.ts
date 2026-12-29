@@ -19,6 +19,8 @@ export interface CallRequestState {
   browsersNotIos: number;
   /** A missed call is mailed to me. */
   emails: boolean;
+  /** An email about my last request went to the other person. False says nothing about why. */
+  emailed: boolean;
 }
 
 interface StateRow {
@@ -29,6 +31,7 @@ interface StateRow {
   browsers?: number;
   browsers_not_ios?: number;
   emails?: boolean;
+  emailed?: boolean;
 }
 
 export async function getCallRequestState(conversationId: string): Promise<CallRequestState> {
@@ -43,6 +46,7 @@ export async function getCallRequestState(conversationId: string): Promise<CallR
     browsers: r.browsers ?? 0,
     browsersNotIos: r.browsers_not_ios ?? 0,
     emails: r.emails === true,
+    emailed: r.emailed === true,
   };
 }
 

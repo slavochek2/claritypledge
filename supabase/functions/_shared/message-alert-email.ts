@@ -138,8 +138,8 @@ function oneLine(s: string): string {
   return replaceControls(s, ' ').replace(/\s+/g, ' ').trim();
 }
 
-export function safeText(raw: string): string {
-  return truncateCodePoints(defangLinks(oneLine(normaliseText(raw))), PREVIEW_MAX);
+export function safeText(raw: string, max = PREVIEW_MAX): string {
+  return truncateCodePoints(defangLinks(oneLine(normaliseText(raw))), max);
 }
 
 function senderLabel(item: AlertItem): string {

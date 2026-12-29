@@ -10,7 +10,7 @@ import { cronUnauthorized, jsonResponse } from './cron-auth.ts';
 import { alertDomainMissing } from './alert-domain.ts';
 import { linkBaseFor } from '../_shared/link-base.ts';
 import { isProdProject } from '../_shared/nonprod-image-guard.ts';
-import { sendMessageAlert, sendMissedCallAlert } from '../_shared/message-alert-send.ts';
+import { sendCallRequestAlert, sendMessageAlert, sendMissedCallAlert } from '../_shared/message-alert-send.ts';
 import { type Rpc, runMessageAlerts } from '../_shared/message-alerts-run.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
@@ -40,6 +40,7 @@ serve(async (req: Request) => {
       rpc: ((fn: string, args?: Record<string, unknown>) => supabase.rpc(fn, args ?? {})) as unknown as Rpc,
       send: (i) => sendMessageAlert({ supabase, ...i }),
       sendMissedCall: (i) => sendMissedCallAlert({ supabase, ...i }),
+      sendCallRequest: (i) => sendCallRequestAlert({ supabase, ...i }),
       isProd,
       testRecipients,
       now: new Date(),

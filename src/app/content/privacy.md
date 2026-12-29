@@ -231,7 +231,8 @@ blocked them and when. Only you can see who you have blocked.
 while, we email you who wrote and the first ~140 characters of each message, sent through our EU mail
 provider (Mailgun). We record which messages went into which email, and that record is deleted with
 the message or your account. If you miss a one-to-one call and don't open the chat, we email you who called
-and when, together with that person's unread messages. You can mute a chat from its menu ("Mute alerts") or turn message emails
+and when, together with that person's unread messages. If someone asks you in a one-to-one chat to call them back
+and you don't open the chat, we email you who asked and the topic they wrote, and they see that the email was sent. You can mute a chat from its menu ("Mute alerts") or turn message emails
 off in Settings.
 
 **Who can read a chat.** Messages are shown only to the people in that chat, and the database

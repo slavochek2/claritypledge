@@ -52,7 +52,7 @@ const row = (over: Partial<ChatMessageRow> = {}): ChatMessageRow => ({
   reply_to_id: null, thread_root_id: null, forwarded_from_message_id: null, forward_snapshot: null, kind: 'message', attachment_kind: null, attachment_id: null, call_request: true, ...over,
 }) as ChatMessageRow;
 const stateRow = (over: Record<string, unknown> = {}) => ({ offered: true, last_id: null, next_at: null, phone: false, browsers: 0, browsers_not_ios: 0, emails: true, ...over });
-const reach = (over: Partial<CallRequestState> = {}): CallRequestState => ({ offered: true, lastId: null, nextAt: null, phone: false, browsers: 0, browsersNotIos: 0, emails: true, ...over });
+const reach = (over: Partial<CallRequestState> = {}): CallRequestState => ({ offered: true, lastId: null, nextAt: null, phone: false, browsers: 0, browsersNotIos: 0, emails: true, emailed: false, ...over });
 
 beforeEach(() => {
   h.ctx.value = null;
@@ -164,6 +164,57 @@ describe('P1946 my own card', () => {
     expect(screen.getByText('You asked Alex Berg to call you back')).toBeInTheDocument();
     expect(screen.getByText('Suggested topic: tonight')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('says "Email sent" only for the request the email was about, and nothing when none went out', async () => {
+    const own = () => mapMessageRow(row({ author_id: ME }));
+    h.rpc.mockResolvedValue({ data: stateRow({ last_id: 'm1', emailed: true }), error: null });
+    const a = await card(own());
+    expect(await screen.findByText('Email sent to Alex')).toBeInTheDocument();
+    a.unmount();
+    for (const data of [stateRow({ last_id: 'm1' }), stateRow({ last_id: 'another', emailed: true })]) {
+      h.rpc.mockResolvedValue({ data, error: null });
+      const { unmount } = await card(own());
+      expect(screen.queryByTestId('call-request-emailed')).toBeNull();
+      unmount();
+    }
+    h.rpc.mockResolvedValue({ data: null, error: { message: 'offline' } });
+    await card(own());
+    expect(screen.queryByTestId('call-request-emailed')).toBeNull();
+  });
+
+  it('asks again every minute while a fresh request may still be mailed, and never for an old one', async () => {
+    vi.useFakeTimers();
+    try {
+      h.rpc.mockResolvedValue({ data: stateRow({ last_id: 'm1' }), error: null });
+      const asks = () => h.rpc.mock.calls.filter(([fn]) => fn === 'chat_call_request_state').length;
+      const fresh = await card(mapMessageRow(row({ author_id: ME, created_at: new Date().toISOString() })), { asked: false });
+      expect(asks()).toBe(1);
+      h.rpc.mockResolvedValue({ data: stateRow({ last_id: 'm1', emailed: true }), error: null });
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(screen.getByText('Email sent to Alex')).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(300_000); });
+      expect(asks()).toBe(2); // told: no more questions
+      fresh.unmount();
+      h.rpc.mockClear();
+      h.rpc.mockResolvedValue({ data: stateRow({ last_id: 'm1' }), error: null });
+      await card(mapMessageRow(row({ author_id: ME, created_at: new Date(Date.now() - 3_600_000).toISOString() })), { asked: false });
+      await act(async () => { await vi.advanceTimersByTimeAsync(300_000); });
+      expect(asks()).toBe(1);
+      // back in the app after the watch has ended: asked again, and told
+      h.rpc.mockResolvedValue({ data: stateRow({ last_id: 'm1', emailed: true }), error: null });
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(screen.getByText('Email sent to Alex')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('looks once at a request too old to be mailed; coming back to the app asks nothing more', async () => {
+    h.rpc.mockResolvedValue({ data: stateRow({ last_id: 'm1' }), error: null });
+    await card(mapMessageRow(row({ author_id: ME, created_at: new Date(Date.now() - 4 * 3_600_000).toISOString() })), { asked: false });
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(h.rpc.mock.calls.filter(([fn]) => fn === 'chat_call_request_state')).toHaveLength(1);
   });
 
   it('says once that it was edited, with a line or without one', async () => {
@@ -288,7 +339,8 @@ describe('P1946 the box', () => {
 describe('P1946 what can ring me', () => {
   it.each([
     [reach({ phone: true, browsers: 2 }), false, null],
-    [reach({ browsers: 1 }), false, null],
+    [reach({ browsers: 1, browsersNotIos: 1 }), false, null],
+    [reach({ browsers: 1 }), false, "Keep ClarityPledge open to get the call. If you miss it, we'll email you."],
     [reach(), false, "Keep ClarityPledge open to get the call. If you miss it, we'll email you."],
     [reach({ emails: false }), false, 'Keep ClarityPledge open to get the call.'],
     [reach({ phone: true }), true, "Calls don't ring on iPhone yet. Your other phone will ring."],

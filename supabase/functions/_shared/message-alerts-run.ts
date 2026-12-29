@@ -2,6 +2,7 @@
  * P1810: the scheduled pass. Dependencies are injected so every branch is testable.
  * Logs ids and counts only, never message text or email addresses.
  */
+import { buildCallRequestEmail } from './call-request-email.ts';
 import { type AlertEnvelope, type AlertItem, buildMessageAlertEmail, type BuiltAlertEmail } from './message-alert-email.ts';
 import type { AlertSendOutcome } from './message-alert-send.ts';
 import { buildMissedCallEmail, type MissedCall } from './missed-call-email.ts';
@@ -23,6 +24,8 @@ export interface RunDeps {
   send: Send;
   /** P1946: the missed-call email, its own registered kind. */
   sendMissedCall: Send;
+  /** P1946: the email to a person asked to call back, a kind of its own too. */
+  sendCallRequest: Send;
   isProd: boolean;
   testRecipients: string[];
   now: Date;
@@ -53,21 +56,22 @@ async function call(rpc: Rpc, fn: string, args: Record<string, unknown>): Promis
   return data;
 }
 
-/** P1946: decides the missed calls that are due. Runs before the normal alerts are planned, so a message shown in a missed-call
- *  email is not planned there too. The database answers with nothing while its switch is off. A failure stops only this part. */
-async function claimMissedCalls(deps: RunDeps, onlyEmails: string[] | null, counts: RunCounts, nowIso: string): Promise<string[]> {
+/** P1946: decides the missed calls, then the call requests, that are due. Runs before the normal alerts are planned, so a message
+ *  shown in one of these emails is not planned there too. The database answers with nothing while their switch is off. A failure
+ *  stops only its own part. */
+async function claimCallEmails(deps: RunDeps, fn: string, onlyEmails: string[] | null, counts: RunCounts, nowIso: string): Promise<string[]> {
   try {
-    const claimed = rows(await call(deps.rpc, 'message_alert_claim_missed_calls', { p_now: nowIso, p_only_emails: onlyEmails }));
+    const claimed = rows(await call(deps.rpc, fn, { p_now: nowIso, p_only_emails: onlyEmails }));
     counts.claimed += claimed.length;
     return claimed.map(idOf);
   } catch (err) {
     counts.errors++;
-    deps.log('missed calls failed', { error: (err as Error).message });
+    deps.log('call emails failed', { fn, error: (err as Error).message });
     return [];
   }
 }
 
-/** Emails to (re)try: due retries and stale claims from pass_start, the missed calls, then one new claim per due person. */
+/** Emails to (re)try: due retries and stale claims from pass_start, the call emails, then one new claim per due person. */
 async function collectEmailIds(deps: RunDeps, allow: Set<string>, counts: RunCounts, nowIso: string): Promise<string[]> {
   const { rpc, log } = deps;
   const ids: string[] = [];
@@ -82,7 +86,9 @@ async function collectEmailIds(deps: RunDeps, allow: Set<string>, counts: RunCou
     log('no test recipients: no new claims', {});
   } else {
     const onlyEmails = deps.isProd ? null : [...allow];
-    ids.push(...await claimMissedCalls(deps, onlyEmails, counts, nowIso));
+    for (const fn of ['message_alert_claim_missed_calls', 'message_alert_claim_requests']) {
+      ids.push(...await claimCallEmails(deps, fn, onlyEmails, counts, nowIso));
+    }
     try {
       due = rows(await call(rpc, 'message_alerts_due', { p_now: nowIso, p_only_emails: onlyEmails }));
     } catch (err) {
@@ -156,12 +162,18 @@ function refusedRecipient(to: unknown, isProd: boolean, allow: Set<string>): str
   return !isProd && !allow.has(to.toLowerCase()) ? 'non-production: recipient not on the test allowlist' : null;
 }
 
-/** What the email says now, or null when nothing is left to say. A missed-call email needs a call, a normal one a message. */
+/** What the email says now, or null when nothing is left to say. A missed-call email needs a call, a request's
+ *  email that request, a normal one a message. */
 async function buildEmail(id: string, env: Envelope, { rpc, linkBase }: RunDeps, nowIso: string): Promise<BuiltAlertEmail | null> {
   const missed = env.cadence === 'missed_call';
   const calls = missed ? rows(await call(rpc, 'message_alert_missed_calls_live', { p_email: id, p_now: nowIso })) as unknown as MissedCall[] : [];
   const items = rows(await call(rpc, 'message_alert_email_items_live', { p_email: id })) as unknown as AlertItem[];
   if (missed) return calls.length === 0 ? null : buildMissedCallEmail({ envelope: env, calls, items, linkBase });
+  if (env.cadence === 'call_request') {
+    const live = rows(await call(rpc, 'message_alert_request_live', { p_email: id }))[0]?.message_id;
+    const request = live ? items.find((i) => i.message_id === live) : undefined;
+    return request ? buildCallRequestEmail({ envelope: env, request, items, linkBase }) : null;
+  }
   return items.length === 0 ? null : buildMessageAlertEmail({ envelope: env, items, linkBase });
 }
 
@@ -194,7 +206,8 @@ async function processEmail(id: string, deps: RunDeps, allow: Set<string>, count
   }
   let result: AlertSendOutcome;
   try {
-    result = await (env.cadence === 'missed_call' ? deps.sendMissedCall : deps.send)({
+    const send = { missed_call: deps.sendMissedCall, call_request: deps.sendCallRequest }[env.cadence ?? ''] ?? deps.send;
+    result = await send({
       profileId: env.profile_id, to: env.to_email, subject: built.subject, html: built.html,
       text: built.text, fromName: built.fromName, chatIds: built.chatIds,
     });

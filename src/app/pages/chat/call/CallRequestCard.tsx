@@ -4,10 +4,11 @@
  * Call button that does what the header's Call does, in the same states; the person who asked sees whom they asked. The button follows
  * the header's own answer to "may I call here" (call-offer-reads.ts) and reads nothing itself.
  */
-import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Phone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { callBusy, useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
+import { getCallRequestState } from '@/app/data/chat-call-requests';
 import type { ChatMessage } from '@/app/data/chat-mappers';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { useChat } from '../chat-state';
@@ -23,7 +24,7 @@ export function CallRequestCard({ message, note }: { message: ChatMessage; note:
   const { userId, authors, chats } = useChat();
   if (!isRequestText(message.body)) return <>{note}</>;
   const chat = chats.find((c) => c.conversationId === message.conversationId);
-  if (message.authorId === userId) return <RequestCard message={message} own title={CALL_REQUEST_COPY.own(chat?.other?.name ?? 'them')} />;
+  if (message.authorId === userId) return <RequestCard message={message} own title={CALL_REQUEST_COPY.own(chat?.other?.name ?? 'them')}><EmailedNote message={message} first={firstNameOf(chat?.other?.name ?? 'them')} /></RequestCard>;
   // Blocked either way, or the account is gone: the message stays, the button goes.
   const name = message.authorId ? authors[message.authorId]?.name ?? chat?.other?.name : undefined;
   if (!chat?.canSend || !name) return <>{note}</>;
@@ -48,6 +49,37 @@ function RequestCard({ message, title, own = false, children }: { message: ChatM
       {children}
     </div>
   );
+}
+
+/** The email usually goes out 5 to 10 minutes after the request; until then the card asks every minute. */
+const EMAIL_WATCH_MS = 20 * 60_000;
+const EMAIL_POLL_MS = 60_000;
+/** No email goes out later than this (2 hours, and its retries); one more look after it is the last. */
+const EMAIL_LAST_MS = 3 * 3_600_000;
+
+/** "Email sent", only once it was. Nothing otherwise: why not (read, muted, emails off) is the other person's business. */
+function EmailedNote({ message, first }: { message: ChatMessage; first: string }) {
+  const [emailed, setEmailed] = useState(false);
+  const { id, conversationId, createdAt } = message;
+  useEffect(() => {
+    if (emailed) return;
+    let live = true;
+    const sentAt = new Date(createdAt).getTime();
+    const read = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() > sentAt + EMAIL_LAST_MS) document.removeEventListener('visibilitychange', read);
+      getCallRequestState(conversationId).then(
+        (s) => { if (live && s.lastId === id && s.emailed) setEmailed(true); },
+        () => { /* no line; the next read may answer */ },
+      );
+    };
+    const timer = setInterval(() => (Date.now() > sentAt + EMAIL_WATCH_MS ? clearInterval(timer) : read()), EMAIL_POLL_MS);
+    document.addEventListener('visibilitychange', read); // back in the app
+    read();
+    return () => { live = false; clearInterval(timer); document.removeEventListener('visibilitychange', read); };
+  }, [emailed, id, conversationId, createdAt]);
+  if (!emailed) return null;
+  return <p className="text-sm text-muted-foreground" data-testid="call-request-emailed">{CALL_REQUEST_COPY.emailed(first)}</p>;
 }
 
 function CallButton({ conversationId, first }: { conversationId: string; first: string }) {

@@ -94,6 +94,8 @@ test.describe.serial('P1946 request a call', () => {
   test('the missed-call functions and ledger are closed to signed-in people', async () => {
     for (const [name, args] of [
       ['message_alert_claim_missed_calls', { p_now: new Date().toISOString(), p_only_emails: null }],
+      ['message_alert_claim_requests', { p_now: new Date().toISOString(), p_only_emails: null }],
+      ['message_alert_request_live', { p_email: randomUUID() }],
       ['message_alerts_set_missed_calls', { p_enabled: true }],
     ] as const) {
       const { error } = await sa.client.rpc(name, args);

@@ -46,13 +46,19 @@ a meeting chat sends no email, so that member learns of it only by opening the a
 - 2026-12-29, after trying it: the texts say "call back", the card names both people and has its own "Suggested topic" row,
   the line about what can ring and the "Copy link" button were not understood. The line now appears only when it asks for
   something; "Copy link" is gone. A send that gets no answer gives up after 10 seconds.
+- 2026-12-29, second round: the person asked gets an email about the request itself, and the asker's card says when it was
+  sent. This replaces "the existing unread-message email is enough".
+- 2026-12-29: suggesting times (a calendar with several intervals) was looked at and is **not** built: the topic line already
+  takes "weekdays after 18:00", and choosing between intervals is meeting scheduling, which P1852 D4 leaves to calendars. What
+  would change this: people typing times into the topic. The drafting agent's recommendation; the founder can overrule it.
 
 ## The main flow, in plain words
 
 1. In our chat I open the three dots and choose **Request a call back**. I can add a topic, such as "Let's try the
    listening exercise".
 2. The request appears in the chat as my message, with a button: **Call <my name>**.
-3. If they do not read it, the unread-message email they already get tells them, with a link to the chat.
+3. If they have not opened the chat after about 5 minutes, they get an email: who asks, the topic, and a link to the chat. My
+   card then says "Email sent to <their name>".
 4. They open it, log in if they have to, and are in our chat. They press **Call <my name>** and my devices ring.
 5. If I miss it, I get an email saying who called, with a link to the chat, where I can call back.
 6. The button stays. They can press it tomorrow, or next month: the link in the same email still opens the chat with the button.
@@ -133,7 +139,7 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
   the same rules as the normal alert, and they do not trigger a normal alert afterwards. If a normal alert is due for that chat
   in the same run, only the missed-call email goes out for it. Unread messages in other chats keep their own schedule, so their email can still
   arrive the same day. If the missed-call email cannot be sent, its messages go back to the normal alert.
-- **Outside the alert job's own limits.** That job sends one person at most one normal email a day and 20 a day in total
+- **Outside the alert job's own limits.** (The request's email below shares the switch and the total.) That job sends one person at most one normal email a day and 20 a day in total
   (P1810), so a missed call could wait a day. This email has its own total of 20 a day for everybody
   together, and one switch for the whole product, off at first. Each person's existing "messages" email setting
   turns this off too, and its description in Settings says so. No separate setting until somebody asks for one.
@@ -141,6 +147,26 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 - Names go through the guards message alerts already use (`shownName`, `defangLinks`), in the subject and
   the sender too, and a name posing as the product is never printed. The words of a person I never wrote to are left out, as in
   a normal alert. The kind is registered in the same change.
+
+### 5. The email about the request
+
+- **One per request**, on the alert job's 5-minute tick, once the request is 5 minutes old and the other person has not opened
+  the chat. With the 7-day limit on requests, that is at most one a week from the same person.
+- **Not sent** if they opened the chat, wrote back or called in the meantime, muted or archived the chat, either blocked the
+  other, message emails are off or paused, or the request was deleted. Checked again just before it is sent.
+  If one of these ends within 2 hours and the request is still unread, the email goes out then.
+- **One email, not two.** It carries that chat's other unread messages, and none of them triggers a normal alert afterwards. If
+  a normal alert already lists the request, or a missed call from the same person is mailed first, that email is the one. If I
+  ring after asking, the request waits until that call is decided and goes along in its email. A call I miss after the
+  request's email went out is a new event and gets its own.
+- **It shares the missed-call email's switch and its total of 20 a day.** Over the total it waits up to 2 hours; after that the
+  normal alert has it. It also waits an hour after a missed-call email about the same two people; a normal alert may carry it first. A cancelled or failed one is not made again; the request goes back to the normal alert.
+- The same name guards as the missed-call email. When the reader never wrote to me, the topic and my other messages are left out;
+  the email says only that I invite them to call.
+- **My card says "Email sent to <first name>" only once a call email with the request in it went out.** Otherwise the card
+  says nothing and does not explain: muted, blocked or switched-off emails are the other person's business. A normal alert is
+  not reported either, because when those go out tells how long somebody has been away. The card asks when it is shown, every
+  minute for the first 20 minutes, and when I come back to the app.
 
 ### What happens when
 
@@ -153,13 +179,13 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 | I am being rung by someone else | "Busy" | Unread call line, email |
 | I am already talking in another call | It rings, then "No answer" | A card with "End and accept"; the email if I don't |
 | They press it five times unanswered | "You can call again in m:ss", as today | One email |
-| They have never written in our chat | The email says I "sent you a first message", without the words, as today | Same |
+| They have never written in our chat | The email says I invite them to call, without the topic | Same |
 | Either blocks the other, or the person asked deletes the account | The message stays, the button goes | Same |
 | I delete my account | My messages are emptied, as today; no button | |
 | They used up their call hours | Today's message | Nothing |
 | They read the request and do nothing | Nothing more is sent. No reminder | I see nothing new |
-| They were emailed about unread messages in the last day | The request waits for the next email, up to a day or longer if they ignore them | The chat says nothing about it |
-| They turned message emails off, or muted or archived the chat | No email | Same as above |
+| They don't open the chat for 5 minutes | One email about the request, also if they got a normal alert that day | "Email sent to <first name>" |
+| They turned message emails off, or muted or archived the chat | No email | The card says nothing about it |
 
 ## Invariants
 
@@ -167,13 +193,13 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 - Only one-to-one chats ring (P1738 D9).
 - No sign-in link or ticket travels in these emails (2026-10-02, P1380).
 - A mark that shows a Call button is set by the server, never accepted from a client's message.
-- The missed-call email goes out at most once per call, and a crash loses it rather than doubling it (2026-12-11, P1810).
+- The missed-call email goes out at most once per call, the request's email at most once per request, and a crash loses it rather than doubling it (2026-12-11, P1810).
 
 ## Risks / Non-Goals
 
 | Risk | Label | Note |
 |---|---|---|
-| The email about a request is late, because of the one-a-day rule | ACCEPT | The founder accepted the existing email. If the first 10 requests show this hurting, move requests to the missed-call lane |
+| No "Email sent" lets the asker guess that emails are off or the chat is muted | ACCEPT | It also stays away when the chat was simply read, and the card gives no reason |
 | Someone sends many requests to annoy | MITIGATE | One in 7 days per person; they can also be muted or blocked |
 | The login change sends other logged-out visitors somewhere new | MITIGATE | Only `/chats` and below change. `/` and logging out keep going to the feed, with a test each |
 | Missed-call emails and event mail share one daily allowance | MITIGATE | Own total of 20 a day |
@@ -186,7 +212,7 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 - `message_alerts_health` watches the alert job only while normal alerts are on, so with missed-call emails alone it would not
   report a dead job.
 - Going Back to a chat after logging out on another page leads to the feed, as before, and not to the login page.
-- A line that itself starts with "Can you call me?" loses those words when it is edited: the server takes them for the fixed ones.
+- A line that itself starts with "Can you call me?" or "Suggested topic:" loses those words when it is edited: the server takes them for the fixed ones.
 - A hash in a chat address is lost on the way through login. The app's own chat links use `?m=`.
 - One person who calls many people and gives up can use up the day's 20 emails for everybody. That follows from one shared total.
 
@@ -233,13 +259,20 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 | Button | "Call <first name>", filled blue |
 | Own card | "You asked <name> to call you back" · "Suggested topic: <line>" |
 | iPhone card | "Calls aren't available on iPhone yet. Write back instead." |
-| Email subject | "<name> tried to call you" |
+| Own card, once it was mailed | "Email sent to <first name>" |
+| Missed-call email subject | "<name> tried to call you" |
+| Request email subject | "<name> invites you to call them back" |
+| Request email | "<name> invites you to call them back." · "Suggested topic: <line>" · "Open the chat to call" |
 
 ## Acceptance Criteria
 
 - [x] In a one-to-one chat, the three dots offer "Request a call back"; in a group, meeting, event or agent chat they do not. (browser test; SQL suite C1 to C4 (group, event, circle, mirror, agent))
-- [ ] After I send it, the other person sees my name, the topic and "Call <my name>"; I see "You asked <name> to call you back". (unit tests; the browser test has to run once more with these words)
+- [x] After I send it, the other person sees my name, the topic and "Call <my name>"; I see "You asked <name> to call you back". (browser test, unit tests)
 - [x] A send that gets no answer says so after 10 seconds, and trying again cannot make a second request. (unit test; SQL suite)
+- [x] They don't open the chat for 5 minutes: they get one email with my name and the topic, and no second alert about it. (SQL suite I3 to I7, I13, I14, I18, I21, I22, I30; email unit tests)
+- [x] My card says "Email sent to <name>" once it was sent, and nothing if it was not. (browser test, unit tests; SQL suite I8 to I10, I13c)
+- [x] They get no such email if they opened the chat, wrote back, called, muted, archived, blocked or switched message emails off, or I deleted the request. (SQL suite I1, I2, I11)
+- [ ] One real request email arrives on TEST and its link opens the chat.
 - [ ] They press the button and my locked Android phone rings.
 - [ ] After a call, answered or not, the same button rings me again. A request sent 30 days ago still works, until the same person asks again.
 - [ ] Logged out, they open the link from the email or from WhatsApp, log in, and land in our chat.
@@ -281,7 +314,7 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 - [ ] The card is checked at 320 px, 375 px and desktop, and on a real Android phone (P1830).
 - [ ] A link pasted into WhatsApp is opened on a real Android phone, logged out and logged in, through to a call. What fails there is recorded here before the switch goes on.
 - [ ] One real request, call and missed call between two people's devices on TEST, recorded here.
-- [x] The privacy page names the missed-call email. (`src/app/content/privacy.md`)
+- [x] The privacy page names the missed-call email and the request email. (`src/app/content/privacy.md`)
 
 ## Cost Budget
 
@@ -289,10 +322,10 @@ One request, answered on the second try.
 
 | Measure | Per user (one request) | Per hour | Per test run |
 |---|---|---|---|
-| Requests | 1 menu read + 1 send + 1 link opened after login = 3; the 2 calls are as today | 12 ticks x 1 extra database call = 12, in the function that already runs | about 25 cases x 4 = 100 |
-| Egress (bytes) | 3 x about 1 KB = 3 KB | 0 | 100 KB |
+| Requests | 1 menu read + 1 send + 1 link opened after login + at most 21 card reads in the first 20 minutes, only while the chat is on screen = 24; the 2 calls are as today | 12 ticks x 2 extra database calls = 24, in the function that already runs | about 25 cases x 4 = 100 |
+| Egress (bytes) | 24 x about 1 KB = 24 KB | 0 | 100 KB |
 | Log lines | 2 + 2 emails = 4 | 0 when nothing is due | 100 |
-| Email | 1 missed call + at most 1 existing alert = 2 | at most 1 per pair of people, 20 a day in all | 0: sending is stubbed |
+| Email | 1 request + 1 missed call = 2 | at most 1 missed call per pair of people; both kinds together 20 a day in all | 0: sending is stubbed |
 | Call minutes | 45 min x 2 people = 90 for a full Free call; 0 while ringing (nobody connects before Accept, P1711) | 120 while two people talk | 0: no real call |
 
 - **Fits the plan limit today?** Calls: our own guard stops new calls at 4,500 minutes a month (LiveKit's Build plan: 5,000), so

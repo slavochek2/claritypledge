@@ -21,7 +21,7 @@ Deno.test('stop sentinels and ids map as before', () => {
 import { assert } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { FakeSupabase } from './fake-supabase.test-util.ts';
 import type { SupabaseClient } from './email-helpers.ts';
-import { sendMessageAlert, sendMissedCallAlert } from './message-alert-send.ts';
+import { sendCallRequestAlert, sendMessageAlert, sendMissedCallAlert } from './message-alert-send.ts';
 
 Deno.env.set('MAILGUN_API_KEY', 'test-only-not-a-real-key');
 Deno.env.set('MAILGUN_DOMAIN', 'mg.p1810.example.com');
@@ -91,11 +91,13 @@ Deno.test({ name: 'real sender: an unreadable stop sends nothing and is retried 
   });
 } });
 
-Deno.test({ name: 'P1946: a missed-call email has its own tag and the same unsubscribe link', ...opts, fn: async () => {
+Deno.test({ name: 'P1946: the two call emails have their own tags and the same unsubscribe link', ...opts, fn: async () => {
   const db = new FakeSupabase({ tables: {} });
   await withProvider(200, async (forms) => {
     assertEquals(await sendMissedCallAlert(alert(db)), { outcome: 'sent', providerId: '<a1@mg>' });
     assertEquals(forms[0].get('o:tag'), 'missed_call');
+    assertEquals(await sendCallRequestAlert(alert(db)), { outcome: 'sent', providerId: '<a1@mg>' });
+    assertEquals(forms[1].get('o:tag'), 'call_request');
     assert(String(forms[0].get('html')).includes('Unsubscribe or choose emails'));
   });
 } });

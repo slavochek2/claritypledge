@@ -160,6 +160,55 @@ test('both cards fit at 1280, 375 and 320', async () => {
   for (const p of [pageA, pageB]) await p.setViewportSize({ width: 1280, height: 800 });
 });
 
+/** One database call of the alert job, as the job makes it. */
+async function job(fn: string, args: Record<string, unknown>) {
+  const { data, error } = await supabaseAdmin.rpc(fn, args);
+  if (error) throw new Error(`${fn}: ${error.message}`);
+  return data as unknown;
+}
+
+test('B has not seen it after 5 minutes: one email is made, and A reads that it was sent', async () => {
+  await expect(pageA.getByTestId('call-request-emailed')).toHaveCount(0);
+  await pageB.goto('/feed'); // away from the chat, so nothing there marks it read
+  const unread = await supabaseAdmin.from('chat_member_state').update({ last_read_at: null }).eq('conversation_id', conv).eq('profile_id', B.user.id);
+  expect(unread.error).toBeNull();
+  // The job's own steps with its clock 6 minutes ahead, for B only. Nothing is mailed: the provider step is left out.
+  const was = await supabaseAdmin.from('message_alert_settings').select('missed_call_enabled, missed_call_since').single();
+  expect(was.error).toBeNull();
+  const later = new Date(Date.now() + 6 * 60_000).toISOString();
+  const claim = { p_now: later, p_only_emails: [B.email] };
+  try {
+    const on = await supabaseAdmin.from('message_alert_settings')
+      .update({ missed_call_enabled: true, missed_call_since: new Date(Date.now() - 3_600_000).toISOString() }).eq('id', true);
+    expect(on.error).toBeNull();
+    const mails = await job('message_alert_claim_requests', claim) as Array<{ email_id: string }>;
+    expect(mails).toHaveLength(1);
+    expect(await job('message_alert_claim_requests', claim)).toHaveLength(0);
+    const id = { p_email: mails[0]!.email_id };
+    expect(await job('message_alert_begin_send', { ...id, p_now: later })).toBe(true);
+    expect(await job('message_alert_email_envelope', id)).toMatchObject([{ to_email: B.email, cadence: 'call_request' }]);
+    const [live] = await job('message_alert_request_live', id) as Array<{ message_id: string }>;
+    expect(await job('message_alert_email_items_live', id)).toMatchObject([{ message_id: live!.message_id, body: `Can you call me? Suggested topic: ${LINE}` }]);
+    expect(await job('message_alert_finish', { ...id, p_outcome: 'sent', p_provider_id: 'none' })).toBe('sent');
+  } finally {
+    const back = await supabaseAdmin.from('message_alert_settings').update(was.data!).eq('id', true);
+    expect(back.error).toBeNull();
+  }
+  await pageA.reload();
+  await expect(pageA.getByTestId('call-request-emailed')).toHaveText('Email sent to Robin', { timeout: 45_000 });
+  for (const [width, height] of [[1280, 800], [375, 700], [320, 700]] as const) {
+    await pageA.setViewportSize({ width, height });
+    await expect.poll(() => pageA.evaluate(() => window.innerWidth)).toBe(width);
+    await ownCard(pageA).scrollIntoViewIfNeeded();
+    await fits(pageA, ownCard(pageA));
+    await noSidewaysScroll(pageA);
+    await pageA.screenshot({ path: `${SHOTS}/own-emailed-${width}.png` });
+  }
+  await pageA.setViewportSize({ width: 1280, height: 800 });
+  await pageB.goto(`/chats/c/${conv}`);
+  await expect(callButton(pageB)).toBeVisible({ timeout: 45_000 });
+});
+
 test('B presses the button: A is rung; A declines and the button is still there', async () => {
   await callButton(pageB).click();
   await expect(pageB.getByTestId('call-screen')).toBeVisible({ timeout: 30_000 });

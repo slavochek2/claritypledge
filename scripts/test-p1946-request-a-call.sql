@@ -33,6 +33,12 @@ $f$;
 CREATE FUNCTION pg_temp.dm(a uuid, b uuid) RETURNS uuid LANGUAGE sql AS $f$
   INSERT INTO public.chat_conversations (kind, dm_user_a, dm_user_b) VALUES ('dm', LEAST(a, b), GREATEST(a, b)) RETURNING id;
 $f$;
+-- a call request by u in chat c at `at`
+CREATE FUNCTION pg_temp.ask(c uuid, u uuid, at timestamptz) RETURNS uuid LANGUAGE sql AS $f$
+  UPDATE public.chat_messages SET call_request = false WHERE conversation_id = c AND author_id = u AND call_request;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body, created_at, call_request)
+  VALUES (c, u, 'Can you call me? Suggested topic: tonight', at, true) RETURNING id;
+$f$;
 -- why a call got no email, 'mailed', or null while undecided
 CREATE FUNCTION pg_temp.why(k uuid) RETURNS text LANGUAGE sql AS $f$
   SELECT COALESCE(d.dropped_reason, 'mailed') FROM public.message_alert_calls d WHERE d.call_id = k;
@@ -335,7 +341,7 @@ BEGIN
   k := pg_temp.call(cc[1], p[1], T, '45 seconds', 'missed');
   SELECT q.email_id INTO e FROM public.message_alert_claim_missed_calls(T + interval '5 minutes', ARRAY['p1946t-' || p[2] || '@example.invalid']) q;
   -- H0: room for exactly one normal alert; the missed-call email just made must not use it up
-  UPDATE public.message_alert_settings SET daily_ceiling = 1 + (SELECT count(*) FROM public.message_alert_emails em WHERE em.cadence <> 'missed_call' AND em.status <> 'cancelled' AND em.created_at > T + interval '5 minutes' - interval '24 hours');
+  UPDATE public.message_alert_settings SET daily_ceiling = 1 + (SELECT count(*) FROM public.message_alert_emails em WHERE em.cadence NOT IN ('missed_call', 'call_request') AND em.status <> 'cancelled' AND em.created_at > T + interval '5 minutes' - interval '24 hours');
   SELECT q.email_id INTO e2 FROM public.message_alert_claim(p[2], T + interval '5 minutes') q;
   IF e2 IS NULL THEN RAISE EXCEPTION 'FAIL H0: missed-call emails used up the normal total'; END IF;
   UPDATE public.message_alert_settings SET daily_ceiling = 100000;
@@ -397,6 +403,169 @@ BEGIN
   k := pg_temp.call(cc[20], p[39], T, '45 seconds', 'missed');
   SELECT * INTO rec FROM public.message_alert_claim_missed_calls(T + interval '5 minutes', ARRAY['p1946t-' || p[40] || '@example.invalid']) q;
   IF rec.item_count <> 0 OR NOT public.message_alert_begin_send(rec.email_id, T + interval '5 minutes') THEN RAISE EXCEPTION 'FAIL H12: %', rec; END IF;
+
+  -- ══ I. The email to the person who was asked. p[2n-1] asks p[2n] ════════════════════════════
+  UPDATE public.message_alert_settings SET enabled = true, missed_call_enabled = true, missed_call_since = T - interval '30 days';
+  T := T + interval '2 days';
+  m1 := pg_temp.ask(cc[1], p[1], T);
+  -- what somebody set stands in the way (set up in F and H)
+  FOR i IN 1..5 LOOP
+    k := pg_temp.ask(cc[(ARRAY[13, 14, 15, 16, 10])[i]], p[2 * (ARRAY[13, 14, 15, 16, 10])[i] - 1], T);
+    v_txt := (ARRAY['muted', 'archived', 'blocked', 'message emails off', 'paused'])[i];
+    IF public._message_alert_request_refusal(k) IS DISTINCT FROM v_txt THEN RAISE EXCEPTION 'FAIL I1: expected %, got %', v_txt, public._message_alert_request_refusal(k); END IF;
+  END LOOP;
+  -- they called, they wrote back, they opened the chat, it was deleted
+  k := pg_temp.ask(cc[9], p[17], T); PERFORM pg_temp.call(cc[9], p[18], T + interval '2 minutes', '45 seconds', 'missed');
+  IF public._message_alert_request_refusal(k) IS DISTINCT FROM 'called since' THEN RAISE EXCEPTION 'FAIL I2a: %', public._message_alert_request_refusal(k); END IF;
+  k := pg_temp.ask(cc[5], p[9], T); INSERT INTO public.chat_messages (conversation_id, author_id, body, created_at) VALUES (cc[5], p[10], 'later', T + interval '1 minute');
+  IF public._message_alert_request_refusal(k) IS DISTINCT FROM 'wrote back' THEN RAISE EXCEPTION 'FAIL I2b: %', public._message_alert_request_refusal(k); END IF;
+  k := pg_temp.ask(cc[8], p[15], T); UPDATE public.chat_member_state SET last_read_at = T WHERE conversation_id = cc[8] AND profile_id = p[16];
+  IF public._message_alert_request_refusal(k) IS DISTINCT FROM 'chat opened' THEN RAISE EXCEPTION 'FAIL I2c: %', public._message_alert_request_refusal(k); END IF;
+  k := pg_temp.ask(cc[12], p[23], T); UPDATE public.chat_messages SET deleted_at = T, body = NULL WHERE id = k;
+  IF public._message_alert_request_refusal(k) IS DISTINCT FROM 'not a request any more' THEN RAISE EXCEPTION 'FAIL I2d: %', public._message_alert_request_refusal(k); END IF;
+
+  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '4 minutes 59 seconds');
+  IF n <> 0 THEN RAISE EXCEPTION 'FAIL I3: before 5 minutes'; END IF;
+  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '5 minutes', ARRAY['nobody@example.invalid']);
+  IF n <> 0 THEN RAISE EXCEPTION 'FAIL I3b: a person who is not listed'; END IF;
+  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '5 minutes');
+  IF n <> 1 THEN RAISE EXCEPTION 'FAIL I4: % emails for one good request', n; END IF;
+  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '6 minutes');
+  IF n <> 0 THEN RAISE EXCEPTION 'FAIL I5: a second pass claimed again'; END IF;
+  SELECT id INTO e FROM public.message_alert_emails WHERE request_id = m1;
+  SELECT * INTO rec FROM public.message_alert_email_envelope(e);
+  IF rec.profile_id IS DISTINCT FROM p[2] OR rec.cadence <> 'call_request' OR (SELECT message_id FROM public.message_alert_request_live(e)) IS DISTINCT FROM m1
+     OR NOT EXISTS (SELECT 1 FROM public.message_alert_email_items_live(e) q WHERE q.message_id = m1) THEN RAISE EXCEPTION 'FAIL I6: %', rec; END IF;
+  -- no normal alert for it, and the asker reads "sent" only once it was
+  IF EXISTS (SELECT 1 FROM public._message_alert_candidates('email', T + interval '1 hour', p[2]) q WHERE q.message_id = m1) THEN RAISE EXCEPTION 'FAIL I7: mailed twice'; END IF;
+  PERFORM pg_temp.act(p[1]);
+  IF NOT public.message_alert_begin_send(e, T + interval '5 minutes') THEN RAISE EXCEPTION 'FAIL I8: not handed over'; END IF;
+  IF (public.chat_call_request_state(cc[1])) ->> 'emailed' <> 'false' THEN RAISE EXCEPTION 'FAIL I8b: called sent too early'; END IF;
+  PERFORM public.message_alert_finish(e, 'sent', 'mg', NULL, T + interval '6 minutes');
+  IF (public.chat_call_request_state(cc[1])) ->> 'emailed' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'FAIL I9: the asker is not told'; END IF;
+  PERFORM pg_temp.act(p[25]);
+  v := public.chat_call_request_state(cc[13]);
+  IF v ->> 'emailed' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'FAIL I10: %', v; END IF;
+
+  -- opened between the claim and the hand-over: cancelled, not made again, and free for the normal alert
+  m1 := pg_temp.ask(cc[2], p[3], T);
+  SELECT q.email_id INTO e FROM public.message_alert_claim_requests(T + interval '5 minutes', ARRAY['p1946t-' || p[4] || '@example.invalid']) q;
+  INSERT INTO public.chat_member_state (conversation_id, profile_id, last_read_at) VALUES (cc[2], p[4], T) ON CONFLICT (conversation_id, profile_id) DO UPDATE SET last_read_at = T;
+  IF e IS NULL OR public.message_alert_begin_send(e, T + interval '6 minutes') THEN RAISE EXCEPTION 'FAIL I11: % sent though the chat was opened', e; END IF;
+  IF (SELECT status FROM public.message_alert_emails WHERE id = e) <> 'cancelled' THEN RAISE EXCEPTION 'FAIL I11b: not cancelled'; END IF;
+  UPDATE public.chat_member_state SET last_read_at = NULL WHERE conversation_id = cc[2] AND profile_id = p[4];
+  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '10 minutes', ARRAY['p1946t-' || p[4] || '@example.invalid']);
+  IF n <> 0 OR NOT EXISTS (SELECT 1 FROM public._message_alert_candidates('email', T + interval '1 hour', p[4]) q WHERE q.message_id = m1) THEN RAISE EXCEPTION 'FAIL I12: made twice, or lost'; END IF;
+  -- already in a normal alert: no email of its own
+  m1 := pg_temp.ask(cc[17], p[33], T - interval '1 hour');
+  SELECT q.email_id INTO e2 FROM public.message_alert_claim(p[34], T) q;
+  IF (SELECT email_id FROM public.message_alert_items WHERE message_id = m1) IS DISTINCT FROM e2 OR e2 IS NULL THEN RAISE EXCEPTION 'FAIL I13: control'; END IF;
+  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T, ARRAY['p1946t-' || p[34] || '@example.invalid']);
+  IF n <> 0 THEN RAISE EXCEPTION 'FAIL I13: a normal alert has it already'; END IF;
+  -- a normal alert is not reported to the asker
+  IF NOT public.message_alert_begin_send(e2, T) THEN RAISE EXCEPTION 'FAIL I13b: control'; END IF;
+  PERFORM public.message_alert_finish(e2, 'sent', 'mg', NULL, T);
+  PERFORM pg_temp.act(p[33]);
+  IF (public.chat_call_request_state(cc[17])) ->> 'emailed' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'FAIL I13c: a normal alert was reported'; END IF;
+  -- a missed call before it is handed over takes the request along: one email
+  m1 := pg_temp.ask(cc[18], p[35], T);
+  SELECT q.email_id INTO e FROM public.message_alert_claim_requests(T + interval '5 minutes', ARRAY['p1946t-' || p[36] || '@example.invalid']) q;
+  k := pg_temp.call(cc[18], p[35], T + interval '1 minute', '45 seconds', 'missed');
+  SELECT q.email_id INTO e2 FROM public.message_alert_claim_missed_calls(T + interval '6 minutes', ARRAY['p1946t-' || p[36] || '@example.invalid']) q;
+  IF e IS NULL OR e2 IS NULL OR (SELECT email_id FROM public.message_alert_items WHERE message_id = m1) IS DISTINCT FROM e2 THEN RAISE EXCEPTION 'FAIL I14: % %', e, e2; END IF;
+  -- one daily total with missed calls; over it the request waits, and goes out when there is room
+  m1 := pg_temp.ask(cc[19], p[37], T);
+  UPDATE public.message_alert_settings SET missed_call_daily_ceiling = (SELECT count(*) FROM public.message_alert_emails em WHERE em.cadence IN ('missed_call', 'call_request') AND em.status <> 'cancelled' AND em.created_at > T + interval '5 minutes' - interval '24 hours');
+  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '5 minutes', ARRAY['p1946t-' || p[38] || '@example.invalid']);
+  UPDATE public.message_alert_settings SET missed_call_daily_ceiling = 100000, missed_call_enabled = false;
+  SELECT n + count(*) INTO n FROM public.message_alert_claim_requests(T + interval '5 minutes', ARRAY['p1946t-' || p[38] || '@example.invalid']);
+  UPDATE public.message_alert_settings SET missed_call_enabled = true, missed_call_since = T + interval '1 second';
+  SELECT n + count(*) INTO n FROM public.message_alert_claim_requests(T + interval '5 minutes', ARRAY['p1946t-' || p[38] || '@example.invalid']);
+  UPDATE public.message_alert_settings SET missed_call_since = T - interval '30 days';
+  SELECT n + count(*) INTO n FROM public.message_alert_claim_requests(T + interval '2 hours', ARRAY['p1946t-' || p[38] || '@example.invalid']);
+  IF n <> 0 THEN RAISE EXCEPTION 'FAIL I15: total, switch, start or age'; END IF;
+  SELECT q.email_id INTO e FROM public.message_alert_claim_requests(T + interval '119 minutes', ARRAY['p1946t-' || p[38] || '@example.invalid']) q;
+  IF e IS NULL THEN RAISE EXCEPTION 'FAIL I16: it did not wait'; END IF;
+  UPDATE public.message_alert_settings SET missed_call_enabled = false;
+  IF public.message_alert_begin_send(e, T + interval '119 minutes') THEN RAISE EXCEPTION 'FAIL I17: sent with the switch off'; END IF;
+  UPDATE public.message_alert_settings SET missed_call_enabled = true;
+
+  -- the chat's other unread message goes along and is not mailed again; three refusals free both for the normal alert
+  c_g := pg_temp.dm(p[1], p[4]);
+  INSERT INTO public.chat_messages (conversation_id, author_id, body, created_at) VALUES (c_g, p[1], 'are you around', T - interval '1 hour') RETURNING id INTO m2;
+  m1 := pg_temp.ask(c_g, p[1], T);
+  SELECT * INTO rec FROM public.message_alert_claim_requests(T + interval '5 minutes', ARRAY['p1946t-' || p[4] || '@example.invalid']) q;
+  e := rec.email_id;
+  IF rec.item_count IS DISTINCT FROM 2 OR (SELECT count(*) FROM public.message_alert_items WHERE email_id = e AND message_id IN (m1, m2)) <> 2
+     OR EXISTS (SELECT 1 FROM public._message_alert_candidates('email', T + interval '1 hour', p[4]) q WHERE q.conversation_id = c_g) THEN RAISE EXCEPTION 'FAIL I18: %', rec; END IF;
+  FOR i IN 1..3 LOOP
+    IF NOT public.message_alert_begin_send(e, T + i * interval '30 minutes') THEN RAISE EXCEPTION 'FAIL I19: attempt %', i; END IF;
+    v_txt := public.message_alert_finish(e, 'rejected', NULL, 'x', T + i * interval '30 minutes');
+  END LOOP;
+  IF v_txt <> 'failed' OR (SELECT count(*) FROM public._message_alert_candidates('email', T + interval '110 minutes', p[4]) q WHERE q.message_id IN (m1, m2)) <> 2
+     OR EXISTS (SELECT 1 FROM public.message_alert_claim_requests(T + interval '110 minutes', ARRAY['p1946t-' || p[4] || '@example.invalid'])) THEN RAISE EXCEPTION 'FAIL I20: %', v_txt; END IF;
+
+  -- asked, then rang two minutes later: the request waits for the call, whose email takes it along
+  c_g := pg_temp.dm(p[3], p[6]);
+  m1 := pg_temp.ask(c_g, p[3], T);
+  k := pg_temp.call(c_g, p[3], T + interval '2 minutes 45 seconds', '45 seconds', 'missed');
+  UPDATE public.chat_calls SET ended_at = NULL, end_reason = NULL WHERE id = k;
+  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '5 minutes', ARRAY['p1946t-' || p[6] || '@example.invalid']);
+  UPDATE public.chat_calls SET ended_at = T + interval '2 minutes 45 seconds', end_reason = 'missed' WHERE id = k;
+  -- also when the call is over 5 minutes old and still undecided
+  SELECT n + count(*) INTO n FROM public.message_alert_claim_requests(T + interval '6 minutes', ARRAY['p1946t-' || p[6] || '@example.invalid']);
+  SELECT n + count(*) INTO n FROM public.message_alert_claim_requests(T + interval '8 minutes', ARRAY['p1946t-' || p[6] || '@example.invalid']);
+  IF n <> 0 THEN RAISE EXCEPTION 'FAIL I21: it did not wait for the call'; END IF;
+  SELECT q.email_id INTO e FROM public.message_alert_claim_missed_calls(T + interval '8 minutes', ARRAY['p1946t-' || p[6] || '@example.invalid']) q;
+  IF e IS NULL OR (SELECT email_id FROM public.message_alert_items WHERE message_id = m1) IS DISTINCT FROM e THEN RAISE EXCEPTION 'FAIL I22: the call left the request behind'; END IF;
+  IF NOT public.message_alert_begin_send(e, T + interval '8 minutes') THEN RAISE EXCEPTION 'FAIL I22b: control'; END IF;
+  PERFORM public.message_alert_finish(e, 'sent', 'mg', NULL, T + interval '8 minutes');
+  PERFORM pg_temp.act(p[3]);
+  IF (public.chat_call_request_state(c_g)) ->> 'emailed' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'FAIL I22c: the asker is not told'; END IF;
+  -- a call dropped without an email (cancelled at once) lets the request go out on its own
+  c_g := pg_temp.dm(p[3], p[8]);
+  m1 := pg_temp.ask(c_g, p[3], T);
+  k := pg_temp.call(c_g, p[3], T + interval '2 minutes', '3 seconds', 'cancelled');
+  PERFORM * FROM public.message_alert_claim_missed_calls(T + interval '8 minutes', ARRAY['p1946t-' || p[8] || '@example.invalid']);
+  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '8 minutes', ARRAY['p1946t-' || p[8] || '@example.invalid']);
+  IF n <> 1 THEN RAISE EXCEPTION 'FAIL I23: the request was lost with the call'; END IF;
+  -- told about a missed call, then asked: an hour's wait
+  c_g := pg_temp.dm(p[5], p[8]);
+  k := pg_temp.call(c_g, p[5], T, '45 seconds', 'missed');
+  PERFORM * FROM public.message_alert_claim_missed_calls(T + interval '5 minutes', ARRAY['p1946t-' || p[8] || '@example.invalid']);
+  IF pg_temp.why(k) IS DISTINCT FROM 'mailed' THEN RAISE EXCEPTION 'FAIL I24: control: %', pg_temp.why(k); END IF;
+  m1 := pg_temp.ask(c_g, p[5], T + interval '6 minutes');
+  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '64 minutes', ARRAY['p1946t-' || p[8] || '@example.invalid']);
+  IF n <> 0 THEN RAISE EXCEPTION 'FAIL I24: no wait after a missed-call email'; END IF;
+  SELECT count(*) INTO n FROM public.message_alert_claim_requests(T + interval '66 minutes', ARRAY['p1946t-' || p[8] || '@example.invalid']);
+  IF n <> 1 THEN RAISE EXCEPTION 'FAIL I25: it never went out'; END IF;
+
+  -- the notice that alerts stop is made in the same pass: the request still goes out. A pause from before stops it, unless its
+  -- notice has not gone out
+  c_g := pg_temp.dm(p[7], p[12]);
+  m1 := pg_temp.ask(c_g, p[7], T);
+  SELECT q.email_id INTO e FROM public.message_alert_claim_requests(T + interval '5 minutes', ARRAY['p1946t-' || p[12] || '@example.invalid']) q;
+  INSERT INTO public.message_alert_emails (profile_id, cadence, created_at, is_paused_notice) VALUES (p[12], 'normal', T + interval '5 minutes', true) RETURNING id INTO e2;
+  INSERT INTO public.message_alert_state (profile_id, paused_at) VALUES (p[12], T + interval '5 minutes') ON CONFLICT (profile_id) DO UPDATE SET paused_at = EXCLUDED.paused_at;
+  UPDATE public.message_alert_emails SET status = 'sent' WHERE id = e2;
+  IF NOT public.message_alert_begin_send(e, T + interval '6 minutes') THEN RAISE EXCEPTION 'FAIL I26: mailed by nobody'; END IF;
+  m1 := pg_temp.ask(pg_temp.dm(p[9], p[12]), p[9], T + interval '10 minutes');
+  IF public._message_alert_request_refusal(m1) IS DISTINCT FROM 'paused' THEN RAISE EXCEPTION 'FAIL I27: %', public._message_alert_request_refusal(m1); END IF;
+  UPDATE public.message_alert_emails SET status = 'retry' WHERE id = e2;
+  IF public._message_alert_request_refusal(m1) IS NOT NULL THEN RAISE EXCEPTION 'FAIL I28: %', public._message_alert_request_refusal(m1); END IF;
+
+  -- normal alerts off: a missed call still takes the request along, whether or not its own email is made already; other messages stay
+  UPDATE public.message_alert_settings SET enabled = false;
+  FOR i IN 1..2 LOOP
+    c_g := pg_temp.dm(p[9], p[2 * i + 4]);
+    INSERT INTO public.chat_messages (conversation_id, author_id, body, created_at) VALUES (c_g, p[9], 'are you around', T - interval '1 hour') RETURNING id INTO m2;
+    m1 := pg_temp.ask(c_g, p[9], T);
+    IF i = 1 AND NOT EXISTS (SELECT 1 FROM public.message_alert_claim_requests(T + interval '5 minutes', ARRAY['p1946t-' || p[6] || '@example.invalid'])) THEN RAISE EXCEPTION 'FAIL I29: control'; END IF;
+    k := pg_temp.call(c_g, p[9], T + interval '1 minute', '45 seconds', 'missed');
+    SELECT * INTO rec FROM public.message_alert_claim_missed_calls(T + interval '6 minutes', ARRAY['p1946t-' || p[2 * i + 4] || '@example.invalid']) q;
+    IF rec.item_count IS DISTINCT FROM 1 OR (SELECT email_id FROM public.message_alert_items WHERE message_id = m1) IS DISTINCT FROM rec.email_id
+       OR EXISTS (SELECT 1 FROM public.message_alert_items WHERE message_id = m2) THEN RAISE EXCEPTION 'FAIL I30 (%): %', i, rec; END IF;
+  END LOOP;
 END;
 $t$;
 

@@ -3,12 +3,13 @@
 --   2. request_chat_call: posts the request (one in 7 days per person and chat).
 --   3. edit_chat_message: a request keeps its fixed words and its 200-character line.
 --   4. chat_call_request_state: what the menu and the box need to know.
---   5. The missed-call email, in P1810's alert job: its own switch (off), its own daily total, its own claim.
+--   5. The two call emails, in P1810's alert job: a missed call, and a request nobody has seen after 5 minutes. One switch
+--      (off), one daily total, a claim each.
 --
 -- diffed against: 20261211100048_p1800_new_groups.sql (edit_chat_message), 20261209101815_p1810_message_alerts.sql
 --   (message_alert_claim, message_alert_begin_send, send_message_alerts_tick); only the lines marked P1946 differ.
 -- client-safe: clients read one new column, with a default. The rest is the server's: a new table, new functions, three columns
---   on message_alert_settings and one more allowed cadence. The REVOKEs are on the new table and functions only.
+--   on message_alert_settings, one on message_alert_emails and two more allowed cadences. The REVOKEs are on the new table and functions only.
 --   edit_chat_message keeps its signature and takes the whole text from an app without this change. This migration goes out
 --   before the client: chat reads ask for call_request.
 
@@ -163,6 +164,8 @@ $$;
 -- offered: this chat takes requests at all. next_at: when the caller may ask again (null = now).
 -- last_id: the last request, while it exists. phone / browsers / browsers_not_ios: what rings the caller with
 -- ClarityPledge closed, by the ring's own rules (_chat_call_push_tokens, _push_browsers), read only. emails: a missed call is mailed.
+-- emailed: a call email with the last request in it went out to the other person. False says nothing about why. A normal alert is
+-- not counted: when those go out tells how long somebody has been away.
 CREATE OR REPLACE FUNCTION public.chat_call_request_state(p_conversation uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -225,12 +228,15 @@ BEGIN
     'phone', v_phone,
     'browsers', v_web,
     'browsers_not_ios', v_web - v_ios,
-    'emails', v_mail);
+    'emails', v_mail,
+    'emailed', EXISTS (SELECT 1 FROM public.message_alert_items it JOIN public.message_alert_emails em ON em.id = it.email_id
+                        WHERE it.message_id = v_id AND it.profile_id = v_other AND em.status = 'sent'
+                          AND em.cadence IN ('call_request', 'missed_call')));
 END;
 $$;
 
 -- ============================================================================
--- 5. The missed-call email
+-- 5. The call emails: a missed call, and a request
 -- ============================================================================
 ALTER TABLE public.message_alert_settings
   ADD COLUMN IF NOT EXISTS missed_call_enabled boolean NOT NULL DEFAULT false,
@@ -241,7 +247,12 @@ ALTER TABLE public.message_alert_settings
 
 ALTER TABLE public.message_alert_emails DROP CONSTRAINT IF EXISTS message_alert_emails_cadence_check;
 ALTER TABLE public.message_alert_emails ADD CONSTRAINT message_alert_emails_cadence_check
-  CHECK (cadence IN ('normal', 'fast', 'missed_call'));
+  CHECK (cadence IN ('normal', 'fast', 'missed_call', 'call_request'));
+-- The request an email is about. The unique index is its at-most-once rule: an email that was cancelled or failed is not
+-- made again, and the request goes back to the normal alert.
+ALTER TABLE public.message_alert_emails
+  ADD COLUMN IF NOT EXISTS request_id uuid REFERENCES public.chat_messages(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS message_alert_emails_request ON public.message_alert_emails (request_id) WHERE request_id IS NOT NULL;
 
 -- One row per missed call, once it is decided. The primary key is the at-most-once rule.
 CREATE TABLE IF NOT EXISTS public.message_alert_calls (
@@ -313,6 +324,61 @@ BEGIN
 END;
 $$;
 
+-- The unread messages of one chat go along in a call email, by the normal alert's own rule, and count as mailed. With the normal
+-- alerts switched off only a call request does. Returns how many.
+CREATE OR REPLACE FUNCTION public._message_alert_take_unread(p_profile uuid, p_conversation uuid, p_email uuid, p_now timestamptz)
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  s       public.message_alert_settings;
+  v_moved integer;
+  v_n     integer;
+BEGIN
+  SELECT * INTO s FROM public.message_alert_settings WHERE id;
+  -- A person told that message emails have stopped until their next visit gets the call without the messages. The notice
+  -- counts only once it went out: one still held here loses its messages to this email, and is undone.
+  IF EXISTS (
+       SELECT 1 FROM public.message_alert_state st
+        WHERE st.profile_id = p_profile AND st.paused_at IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM public.message_alert_emails em
+                           WHERE em.profile_id = p_profile AND em.is_paused_notice AND em.status IN ('claimed', 'retry'))) THEN
+    RETURN 0;
+  END IF;
+  -- first the ones an alert that is not handed over yet still holds
+  PERFORM 1 FROM public.message_alert_emails em
+    WHERE em.profile_id = p_profile AND em.id <> p_email AND em.cadence <> 'missed_call' AND em.status IN ('claimed', 'retry')
+    ORDER BY em.id FOR UPDATE;
+  UPDATE public.message_alert_items it SET email_id = p_email
+   WHERE it.profile_id = p_profile AND it.conversation_id = p_conversation
+     AND EXISTS (SELECT 1 FROM public.message_alert_emails em
+                  WHERE em.id = it.email_id AND em.id <> p_email AND em.cadence <> 'missed_call' AND em.status IN ('claimed', 'retry'))
+     AND (s.enabled OR EXISTS (SELECT 1 FROM public.chat_messages m WHERE m.id = it.message_id AND m.call_request));
+  GET DIAGNOSTICS v_moved = ROW_COUNT;
+  IF NOT s.enabled THEN
+    INSERT INTO public.message_alert_items (profile_id, message_id, email_id, conversation_id, trigger)
+    SELECT p_profile, m.id, p_email, p_conversation, 'direct'
+      FROM public.chat_messages m
+     WHERE m.conversation_id = p_conversation AND m.call_request AND m.author_id <> p_profile
+       AND m.created_at >= COALESCE(s.missed_call_since, 'infinity'::timestamptz) AND m.created_at <= p_now
+       AND public._message_alert_request_refusal(m.id) IS NULL
+    ON CONFLICT (profile_id, message_id) DO NOTHING;
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    RETURN v_n + v_moved;
+  END IF;
+  INSERT INTO public.message_alert_items (profile_id, message_id, email_id, conversation_id, trigger)
+  SELECT cand.profile_id, cand.message_id, p_email, cand.conversation_id, cand.trigger
+    FROM public._message_alert_candidates('email', p_now, p_profile) cand
+   WHERE cand.conversation_id = p_conversation
+  ON CONFLICT (profile_id, message_id) DO NOTHING;
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  RETURN v_n + v_moved;
+END;
+$$;
+
 -- Decides every missed call that is due and returns the emails to send. Runs before the pass plans its normal alerts, so a
 -- message shown here is never planned there. p_only_emails: the non-production allowlist; other people's calls stay undecided.
 CREATE OR REPLACE FUNCTION public.message_alert_claim_missed_calls(
@@ -331,7 +397,6 @@ DECLARE
   v_why   text;
   v_email uuid;
   v_n     integer;
-  v_moved integer;
 BEGIN
   -- the settings lock is the one message_alert_claim takes: two passes at once cannot decide a call twice
   SELECT * INTO s FROM public.message_alert_settings WHERE id FOR UPDATE;
@@ -367,7 +432,7 @@ BEGIN
   DELETE FROM _p1946_calls k WHERE k.refusal IS NOT NULL;
 
   SELECT count(*) INTO v_used FROM public.message_alert_emails em
-   WHERE em.cadence = 'missed_call' AND em.created_at > p_now - interval '24 hours' AND em.status <> 'cancelled';
+   WHERE em.cadence IN ('missed_call', 'call_request') AND em.created_at > p_now - interval '24 hours' AND em.status <> 'cancelled';
 
   FOR g IN
     SELECT k.conversation_id, k.caller_id, k.profile_id, count(*)::integer AS n
@@ -401,32 +466,7 @@ BEGIN
     SELECT k.call_id, k.profile_id, k.caller_id, k.conversation_id, v_email, p_now
       FROM _p1946_calls k WHERE k.conversation_id = g.conversation_id AND k.caller_id = g.caller_id;
 
-    -- The caller's unread messages in this chat go along, by the normal alert's own rule, and count as mailed.
-    v_n := 0;
-    -- A person told that message emails have stopped until their next visit gets the call without the messages. The notice
-    -- counts only once it went out: one still held here loses its messages to this email, and is undone.
-    IF s.enabled AND NOT EXISTS (
-         SELECT 1 FROM public.message_alert_state st
-          WHERE st.profile_id = g.profile_id AND st.paused_at IS NOT NULL
-            AND NOT EXISTS (SELECT 1 FROM public.message_alert_emails em
-                             WHERE em.profile_id = g.profile_id AND em.is_paused_notice AND em.status IN ('claimed', 'retry'))) THEN
-      -- first the ones an alert that is not handed over yet still holds
-      PERFORM 1 FROM public.message_alert_emails em
-        WHERE em.profile_id = g.profile_id AND em.cadence <> 'missed_call' AND em.status IN ('claimed', 'retry')
-        ORDER BY em.id FOR UPDATE;
-      UPDATE public.message_alert_items it SET email_id = v_email
-       WHERE it.profile_id = g.profile_id AND it.conversation_id = g.conversation_id
-         AND EXISTS (SELECT 1 FROM public.message_alert_emails em
-                      WHERE em.id = it.email_id AND em.cadence <> 'missed_call' AND em.status IN ('claimed', 'retry'));
-      GET DIAGNOSTICS v_moved = ROW_COUNT;
-      INSERT INTO public.message_alert_items (profile_id, message_id, email_id, conversation_id, trigger)
-      SELECT cand.profile_id, cand.message_id, v_email, cand.conversation_id, cand.trigger
-        FROM public._message_alert_candidates('email', p_now, g.profile_id) cand
-       WHERE cand.conversation_id = g.conversation_id
-      ON CONFLICT (profile_id, message_id) DO NOTHING;
-      GET DIAGNOSTICS v_n = ROW_COUNT;
-      v_n := v_n + v_moved;
-    END IF;
+    v_n := public._message_alert_take_unread(g.profile_id, g.conversation_id, v_email, p_now);
     RETURN QUERY SELECT v_email, g.n, v_n;
   END LOOP;
 END;
@@ -448,7 +488,134 @@ AS $$
    ORDER BY x.started_at, d.call_id;
 $$;
 
--- P1810's claim, with one change: missed-call emails have their own total and never use up this one.
+-- Why this request gets no email of its own, or null when it does. Asked at the claim and again at hand-over.
+CREATE OR REPLACE FUNCTION public._message_alert_request_refusal(p_request uuid)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  m    record;
+  v_to uuid;
+  st   public.chat_member_state;
+BEGIN
+  SELECT x.conversation_id, x.author_id, x.created_at, cv.dm_user_a, cv.dm_user_b
+    INTO m
+    FROM public.chat_messages x JOIN public.chat_conversations cv ON cv.id = x.conversation_id AND cv.kind = 'dm'
+   WHERE x.id = p_request AND x.call_request AND x.deleted_at IS NULL AND left(x.body, 16) = 'Can you call me?';
+  IF NOT FOUND THEN RETURN 'not a request any more'; END IF;
+  v_to := CASE m.author_id WHEN m.dm_user_a THEN m.dm_user_b WHEN m.dm_user_b THEN m.dm_user_a END;
+  IF v_to IS NULL THEN RETURN 'one side is gone'; END IF;
+
+  SELECT * INTO st FROM public.chat_member_state x WHERE x.conversation_id = m.conversation_id AND x.profile_id = v_to;
+  IF st.last_read_at >= m.created_at THEN RETURN 'chat opened'; END IF;
+  IF EXISTS (SELECT 1 FROM public.chat_calls o
+              WHERE o.conversation_id = m.conversation_id AND (o.started_by = v_to OR o.answered_at IS NOT NULL)
+                AND o.started_at > m.created_at) THEN RETURN 'called since'; END IF;
+  IF EXISTS (SELECT 1 FROM public.chat_messages w
+              WHERE w.conversation_id = m.conversation_id AND w.author_id = v_to AND w.system_kind IS NULL
+                AND w.created_at > m.created_at) THEN RETURN 'wrote back'; END IF;
+
+  IF COALESCE(st.archived, false) THEN RETURN 'archived'; END IF;
+  IF EXISTS (SELECT 1 FROM public.chat_alert_mutes mu
+              WHERE mu.profile_id = v_to AND mu.conversation_id = m.conversation_id) THEN RETURN 'muted'; END IF;
+  IF public._chat_blocked_either(v_to, m.author_id) THEN RETURN 'blocked'; END IF;
+  IF EXISTS (SELECT 1 FROM public.email_kind_stops ks
+              WHERE ks.profile_id = v_to AND ks.preference = 'messages') THEN RETURN 'message emails off'; END IF;
+  -- They were told that message emails stop until their next visit, and a request is a message. A pause that began with or
+  -- after this request's own email does not stop it, nor does one whose notice has not gone out: nobody else would mail it.
+  IF EXISTS (SELECT 1 FROM public.message_alert_state x
+              WHERE x.profile_id = v_to
+                AND x.paused_at < COALESCE((SELECT em.created_at FROM public.message_alert_emails em WHERE em.request_id = p_request), 'infinity'::timestamptz)
+                AND NOT EXISTS (SELECT 1 FROM public.message_alert_emails nt
+                                 WHERE nt.profile_id = v_to AND nt.is_paused_notice AND nt.status IN ('claimed', 'retry'))) THEN RETURN 'paused'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.profiles pf WHERE pf.id = v_to AND pf.email IS NOT NULL) THEN RETURN 'no email address'; END IF;
+  RETURN NULL;
+END;
+$$;
+
+-- One email per request that nobody has seen after 5 minutes. Runs after the missed calls and before the normal alerts. A
+-- request refused, or left over at the daily total, is looked at again until it is 2 hours old; the normal alert has it anyway.
+CREATE OR REPLACE FUNCTION public.message_alert_claim_requests(
+  p_now timestamptz DEFAULT now(), p_only_emails text[] DEFAULT NULL)
+RETURNS TABLE (email_id uuid, item_count integer)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+#variable_conflict use_column
+DECLARE
+  s       public.message_alert_settings;
+  g       record;
+  v_used  integer;
+  v_email uuid;
+BEGIN
+  SELECT * INTO s FROM public.message_alert_settings WHERE id FOR UPDATE; -- the same lock as every claim
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'message alerts: settings row missing' USING ERRCODE = 'P0002';
+  END IF;
+  IF NOT s.missed_call_enabled THEN
+    RETURN;
+  END IF;
+  IF s.missed_call_daily_ceiling IS NULL THEN
+    RAISE EXCEPTION 'message alerts: missed-call total not set (failing closed)' USING ERRCODE = 'P0001';
+  END IF;
+  SELECT count(*) INTO v_used FROM public.message_alert_emails em
+   WHERE em.cadence IN ('missed_call', 'call_request') AND em.created_at > p_now - interval '24 hours' AND em.status <> 'cancelled';
+
+  FOR g IN
+    SELECT m.id, m.conversation_id, pf.id AS profile_id
+      FROM public.chat_messages m
+      JOIN public.chat_conversations cv ON cv.id = m.conversation_id AND cv.kind = 'dm'
+      JOIN public.profiles pf ON pf.id = CASE m.author_id WHEN cv.dm_user_a THEN cv.dm_user_b WHEN cv.dm_user_b THEN cv.dm_user_a END
+     WHERE m.call_request AND m.deleted_at IS NULL
+       AND m.created_at <= p_now - interval '5 minutes' AND m.created_at > p_now - interval '2 hours'
+       AND m.created_at >= COALESCE(s.missed_call_since, 'infinity'::timestamptz)
+       AND (p_only_emails IS NULL OR lower(pf.email) = ANY (p_only_emails))
+       AND NOT EXISTS (SELECT 1 FROM public.message_alert_emails em WHERE em.request_id = m.id)
+       AND NOT EXISTS (SELECT 1 FROM public.message_alert_items it WHERE it.message_id = m.id AND it.profile_id = pf.id)
+       -- told about a missed call of these two in the last hour: wait
+       AND NOT EXISTS (SELECT 1 FROM public.message_alert_calls d JOIN public.message_alert_emails em ON em.id = d.email_id
+                        WHERE d.conversation_id = m.conversation_id AND d.profile_id = pf.id
+                          AND em.created_at > p_now - interval '1 hour' AND em.status NOT IN ('cancelled', 'failed'))
+       -- the same person is ringing, or rang and the call is not decided yet: wait, its email takes the request along
+       AND NOT EXISTS (SELECT 1 FROM public.chat_calls r
+                        WHERE r.conversation_id = m.conversation_id AND r.started_by = m.author_id AND r.started_at > m.created_at
+                          AND (r.ended_at IS NULL OR (r.ended_at > p_now - interval '1 hour'
+                               AND NOT EXISTS (SELECT 1 FROM public.message_alert_calls d WHERE d.call_id = r.id))))
+       AND public._message_alert_request_refusal(m.id) IS NULL
+     ORDER BY m.created_at, m.id
+  LOOP
+    IF v_used >= s.missed_call_daily_ceiling THEN
+      RAISE LOG 'message alerts: missed-call total % reached', s.missed_call_daily_ceiling;
+      EXIT;
+    END IF;
+    INSERT INTO public.message_alert_emails (profile_id, cadence, created_at, request_id)
+    VALUES (g.profile_id, 'call_request', p_now, g.id) RETURNING id INTO v_email;
+    v_used := v_used + 1;
+    INSERT INTO public.message_alert_items (profile_id, message_id, email_id, conversation_id, trigger)
+    VALUES (g.profile_id, g.id, v_email, g.conversation_id, 'direct');
+    RETURN QUERY SELECT v_email, 1 + public._message_alert_take_unread(g.profile_id, g.conversation_id, v_email, p_now);
+  END LOOP;
+END;
+$$;
+
+-- The request a call-request email still has to tell about.
+CREATE OR REPLACE FUNCTION public.message_alert_request_live(p_email uuid)
+RETURNS TABLE (message_id uuid)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT em.request_id FROM public.message_alert_emails em
+   WHERE em.id = p_email AND em.request_id IS NOT NULL AND public._message_alert_request_refusal(em.request_id) IS NULL;
+$$;
+
+-- P1810's claim, with one change: call emails have their own total and never use up this one.
 CREATE OR REPLACE FUNCTION public.message_alert_claim(p_profile uuid, p_now timestamptz DEFAULT now())
 RETURNS TABLE (email_id uuid, cadence text, item_count integer)
 LANGUAGE plpgsql
@@ -488,7 +655,7 @@ BEGIN
 
   SELECT count(*) INTO v_used FROM public.message_alert_emails em
    WHERE em.created_at > p_now - interval '24 hours' AND em.status <> 'cancelled'
-     AND em.cadence <> 'missed_call'; -- P1946
+     AND em.cadence NOT IN ('missed_call', 'call_request'); -- P1946
   IF v_used IS NULL THEN
     RAISE EXCEPTION 'message alerts: ceiling count failed (failing closed)' USING ERRCODE = 'P0001';
   END IF;
@@ -527,7 +694,7 @@ BEGIN
 END;
 $$;
 
--- P1810's hand-over check, with a branch for a missed-call email: its own switch, and a call left to tell about.
+-- P1810's hand-over check, with a branch for the call emails: their own switch, and a call or request left to tell about.
 CREATE OR REPLACE FUNCTION public.message_alert_begin_send(p_email uuid, p_now timestamptz DEFAULT now())
 RETURNS boolean
 LANGUAGE plpgsql
@@ -545,12 +712,13 @@ BEGIN
     RETURN false;
   END IF;
   IF s.id IS NULL
-     OR NOT (CASE WHEN em.cadence = 'missed_call' THEN s.missed_call_enabled ELSE s.enabled END) -- P1946
+     OR NOT (CASE WHEN em.cadence IN ('missed_call', 'call_request') THEN s.missed_call_enabled ELSE s.enabled END) -- P1946
      OR EXISTS (SELECT 1 FROM public.email_kind_stops ks
                  WHERE ks.profile_id = em.profile_id AND ks.preference = 'messages')
      OR NOT EXISTS (SELECT 1 FROM public.profiles pf WHERE pf.id = em.profile_id AND pf.email IS NOT NULL)
-     OR (CASE WHEN em.cadence = 'missed_call' -- P1946
-              THEN NOT EXISTS (SELECT 1 FROM public.message_alert_missed_calls_live(p_email, p_now))
+     OR (CASE em.cadence -- P1946
+              WHEN 'missed_call' THEN NOT EXISTS (SELECT 1 FROM public.message_alert_missed_calls_live(p_email, p_now))
+              WHEN 'call_request' THEN public._message_alert_request_refusal(em.request_id) IS NOT NULL
               ELSE NOT EXISTS (SELECT 1 FROM public.message_alert_email_items_live(p_email)) END) THEN
     PERFORM public._message_alert_release(p_email, 'cancelled', 'stopped or nothing left unread at hand-over');
     RETURN false;
@@ -626,6 +794,12 @@ REVOKE ALL ON FUNCTION public.chat_call_request_state(uuid) FROM PUBLIC, anon, a
 GRANT EXECUTE ON FUNCTION public.chat_call_request_state(uuid) TO authenticated;
 
 REVOKE ALL ON FUNCTION public._message_alert_call_refusal(uuid, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public._message_alert_take_unread(uuid, uuid, uuid, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public._message_alert_request_refusal(uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.message_alert_claim_requests(timestamptz, text[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.message_alert_claim_requests(timestamptz, text[]) TO service_role;
+REVOKE ALL ON FUNCTION public.message_alert_request_live(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.message_alert_request_live(uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.message_alert_claim_missed_calls(timestamptz, text[]) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.message_alert_missed_calls_live(uuid, timestamptz) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.message_alerts_set_missed_calls(boolean) FROM PUBLIC, anon, authenticated;
