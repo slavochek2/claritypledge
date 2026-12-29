@@ -6,6 +6,7 @@ Last updated: 2026-12-29
 ---
 
 ## Live Session / Real-time
+- **P1957** (Dec 29) Nothing ends full screen in a call by itself; messages stand over the picture — a test page must say what the real call's model says, or its test passes on wrong words
 - **P1954** (Dec 29) The code for the app in many languages lands switched off — a translated word is never a value; words a screen needs later stay out of the first download
 - **P1959** (Dec 29) The host's name in a meeting invitation is tidied like the meeting's name — one shared clean-up for every typed name, never a second routine beside it
 - **P1947** (Dec 29) An unnamed meeting is called after the people in it — work the default name out on every read, never store it; a reconnect is not a join
