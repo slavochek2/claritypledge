@@ -29,7 +29,7 @@
       "call-pass": "6d6821a2e482cd3e8f421dbbeb54cb45d54c9d0e45b07f1c263c916a9531a3c4",
       "demo-login": "848f41ad3c29cf50a498574f6cadf522f1161f44675d83dc94135284ac9315d9",
       "chat-media": "87a8f8e0b53e8c50ca8b1c2cd89db3c3d2bcf17e6aeed0ef1d16e3be58c67479",
-      "meeting-invite": "7b0fbf6c586ab9cc39e468c270c647171f8707528286caf1c1bed67b484362c8",
+      "meeting-invite": "0ccaaab18ddbd5ceb7f04d62a0a4490780e17e979bd0ce150c0de9f97e715d3f",
       "email-preferences": "025854cbe440b7441b1311e195ee75dc3e8857bcf184956a11025a23a295fd5d",
       "email-stop": "5d0d1402d7dbbb8bf969ac286bc5f2ae4ff438840c15c5cd62ad1afdd484ab91",
       "call-push": "dc8d13cdab9cf097c67f684da12eb4c99e12927306c8848513ce5e4bbf7a79e4",
@@ -39,9 +39,9 @@
       "stripe-webhook": "bb809d5c62b3aac5385336e0f40aba57aaa1b7c96e895236df6e9c4a75160464",
       "call-recording": "713abf222af607c5e9e5b192e192ddb7a346a5d2455b3e345ea006b64cef116d",
       "mail-counts": "e0823281f145cd7cd9d2c48389e5756f7d3c412ee23ff333f03c1e38782ce2ec",
-      "support-agent": "a9c8c65e88f1a6e22b1bb1c7c294af7420fa261b9951928b92ceb07044cb6555"
+      "support-agent": "d8bc124225e256bfdc9c57a23b978165f640656f7bcc6ab18e2b42dbdbe8af87"
     },
-    "functions_deployed_at": "2026-12-29T08:24:35Z",
+    "functions_deployed_at": "2026-12-29T10:01:46Z",
     "migrations": [
       "20250101",
       "20250117",
