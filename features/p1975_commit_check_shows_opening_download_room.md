@@ -6,8 +6,8 @@ workstream: foundation
 created_date: '2026-12-30'
 tags: [bundle, deploy, performance, pre-commit]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 exec_model: sonnet
 exec_effort: medium
 driver: anomaly
