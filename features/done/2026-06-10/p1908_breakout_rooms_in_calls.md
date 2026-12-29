@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 444
 workstream: live
 created_date: '2026-12-23'
 tags: [calls, breakout-rooms, host, premium]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -16,6 +15,7 @@ depends_on: [p1865, p1892]
 related: [p1688, p1711, p1746, p1748, p1787, p1822, p1825, p1827, p1865, p1337, p1592, p1742]
 spec_review_hash: 6e8a8f0c562affff51ee4aecdea456f6bec87e036a1308a74a6aa0ba2b6f4ffa
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-29
 ---
 
 # P1908: Breakout rooms in calls, the way Google Meet does them
