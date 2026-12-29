@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: task
 rank: 467
 workstream: product
@@ -60,12 +60,16 @@ a number of its own because `git-ops.sh ship pN` closes pN.
 
 ## Done-When
 
-- [ ] `npm run i18n:check` reports 0 findings after the rebase, and no language misses a text
-- [ ] Every unit test passes (`npm test`)
-- [ ] The overflow and language browser tests pass in all 21 languages (`e2e/p1945-overflow.spec.ts`, `e2e/p1945-languages.spec.ts`)
-- [ ] With the switch off, a page shows no language list, no Translate button and loads no new font (`e2e/p1945-translate-button.spec.ts`)
-- [ ] With the switch off, the Android app has no words but the English (`src/tests/p1945-android-words.test.ts`)
-- [ ] P1945 is still open and in progress on main, with what is left
+- [x] `npm run i18n:check` reports 0 findings after the rebase, and no language misses a text (2012 files, 0 findings; 5,832 texts in
+  each of 21 languages)
+- [x] Every unit test passes (`npm test`): the whole suite, 1,765 files, green in the commit check
+- [x] The overflow and language browser tests pass in all 21 languages (`e2e/p1945-overflow.spec.ts` at 320, 375 and 1280 px,
+  `e2e/p1945-languages.spec.ts`, its call included). The call bar was measured again after the last changes in the pseudo-language and
+  seven languages, and in all 21 before them
+- [x] With the switch off, a page shows no language list, no Translate button and loads no new font (`e2e/p1945-translate-button.spec.ts`).
+  TEST ran main's server functions, not this branch's; they differ in the lists of translated words only
+- [x] With the switch off, the Android app has no words but the English (`src/tests/p1945-android-words.test.ts`)
+- [x] P1945 is still open and in progress on main, with what is left
 
 ## Related
 

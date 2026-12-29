@@ -682,7 +682,8 @@ use English only.
 
 ## Landed and left
 
-**On main, switched off** ([P1954](p1954_languages_code_lands_hidden.md)): Parts A, B and C as code, with `LANGUAGES_LIVE = false`.
+**On main, switched off:** Parts A, B and C as code, with `LANGUAGES_LIVE = false` ([P1954](done/2026-06-10/p1954_languages_code_lands_hidden.md)), and the texts in 21
+languages (P1974).
 
 **Left, in this order:**
 
