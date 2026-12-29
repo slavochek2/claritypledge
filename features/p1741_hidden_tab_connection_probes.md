@@ -1,5 +1,5 @@
 ---
-status: week
+status: qa
 type: bug
 rank: 364
 severity: low
@@ -10,8 +10,8 @@ exec_model: sonnet
 exec_effort: medium
 tags: [offline, metered-services, hidden-tab]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 ---
 
 # P1741: Hidden tabs still send connection checks and reconnect re-reads
@@ -79,7 +79,19 @@ Hold the reconnect tick while hidden and fire it when the tab is shown, or confi
 
 ## Acceptance Criteria
 
-- [ ] With the tab hidden and a request failing, the Network panel shows no health check until the tab is shown.
-- [ ] Showing the tab again while unreachable runs one check right away, not up to 20 s later.
-- [ ] No page re-read fires while the tab is hidden. One fires after it is shown, if the app reconnected.
-- [ ] A visible tab behaves as it does today (strip, confirmation, reconnect).
+- [x] With the tab hidden and a request failing, no health check goes out until the tab is shown.
+- [x] Showing the tab again while unreachable runs one check right away, not up to 20 s later.
+- [x] No page re-read fires while the tab is hidden. One fires after it is shown, if the app reconnected.
+- [x] A visible tab behaves as it does today (strip, confirmation, reconnect).
+
+## Fix (2026-12-30)
+
+In `offline-status-context.tsx`: the check after a failed request and the check on the browser's `online` event wait until the tab is shown, where one check runs at once if requests are still failing; the 20 s repeat stops while hidden and counts from that check. `reconnectTick` is held while the tab is hidden and handed out once on show, unless the connection dropped again by then; this covers every page that reads it, so none needed its own check. `use-tab-shown.ts` is the small hook behind it.
+
+- **Accepted:** an outage that starts while the tab is hidden is confirmed only when it is shown, so the floating call window's transcript mark does not turn "offline" for it. The browser's own `offline` event still does that at once.
+
+## Evidence
+
+- `src/tests/p1741-hidden-tab-connection-checks.test.tsx`, with every request counted: 5 of the first 7 failed before the fix, all 10 pass now. The others pin what must not change (a visible tab, a tab where nothing failed, the wait between re-reads while the connection flaps).
+- Every test that touches the offline strip, the check or the reconnect re-read: 1181 pass, 2 skipped as on main.
+- Not run in a real browser: nothing on screen changes, and the requests are counted in the tests above.

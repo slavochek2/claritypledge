@@ -18,7 +18,8 @@
  * needs-connection body re-read on it, which is what makes the strip disappear "once back
  * online and the page has refreshed". A single failed request does not show offline (P1540): it
  * triggers a probe, and only a failed probe confirms the outage. While unreachable, a light probe checks Supabase every
- * 20 s so that a captive-portal recovery (no `online` event) is noticed too.
+ * 20 s so that a captive-portal recovery (no `online` event) is noticed too. A hidden tab does neither (P1741): it probes
+ * once when shown again if still unreachable, and its `reconnectTick` waits until then.
  */
 /* eslint-disable react-refresh/only-export-components -- provider + its hooks and copy live together */
 import { t } from '@lingui/core/macro';
@@ -41,6 +42,7 @@ import {
 import { lastProbeFailureKind, probeSupabase } from '@/lib/supabase-probe';
 import { formatSeenAge } from '@/lib/format-seen-age';
 import { useAuth } from '@/auth';
+import { useTabShown } from '@/app/hooks/use-tab-shown';
 import { STRIP_OFFLINE_TEXT, STRIP_SLOW_TEXT } from './offline-strip-copy';
 
 export { probeSupabase, PROBE_FAILURE_COOLDOWN_MS, _resetProbeForTesting } from '@/lib/supabase-probe';
@@ -93,6 +95,7 @@ export function OfflineStatusProvider({ children }: { children: ReactNode }) {
   const [reports, setReports] = useState<ReadonlyMap<number, OfflinePageReport>>(new Map());
   const navigatorOnline = useNavigatorOnline();
   const supabaseUnreachable = useSupabaseUnreachable();
+  const shown = useTabShown();
   // P1540: one failed request is a hint, not a verdict (a VPN drops single requests). The strip
   // and session bars go offline only once a health probe ALSO fails; any success clears it.
   const [outageConfirmed, setOutageConfirmed] = useState(false);
@@ -105,6 +108,7 @@ export function OfflineStatusProvider({ children }: { children: ReactNode }) {
       setOutageConfirmed(false);
       return;
     }
+    if (!shown) return; // asked when the tab is shown again: this effect runs then
     let cancelled = false;
     void probeSupabase().then((ok) => {
       if (!cancelled) confirmIfStillDown(ok);
@@ -112,7 +116,7 @@ export function OfflineStatusProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [supabaseUnreachable, confirmIfStillDown]);
+  }, [supabaseUnreachable, shown, confirmIfStillDown]);
   const offline = !navigatorOnline || (supabaseUnreachable && outageConfirmed);
   const [reconnectTick, setReconnectTick] = useState(0);
 
@@ -126,7 +130,15 @@ export function OfflineStatusProvider({ children }: { children: ReactNode }) {
   const lastTickAt = useRef(0);
   const backoffMs = useRef(0);
   const pendingTick = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const heldTick = useRef(false); // P1741: it fell due while the tab was hidden
+  const sendTick = useCallback(() => {
+    heldTick.current = document.visibilityState === 'hidden';
+    if (heldTick.current) return;
+    lastTickAt.current = Date.now();
+    setReconnectTick((t) => t + 1);
+  }, []);
   useEffect(() => {
+    if (down) heldTick.current = false;
     if (down && pendingTick.current) {
       // Dropped again before the refresh was due: the next reconnect schedules a new one.
       clearTimeout(pendingTick.current);
@@ -140,35 +152,38 @@ export function OfflineStatusProvider({ children }: { children: ReactNode }) {
           : 0;
       pendingTick.current = setTimeout(() => {
         pendingTick.current = null;
-        lastTickAt.current = Date.now();
-        setReconnectTick((t) => t + 1);
+        sendTick();
       }, backoffMs.current);
     }
     wasOffline.current = down;
-  }, [down]);
+  }, [down, sendTick]);
+  useEffect(() => {
+    if (shown && heldTick.current) sendTick();
+  }, [shown, sendTick]);
   useEffect(() => () => {
     if (pendingTick.current) clearTimeout(pendingTick.current);
   }, []);
 
   // The browser says we are back: check Supabase right away rather than waiting for a page.
   useEffect(() => {
+    if (!shown) return;
     const onOnline = () => {
       if (isSupabaseUnreachable()) void probeSupabase().then(confirmIfStillDown);
     };
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
-  }, [confirmIfStillDown]);
+  }, [shown, confirmIfStillDown]);
 
-  // While unreachable (and the browser thinks it is online), probe now and then.
+  // While unreachable (and the browser thinks it is online), probe now and then. Counted from the show, which probed itself.
   useEffect(() => {
-    if (!supabaseUnreachable || !navigatorOnline) return;
+    if (!supabaseUnreachable || !navigatorOnline || !shown) return;
     const id = setInterval(() => {
       // P1540: a failed periodic probe confirms the outage too — the first confirmation probe
       // may have joined one already in flight that answered before the failure that kept us here.
-      if (document.visibilityState === 'visible') void probeSupabase().then(confirmIfStillDown);
+      void probeSupabase().then(confirmIfStillDown);
     }, PROBE_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [supabaseUnreachable, navigatorOnline, confirmIfStillDown]);
+  }, [supabaseUnreachable, navigatorOnline, shown, confirmIfStillDown]);
 
   const setReport = useCallback((id: number, report: OfflinePageReport | null) => {
     setReports((prev) => {
