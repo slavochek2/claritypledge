@@ -1,11 +1,10 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 488
 created_date: '2026-12-29'
 tags: [calls, meetings, android, notifications]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, kdd, ship]
 drafted_by: opus
 exec_model: opus
@@ -13,6 +12,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 5d5c10255dc2f9d1d66968fc86089fd0059c56a47b47ce3f8bbfed20d6334565
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-29
 ---
 
 # P1965: "Are you still there?" reaches you when you are not looking at the call
@@ -76,7 +76,7 @@ Notes for the build:
 - `EventMeetingRoom.tsx` mounts the dialog a second time, for a call of its own outside the app-wide call. It has no pop-out or small window; everything else here applies to it, its tab answering the notification included.
 - Android part, first step: during a real call with the phone locked, show a test notification and listen on the speaker, the earpiece and a headset. Android's source says it replaces their sound during a call (part 4); how the page's own sound comes through on a locked phone is not measured yet.
 - `p1825-sweep-definition.test.ts` pins `interval '21 minutes'` and changes with the limit.
-- **A Stay pressed in the pop-out is sent while the page is hidden.** Rule 3 of [metered-services.md](../docs/technical/metered-services.md) (a hidden tab makes no requests) needs a ninth exception, written in the same change: a person's own press of Stay in the pop-out sends its one `chat_call_still_here` at once, with no automatic retry. It is the same reasoning as exceptions six and eight. The founder approved Stay in the window on 2026-12-29. The automatic "still here" at the start of a stretch stays visible-only.
+- **A Stay pressed in the pop-out is sent while the page is hidden.** Rule 3 of [metered-services.md](../../../docs/technical/metered-services.md) (a hidden tab makes no requests) needs a ninth exception, written in the same change: a person's own press of Stay in the pop-out sends its one `chat_call_still_here` at once, with no automatic retry. It is the same reasoning as exceptions six and eight. The founder approved Stay in the window on 2026-12-29. The automatic "still here" at the start of a stretch stays visible-only.
 - The new server function starts from the newest definition of `chat_call_sweep_call` on main at build time (today `20261226162135`), changing only the two 21-minute intervals and the comment.
 
 ## Invariants
@@ -177,5 +177,5 @@ The server function runs as often as today and reads the same rows. Sounds and b
 
 ## Related
 
-- [P1787](done/2026-06-10/p1787_calls_and_event_meetings_long_enough.md) (the question), [P1825](done/2026-06-10/p1825_meeting_admission_like_google_meet.md) (every meeting), [P1796](done/2026-06-10/p1796_call_share_floating_window.md) (pop-out), [P1910](done/2026-06-10/p1910_android_floating_call_window.md) and [P1941](done/2026-06-10/p1941_floating_call_window_opens_in_every_call.md) (Android window), [P1908](done/2026-06-10/p1908_breakout_rooms_in_calls.md) (breakout rooms), [P1920](done/2026-06-10/p1920_red_button_ends_a_one_to_one_call_for_both.md) (a press from a hidden page)
+- [P1787](p1787_calls_and_event_meetings_long_enough.md) (the question), [P1825](p1825_meeting_admission_like_google_meet.md) (every meeting), [P1796](p1796_call_share_floating_window.md) (pop-out), [P1910](p1910_android_floating_call_window.md) and [P1941](p1941_floating_call_window_opens_in_every_call.md) (Android window), [P1908](p1908_breakout_rooms_in_calls.md) (breakout rooms), [P1920](p1920_red_button_ends_a_one_to_one_call_for_both.md) (a press from a hidden page)
 - [Google Meet Help](https://support.google.com/meet/answer/7290456): asks after 10 minutes, 2 minutes to answer (read through a search summary, 2026-12-29)
