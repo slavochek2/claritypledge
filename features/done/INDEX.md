@@ -7,6 +7,7 @@ Last updated: 2026-12-29
 
 ## Live Session / Real-time
 - **P1950** (Dec 29) The round slider keeps your number on a weak connection — show the unsaved value until the server confirms it; never let a timer decide
+- **P1908** (Dec 29) Breakout rooms in calls, each room a chat thread — a press and a timer need different leaves; only the press may tell the server from a hidden tab
 - **P1943** (Dec 28) The Android locked-phone call screen matches the app's — two copies of one screen need a test that reads both sides' real files
 - **P1949** (Dec 28) A headset's hang-up ends a one-to-one call for both — end a call through the provider's leave, never the engine's alone
 - **P1942** (Dec 28) Android app: choose where call sound plays, separately from the microphone — works only outside Telecom, with the old microphone fully released first

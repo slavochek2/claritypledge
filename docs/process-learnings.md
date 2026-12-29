@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 667
+**Next ID:** 669
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6366,5 +6366,27 @@ src/tests/p1512-chat-ui.test.tsx line 409 (rowButton after opening Archived) fai
 **due:** month
 
 The Admin label in a group's Members list marks who made the group (P1952). A maker who leaves and returns by link has no host rights but is still labelled, and when the maker is gone the member who holds the rights is not labelled; circle_members returns ids only, so it needs a server change that says who the current host is. Drop it if the label is removed.
+
+---
+
+## Flaky chat test: the Archived page part of p1512 fails about half the time on a busy computer
+
+**ID:** INBOX-667
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** week
+
+`src/tests/p1512-chat-ui.test.tsx`, "archives a chat through the service and moves it to the Archived page (P1929)", waits for the Archived heading and then reads the row at once, and waits only one second for the Unarchive menu. On 2026-12-29 it blocked a P1908 commit and failed 2 of 3 runs both on main and on that branch at a load of 70 to 100; alone on a calmer machine it passes. Wait for the row first and give the menu wait more time. Droppable if the test is rewritten.
+
+---
+
+## TEST's Stripe Premium price differs from the pricing page, so the monthly checkout test fails
+
+**ID:** INBOX-668
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** week
+
+`e2e/p1794-pricing.spec.ts`, monthly checkout: on 2026-12-28 `stripe-checkout` on the TEST server answered 412 `price_changed`, because the price in Stripe's test mode is not the one the page shows. Set the test-mode price to the page's (the founder, in Stripe) or point TEST at the right price id. Production was not checked. Done when the test passes; droppable if TEST checkout is no longer tested.
 
 ---
