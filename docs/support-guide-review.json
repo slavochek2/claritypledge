@@ -664,6 +664,16 @@
       "at": "eab7e4c29924",
       "guide": "no change",
       "why": "Same change as its decision: a question box before a call-back that explains itself; the guide never described call lines."
+    },
+    "2026-12-29 [product]: A meeting nobody named is called after the people in it, worked out each time and never stored (P1947)": {
+      "at": "7c46f3c768dd",
+      "guide": "changed",
+      "why": "The guide did not say how an unnamed meeting is named; Calls now explains the optional name field and the default."
+    },
+    "P1947": {
+      "at": "a8eea64e4674",
+      "guide": "changed",
+      "why": "Same change as its decision entry: Calls now describes the meeting name field and the default name."
     }
   }
 }
