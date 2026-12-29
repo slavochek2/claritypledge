@@ -31,10 +31,11 @@ import { reportUnlessBlip } from '@/lib/report-unless-blip';
 const mockCapture = vi.mocked(Sentry.captureException);
 const mockBreadcrumb = vi.mocked(Sentry.addBreadcrumb);
 
-/** The three files P1177 names, with the number of capture sites in each. */
+/** The files that hold P1177's five call sites, with the number of capture sites in each. */
 const CALL_SITE_FILES: Array<{ path: string; sites: number }> = [
   { path: '../app/hooks/useOpenLiveInvite.ts', sites: 2 },
-  { path: '../app/pages/letter-reading-page.tsx', sites: 2 },
+  { path: '../app/pages/letter-reading-page.tsx', sites: 1 },
+  { path: '../app/pages/use-letter-late-sign-in.ts', sites: 1 }, // P1935 moved this one out of letter-reading-page.tsx
   { path: '../app/components/auth/terms-acceptance-gate.tsx', sites: 1 },
 ];
 

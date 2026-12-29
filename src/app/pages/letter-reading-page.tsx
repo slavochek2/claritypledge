@@ -65,6 +65,7 @@ import { useReconnectKey } from '@/app/hooks/use-reconnect-key';
 import { useLetterOfflineDeadline } from '@/app/hooks/use-letter-offline-deadline';
 import { NeedsConnection } from '@/app/components/offline/needs-connection';
 import { LetterExpiredScreen, LetterLinkUsedScreen } from './letter-reading-expired';
+import { useLetterLateSignIn } from './use-letter-late-sign-in';
 
 // ============================================================================
 // TYPES
@@ -590,16 +591,7 @@ export function LetterReadingPage() {
     };
   }, []);
 
-  // P710: Late-auth claim — if the user authenticates after the initial load
-  // (e.g. magic-link hash processed after the anon-token path already ran),
-  // claim the delivery so write operations can proceed.
-  useEffect(() => {
-    if (!currentUser || !token || !delivery) return;
-    if (delivery.receiver_profile_id) return; // already claimed
-    claimLetterDelivery(token).catch((err) =>
-      reportUnlessBlip(err, { context: 'letter-reading.lateAuthClaim' })
-    );
-  }, [currentUser?.id, token, delivery?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLetterLateSignIn(currentUser?.id, token, delivery, () => setPageState('wrong_user'));
 
   // 1-to-1 open handler: calls create-and-open-letter. A recipient without an account is emailed
   // a sign-in link (P1487); one with an account is sent to sign in (P1446). Never a session here.
