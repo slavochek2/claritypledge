@@ -1,7 +1,8 @@
 /**
  * @file p1862-connection-bars.spec.ts
  * @description P1862: two simulated people in a real call on TEST. Both see bars for both, each sees only their own picture
- * mirrored, a real loss of packets on one side is named on both screens and clears again, and leaving hands Mixpanel one
+ * mirrored, a real loss of packets on one side turns that person's bars weak on both screens and back again with nothing else
+ * moving (P1957), and leaving hands Mixpanel one
  * `call_quality` event. Analytics run in production builds only, so the served wrapper is switched on for this page and
  * `window.mixpanel` is a stand-in: nothing is sent to Mixpanel. It spends real engine participant-minutes.
  *
@@ -61,7 +62,9 @@ async function openAs(browser: Browser, user: TestUser, path: string): Promise<P
 }
 
 const tile = (p: Page, mine: boolean) => p.locator(`[data-testid="call-tile"]${mine ? '[data-local]' : ':not([data-local])'}`);
-const line = (p: Page) => p.getByTestId('call-weak-connection');
+const rated = (p: Page, mine: boolean) => tile(p, mine).getByTestId('connection-bars');
+/** The controls and the pictures' stage of a page: what a weak connection must not move (P1957). */
+const places = (p: Page) => Promise.all(['chat-call-leave', 'call-duo'].map(async (id) => [id, await p.getByTestId(id).boundingBox()]));
 const events = (p: Page) => p.evaluate(() => (window as unknown as { __tracked: Tracked[] }).__tracked.filter((e) => e.event === 'call_quality'));
 const lose = (cdp: CDPSession, packetLoss: number) =>
   cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 1, downloadThroughput: -1, uploadThroughput: -1, packetLoss, packetQueueLength: 0 });
@@ -111,7 +114,7 @@ test.afterAll(async () => {
   if (failures.length) throw new Error(`p1862 cleanup failed at: ${failures.join(', ')}`);
 });
 
-test('bars on both sides, own picture mirrored, a weak side named and cleared, one quality event', async ({ browser }) => {
+test('bars on both sides, own picture mirrored, a weak side seen on its bars and nothing moves, one quality event', async ({ browser }) => {
   const a = await openAs(browser, A, `/chats/c/${conv}`);
   const b = await openAs(browser, B, '/chats');
   await expect(b.getByTestId('chat-list')).toBeVisible({ timeout: 30_000 });
@@ -141,7 +144,8 @@ test('bars on both sides, own picture mirrored, a weak side named and cleared, o
     expect(await tile(p, false).locator('video').evaluate((v) => new DOMMatrix(getComputedStyle(v).transform).a * (parseFloat(getComputedStyle(v).scale) || 1))).toBe(1);
   }
 
-  const shots = async (state: string) => {
+  const good = new Map<number, unknown>();
+  const shots = async (state: 'good' | 'weak') => {
     for (const [width, height] of [[1280, 800], [375, 700], [320, 700]] as const) {
       await b.setViewportSize({ width, height });
       await expect.poll(() => b.evaluate(() => window.innerWidth)).toBe(width);
@@ -156,24 +160,21 @@ test('bars on both sides, own picture mirrored, a weak side named and cleared, o
         }, { timeout: 3_000, message: `bars inside the tile at ${width}` }).toBe(true);
       }
       expect(await b.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      // The line takes room above the controls: they must stay on screen below it (P1845).
       const leave = (await b.getByTestId('chat-call-leave').boundingBox())!;
       expect(leave.y + leave.height, `controls on screen at ${width}`).toBeLessThanOrEqual(height);
-      if (state === 'weak') {
-        const said = (await line(b).boundingBox())!;
-        expect(said.y + said.height, `line above the controls at ${width}`).toBeLessThanOrEqual(leave.y);
-      }
+      if (state === 'good') good.set(width, await places(b));
+      else expect(await places(b), `nothing moved at ${width}`).toEqual(good.get(width));
       await b.screenshot({ path: `${SHOTS}/${state}-${width}.png` });
     }
   };
   await shots('good');
 
   await lose(cdp, 45);
-  // The set-up itself is checked first, so a simulation that does nothing is not read as a missing message.
+  // The set-up itself is checked first, so a simulation that does nothing is not read as missing bars.
   await expect.poll(() => a.evaluate(async () => Math.max(0, ...(await (window as unknown as { __loss: () => Promise<number[]> }).__loss()))),
     { timeout: 30_000, message: 'the browser is really losing packets' }).toBeGreaterThan(0.1);
-  await expect(line(a)).toHaveText('Your connection is weak', { timeout: 60_000 });
-  await expect(line(b)).toHaveText(`${A.name}'s connection is weak`, { timeout: 60_000 });
+  await expect(rated(a, true)).toHaveAttribute('data-quality', /poor|lost/, { timeout: 60_000 });
+  await expect(rated(b, false)).toHaveAttribute('data-quality', /poor|lost/, { timeout: 60_000 });
   await shots('weak');
   // P1857 D122: the weak side's own small picture on a phone does show them, inside the picture.
   await a.setViewportSize({ width: 375, height: 700 });
@@ -186,8 +187,8 @@ test('bars on both sides, own picture mirrored, a weak side named and cleared, o
   await a.screenshot({ path: `${SHOTS}/weak-own.png` });
 
   await lose(cdp, 0);
-  await expect(line(a)).toHaveCount(0, { timeout: 90_000 });
-  await expect(line(b)).toHaveCount(0, { timeout: 90_000 });
+  await expect(rated(a, true)).toHaveAttribute('data-quality', /good|excellent/, { timeout: 90_000 });
+  await expect(rated(b, false)).toHaveAttribute('data-quality', /good|excellent/, { timeout: 90_000 });
 
   expect(await events(a)).toHaveLength(0);
   await a.getByTestId('chat-call-leave').click();

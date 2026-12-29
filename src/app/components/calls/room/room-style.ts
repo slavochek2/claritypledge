@@ -79,18 +79,21 @@ export const BELOW_TOP_BAR = 'pt-[calc(max(0.5rem,env(safe-area-inset-top))+var(
  * P1909: a phone's column while its controls are hidden. The stage starts at the top edge (`--top-bar`), and what stands
  * under the bar follows it. `--top-marks`: the row the marks at the top right take from what stands under them (the notices,
  * the recording's label); beside someone else's Join line they share its row. `--edge-bottom`: the phone's own bottom bar,
- * which the stage reaches when nothing is said under the pictures.
- * One line said is already enough to be under it, so its height counts ten times: all of the space or none.
+ * which the stage reaches. `--label-line`: the recording's own words at full size. `--said-over`: what the call says stands
+ * over the picture (SAID_OVER), and the notices stand below it; nothing said (its height counts ten times), no space.
  */
-export const BARE_COLUMN = '[--top-bar:0px] [--edge-bottom:max(0px,calc(env(safe-area-inset-bottom)-10*var(--said-line,0px)))]';
+export const BARE_COLUMN = '[--top-bar:0px] [--edge-bottom:env(safe-area-inset-bottom)] has-[[data-testid=call-activity-labels]]:[--label-line:3.5rem] [--said-over:min(calc(10*var(--said-line,0px)),calc(var(--said-line,0px)+3.25rem+var(--label-line,0px)-var(--top-marks,0px)))]';
 export const BARE_MARKS = 'has-[[data-top-mark]]:[--top-marks:3rem]';
-/** Under it, what is said keeps clear of the screen's edge and of the phone's own bottom bar; with nothing said, no space. */
-export const BARE_SAID = 'pb-[min(calc(env(safe-area-inset-bottom)+0.5rem),calc(10*var(--said-line,0px)))]';
+/** P1957: what the call says while the controls are hidden, over the picture, so nothing moves. Below the marks' row, which the
+ *  check mark on the picture shares. A tap beside a message is a tap on the picture. */
+export const SAID_OVER = 'pointer-events-none absolute inset-x-2 z-20 flex max-h-[60%] flex-col gap-1 overflow-y-auto top-[calc(max(0.5rem,env(safe-area-inset-top))+3rem+var(--label-line,0px)+var(--join-line,0px)+var(--round-line,0px))] [&>*]:pointer-events-auto [&_[data-said]]:rounded-xl [&_[data-said]]:bg-black/80 [&_[data-said]]:py-3';
 
 /** Where the round line stands: right under the bar, under the Join line on a phone. */
 export const ROUND_LINE_TOP = 'top-[calc(max(0.5rem,env(safe-area-inset-top))+3rem+var(--join-line,0px))] lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)]';
-export const UNDER_TOP_BAR = 'top-[calc(max(0.5rem,env(safe-area-inset-top))+var(--top-bar,3rem)+var(--top-marks,0px)+var(--join-line,0px)+var(--round-line,0px))] lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+var(--round-line,0px))]';
+export const UNDER_TOP_BAR = 'top-[calc(max(0.5rem,env(safe-area-inset-top))+var(--top-bar,3rem)+var(--top-marks,0px)+var(--said-over,0px)+var(--join-line,0px)+var(--round-line,0px))] lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+var(--round-line,0px))]';
 /** The top left corner of a phone's large picture, which runs on under the top bar (D61). */
 export const CORNER_UNDER_BAR = 'left-3 top-[calc(max(0.5rem,env(safe-area-inset-top))+0.25rem+var(--top-bar,3rem)+var(--join-line,0px)+var(--round-line,0px)+var(--share-line,0px))]';
+/** P1957: a 44 px mark at the top right while the controls are hidden: its middle is level with the check mark in that corner. */
+export const LEVEL_WITH_CHECK = '-mt-0.5';
 /** A phone held sideways has no height for a card under the people, so it stands beside them (CallScreen.tsx). */
 export const PHONE_CARD = 'relative flex shrink-0 flex-col overflow-hidden rounded-t-2xl bg-white text-foreground [@media(max-height:500px)]:w-[46%] [@media(max-height:500px)]:self-stretch [@media(max-height:500px)]:rounded-l-2xl [@media(max-height:500px)]:rounded-tr-none';

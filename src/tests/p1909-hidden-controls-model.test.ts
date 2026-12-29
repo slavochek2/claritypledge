@@ -3,7 +3,7 @@
  * check the same on the screen, where the choice before a request also stands in an open panel, so two rules hold there.
  */
 import { describe, expect, it } from 'vitest';
-import { mayHide, type CallNow } from '@/app/components/calls/room/hidden-controls-model';
+import { mayHide, mayStayHidden, type CallNow } from '@/app/components/calls/room/hidden-controls-model';
 
 const CALM = {
   ctx: { call: { status: 'in-call', tiles: [] }, live: null, recording: undefined },
@@ -41,4 +41,26 @@ describe('P1909 mayHide', () => {
   ])('not while: %s', (_, change) => {
     expect(mayHide(now(change))).toBe(false);
   });
+});
+
+describe('P1957 mayStayHidden: only what asks you something brings the controls back', () => {
+  it.each<[string, Change]>([
+    ['a calm call', {}],
+    ['reconnecting', { ctx: call('reconnecting') }],
+    ['reconnecting, the other person not back yet', { ctx: call('reconnecting'), model: { mode: 'connecting', message: null } }],
+    ['a round of two others', { game: game({ openRound: { speakerId: 'a', listenerId: 'b' } }) }],
+  ])('stays: %s', (_, change) => { expect(mayStayHidden(now(change))).toBe(true); });
+
+  it.each<[string, Change]>([
+    ['not a phone', { onPhone: false }],
+    ['a request to you', { game: game({ openRound: { speakerId: 'a', listenerId: 'me' } }) }],
+    ['your own round', { game: game({ openRound: { speakerId: 'me', listenerId: 'b' } }) }],
+    ['the choice before a request', { choiceShown: true }],
+    ['a finished round still on screen', { game: game({}, { over: { round: {}, close: () => undefined } }) }],
+    ['someone waits to be let in', { waiting: true }],
+    ['another call rings', { ctx: { ...CALM.ctx, direct: { incoming: {} } } }],
+    ['a panel', { panelOpen: true }],
+    ['leaving', { ctx: call('leaving') }],
+    ['the call failed', { ctx: call('failed') }],
+  ])('ends: %s', (_, change) => { expect(mayStayHidden(now(change))).toBe(false); });
 });

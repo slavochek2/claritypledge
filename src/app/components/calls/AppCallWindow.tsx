@@ -12,7 +12,7 @@
 import { useLanguage } from '@/i18n/use-language';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MicOff } from 'lucide-react';
+import { MicOff, TriangleAlert } from 'lucide-react';
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import { useCaptureStatus } from '@/app/components/session/capture-status';
 import { useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
@@ -57,7 +57,7 @@ function Marks({ ctx, person }: { ctx: CallContextValue; person: CallTile | null
     <>
       <div className="absolute inset-x-1 top-1 flex items-start justify-between gap-1">
         {muted && <span role="img" data-testid="app-call-window-own-muted" aria-label={ROOM_CALL_COPY.mutedMark} className="rounded-md bg-black/55 p-1"><MicOff size={14} aria-hidden="true" /></span>}
-        {runs && <span role="img" aria-label={RECORDING_COPY.callActivity} className={cn('ml-auto rounded-full px-1.5 py-1', barVisible && warn ? 'bg-amber-600' : 'bg-black/40')}><CallWave moving testId="app-call-window-wave" /></span>}
+        {runs && <span role="img" aria-label={RECORDING_COPY.callActivity} className={cn('ml-auto flex items-center gap-1 rounded-full px-1.5 py-1', barVisible && warn ? 'bg-blue-600' : 'bg-black/40')}>{barVisible && warn && <TriangleAlert size={12} aria-hidden="true" />}<CallWave moving testId="app-call-window-wave" /></span>}
       </div>
       {person?.micMuted && <span className="absolute bottom-1 left-1 flex"><MutedMark label={ROOM_CALL_COPY.mutedMark} /></span>}
     </>

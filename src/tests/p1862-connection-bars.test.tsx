@@ -6,7 +6,8 @@ import { RoomEvent } from 'livekit-client';
 const h = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock('@/lib/mixpanel', () => ({ analytics: { track: h.track } }));
 
-import { ConnectionBars, WeakConnectionNotice } from '@/app/components/calls/ConnectionBars';
+import { CallNotices } from '@/app/components/calls/CallNotices';
+import { ConnectionBars, WeakConnectionSaid } from '@/app/components/calls/ConnectionBars';
 import { FloatingCallView } from '@/app/components/calls/CallFloatingWindow';
 import { CallStage } from '@/app/components/calls/CallStage';
 import { CallTileView } from '@/app/components/calls/call-tile';
@@ -88,41 +89,41 @@ describe('ConnectionBars', () => {
     expect(ratingOf('something new')).toBe('unknown');
   });
 
-  it.each([['excellent', 3, 'bg-white'], ['good', 2, 'bg-white'], ['poor', 1, 'bg-amber-400'], ['lost', 0, 'bg-amber-400']] as const)('%s fills %i', (q, n, colour) => {
+  it.each([['excellent', 3, 'bg-white'], ['good', 2, 'bg-white'], ['poor', 1, 'bg-blue-400'], ['lost', 0, 'bg-blue-400']] as const)('%s fills %i', (q, n, colour) => {
     render(<ConnectionBars quality={q} />);
     const bars = [...screen.getByRole('img').children];
     expect(bars.filter((b) => b.classList.contains(colour))).toHaveLength(n);
   });
 });
 
-describe('the weak connection line', () => {
+describe('P1957: a weak connection is told to a screen reader, never drawn', () => {
   const me = tile({ identity: 'me', name: 'Me', isLocal: true, quality: 'good' });
-  const line = () => screen.queryByTestId('call-weak-connection')?.textContent ?? null;
+  const line = () => screen.getByTestId('call-weak-connection-said').textContent;
   const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 
   it('appears after 6 weak seconds, names the person, and goes after 6 good ones', () => {
-    const v = render(<WeakConnectionNotice connected tiles={[me, tile({ quality: 'poor' })]} />);
+    const v = render(<WeakConnectionSaid connected tiles={[me, tile({ quality: 'poor' })]} />);
     wait(STEADY_MS - 100);
-    expect(line()).toBeNull();
+    expect(line()).toBe('');
     wait(200);
     expect(line()).toBe("Ann's connection is weak");
-    v.rerender(<WeakConnectionNotice connected tiles={[me, tile({ quality: 'good' })]} />);
+    v.rerender(<WeakConnectionSaid connected tiles={[me, tile({ quality: 'good' })]} />);
     wait(STEADY_MS - 100);
-    expect(line()).not.toBeNull();
+    expect(line()).not.toBe('');
     wait(200);
-    expect(line()).toBeNull();
+    expect(line()).toBe('');
   });
 
   it('says yours first, stays quiet while reconnecting, and drops a person who left', () => {
     const weakMe = { ...me, quality: 'lost' as const };
-    const v = render(<WeakConnectionNotice connected tiles={[weakMe, tile({ quality: 'poor' })]} />);
+    const v = render(<WeakConnectionSaid connected tiles={[weakMe, tile({ quality: 'poor' })]} />);
     wait(STEADY_MS + 100);
     expect(line()).toBe('Your connection is weak');
-    v.rerender(<WeakConnectionNotice connected={false} tiles={[weakMe, tile({ quality: 'poor' })]} />);
-    expect(line()).toBeNull();
-    v.rerender(<WeakConnectionNotice connected tiles={[{ ...me }]} />);
+    v.rerender(<WeakConnectionSaid connected={false} tiles={[weakMe, tile({ quality: 'poor' })]} />);
+    expect(line()).toBe('');
+    v.rerender(<WeakConnectionSaid connected tiles={[{ ...me }]} />);
     wait(STEADY_MS + 100);
-    expect(line()).toBeNull();
+    expect(line()).toBe('');
   });
 
   it('a short dip says nothing, re-renders do not restart the wait, and a missing rating clears', () => {
@@ -135,6 +136,18 @@ describe('the weak connection line', () => {
     expect(at('poor', 10_000)).toBe(true);
     expect(at('unknown', 11_000)).toBe(true);
     expect(at('unknown', 17_000)).toBe(false);
+  });
+
+  it('the call notices draw nothing for it, however long it lasts; a lost microphone is drawn', () => {
+    const people = (quality: CallTile['quality'], over: Partial<UseCall> = {}) => <CallNotices call={fakeCall({ status: 'in-call', tiles: [{ ...me, quality }, tile({ quality })], ...over })} />;
+    const v = render(people('good'));
+    for (const q of ['poor', 'good', 'lost'] as const) {
+      v.rerender(people(q));
+      wait(10_000);
+      expect([...v.container.children].filter((c) => !c.classList.contains('sr-only'))).toHaveLength(0);
+    }
+    v.rerender(people('poor', { micLost: true }));
+    expect(screen.getByTestId('chat-call-mic-again')).toBeInTheDocument();
   });
 });
 

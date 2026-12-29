@@ -6,6 +6,18 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-29 [product]: Nothing that is only said ends full screen in a call; messages stand over the picture (P1957). Founder decision
+
+**Decision:** While the controls are hidden, the call's messages show over the picture with their buttons. The controls and the pictures stay as they are, also while reconnecting. The person ends full screen with a tap. Only what asks for an answer whose buttons are among the hidden controls brings them back: a request or round of yours, somebody waiting to be let in, another call ringing, a dialog, the end of the call. A weak connection shows as bars alone. A warning on the transcription mark is blue with a warning sign, not amber.
+
+**Why:** In two real calls another person's flickering connection ended full screen again and again. The founder: "I can be notified on full screen. [...] But ending forcefully, what's the point?" No reason was found beyond the answers above.
+
+**Rejected:** (a) removing only the weak-connection line: the same would happen with the next message; (b) a list of messages that may end it: every one of them can show over the picture instead.
+
+**Reverses in part:** 2026-12-25 (P1909), its list of messages that bring the controls back. Still in force: a tap hides and shows them, and nothing hides what needs an answer.
+
+**References:** [P1957](../features/p1957_weak_line_and_transcription_mark_on_a_phone_call.md) · `src/app/components/calls/room/hidden-controls-model.ts`
+
 ## 2026-12-29 [technical]: The host's name in a meeting invitation gets the meeting name's clean-up, side effects included (P1959)
 
 **Context:** P1947 gave the meeting's name the shared `safeText()`. The host's name in the same sentence kept an older routine of its own.
@@ -404,6 +416,8 @@ entries were not reached in this run. What the check found for the entries that 
 **References:** decisions.md 2026-09-15 "Task-inbox census" (the earlier census and the close format).
 
 ## 2026-12-25 [product]: On a phone, a tap on the picture hides the call's controls, and in Chrome on Android the page goes full screen with them (P1909). Founder decision
+
+**Reversed in part 2026-12-29, see "Nothing that is only said ends full screen in a call; messages stand over the picture (P1957). Founder decision". Still in force: the tap, and nothing hides what needs an answer.**
 
 **Context:** On a phone the top bar, the Request to listen card and the call buttons covered the picture for the whole call, and a tap did nothing. The founder wanted what WhatsApp and Telegram do: "I click again in the middle and … you can see action buttons."
 **Decision:** (founder) One tap hides the controls, the next brings them back. There is no timer. They also come back by themselves when something needs the person: a request or round, someone waiting, a lost connection, a plan limit, recording. In Chrome on Android the clock and the address bar go too, chosen after comparing both on real phone screenshots. This is the one exception to the 2026-12-14 P1845 entry and P1857's rule that the call buttons never leave the call screen: only on a phone, only by the person's own tap.

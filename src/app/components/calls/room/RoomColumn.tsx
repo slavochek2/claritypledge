@@ -33,7 +33,7 @@ import { RoomStepCard } from './RoomStepCard';
 import { RoomTopBar } from './RoomTopBar';
 import { RoundLine } from './RoundLine';
 import { ROUND_LINE_SPACE, roundLineRound } from './round-line';
-import { BARE_COLUMN, BARE_MARKS, BARE_SAID, PAIR_ROOM, joinLineVar } from './room-style';
+import { BARE_COLUMN, BARE_MARKS, PAIR_ROOM, SAID_OVER, joinLineVar } from './room-style';
 import { roomStep, roundStateWord, type RoomStep } from './room-step';
 import type { RoomPanels } from './use-room-sheets';
 import { useHiddenControls } from './use-hidden-controls';
@@ -122,11 +122,12 @@ function phoneStepOf(step: RoomStep, game: RoomGame): RoomStep {
 /** D82: a phone's sheet is open, or your round is on it: the host's card about the meeting steps aside. */
 const phoneSheetUp = (covered: boolean, isDesktop: boolean, step: RoomStep) => covered || (!isDesktop && step.kind === 'round');
 
-/** What has to be said under the pictures: the meeting's own card and the call's notices. */
-function RoomSaid({ box, ctx, model, userId, inCall, knocking, aside }: { box: RefObject<HTMLDivElement | null>; ctx: CallContextValue; model: ScreenModel; userId: string; inCall: boolean; knocking: boolean; aside: boolean }): ReactNode {
+/** What has to be said under the pictures, or over them while the controls are hidden (`bare`): the meeting's own card and the
+ *  call's notices. */
+function RoomSaid({ bare, box, ctx, model, userId, inCall, knocking, aside }: { bare: boolean; box: RefObject<HTMLDivElement | null>; ctx: CallContextValue; model: ScreenModel; userId: string; inCall: boolean; knocking: boolean; aside: boolean }): ReactNode {
   useLanguage();
   return (
-    <div ref={box} data-testid="call-said" className="relative flex min-h-0 flex-col gap-1">
+    <div ref={box} data-testid="call-said" className={bare ? SAID_OVER : 'relative flex min-h-0 flex-col gap-1'}>
       <MeetingCallExtras active={inCall} conversationId={ctx.conversationId} chat={model.chat} knocking={knocking} aside={aside} />
       {(inCall || model.mode === 'ringing') && <CallNotices call={ctx.call} extra={ctx.direct.cameraRefused ? CALL_SCREEN_COPY.cameraRefused : null} planConversationId={ctx.conversationId} planUserId={userId} />}
     </div>
@@ -171,12 +172,12 @@ export function RoomColumn(p: Props) {
   const { hidden: bare } = controls;
   // D99: two others' round, as one line under the top bar that the pictures make room for.
   const lineRound = inCall ? roundLineRound(game, userId, panelOpen) : null;
-  const said = <RoomSaid box={saidBox} ctx={ctx} model={model} userId={userId} inCall={inCall} knocking={knock.shown} aside={phoneSheetUp(covered, isDesktop, phoneStepOf(step, game))} />;
+  const said = <RoomSaid bare={bare} box={saidBox} ctx={ctx} model={model} userId={userId} inCall={inCall} knocking={knock.shown} aside={phoneSheetUp(covered, isDesktop, phoneStepOf(step, game))} />;
   return (
     <HiddenControlsContext.Provider value={controls.link}>
       <div ref={column} data-testid="call-column" data-controls={bare ? 'hidden' : 'shown'} className={columnClass(topLines, lineRound !== null, isDesktop, participantIds.length, bare, tr.otherName !== null)}>
         <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:flex-row">
-          <div className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', bare && BARE_SAID)}>
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             <RoomTopBar model={model} header={p.topHeader} tr={tr} barVisible={barVisible && !p.pillGone} minimise={p.minimise} people={panels.people} tiles={ctx.call.tiles} recording={ctx.recording} isDesktop={isDesktop} inCall={inCall} bare={controls.bar} rooms={{ b: ctx.breakouts, sheets: panels.sheets, reconnecting: ctx.call.status === 'reconnecting' }} />
             {lineRound && <RoundLine round={lineRound} game={game} userId={userId} />}
             {/* A phone's top bar lies over the pictures: they keep its height, so the meeting card scrolls below it and can be closed. */}

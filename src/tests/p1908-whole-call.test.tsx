@@ -2,13 +2,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { peopleOfCall, recorderInCall, recorderName } from '@/app/contexts/who-transcribes';
-import { whatBegins, type CallNow } from '@/app/components/calls/room/hidden-controls-model';
 import { TranscriptRootContent } from '@/app/pages/chat/TranscriptRootContent';
 import { sessionRootOf, type SessionRoot } from '@/app/data/session-thread-title';
 import { readBreakout, type Breakout } from '@/lib/calls/breakout';
 import type { ChatLiveTranscription } from '@/app/data/chat-live-transcription';
 import type { ChatMessage } from '@/app/data/chat-service';
-import { fakeBreakouts, fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
+import { fakeBreakouts, fakeCtx } from './helpers/p1711-call-fakes';
 
 const h = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock('@/app/contexts/call-context', async (ia) => ({ ...(await ia<object>()), useRoomCall: h.call }));
@@ -34,13 +33,6 @@ describe('P1908 who is in the call', () => {
     expect(recorderName(live(), 'far', people)).toBe('Far Away');
     expect(recorderInCall(live(), peopleOfCall(TILES, null), 'me')).toBeUndefined(); // control: without the rooms, not here
     expect(recorderInCall(live({ recordingIds: ['gone', 'outsider'] }), people, 'me')).toBeUndefined();
-  });
-  it("a phone's hidden controls come back for a recorder in another room, and for a room's last seconds", () => {
-    const now = (over: Partial<CallNow> = {}) => ({
-      ctx: fakeCtx({ call: fakeCall({ tiles: TILES as never }), live: live(), breakouts: fakeBreakouts({ copy, open: true }) }), model: { mode: 'group' }, userId: 'me', roomEnding: false, ...over,
-    }) as unknown as CallNow;
-    expect(whatBegins(now(), null, [])).toEqual(['transcribes:far']);
-    expect(whatBegins(now({ roomEnding: true }), null, [])).toContain('room-ending');
   });
 });
 

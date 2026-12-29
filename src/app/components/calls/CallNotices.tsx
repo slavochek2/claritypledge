@@ -6,14 +6,13 @@
 import { useLanguage } from '@/i18n/use-language';
 import { CallPlanBanner } from './CallPlanBanner';
 import { useState } from 'react';
-import { WeakConnectionNotice } from './ConnectionBars';
 import { Button } from '@/components/ui/button';
 import type { UseCall } from '@/lib/calls/use-call';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { cn } from '@/lib/utils';
+import { WeakConnectionSaid } from './ConnectionBars';
 import { DEVICE_MENU_COPY } from './device-menu-model';
 import { ON_DARK } from './room/room-style';
-import { useBringsControlsBack } from './room/hidden-controls-context';
 export { HostMutedLine } from './HostMutedLine';
 
 function MicAgain({ call }: { call: UseCall }) {
@@ -43,26 +42,20 @@ export function CallNotices({ call, extra, planConversationId, planUserId = null
   return (
     <>
       {planConversationId && <CallPlanBanner conversationId={planConversationId} userId={planUserId} active />}
-      <WeakConnectionNotice tiles={call.tiles} connected={call.status === 'in-call'} />
+      <WeakConnectionSaid tiles={call.tiles} connected={call.status === 'in-call'} />
       <CallDeviceNotices call={call} extra={extra} />
     </>
   );
 }
 
-/** Each line by its name; a camera that fails in another way is another line. */
-const linesOf = (call: UseCall, camera: string | null, extra?: string | null) =>
-  [call.hostMuted === true && call.muted && 'host-muted', call.micLost && 'mic', camera, call.shareRefused && 'share', extra, call.audioBlocked && 'sound'].filter((l): l is string => Boolean(l));
-
 function CallDeviceNotices({ call, extra }: { call: UseCall; extra?: string | null }) {
   useLanguage();
   // P1777: a device chosen by hand that could not be used says so here; the old one stays on.
   const camera = call.cameraError ? (call.cameraSendFailed ? ROOM_CALL_COPY.cameraSendFailed : ROOM_CALL_COPY.cameraError) : call.deviceError === 'mic-off' ? ROOM_CALL_COPY.micOff : call.deviceError ? DEVICE_MENU_COPY.failed : null;
-  const lines = linesOf(call, camera, extra);
-  useBringsControlsBack(lines);
-  if (lines.length === 0) return null;
   const hostMuted = call.hostMuted === true && call.muted;
+  if (![hostMuted, call.micLost, camera, call.shareRefused, extra, call.audioBlocked].some(Boolean)) return null;
   return (
-    <div className="flex flex-col items-center gap-2 px-4 text-center text-sm text-white">
+    <div data-said className="flex flex-col items-center gap-2 px-4 text-center text-sm text-white">
       {hostMuted && <p role="status" data-testid="call-host-muted">{ROOM_CALL_COPY.hostMuted}</p>}
       {call.micLost && <MicAgain call={call} />}
       {camera && <p role="alert">{camera}</p>}

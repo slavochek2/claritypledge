@@ -2,18 +2,15 @@
  * @file use-hidden-controls.ts
  * @description P1909: on a phone, a tap on the call's pictures hides the controls and the next one brings them back. There is
  * no timer: they hide only by the person's own tap or the screen reader's button (HideControlsButton.tsx), and come back by
- * themselves when something needs the person (hidden-controls-model.ts, hidden-controls-context.ts). Hiding changes only
+ * themselves only when something asks the person for an answer (hidden-controls-model.ts, open-dialog.ts): the person ends
+ * full screen, a message never does (P1957). Hiding changes only
  * what is drawn: every part stays mounted.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
-import { useRoomCapture } from '@/app/contexts/room-capture-context';
-import { useCaptureStatus } from '@/app/components/session/capture-status';
-import { useUsageWarnings } from '@/app/components/plans/plan-usage-warning';
 import { useMediaQuery } from '@/app/hooks/use-media-query';
 import { useHostWaiting } from '@/app/pages/chat/meeting/use-host-waiting';
-import { useOnceEachBegins, type Drawn, type HiddenControlsLink } from './hidden-controls-context';
-import { useRoomEnding } from '../breakout/use-seconds-left';
-import { mayHide, whatBegins, type CallNow } from './hidden-controls-model';
+import type { Drawn, HiddenControlsLink } from './hidden-controls-context';
+import { mayHide, mayStayHidden, type CallNow } from './hidden-controls-model';
 import { dialogOpen, useWhenDialogOpens } from './open-dialog';
 import type { BareBar } from './RoomTopBar';
 import { useAppStatusBar } from './use-app-status-bar';
@@ -70,7 +67,7 @@ export interface HiddenControls {
   link: HiddenControlsLink;
 }
 
-export function useHiddenControls({ isDesktop, knocking, column, stage, button, ...call }: Omit<CallNow, 'onPhone' | 'waiting' | 'roomEnding'> & {
+export function useHiddenControls({ isDesktop, knocking, column, stage, button, ...call }: Omit<CallNow, 'onPhone' | 'waiting'> & {
   isDesktop: boolean;
   /** The host's "wants to join" is up. */
   knocking: boolean;
@@ -81,19 +78,17 @@ export function useHiddenControls({ isDesktop, knocking, column, stage, button, 
   const [wanted, setWanted] = useState(false);
   const { drawn, draw } = useDrawnParts();
   const touch = useMediaQuery(TOUCH_QUERY);
-  const now: CallNow = { ...call, onPhone: touch && !isDesktop, waiting: useHostWaiting().count > 0 || knocking, roomEnding: useRoomEnding(call.ctx.breakouts) !== null };
-  const offered = mayHide(now) && drawn.picture > 0 && drawn.list === 0;
+  const now: CallNow = { ...call, onPhone: touch && !isDesktop, waiting: useHostWaiting().count > 0 || knocking };
+  const stays = wanted && mayStayHidden(now) && drawn.list === 0;
   // Set while rendering: what needs the person shows at once, and the controls stay when it is over.
-  if (wanted && !offered) setWanted(false);
-  const hidden = wanted && offered;
+  if (wanted && !stays) setWanted(false);
+  const hidden = stays;
+  const offered = hidden || (mayHide(now) && drawn.picture > 0 && drawn.list === 0);
 
   const show = useCallback(() => setWanted(false), []);
   const toggle = useCallback(() => setWanted((w) => !w && offered && !dialogOpen()), [offered]);
   const focusAndShow = useCallback(() => { button.current?.focus(); show(); }, [button, show]);
 
-  const { barVisible } = useRoomCapture();
-  const { warn, kind } = useCaptureStatus();
-  useOnceEachBegins(whatBegins(now, barVisible && warn ? kind : null, useUsageWarnings()), show);
   useWhenDialogOpens(hidden, show);
   useStageTap(stage, () => offered && !dialogOpen(), toggle);
   useEscapeShows(hidden, focusAndShow);
@@ -101,7 +96,7 @@ export function useHiddenControls({ isDesktop, knocking, column, stage, button, 
   usePageFullScreen(hidden, show);
   useAppStatusBar(hidden, show);
 
-  const link = useMemo(() => ({ draw, show }), [draw, show]);
+  const link = useMemo(() => ({ draw }), [draw]);
   const muted = call.ctx.call.muted || call.ctx.call.tiles.some((t) => t.isLocal && t.micMuted);
   // Your own muted mark stands at the top only when no picture on the screen carries it.
   return { hidden, offered, bar: hidden ? { show, ownMuted: muted && drawn.ownMuted === 0 } : undefined, toggle, link };

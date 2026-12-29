@@ -1,17 +1,15 @@
 /**
  * @file hidden-controls-model.ts
- * @description P1909: when a phone's call offers to hide its controls (section 4), and the names of what brings them back
- * when it begins (section 3). What says so itself, a line under the pictures or the plan notice, is not here:
- * hidden-controls-context.ts.
+ * @description P1909: when a phone's call offers to hide its controls (section 4). P1957 (founder): and when they stay
+ * hidden. Nothing that is only said ends it, or full screen with it: a message stands over the picture (SAID_OVER in
+ * room-style.ts). Only what asks for an answer whose buttons are among the hidden controls brings them back.
  */
 import type { CallContextValue } from '@/app/contexts/call-context';
-import { peopleOfCall } from '@/app/contexts/who-transcribes';
-import type { UsageWarning } from '@/app/components/plans/plan-usage-warning';
 import type { ScreenModel } from '../call-screen-model';
 import type { RoomGame } from '../use-call-listening-wiring';
 
 export interface CallNow {
-  ctx: Pick<CallContextValue, 'call' | 'live' | 'recording' | 'breakouts'> & { direct?: { incoming?: unknown } };
+  ctx: Pick<CallContextValue, 'call'> & { direct?: { incoming?: unknown } };
   model: Pick<ScreenModel, 'mode' | 'message'>;
   game: Pick<RoomGame, 'listening' | 'over' | 'principleOpen'>;
   userId: string;
@@ -23,38 +21,27 @@ export interface CallNow {
   choiceShown: boolean;
   /** Somebody waits to be let in, and you are the host. */
   waiting: boolean;
-  /** The last seconds of the breakout room you are in (P1908). */
-  roomEnding: boolean;
 }
 
 /** A round or a request, whoever's, its result still on screen, or the choice before one. */
 const listening = ({ game, choiceShown }: CallNow) => game.listening.openRound !== null || Boolean(game.over) || game.listening.drafting || choiceShown;
 
-const needsYou = (now: CallNow) => listening(now) || now.waiting || now.panelOpen || now.game.principleOpen || Boolean(now.ctx.direct?.incoming);
+const needsYou = (now: CallNow, asks: boolean) => asks || now.waiting || now.panelOpen || now.game.principleOpen || Boolean(now.ctx.direct?.incoming);
 
-/** In the call and connected: ringing, connecting, reconnecting and every end have words only in what would be hidden. */
+/** In the call and connected: it is not offered while the call rings, connects, reconnects or is over. */
 const connected = ({ model, ctx }: CallNow) => (model.mode === 'direct' || model.mode === 'group') && ctx.call.status === 'in-call';
 
 /** A tap may hide: a phone, a call that runs, and nothing that needs the person. Whether a picture is on the stage and the
  *  Call activity list is closed, the parts themselves say (use-hidden-controls.ts). */
-export const mayHide = (now: CallNow): boolean => now.onPhone && connected(now) && !needsYou(now);
+export const mayHide = (now: CallNow): boolean => now.onPhone && connected(now) && !needsYou(now, listening(now));
 
-/** Who in the call, besides you, transcribes it, in whichever room. */
-function transcribers({ ctx, userId }: CallNow) {
-  const people = peopleOfCall(ctx.call.tiles, ctx.breakouts);
-  return (ctx.live?.recordingIds ?? []).filter((id) => id !== userId && people.some((p) => p.id === id)).map((id) => `transcribes:${id}`);
-}
+/** The same, but two others' round asks nothing of you. */
+const listeningYou = (now: CallNow) => {
+  const { openRound } = now.game.listening;
+  const others = openRound !== null && openRound.speakerId !== now.userId && openRound.listenerId !== now.userId;
+  return listening(others ? { ...now, game: { ...now.game, listening: { ...now.game.listening, openRound: null } } } : now);
+};
 
-/** `warning`: the transcribing mark's own warning, or null. */
-export function whatBegins(now: CallNow, warning: string | null, limits: readonly UsageWarning[]): string[] {
-  const { snapshot } = now.ctx.recording ?? {};
-  return [
-    ...transcribers(now),
-    ...(snapshot?.live ? [`recording:${snapshot.live.recordingId}`] : []),
-    ...(snapshot?.mine.kind === 'countdown' ? ['countdown'] : []),
-    ...(warning ? [`transcript:${warning}`] : []),
-    ...(now.roomEnding ? ['room-ending'] : []),
-    ...(now.model.mode === 'direct' && now.model.message ? ['alone'] : []),
-    ...(limits.some((l) => l.userId === now.userId) ? ['limit'] : []),
-  ];
-}
+/** Hidden, they stay so while the call is up: also while it reconnects, and while the pictures are gone for a moment. */
+export const mayStayHidden = (now: CallNow): boolean =>
+  now.onPhone && (now.ctx.call.status === 'in-call' || now.ctx.call.status === 'reconnecting') && !needsYou(now, listeningYou(now));

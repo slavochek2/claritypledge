@@ -16,7 +16,8 @@
  */
 import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, TriangleAlert } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import type { CallRecording } from '@/app/contexts/use-call-recording';
 import { SHORT, useCaptureStatus, type CaptureStatusKind } from '@/app/components/session/capture-status';
 import type { TranscribeAction } from './CallControls';
@@ -28,6 +29,7 @@ import { RECORDING_COPY } from './recording-copy';
 import { recordingNeedsFull, recordingShown } from './recording-actions';
 import { HOVER_CLOSE_MS, useShrinkAfter } from './use-shrink-after';
 import { useDrawn } from './room/hidden-controls-context';
+import { LEVEL_WITH_CHECK } from './room/room-style';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 
 const OPEN_DIALOG = '[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"]';
@@ -77,10 +79,17 @@ function ShrunkToggle({ transcription, recording, open, onToggle, warn = false, 
       onClick={onShowControls ?? onToggle}
       data-top-mark
       data-warn={warn || undefined}
-      className={`pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-white backdrop-blur transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${warn ? 'bg-amber-600 hover:bg-amber-700' : 'bg-black/40 hover:bg-black/55'}`}
+      className={cn('group pointer-events-auto inline-flex min-h-11 items-center rounded-full text-white focus-visible:outline-none', onShowControls && cn('px-2.5', LEVEL_WITH_CHECK))}
     >
-      <CallWave moving={moving} testId="call-activity-wave" />
-      <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      {/* P1957: with the controls hidden it is drawn as tall as the check mark on the picture beside it (OptInMark's h-5); what is pressed stays 44 px. */}
+      <span
+        data-testid="call-activity-drawn"
+        className={cn('inline-flex items-center rounded-full backdrop-blur transition-colors group-focus-visible:ring-2 group-focus-visible:ring-white', onShowControls ? 'h-5 gap-1 px-1.5' : 'h-11 gap-2 px-3', warn ? 'bg-blue-600 group-hover:bg-blue-700' : 'bg-black/40 group-hover:bg-black/55')}
+      >
+        {warn && <TriangleAlert className={onShowControls ? 'h-3 w-3' : 'h-4 w-4'} aria-hidden="true" />}
+        <CallWave moving={moving} testId="call-activity-wave" />
+        <ChevronDown className={cn('transition-transform', onShowControls ? 'h-3 w-3' : 'h-4 w-4', open && 'rotate-180')} aria-hidden="true" />
+      </span>
     </button>
   );
 }
@@ -152,7 +161,7 @@ function useActivityList(shrunk: boolean, root: React.RefObject<HTMLDivElement |
 }
 
 /** Whether the labels are shrunk to the mark, and whether the mark warns. A desktop shrinks after 5 s and holds a warning
- *  at full size; a phone (round 7, D103) is always the mark, amber for a warning. A recording that needs its full words
+ *  at full size; a phone (round 7, D103) is always the mark, blue with a warning sign for a warning. A recording that needs its full words
  *  (its countdown, its note) shows them; on a phone with transcription running only the recording does, on a line of its own
  *  (`recApart`), and the transcription stays the mark (round 7 review: the note lasts the whole recording). */
 function useActivityShape(recording: CallRecording | undefined, barVisible: boolean, markOnly: boolean, status: ReturnType<typeof useCaptureStatus>) {

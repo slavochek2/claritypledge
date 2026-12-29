@@ -13,6 +13,7 @@
  * being transcribed. What happens after it opened: use-fixture-events.ts.
  * P1862: `bars=1` rates everyone's connection, one of each kind in turn, and mutes every second person.
  */
+import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { EventRoomPrincipleOverlay } from '@/app/components/calls/EventRoomPrincipleOverlay';
@@ -153,8 +154,8 @@ function useFixtureOver(wired: ReturnType<typeof useFixtureWiring>, over: boolea
 }
 
 /** `message`: the one-on-one's line after the other person left. */
-const modelOf = (isDm: boolean, message: string | undefined, chat: unknown) =>
-  ({ mode: isDm ? 'direct' : 'group', conversationId: 'conv-id-1', name: isDm ? 'Test Listener' : 'Event Meeting', status: '04:12', direct: isDm, message: message ?? null, chat }) as unknown as ScreenModel;
+const modelOf = (isDm: boolean, { message, call }: FixtureEvents, chat: unknown) =>
+  ({ mode: isDm ? 'direct' : 'group', conversationId: 'conv-id-1', name: isDm ? 'Test Listener' : 'Event Meeting', status: call?.status === 'reconnecting' ? CALL_SCREEN_COPY.reconnecting : '04:12', direct: isDm, message: message ?? null, chat }) as unknown as ScreenModel;
 
 /** Who else transcribes the call (`other=1`, or an event of it), and what a press on Join does. */
 const otherOf = (on: boolean) => (on ? { otherName: 'Test Listener', onJoin: nothing } : { otherName: null, onJoin: undefined });
@@ -181,7 +182,7 @@ export function GateFixture() {
   const { people, record } = useSidePanels(isDesktop, usePeopleWiring(tiles, true, FAKE_AUTHORS, root), root);
   const panels = useRoomPanels({ sheets: useRoomSheets(true, root), people, record, ask: game.ask, isDesktop, root });
   const chat = useArrivingChat(events.unread ?? Number(params.get('unread') ?? '0'));
-  const model = modelOf(isDm, events.message, chat);
+  const model = modelOf(isDm, events, chat);
 
   const other = params.get('other') === '1' || events.recordingIds !== undefined;
   const panel = panelOf(game, { viewerId, isDesktop, tiles });
@@ -195,7 +196,7 @@ export function GateFixture() {
         <RoomColumn
           ctx={ctx} model={model} userId={viewerId} authors={FAKE_AUTHORS} game={game}
           tr={{ transcribe: transcribeOf(params.get('transcribe')), ...otherOf(other), onAction: nothing, question: NOT_ASKED }}
-          panels={panels} isDesktop={isDesktop} inCall panelOpen={panel !== null || panels.covering} topHeader="pt-2"
+          panels={panels} isDesktop={isDesktop} inCall panelOpen={panel !== null || panels.covering} topHeader="pt-[max(0.5rem,env(safe-area-inset-top))]"
           chat={{ press: nothing, shown: false, roundAway: panels.covering, choiceShown: game.listening.drafting && !panels.covering }} minimise={nothing} pillGone={false} onEnd={nothing} onMirror={nothing}
           onReturnToRound={() => { panels.uncover(); game.round.unfold(); }} goToChat={nothing}
         />

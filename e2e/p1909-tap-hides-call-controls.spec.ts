@@ -64,15 +64,14 @@ const answer = (page: Page, rpc: string, body: unknown) => page.route(`**/rest/v
 const round = (id: string) => ({ profile_id: id, name: 'Test Guest', avatar_url: '', avatar_color: '', has_pledged: false, requested_at: '2030-01-01T00:00:00Z' });
 const inMinutes = (n: number) => new Date(Date.now() + n * 60_000).toISOString();
 
-/** Section 3: what brings the controls back once, and what stays on screen after they are hidden again (`stays`). */
-const BEGINS: { name: string; query?: string; before?: (page: Page) => Promise<unknown>; event: Record<string, unknown>; stays?: string; slow?: boolean }[] = [
+/** Section 3 as P1957 changed it: what is said over the picture while the controls stay hidden. `stays`: what is on the screen. */
+const SAID: { name: string; query?: string; before?: (page: Page) => Promise<unknown>; event: Record<string, unknown>; stays?: string }[] = [
   { name: 'the microphone is lost', event: { call: { micLost: true } }, stays: '[data-testid="chat-call-mic-again"]' },
   { name: 'the sound is blocked', event: { call: { audioBlocked: true } }, stays: '[data-testid="chat-call-sound"]' },
   { name: 'the camera could not be opened', event: { call: { cameraError: true } }, stays: '[data-testid="call-said"] [role="alert"]' },
   { name: 'the camera could not be sent', event: { call: { cameraError: true, cameraSendFailed: true } }, stays: '[data-testid="call-said"] [role="alert"]' },
   { name: 'a chosen device could not be used', event: { call: { deviceError: 'mic' } }, stays: '[data-testid="call-said"] [role="alert"]' },
   { name: 'the shared screen failed', event: { call: { shareRefused: true } }, stays: '[data-testid="call-share-refused"]' },
-  { name: 'the connection is weak', slow: true, event: { people: { 'user-id-2': { quality: 'poor' } } }, stays: '[data-testid="call-weak-connection"]' },
   { name: 'the transcript has a problem', query: `${TWO}&mark=1`, event: { capture: { micLost: true } }, stays: '[data-testid="call-activity-toggle"][data-warn]' },
   { name: 'the call is about to end (plan)', before: (p) => answer(p, 'chat_call_plan_state', { host_limited: true, is_host: true, ends_at: inMinutes(5) }), event: { plan: true }, stays: '[data-testid="call-plan-banner"]' },
   { name: 'the call is about to end, for a guest (P1892)', before: (p) => answer(p, 'chat_call_plan_state', { host_limited: false, is_host: false, ends_at: inMinutes(4) }), event: { plan: true }, stays: '[data-testid="call-plan-banner"]' },
@@ -82,18 +81,18 @@ const BEGINS: { name: string; query?: string; before?: (page: Page) => Promise<u
   { name: 'someone else starts transcribing', event: { recordingIds: ['user-id-2'] }, stays: '[data-testid="call-live-session"]' },
 ];
 
-/** Section 4: while it lasts nothing hides, and when it begins the controls come back. */
-const NEEDS: { name: string; query?: string; before?: (page: Page) => Promise<unknown>; event: Record<string, unknown> }[] = [
+/** Section 4: while it lasts nothing hides, and when it begins the controls come back, unless it asks nothing of you (P1957). */
+const NEEDS: { name: string; query?: string; before?: (page: Page) => Promise<unknown>; event: Record<string, unknown>; asksNothing?: boolean }[] = [
   { name: 'your own request is open', event: { phase: 'asked' } },
   { name: 'your own round runs', event: { phase: 'active-round' } },
   { name: 'someone asks you', query: `${TWO}&viewer=user-id-2`, event: { phase: 'incoming-request' } },
-  { name: 'two others are in a round', query: 'phase=cards-down&tiles=4&video=1&viewer=user-id-3', event: { phase: 'others' } },
+  { name: 'two others are in a round', query: 'phase=cards-down&tiles=4&video=1&viewer=user-id-3', event: { phase: 'others' }, asksNothing: true },
   { name: 'the choice before a request is open', event: { phase: 'drafting' } },
   { name: 'a finished round\'s result is on the screen', event: { over: true } },
   { name: 'someone waits to be let in', query: FIVE, before: (p) => answer(p, 'circle_waiting', [round('user-id-90')]), event: { waiting: true } },
-  { name: 'the call reconnects', event: { call: { status: 'reconnecting' } } },
+  { name: 'the call reconnects', event: { call: { status: 'reconnecting' } }, asksNothing: true },
   { name: 'another call rings', event: { incoming: true } },
-  { name: 'no picture is left on the stage', event: { people: { 'user-id-1': { camera: false }, 'user-id-2': { camera: false } } } },
+  { name: 'no picture is left on the stage', event: { people: { 'user-id-1': { camera: false }, 'user-id-2': { camera: false } } }, asksNothing: true },
   { name: 'only a shared screen that still loads is there', query: 'phase=cards-down&kind=dm&share=them', event: { people: {} } },
 ];
 
@@ -190,22 +189,76 @@ for (const [width, height] of PHONES) {
       await expect(page.getByTestId('call-activity-toggle')).toHaveAttribute('aria-expanded', 'false');
     });
 
-    for (const { name, query = TWO, before, event, stays, slow } of BEGINS) {
-      test(`section 3, comes back once: ${name}`, async ({ page }) => {
+    test('P1957: a connection that goes weak and recovers, again and again, moves nothing and brings nothing back', async ({ page }) => {
+      await page.clock.install();
+      await open(page, `${TWO}&mark=1`);
+      const quality = (q: string) => happens(page, { people: { 'user-id-1': { quality: q }, 'user-id-2': { quality: q } } });
+      const bars = page.locator('[data-testid="call-tile"]:not([data-local])').getByTestId('connection-bars');
+      const ids = ['call-duo', 'call-self-view', 'call-activity-toggle'];
+      const places = () => Promise.all(ids.map(async (id) => [id, await page.getByTestId(id).boundingBox()]));
+      for (const hidden of [false, true]) {
+        await quality('good');
+        if (hidden) {
+          await tap(page);
+          await page.clock.runFor(500);
+          await expectHidden(page);
+        }
+        const before = await places();
+        for (const q of ['poor', 'good', 'lost', 'good', 'poor']) {
+          await quality(q);
+          await page.clock.runFor(8_000); // longer than the six seconds after which the line of P1862 appeared and went
+          await expect(bars).toHaveAttribute('data-quality', q);
+          await expect(column(page)).toHaveAttribute('data-controls', hidden ? 'hidden' : 'shown');
+          expect(await places(), `${hidden ? 'hidden' : 'shown'}, ${q}`).toEqual(before);
+        }
+      }
+    });
+
+    test('P1957: hidden, the transcribing mark is drawn as tall as the check mark, level with it, and is pressed as easily', async ({ page }) => {
+      await open(page, `${TWO}&mark=1`);
+      const mark = page.getByTestId('call-activity-toggle');
+      const drawn = page.getByTestId('call-activity-drawn');
+      const shown = (await drawn.boundingBox())!;
+      expect(shown.height, 'between the 44 px buttons it keeps their height').toBe(44);
+      for (const warn of [false, true]) {
+        if (warn) await happens(page, { capture: { micLost: true } });
+        await hide(page);
+        const check = (await page.locator('[data-testid="call-tile"]:not([data-local]) [data-testid="tile-opt-in-corner"]').boundingBox())!;
+        const pill = (await drawn.boundingBox())!;
+        expect([pill.y, pill.height]).toEqual([check.y, check.height]);
+        expect(pill.x).toBeGreaterThan(check.x + check.width);
+        expect(pill.x + pill.width).toBeLessThanOrEqual(width);
+        const reach = (await mark.boundingBox())!;
+        expect(Math.min(reach.width, reach.height)).toBeGreaterThanOrEqual(44);
+        for (const off of [-20, 20]) {
+          await page.touchscreen.tap(pill.x + pill.width / 2, pill.y + pill.height / 2 + off);
+          await expectShown(page);
+          await hide(page);
+        }
+        await tap(page);
+        await expectShown(page);
+      }
+    });
+
+    for (const { name, query = TWO, before, event, stays } of SAID) {
+      test(`section 3, said over the picture and nothing comes back: ${name}`, async ({ page }) => {
         await before?.(page);
         await open(page, query);
         await hide(page);
+        const places = () => Promise.all(['call-duo', 'call-self-view'].map((id) => page.getByTestId(id).boundingBox()));
+        const was = await places();
         await happens(page, event);
-        await expectShown(page, slow ? 9_000 : 2_000);
-        if (stays) await expect(page.locator(stays)).toBeVisible();
-        await hide(page);
-        if (stays) await expect(page.locator(stays)).toBeVisible();
-        await page.waitForTimeout(400);
+        if (stays) await expect(page.locator(stays)).toBeInViewport({ ratio: 1 });
+        await page.waitForTimeout(600);
         await expectHidden(page);
+        expect(await places(), 'the pictures did not move').toEqual(was);
+        await tap(page);
+        await expectShown(page);
+        if (stays) await expect(page.locator(stays)).toBeVisible();
       });
     }
 
-    test('hidden, a button in a line under the pictures keeps clear of the screen\'s edge', async ({ page }) => {
+    test('hidden, a button in a line over the picture keeps clear of the screen\'s edge', async ({ page }) => {
       await open(page, TWO);
       await happens(page, { call: { micLost: true } });
       await hide(page);
@@ -213,13 +266,12 @@ for (const [width, height] of PHONES) {
       expect(again.y + again.height).toBeLessThanOrEqual(height - 8);
     });
 
-    test('section 3, comes back once: the other person of a one-on-one left', async ({ page }) => {
+    test('section 3, said over the picture: the other person of a one-on-one left', async ({ page }) => {
       await open(page, TWO);
       await hide(page);
       await happens(page, { message: 'Test Listener left the call.', people: { 'user-id-2': { gone: true } } });
-      await expectShown(page);
-      await expect(page.getByTestId('call-screen-message')).toBeVisible();
-      await hide(page);
+      await page.waitForTimeout(600);
+      await expectHidden(page);
       await expect(page.getByTestId('call-screen-message')).toBeVisible();
     });
 
@@ -239,13 +291,18 @@ for (const [width, height] of PHONES) {
       await expectHidden(page);
     });
 
-    for (const { name, query = TWO, before, event } of NEEDS) {
+    for (const { name, query = TWO, before, event, asksNothing } of NEEDS) {
       test(`section 4, nothing hides while: ${name}`, async ({ page }) => {
         await before?.(page);
         await open(page, query);
         if (!query.includes('share=them')) {
           await hide(page);
           await happens(page, event);
+          if (asksNothing) {
+            await page.waitForTimeout(600);
+            await expectHidden(page);
+            await tap(page);
+          }
           await expect(column(page)).toHaveAttribute('data-controls', 'shown', { timeout: 2_000 });
         }
         await expect(page.getByTestId('call-controls-bar')).toBeVisible();
@@ -253,6 +310,36 @@ for (const [width, height] of PHONES) {
         await expect(page.getByTestId('call-hide-controls')).toHaveCount(0);
       });
     }
+
+    test('P1957: messages one under the other, none over another or over the marks, and their buttons work while hidden', async ({ page }) => {
+      await answer(page, 'chat_call_plan_state', { host_limited: true, is_host: true, ends_at: inMinutes(5) });
+      await open(page, `${TWO}&mark=1`);
+      await hide(page);
+      await happens(page, { plan: true, unread: 1, recording: true, call: { micLost: true, audioBlocked: true } });
+      await expect(page.getByTestId('call-plan-upgrade')).toBeInViewport({ ratio: 1 });
+      const boxes = [];
+      for (const id of ['call-activity-drawn', 'call-activity-labels', 'call-plan-banner', 'chat-call-mic-again', 'chat-call-sound', 'call-chat-notice']) {
+        await expect(page.getByTestId(id), id).toBeVisible();
+        boxes.push({ id, ...(await page.getByTestId(id).boundingBox())! });
+      }
+      for (const [i, b] of boxes.entries()) if (i > 0) expect(b.y, `${b.id} under ${boxes[i - 1].id}`).toBeGreaterThanOrEqual(boxes[i - 1].y + boxes[i - 1].height);
+      await page.getByRole('button', { name: 'Turn on sound' }).tap();
+      await page.getByTestId('chat-call-mic-again').tap();
+      await page.waitForTimeout(300);
+      await expectHidden(page);
+    });
+
+    test('P1957: reconnecting is said beside the marks while the controls are hidden', async ({ page }) => {
+      await open(page, `${TWO}&mark=1`);
+      await hide(page);
+      await expect(page.getByTestId('call-lost-mark')).toHaveCount(0);
+      await happens(page, { call: { status: 'reconnecting' } });
+      await expect(page.getByTestId('call-lost-mark')).toBeInViewport({ ratio: 1 });
+      await expect(page.getByTestId('call-lost-mark')).toHaveText('Reconnecting…');
+      await happens(page, { call: { status: 'in-call' } });
+      await expect(page.getByTestId('call-lost-mark')).toHaveCount(0);
+      await expectHidden(page);
+    });
 
     test('section 4: a finished round\'s result stays until it is closed, then a tap hides again', async ({ page }) => {
       await open(page, TWO);

@@ -13,7 +13,7 @@
  */
 import { useLanguage } from '@/i18n/use-language';
 import type { ReactNode } from 'react';
-import { ChevronDown, MicOff, Users } from 'lucide-react';
+import { ChevronDown, MicOff, Users, WifiOff } from 'lucide-react';
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import { cn } from '@/lib/utils';
 import type { CallContextValue } from '@/app/contexts/call-context';
@@ -31,6 +31,7 @@ import type { PeopleWiring } from '../use-call-screen-actions';
 import type { Breakouts } from '@/app/contexts/use-breakouts';
 import { RoomsPill } from '../breakout/RoomsPill';
 import type { RoomSheets } from './use-room-sheets';
+import { LEVEL_WITH_CHECK } from './room-style';
 
 const ROUND = 'pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/45 text-white hover:bg-black/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
 const PILL = 'pointer-events-auto flex h-11 min-w-0 items-center gap-1.5 rounded-full text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
@@ -102,7 +103,18 @@ function Middle({ model, people, tiles, isDesktop, inCall, bare, rooms }: {
   if (isDesktop) return null;
   if (inCall && rooms) return <div className={cn('flex min-w-0 flex-1 gap-2 [container-type:inline-size]', bare && 'hidden')}>{rooms}<PeoplePill model={model} people={people} isDesktop={false} faces={tiles} beside /></div>;
   if (inCall) return <PeoplePill model={model} people={people} isDesktop={false} faces={tiles} bare={bare} />;
-  return <span data-testid="call-screen-status" className={cn(PILL, 'flex-1 justify-center bg-black/45 px-3 text-white')}><span className="truncate">{[model.name, model.status].filter(Boolean).join(' · ')}</span></span>;
+  return <span data-testid="call-screen-status" className={cn(PILL, 'flex-1 justify-center bg-black/45 px-3 text-white', bare && 'hidden')}><span className="truncate">{[model.name, model.status].filter(Boolean).join(' · ')}</span></span>;
+}
+
+/** P1957: the connection is lost while the controls are hidden, so the words that stand in the bar otherwise stand here. */
+function LostMark({ model, rooms, bare }: { model: ScreenModel; rooms: RoomsWiring | undefined; bare?: BareBar }) {
+  if (!bare) return null;
+  if (!rooms?.reconnecting && model.mode !== 'connecting') return null;
+  return (
+    <span role="status" data-testid="call-lost-mark" data-top-mark className={cn('flex h-11 shrink-0 items-center', LEVEL_WITH_CHECK)}>
+      <span className="flex h-5 items-center gap-1 rounded-full bg-black/55 px-2 text-xs text-white"><WifiOff size={12} aria-hidden="true" />{model.status}</span>
+    </span>
+  );
 }
 
 /** While the controls are hidden (P1909). `show` brings them back; `ownMuted`: your muted mark stands here. */
@@ -114,8 +126,8 @@ function OwnMutedMark({ bare }: { bare?: BareBar }) {
   useLanguage();
   if (!bare?.ownMuted) return null;
   return (
-    <span role="img" data-testid="call-own-muted" data-top-mark aria-label={ROOM_CALL_COPY.mutedMark} title={ROOM_CALL_COPY.mutedMark} className="flex h-11 shrink-0 items-center">
-      <span className="rounded-md bg-black/55 p-1.5 text-white"><MicOff size={16} aria-hidden="true" /></span>
+    <span role="img" data-testid="call-own-muted" data-top-mark aria-label={ROOM_CALL_COPY.mutedMark} title={ROOM_CALL_COPY.mutedMark} className={cn('flex h-11 shrink-0 items-center', LEVEL_WITH_CHECK)}>
+      <span className="rounded-md bg-black/55 p-0.5 text-white"><MicOff size={16} aria-hidden="true" /></span>
     </span>
   );
 }
@@ -173,6 +185,7 @@ export function RoomTopBar({ model, header, tr, barVisible, minimise, people, ti
         </div>
         {!isDesktop && <h2 className="sr-only" data-testid="call-screen-name">{model.name}</h2>}
         <Middle model={model} people={people} tiles={tiles} isDesktop={isDesktop} inCall={inCall} bare={bare !== undefined} rooms={roomsPart} />
+        <LostMark model={model} rooms={rooms} bare={bare} />
         <OwnMutedMark bare={bare} />
         {!isDesktop && labels}
         <div className={bar.hides}>

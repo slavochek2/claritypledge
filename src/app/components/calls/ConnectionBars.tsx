@@ -1,7 +1,8 @@
 /**
  * @file ConnectionBars.tsx
  * @description P1862: whose connection is weak. `ConnectionBars` is three small bars for one person, from the call engine's
- * own rating; `WeakConnectionNotice` is the one line that says it in words once it has lasted.
+ * own rating, and the only sign of it on the screen (P1957: a line of words moved the pictures and ended full screen each time
+ * a connection went weak). `WeakConnectionSaid` tells a screen reader once it has lasted.
  */
 import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useRef, useState } from 'react';
@@ -9,7 +10,6 @@ import { cn } from '@/lib/utils';
 import type { CallTile } from '@/lib/calls/use-call';
 import { isWeak, steadyWeak, type WeakMemory } from '@/lib/calls/connection-rating';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
-import { useBringsControlsBack } from './room/hidden-controls-context';
 
 const FILLED = { excellent: 3, good: 2, poor: 1, lost: 0 } as const;
 const HEIGHTS = ['h-1', 'h-2', 'h-3'];
@@ -25,7 +25,7 @@ export function ConnectionBars({ quality, className, onlyWhenWeak = false }: { q
   return (
     <span role="img" aria-label={label} title={label} data-testid="connection-bars" data-quality={quality} className={cn('inline-flex h-3 shrink-0 items-end gap-px', className)}>
       {HEIGHTS.map((h, i) => (
-        <span key={h} aria-hidden="true" className={cn('w-[3px] rounded-sm', h, i < FILLED[quality] ? (weak ? 'bg-amber-400' : 'bg-white') : weak ? 'bg-amber-400/40' : 'bg-white/35')} />
+        <span key={h} aria-hidden="true" className={cn('w-[3px] rounded-sm', h, i < FILLED[quality] ? (weak ? 'bg-blue-400' : 'bg-white') : weak ? 'bg-blue-400/40' : 'bg-white/35')} />
       ))}
     </span>
   );
@@ -58,16 +58,14 @@ function useWeakPerson(tiles: CallTile[]): CallTile | null {
   return weak.find((t) => t.isLocal) ?? weak[0] ?? null;
 }
 
-/** Not while the call reconnects: the screen already says that. */
-export function WeakConnectionNotice({ tiles, connected }: { tiles: CallTile[]; connected: boolean }) {
+/** Heard, never drawn. Not while the call reconnects: that is said already. */
+export function WeakConnectionSaid({ tiles, connected }: { tiles: CallTile[]; connected: boolean }) {
   useLanguage();
   const weak = useWeakPerson(tiles);
   const person = connected ? weak : null;
-  useBringsControlsBack(person ? [person.identity] : []);
-  if (!person) return null;
   return (
-    <p role="status" data-testid="call-weak-connection" className="px-4 text-center text-sm text-white [overflow-wrap:anywhere]">
-      {person.isLocal ? ROOM_CALL_COPY.yourConnectionWeak : ROOM_CALL_COPY.theirConnectionWeak(person.name)}
-    </p>
+    <span role="status" data-testid="call-weak-connection-said" className="sr-only">
+      {person && (person.isLocal ? ROOM_CALL_COPY.yourConnectionWeak : ROOM_CALL_COPY.theirConnectionWeak(person.name))}
+    </span>
   );
 }
