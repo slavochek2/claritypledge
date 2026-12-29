@@ -9,14 +9,14 @@
 import { useLanguage } from "@/i18n/use-language";
 import { Trans } from "@lingui/react/macro";
 import { t } from "@lingui/core/macro";
-import { useEffect, useState, useRef } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useEffect, useState, useRef, type ReactNode } from "react";
+import { useParams, Link } from "react-router-dom";
 import { getProfile, getProfileBySlug, type Profile } from "@/app/data/api";
 import { BadgeCertificate } from "@/app/components/profile/badge-certificate";
 import { ExportBadgeCertificate } from "@/app/components/profile/export-badge-certificate";
 import { SEO } from "@/app/components/seo";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, DownloadIcon, LoaderIcon } from "lucide-react";
+import { DownloadIcon, LoaderIcon } from "lucide-react";
 import { CopyLinkMenuItem, LinkedInMenuItem, ShareMenuTrigger } from "@/app/components/shared/share-menu-items";
 import { ClarityPageLoader } from "@/components/ui/clarity-loader";
 import { useAuth } from "@/auth";
@@ -25,15 +25,44 @@ import { copyToClipboard } from "@/lib/utils";
 import { toast } from "sonner";
 import { toPng } from "html-to-image";
 import { profilePath } from "@/lib/profile-path";
+import { FocusHeader } from "@/app/components/layout/focus-header";
 import {
   DropdownMenu,
   DropdownMenuContent,
 } from "@/components/ui/dropdown-menu";
 
+/** P1932: Back's cold fallback is the person's profile, by id when it has no handle (the page loads by either). */
+function badgeBack(profile: { slug?: string | null; id: string }): string {
+  return profilePath(profile.slug || profile.id);
+}
+
+/**
+ * No badge to show: the standard Back (P1932; in the shell it moves to the top bar, else it sits top-left as on the
+ * badge itself), a message, and the way out it offers (`action`, linking to `back`).
+ */
+function BadgeNotFound({ back, message, action, outline }: { back: string; message: ReactNode; action: ReactNode; outline?: boolean }) {
+  useLanguage();
+  return (
+    <div className="min-h-screen bg-background flex flex-col">
+      <div className="container mx-auto max-w-5xl px-4 pt-6">
+        <FocusHeader fallback={back} />
+      </div>
+      <div className="flex flex-1 items-center justify-center px-4 pb-12">
+        <div className="text-center space-y-4">
+          <h1 className="text-3xl font-bold text-foreground"><Trans>Badge Not Found</Trans></h1>
+          <p className="text-muted-foreground">{message}</p>
+          <Button asChild variant={outline ? 'outline' : 'default'}>
+            <Link to={back}>{action}</Link>
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function BadgePage() {
   useLanguage();
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [badgePoints, setBadgePoints] = useState<BadgePointDetail[]>([]);
@@ -136,36 +165,23 @@ export function BadgePage() {
 
   if (!profile) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <h1 className="text-3xl font-bold text-foreground"><Trans>Badge Not Found</Trans></h1>
-          <p className="text-muted-foreground">
-            <Trans>This profile doesn't exist or has been removed.</Trans>
-          </p>
-          <Link to="/">
-            <Button>
-              <Trans>Go to Home</Trans>
-            </Button>
-          </Link>
-        </div>
-      </div>
+      <BadgeNotFound
+        back="/"
+        message={<Trans>This profile doesn't exist or has been removed.</Trans>}
+        action={<Trans>Go to Home</Trans>}
+      />
     );
   }
 
   // 0-badge case: badge page not available
   if (badgePoints.length === 0) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <h1 className="text-3xl font-bold text-foreground"><Trans>Badge Not Found</Trans></h1>
-          <p className="text-muted-foreground">
-            <Trans>{profile.name} hasn't earned any badge points yet.</Trans>
-          </p>
-          <Link to={profilePath(profile.slug)}>
-            <Button variant="outline"><Trans>View Profile</Trans></Button>
-          </Link>
-        </div>
-      </div>
+      <BadgeNotFound
+        back={badgeBack(profile)}
+        message={<Trans>{profile.name} hasn't earned any badge points yet.</Trans>}
+        action={<Trans>View Profile</Trans>}
+        outline
+      />
     );
   }
 
@@ -213,14 +229,8 @@ export function BadgePage() {
 
       <div className="min-h-screen bg-background">
         <div className="container mx-auto max-w-5xl py-12 px-4">
-          {/* Back button */}
-          <button
-            onClick={() => navigate(profilePath(profile.slug))}
-            className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground transition-colors mb-4"
-          >
-            <ArrowLeft className="w-4 h-4 mr-1" />
-            <Trans>Back</Trans>
-          </button>
+          {/* P1932: the standard Back (P1364): where the person came from, else the profile. */}
+          <FocusHeader fallback={badgeBack(profile)} />
 
           {/* Owner banner */}
           {isOwner && (

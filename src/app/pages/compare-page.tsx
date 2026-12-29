@@ -131,13 +131,28 @@ interface BaseResult {
   error: boolean;
 }
 
+/** P1932: Back from the page's early states (signed out, an error): a way back the caller gave (P1337), else the person's profile. */
+function profileBack(backTo: string | undefined, slug: string | undefined): string {
+  return backTo || profilePath(slug ?? '');
+}
+
+/** P1932: Back when no such person exists: a way back the caller gave, else home. */
+function homeBack(backTo: string | undefined): string {
+  return backTo || '/';
+}
+
+/** P1932: where Back goes on a cold arrival: the event room it came from (P1337), else this person's profile. */
+function compareBackFallback(backTo: string | undefined, person: Profile): string {
+  return backTo || profilePath(person.slug || person.id);
+}
+
 export function ComparePage() {
   useLanguage();
   const { slug } = useParams<{ slug: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, isLoading: authLoading } = useAuth();
-  // P1337: opened from the event room, the page carries a way back to it (compare opens in the
-  // same tab — founder walkthrough 4). Navigation state, so a shared link shows no Back.
+  // P1337: a caller may pass a way back in navigation state (the event room did until walkthrough 7;
+  // no caller passes it today). Without it, Back's cold fallback is the person's profile (P1932).
   const backTo = (useLocation().state as { backTo?: string } | null)?.backTo;
   const viewerId = user?.id;
   const tagParam = searchParams.get('tag');
@@ -197,7 +212,7 @@ export function ComparePage() {
   if (!user) {
     const here = `${comparePath(slug ?? '')}${tagParam ? `?tag=${encodeURIComponent(tagParam)}` : ''}`;
     return (
-      <Shell>
+      <Shell back={profileBack(backTo, slug)}>
         <Link to={`/login?redirect=${encodeURIComponent(here)}`} className="text-sm font-medium text-blue-700 underline">
           <Trans>Sign in to compare</Trans>
         </Link>
@@ -208,8 +223,8 @@ export function ComparePage() {
   if (person && person.id === viewerId) return <Navigate to={profilePath(person.slug ?? person.id)} replace />;
 
   if (!baseReady) return <ClarityPageLoader />;
-  if (baseReady.error) return <Shell><Muted><Trans>Could not load the comparison.</Trans></Muted></Shell>;
-  if (!person || !me || !them) return <Shell><Muted><Trans>We could not find that person.</Trans></Muted></Shell>;
+  if (baseReady.error) return <Shell back={profileBack(backTo, slug)}><Muted><Trans>Could not load the comparison.</Trans></Muted></Shell>;
+  if (!person || !me || !them) return <Shell back={homeBack(backTo)}><Muted><Trans>We could not find that person.</Trans></Muted></Shell>;
 
   const firstName = String(person.name.split(' ')[0]); // split always returns a first part
 
@@ -278,7 +293,8 @@ export function ComparePage() {
   return (
     <Shell>
       <SEO title={t`You and ${firstName}`} noIndex />
-      {backTo && <FocusHeader fallback={backTo} />}
+      {/* P1932: Back from anywhere; a cold arrival (a shared link) goes to this person's profile. */}
+      <FocusHeader fallback={compareBackFallback(backTo, person)} />
       <header className="mb-4">
         <p className="text-xs uppercase tracking-wide text-[#1A1A1A]/50"><Trans>Where you each stand</Trans></p>
         <h1 className="mt-1 text-xl font-semibold text-[#1A1A1A] leading-tight break-words">
@@ -340,12 +356,13 @@ export function ComparePage() {
 
 // No min-h-screen: under the layout's fixed header a full-viewport box overflows by the header's
 // height, so a one-line empty page scrolled by 80px with nothing below (founder report).
-function Shell({ children }: { children: ReactNode }) {
+/** `back`: the page's states before the comparison draw (signed out, an error, no such person) keep a Back too (P1932). */
+function Shell({ children, back }: { children: ReactNode; back?: string }) {
   return (
     <div>
       {/* The page's grey, as a fixed layer behind it: it fills the screen without adding height. */}
       <div className="pointer-events-none fixed inset-0 -z-10 bg-gray-50" aria-hidden="true" />
-      <div className="mx-auto w-full max-w-lg px-4 py-5">{children}</div>
+      <div className="mx-auto w-full max-w-lg px-4 py-5">{back && <FocusHeader fallback={back} />}{children}</div>
     </div>
   );
 }

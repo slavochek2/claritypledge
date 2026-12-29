@@ -12,6 +12,7 @@ import { Link, useLocation } from "react-router-dom";
 import { ShieldCheckIcon } from "lucide-react";
 import { COPY } from "@/app/content/copy";
 import { SEO } from "@/app/components/seo";
+import { FocusHeader } from "@/app/components/layout/focus-header";
 import { renderMarkdownLegal } from "@/lib/markdown";
 import privacyContent from "@/app/content/privacy.md?raw";
 
@@ -37,6 +38,8 @@ export function PrivacyPolicyPage() {
       />
       <div className="min-h-screen py-20 px-4">
         <div className="container mx-auto max-w-3xl">
+          {/* P1932: inside the app these open from the terms line; Back returns there, a cold visit goes home. */}
+          <FocusHeader fallback="/" />
           {/* Header */}
           <div className="text-center mb-12 space-y-4">
             <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-blue-500/10 dark:bg-blue-500/20 mb-4">
