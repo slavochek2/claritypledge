@@ -20,6 +20,10 @@
     {
       "versionCode": 6,
       "commit": "f2581ede79db5b4c38333cc38b8eebc28c7fe543"
+    },
+    {
+      "versionCode": 7,
+      "commit": "c8aee120bef8b0a7ca198eda115e29d4cff63b40"
     }
   ]
 }
