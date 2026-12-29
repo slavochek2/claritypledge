@@ -6,6 +6,13 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-29 [product]: Pressing a call line in a chat asks before it calls (P1953)
+
+**Context:** P1711 D26 made a direct call line a one-press call-back, as in Telegram. The founder pressed "Cancelled call", rang the person by accident and got another "Cancelled call" line: the line reads as a record, not as a button.
+**Decision:** A press opens "Want to call {first name} back?" ("video call" for a video line) with Call and Cancel. Only Call rings. This replaces the one-press part of P1711 D26; a group line still does nothing, and the header buttons and "Call again" still ring at once.
+**Alternatives rejected:** Keeping one press with only a hidden "Call back" label. The first wording, "Call {name}?", which the founder found odd once a real name was in it.
+**Consequences:** A control that looks like a record of the past and reaches another person's phone asks first. Falsifier: people report the extra press as an obstacle to calling back.
+**References:** [spec](../features/p1953_confirm_before_calling_from_a_call_line.md)
 ## 2026-12-29 [product]: In a call with breakout rooms, only a press tells the server that the host left; "main room" is the one name (P1908). Founder decision
 
 **Context:** Pressing Leave in the floating window, with the call's tab hidden, did not tell the server, so the rooms closed about two minutes later instead of after 30 seconds. The texts said both "main call" and "main room". A slow move between rooms showed the same screen for as long as it took.

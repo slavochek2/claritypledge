@@ -9,8 +9,8 @@ changes: p1711
 tags: [redesign, p1711, calls]
 disclosure: public
 created_date: '2026-12-29'
-delivery_stage: dev
-pipeline_ran: [change-request, dev]
+delivery_stage: ship
+pipeline_ran: [change-request, dev, ship]
 spec_review_hash: c097f0b8f1b11941fbeba54d1dc4caab8224780100c9524ce5bef54921a0784b
 spec_review_vendors: [gemini, openrouter]
 ---
