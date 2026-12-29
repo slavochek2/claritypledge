@@ -26,11 +26,12 @@
  */
 import { t } from '@lingui/core/macro';
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useLanguage } from '@/i18n/use-language';
 import type { ChatLiveTranscription } from '@/app/data/chat-live-transcription';
 import { START_CONNECTION_FAILED } from '@/app/components/session/capture-copy';
 import { recorderInCall, recorderName } from './who-transcribes';
 
-const joined = new Map<string, string>();      // room id → the starter's name
+const joined = new Map<string, string>();      // room id → the starter's name, '' when it is not known
 const asked = new Set<string>();               // rooms a join was already attempted in, or recorded in (never twice)
 /** Per room this person records in during a call: who had pressed Stop at the last read, who has been seen in the call
  *  since this person began recording there (only their Stop counts: round 117, Codex 3), whether a Stop is still to be
@@ -76,9 +77,12 @@ export function noteJoinedByHand(roomId: string, starterName: string) {
   notify();
 }
 
-/** The starter's name when this tab joined `roomId`, by itself or with Join in the call; null when this person started it. */
+/** The starter's name when this tab joined `roomId`, by itself or with Join in the call ("Someone" when it is not known);
+ *  null when this person started it. */
 export function useAutoJoinedBy(roomId: string | null): string | null {
-  return useSyncExternalStore(subscribe, () => (roomId ? joined.get(roomId) ?? null : null), () => null);
+  useLanguage();
+  const name = useSyncExternalStore(subscribe, () => (roomId ? joined.get(roomId) ?? null : null), () => null);
+  return name === '' ? t`Someone` : name;
 }
 
 /** An automatic join in this room is about to run, or running. */
@@ -323,7 +327,7 @@ export function useAutoTranscribe(input: AutoTranscribeInput): void {
         // A join that finished after its call ended is not this stint's (the call's end stops it as it begins).
         if (!ok) joinBase.delete(joinId);
         if (!ok || at !== stint) return;
-        joined.set(joinId, starterName || 'Someone');
+        joined.set(joinId, starterName ?? '');
         notify();
       })
       .catch((err) => {

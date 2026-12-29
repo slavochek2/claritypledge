@@ -5,13 +5,14 @@ import { TermsMissedChanges } from '@/app/components/legal/terms-change-list';
 
 const h = vi.hoisted(() => ({ eventId: 'e1' as string | null, resolve: vi.fn() }));
 vi.mock('@/app/contexts/room-capture-context', () => ({ useRoomCapture: () => ({ eventId: h.eventId }) }));
-vi.mock('@/app/data/event-chat-path', () => ({ EVENT_TEXT_ARRIVES: 'ARRIVES', resolveEventChatPath: h.resolve }));
+vi.mock('@/app/data/event-chat-path', () => ({ resolveEventChatPath: h.resolve }));
 vi.mock('@/app/components/layout/focus-header', () => ({ FocusHeader: ({ fallback }: { fallback: string }) => <span data-testid="back">{fallback}</span> }));
 vi.mock('@/lib/supabase', () => ({
   supabase: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { slug: 'night' }, error: null }) }) }) }) },
 }));
 
 import { EndedEventNote, TranscribeRoomTop } from '@/app/pages/transcribe-room-event-links';
+import { EVENT_TEXT_ARRIVES } from '@/app/components/session/capture-copy';
 
 function mount(running = true) {
   return render(
@@ -29,7 +30,7 @@ describe('the live text page of an event capture (P1596 solo test)', () => {
 
   it('says when the clean text comes, and Back falls back to the event room', async () => {
     mount();
-    expect(screen.getByTestId('transcribe-event-note')).toHaveTextContent('ARRIVES');
+    expect(screen.getByTestId('transcribe-event-note')).toHaveTextContent(EVENT_TEXT_ARRIVES);
     await waitFor(() => expect(screen.getByTestId('back')).toHaveTextContent('/events/night/room'));
   });
 
@@ -76,7 +77,7 @@ describe('the ended screen note (P1596 solo test)', () => {
     render(<EndedEventNote />).unmount();
     h.eventId = 'e1';
     const first = render(<EndedEventNote />);
-    expect(first.getByTestId('transcribe-ended-event-note')).toHaveTextContent('ARRIVES');
+    expect(first.getByTestId('transcribe-ended-event-note')).toHaveTextContent(EVENT_TEXT_ARRIVES);
     first.unmount();
     mount(false).unmount();
     expect(render(<EndedEventNote />).queryByTestId('transcribe-ended-event-note')).toBeNull();

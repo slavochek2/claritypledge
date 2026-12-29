@@ -6,6 +6,8 @@
  */
 import { copyOf } from '@/i18n/copy';
 import { t } from '@lingui/core/macro';
+import { RECORDING_NOTICE_COPY } from './recording-notice-copy';
+
 export const RECORDING_COPY = copyOf(() => ({
   /** spec 2026-12-09: the indicator's label. */
   recording: t`Recording`,
@@ -55,12 +57,10 @@ export const RECORDING_COPY = copyOf(() => ({
   processing: t`Processing video`,
   /** DRAFT (founder decision open): the Record control on a phone or tablet (spec "Two parts" example wording). */
   phoneUnavailable: t`Recording isn't available on phones yet`,
-  /** DRAFT: a phone's notice adds that the phone itself is not recorded. */
-  phoneNotRecorded: t`This phone is not recorded`,
+  phoneNotRecorded: RECORDING_NOTICE_COPY.phoneNotRecorded,
   /** DRAFT: closes the phone's not-available message. */
   gotIt: t`OK`,
-  /** DRAFT: a device that could not record (old browser, a 4th device, no sound, storage full). */
-  notRecordedHere: t`Not recorded on this device`,
+  notRecordedHere: RECORDING_NOTICE_COPY.notRecordedHere,
   /** Founder 2026-12-14: what is left to upload after a call. */
   uploadingTitle: t`Uploading your recording`,
   /** P1853 (founder): the bar shows how far, the words only how long. */
@@ -73,16 +73,6 @@ export const RECORDING_COPY = copyOf(() => ({
   /** Some of it is only in this tab's memory (the browser's storage is full or blocked). */
   uploadingBodyUnsaved: t`Keep this tab open until it's done. This browser couldn't save all of it, so closing the tab would lose part of your recording.`,
   uploadingBody: t`Keep this tab open. If you close it, the upload continues next time you open ClarityPledge in this browser.`,
-  /** spec 2026-12-08 (b): someone joining a call that is already recording, before entering. */
-  beingRecorded: (transcribed: boolean) => (transcribed ? t`This call is being recorded and transcribed` : t`This call is being recorded`),
-  join: t`Join`,
-  leave: t`Leave`,
-  /** DRAFT: signing out while a recording is still uploading (spec §6: sign-out first asks). */
-  signOutTitle: t`Your recording is still uploading`,
-  signOutBody: t`Sign out now and it finishes uploading the next time you sign in here.`,
-  signOutBodyUnsaved: t`This browser couldn't save all of it, so signing out now would lose part of your recording.`,
-  keepSending: t`Keep uploading`,
-  signOutAnyway: t`Sign out`,
   /** Founder 2026-12-14: the Recording row under a call line: Download opens the list of videos. */
   download: t`Download`,
   downloadStarting: t`Starting download…`,

@@ -14,7 +14,7 @@ import { isStoreApp } from '@/lib/store-app';
 import { handedOverCall, subscribeHandover } from '@/lib/store-app-calls';
 import { appFloating, subscribeAppFloating } from '@/lib/store-app-call-view';
 import { closeCallNotice, showCallNotice } from '@/lib/calls/call-notify';
-import { CALL_SIGNAL_COPY } from '@/app/pages/chat/call/call-screen-copy';
+import { CALL_SIGNAL_COPY } from '@/app/pages/chat/call/call-notice-copy';
 import type { Incoming, Outgoing } from './use-direct-call-flow';
 
 const VIBRATE = [400, 200, 400];

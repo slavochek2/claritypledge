@@ -5,10 +5,10 @@
  *   "Also transcribe" sits in the panel (CallRecordPanel.tsx).
  * - Stop: anyone stops it for everyone behind one confirm. While transcription runs it also asks "Also stop
  *   transcribing?", unticked (default: keep transcribing). Stopping transcription never stops the recording.
+ * The two questions asked outside the call screen (joining a recorded call, signing out) are in RecordingNoticeDialogs.tsx.
  */
 import { useLanguage } from '@/i18n/use-language';
 import { useEffect, useId, useRef, useState } from 'react';
-import { askBeforeSignOut } from '@/app/data/before-sign-out';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -136,32 +136,6 @@ export function StopRecordingDialog({ open, onOpenChange, transcribing, onStop }
   );
 }
 
-/** spec 2026-12-08 (b): joining a call that is already recording asks first, with Join / Leave. On a phone it adds that
- *  the phone itself is not recorded. Closing the dialog any other way counts as Leave. */
-export function RecordingJoinNotice({ ask, onPhone, held = false, onAnswer }: {
-  ask: { transcribed: boolean } | null;
-  onPhone: boolean;
-  held?: boolean;
-  onAnswer: (join: boolean) => void;
-}) {
-  useLanguage();
-  const note = onPhone ? RECORDING_COPY.phoneNotRecorded : held ? RECORDING_COPY.notRecordedHere : null;
-  return (
-    <Dialog open={ask !== null} onOpenChange={(next) => { if (!next) onAnswer(false); }}>
-      <DialogContent className="sm:max-w-sm" data-testid="record-join-notice" {...(note ? {} : { 'aria-describedby': undefined })}>
-        <DialogHeader>
-          <DialogTitle>{RECORDING_COPY.beingRecorded(ask?.transcribed ?? false)}</DialogTitle>
-        </DialogHeader>
-        {note && <DialogDescription>{note}</DialogDescription>}
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={() => onAnswer(false)} data-testid="record-join-leave">{RECORDING_COPY.leave}</Button>
-          <Button onClick={() => onAnswer(true)} data-testid="record-join-join">{RECORDING_COPY.join}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 /** Part 1 (review r2, GLM 1 and Gemini 4): on a phone or tablet the Record control says recording is not available here. */
 export function RecordingUnavailableDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   useLanguage();
@@ -173,38 +147,6 @@ export function RecordingUnavailableDialog({ open, onOpenChange }: { open: boole
         </DialogHeader>
         <DialogFooter>
           <Button onClick={() => onOpenChange(false)} data-testid="record-unavailable-ok">{RECORDING_COPY.gotIt}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** spec §6: a sign-out from this tab while recorded video is still uploading asks first. Keep uploading is the default:
- *  closing the dialog any other way keeps the person signed in. */
-export function RecordingSignOutQuestion({ pending, unsaved = false }: { pending: boolean; unsaved?: boolean }) {
-  useLanguage();
-  const [ask, setAsk] = useState<((yes: boolean) => void) | null>(null);
-  const pendingRef = useRef(pending);
-  pendingRef.current = pending;
-  useEffect(() => askBeforeSignOut(() => {
-    if (!pendingRef.current) return Promise.resolve(true);
-    return new Promise<boolean>((resolve) => setAsk(() => resolve));
-  }), []);
-  const answer = (yes: boolean) => {
-    ask?.(yes);
-    setAsk(null);
-  };
-  useEffect(() => () => ask?.(false), [ask]);
-  return (
-    <Dialog open={ask !== null} onOpenChange={(next) => { if (!next) answer(false); }}>
-      <DialogContent className="sm:max-w-sm" data-testid="record-sign-out-question">
-        <DialogHeader>
-          <DialogTitle>{RECORDING_COPY.signOutTitle}</DialogTitle>
-        </DialogHeader>
-        <DialogDescription>{unsaved ? RECORDING_COPY.signOutBodyUnsaved : RECORDING_COPY.signOutBody}</DialogDescription>
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={() => answer(true)} data-testid="record-sign-out-yes">{RECORDING_COPY.signOutAnyway}</Button>
-          <Button onClick={() => answer(false)} data-testid="record-sign-out-keep">{RECORDING_COPY.keepSending}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

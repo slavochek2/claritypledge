@@ -22,6 +22,7 @@ import {
   type EmailPreference,
 } from "@/app/data/email-preferences-service";
 import { getMyChats } from "@/app/data/chat-service";
+import type { ChatSummary } from "@/app/data/chat-mappers";
 import { chatTitle } from "@/app/pages/chat/chat-view-model";
 
 const KINDS: { key: EmailPreference; label: string; hint: string }[] = copyOf(() => ([
@@ -32,7 +33,8 @@ const KINDS: { key: EmailPreference; label: string; hint: string }[] = copyOf(()
 
 interface MutedRow {
   conversationId: string;
-  title: string;
+  /** The chat, not its title: a title can be the app's own words, made while the list is drawn. Undefined when not found. */
+  chat: ChatSummary | undefined;
 }
 
 export function EmailsSection({ userId }: { userId: string }) {
@@ -66,16 +68,16 @@ export function EmailsSection({ userId }: { userId: string }) {
     (async () => {
       try {
         const rows = await getMutedChats(userId);
-        let titles = new Map<string, string>();
+        let chats = new Map<string, ChatSummary>();
         if (rows.length > 0) {
           try {
-            titles = new Map((await getMyChats()).map((c) => [c.conversationId, chatTitle(c)]));
+            chats = new Map((await getMyChats()).map((c) => [c.conversationId, c]));
           } catch {
             // Titles are a nicety: an unmute button with a generic name still works.
           }
         }
         if (!cancelled) {
-          setMuted(rows.map((r) => ({ conversationId: r.conversationId, title: titles.get(r.conversationId) ?? t`A chat` })));
+          setMuted(rows.map((r) => ({ conversationId: r.conversationId, chat: chats.get(r.conversationId) })));
         }
       } catch {
         if (!cancelled) setLoadFailed(true);
@@ -176,7 +178,7 @@ export function EmailsSection({ userId }: { userId: string }) {
           <ul className="space-y-1">
             {muted.map((m) => (
               <li key={m.conversationId} className="flex min-h-10 items-center justify-between gap-4">
-                <span className="text-sm truncate">{m.title}</span>
+                <span className="text-sm truncate">{m.chat ? chatTitle(m.chat) : t`A chat`}</span>
                 <Button type="button" variant="outline" size="sm" onClick={() => unmute(m.conversationId)}>
                   <Trans>Unmute</Trans>
                 </Button>

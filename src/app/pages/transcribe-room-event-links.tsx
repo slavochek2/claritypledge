@@ -12,7 +12,8 @@ import { useReturnBarShown } from '@/app/components/calls/use-return-bar-shown';
 import { CaptureChatLink } from '@/app/components/session/capture-chat-link';
 import { FocusHeader } from '@/app/components/layout/focus-header';
 import { supabase } from '@/lib/supabase';
-import { EVENT_TEXT_ARRIVES, resolveEventChatPath } from '@/app/data/event-chat-path';
+import { EVENT_TEXT_ARRIVES } from '@/app/components/session/capture-copy';
+import { resolveEventChatPath } from '@/app/data/event-chat-path';
 
 async function readEventSlug(eventId: string): Promise<string | null> {
   const { data, error } = await supabase.from('events').select('slug').eq('id', eventId).maybeSingle();

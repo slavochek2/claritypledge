@@ -1,10 +1,12 @@
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { act, render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { EmailsSection } from "@/app/components/settings/emails-section";
 import * as svc from "@/app/data/email-preferences-service";
 import * as chat from "@/app/data/chat-service";
 import { toast } from "sonner";
+import { generateMessageId } from "@lingui/message-utils/generateMessageId";
+import { i18n } from "@/i18n/i18n";
 
 vi.mock("@/app/data/email-preferences-service");
 vi.mock("@/app/data/chat-service");
@@ -12,7 +14,9 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const mocked = vi.mocked(svc);
 
-function setup(stopped: svc.EmailPreference[] = [], muted: string[] = [], newsletter: svc.NewsletterStatus | Error = { member: false }) {
+function setup(stopped: svc.EmailPreference[] = [], muted: string[] = [], newsletter: svc.NewsletterStatus | Error = { member: false }, chats: Awaited<ReturnType<typeof chat.getMyChats>> = [
+  { conversationId: "c1", kind: "event", event: { id: "e", slug: "s", title: "Doi Suthep hike", datetime: "" } } as never,
+]) {
   if (newsletter instanceof Error) mocked.getNewsletterStatus.mockRejectedValueOnce(newsletter);
   else mocked.getNewsletterStatus.mockResolvedValue(newsletter);
   mocked.setNewsletterSubscribed.mockImplementation(async (on) => ({ member: true, subscribed: on }));
@@ -20,9 +24,7 @@ function setup(stopped: svc.EmailPreference[] = [], muted: string[] = [], newsle
   mocked.getMutedChats.mockResolvedValue(muted.map((conversationId) => ({ conversationId })));
   mocked.setEmailPreference.mockResolvedValue();
   mocked.unmuteChat.mockResolvedValue();
-  vi.mocked(chat.getMyChats).mockResolvedValue([
-    { conversationId: "c1", kind: "event", event: { id: "e", slug: "s", title: "Doi Suthep hike", datetime: "" } } as never,
-  ]);
+  vi.mocked(chat.getMyChats).mockResolvedValue(chats);
   return render(<MemoryRouter><EmailsSection userId="u1" /></MemoryRouter>);
 }
 
@@ -142,6 +144,20 @@ describe("P1815 EmailsSection", () => {
     failC2(new Error("x"));
     expect(await screen.findByText("Mae Kampong walk")).toBeInTheDocument();
     expect(screen.queryByText("Doi Suthep hike")).not.toBeInTheDocument();
+  });
+
+  it("a muted chat without a title of its own follows a language change", async () => {
+    // c1 has no event title, and c9 is not in the person's chat list: both names are the app's own words.
+    setup([], ["c1", "c9"], undefined, [{ conversationId: "c1", kind: "event", event: null } as never]);
+    expect(await screen.findByText("Event")).toBeInTheDocument();
+    expect(screen.getByText("A chat")).toBeInTheDocument();
+    try {
+      act(() => i18n.loadAndActivate({ locale: "de", messages: { [generateMessageId("Event")]: ["Veranstaltung"], [generateMessageId("A chat")]: ["Ein Chat"] } }));
+      expect(screen.getByText("Veranstaltung")).toBeInTheDocument();
+      expect(screen.getByText("Ein Chat")).toBeInTheDocument();
+    } finally {
+      act(() => i18n.loadAndActivate({ locale: "en", messages: {} }));
+    }
   });
 
   it("lists muted chats by title and Unmute deletes the row", async () => {

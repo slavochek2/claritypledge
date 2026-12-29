@@ -43,6 +43,8 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import { generateMessageId } from '@lingui/message-utils/generateMessageId';
+import { i18n } from '@/i18n/i18n';
 import { useAutoTranscribe, useAutoJoinedBy, _resetAutoTranscribeForTesting, forgetCallStint, claimCallState, startFailureMessage, reportStartFailure, type AutoTranscribeInput, type CallPerson } from '@/app/contexts/call-auto-transcribe';
 import type { ChatLiveTranscription } from '@/app/data/chat-live-transcription';
 
@@ -279,6 +281,13 @@ describe('P1711 joining a call transcript automatically', () => {
     await act(async () => {});
     expect(start).toHaveBeenCalledTimes(1);
     expect(result.current).toBe('Someone');
+    // P1945: the word is made when it is shown, so it follows a language change.
+    try {
+      act(() => i18n.loadAndActivate({ locale: 'de', messages: { [generateMessageId('Someone')]: ['Jemand'] } }));
+      expect(result.current).toBe('Jemand');
+    } finally {
+      act(() => i18n.loadAndActivate({ locale: 'en', messages: {} }));
+    }
   });
 
   // Added (round 119, GLM 2): the `starting` guard had no case.

@@ -18,7 +18,7 @@ vi.mock('@/app/data/chat-live-transcription', () => ({
 }));
 
 import { useRecordingJoinNotice } from '@/app/contexts/use-recording-join-notice';
-import { RecordingJoinNotice, RecordingSignOutQuestion } from '@/app/components/calls/RecordingDialogs';
+import { RecordingJoinNotice, RecordingSignOutQuestion } from '@/app/components/calls/RecordingNoticeDialogs';
 import { askBeforeSignOut, signOutAgreed } from '@/app/data/before-sign-out';
 import {
   RecordingController, COUNTDOWN_MS, RECORDING_CAMERA_CONSTRAINTS_720, type RecordingApi,

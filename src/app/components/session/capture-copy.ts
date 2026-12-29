@@ -9,6 +9,9 @@
 /** The ⓘ "Where it goes:" line. Exact founder-approved wording. */
 import { follow } from '@/i18n/copy';
 import { t } from '@lingui/core/macro';
+
+export { INCOMPLETE_TITLE_SUFFIX, ROOM_ENDED_NOTICE, STOPPED_ELSEWHERE_NOTICE } from './capture-notice-copy';
+
 export function whereItGoesText(forEvent: boolean): string {
   return forEvent
     ? t`live text stays here. After each round, a clean version is posted to your round's thread, where the host and attendees can read it. Anything said outside a round is posted after the room ends. The audio is kept so the conversation can be transcribed.`
@@ -61,12 +64,6 @@ export function liveSessionLine(name: string): string {
 }
 export let LIVE_SESSION_JOIN = follow(() => t`Join`, (words) => { LIVE_SESSION_JOIN = words; });
 
-/** [FOUNDER DECISION: copy, proposed] Session rule 7: starting in another chat stops the recording here, and says so. */
-export let STOPPED_ELSEWHERE_NOTICE = follow(() => t`Stopped transcribing in your other chat. You are now transcribing here.`, (words) => { STOPPED_ELSEWHERE_NOTICE = words; });
-
-/** [FOUNDER DECISION: copy, proposed] Session rule 5: the room ended while this person was paused. */
-export let ROOM_ENDED_NOTICE = follow(() => t`This transcription ended. Start again to begin a new session.`, (words) => { ROOM_ENDED_NOTICE = words; });
-
 /** [FOUNDER DECISION: copy, proposed] /transcribe/:code consent intro for a room that belongs to a chat. */
 export let CHAT_ROOM_INTRO =
   follow(() => t`shown in this room, and posted to the chat this room belongs to as a thread about 2 minutes after the session ends, where everyone in that chat can read it, including people who are not here`, (words) => { CHAT_ROOM_INTRO = words; });
@@ -77,9 +74,6 @@ export let ROOM_NOT_FOUND = follow(() => t`This room could not be found.`, (word
 /** [FOUNDER DECISION: copy, proposed] NEW: /transcribe when the room check errored or timed out; Join stays closed until a retry works. */
 export let ROOM_CHECK_FAILED = follow(() => t`Could not check this room. Try again.`, (words) => { ROOM_CHECK_FAILED = words; });
 export let ROOM_CHECK_RETRY = follow(() => t`Try again`, (words) => { ROOM_CHECK_RETRY = words; });
-
-/** [FOUNDER DECISION: copy, proposed] Appended to a session thread's title when someone's audio did not all arrive (decision 4). */
-export let INCOMPLETE_TITLE_SUFFIX = follow(() => t`some audio missing`, (words) => { INCOMPLETE_TITLE_SUFFIX = words; });
 
 // ─── P1604: where is my transcript? (founder live test, 2026-11-04) ───────────────────────────────────────
 

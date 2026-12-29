@@ -55,7 +55,7 @@ import {
 } from './room-capture-start';
 import { createLiveRun } from './room-capture-live-run';
 import type { MovedTo, SliceDestination } from '@/app/data/transcribe-slice-destination';
-import { STOPPED_ELSEWHERE_NOTICE } from '@/app/components/session/capture-copy';
+import { STOPPED_ELSEWHERE_NOTICE } from '@/app/components/session/capture-notice-copy';
 import { useRefusalFollow, useRoomMove } from './room-capture-move';
 import { useReattach, useStopOnAuthChange } from './room-capture-attach';
 import { useInputSilence } from './room-capture-silence';

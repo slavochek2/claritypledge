@@ -6,7 +6,7 @@
 import { toast } from 'sonner';
 import { HoursUsedError } from '@/app/data/transcribe-service';
 import { setHoursRefused } from '@/app/components/plans/hours-refused';
-import { ROOM_ENDED_NOTICE } from '@/app/components/session/capture-copy';
+import { ROOM_ENDED_NOTICE } from '@/app/components/session/capture-notice-copy';
 import { captureCapRemainingMs, type CaptureRoomInfo, type CaptureState } from './room-capture-core';
 
 /** The room a capture is in, as the callers of startCapture see it. */

@@ -6,7 +6,7 @@
  */
 
 import { t } from '@lingui/core/macro';
-import { INCOMPLETE_TITLE_SUFFIX } from '@/app/components/session/capture-copy';
+import { INCOMPLETE_TITLE_SUFFIX } from '@/app/components/session/capture-notice-copy';
 import { storedTitle } from './stored-words';
 import { viewerShortDate, viewerTime } from '@/lib/viewer-time';
 

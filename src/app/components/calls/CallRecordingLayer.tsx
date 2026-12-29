@@ -5,7 +5,7 @@
  */
 import type { UploadProgress } from '@/app/contexts/use-call-recording';
 import type { RecordingJoinNoticeState } from '@/app/contexts/use-recording-join-notice';
-import { RecordingJoinNotice, RecordingSignOutQuestion } from './RecordingDialogs';
+import { RecordingJoinNotice, RecordingSignOutQuestion } from './RecordingNoticeDialogs';
 
 export function CallRecordingLayer({ uploads, joinNotice, onPhone, held = false }: {
   uploads: UploadProgress;

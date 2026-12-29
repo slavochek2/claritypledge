@@ -6,13 +6,15 @@
  * (erase_chat_data_for, the forward_snapshot -> thread scrub). The copy does not say what kind the attachment was, so the row takes the label a quote
  * already uses for an attachment of unknown kind (messageSummary: "An attachment"); "A point" would need the kind in the copy (SQL, not done here).
  */
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, ForwardSnapshot } from '@/app/data/chat-mappers';
 
 vi.mock('@/auth', () => ({ useAuth: () => ({ user: { id: 'user-id-1234' } }) }));
 
+import { generateMessageId } from '@lingui/message-utils/generateMessageId';
+import { i18n } from '@/i18n/i18n';
 import { ForwardedBody } from '@/app/pages/chat/MessageParts';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 import { messageSummary } from '@/app/pages/chat/chat-text';
@@ -44,5 +46,15 @@ describe('P1631 UAT: a Clarify copy of a thread', () => {
       'Deleted user · Message removed',
       'Test Member: a plain reply (fake data)',
     ]);
+  });
+
+  it('P1945: an erased author follows a change of language in a chat already open', () => {
+    try {
+      render(<MemoryRouter><ChatContext.Provider value={ctx}><ForwardedBody msg={msg} viewerId="user-id-1234" /></ChatContext.Provider></MemoryRouter>);
+      act(() => i18n.loadAndActivate({ locale: 'de', messages: { [generateMessageId('Deleted user')]: ['Gelöschtes Konto'] } }));
+      expect(screen.getByTestId('forwarded-thread').textContent).toContain('Gelöschtes Konto · Message removed');
+    } finally {
+      act(() => i18n.loadAndActivate({ locale: 'en', messages: {} }));
+    }
   });
 });

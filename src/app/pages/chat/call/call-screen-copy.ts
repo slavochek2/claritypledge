@@ -7,7 +7,10 @@
 
 import { copyOf } from '@/i18n/copy';
 import { plural, t } from '@lingui/core/macro';
-const who = (name: string | null) => name?.trim() || t`Someone`; // [copy]
+import { CALL_END_COPY, who } from './call-notice-copy';
+
+export { CALL_SIGNAL_COPY } from './call-notice-copy';
+
 
 /** "Ada joined", "Ada and Ben joined", "Ada and 3 others joined": one whole message per shape. */
 const joinedLine = (names: string[]) => { // [copy: draft] P1857 D113
@@ -23,12 +26,6 @@ const leftLine = (names: string[]) => { // [copy: draft] P1857 D113
   return others === 1 ? t`${name} and ${second} left` : t`${name} left`;
 };
 
-export const CALL_SIGNAL_COPY = copyOf(() => ({
-  tabTitle: (name: string | null) => t`📞 ${who(name)} is calling…`, // [copy]
-  noticeTitle: (name: string | null) => t`${who(name)} is calling you`, // [copy]
-  noticeBody: t`Open ClarityPledge to answer`, // [copy]
-} as const));
-
 export const INCOMING_COPY = copyOf(() => ({
   who,
   audio: t`is calling you…`, // [copy]
@@ -36,7 +33,7 @@ export const INCOMING_COPY = copyOf(() => ({
   accept: t`Accept`, // [copy]
   decline: t`Decline`, // [copy]
   endAndAccept: t`End and accept`, // [copy]
-  ended: t`The call has ended.`, // [copy]
+  ended: CALL_END_COPY.ended,
   elsewhere: t`Answered on another device.`, // [copy]
   micBlocked: t`Microphone blocked. Allow it to answer.`, // [copy]
   iosNotice: (name: string | null) => t`${who(name)} is calling. Calls don't work on iPhone or iPad yet.`, // [copy]
@@ -123,9 +120,8 @@ export const CALL_SCREEN_COPY = copyOf(() => ({
   notifyNotNow: t`Not now`, // P1770
   notifyClose: t`Close`, // [copy]
   stopTranscribing: t`Stop transcribing`, // [copy] the call screen's Transcribe while it is on
-  /** Founder, 2026-11-26 ("Stop with the call"): shown to both people when the call ends with a transcript running. */
-  transcriptStopped: t`Transcript stopped with the call. It will appear in the chat.`, // [copy]
-  transcriptStoppedGuest: t`Transcript stopped with the call.`, // [copy] P1809: a guest has no chat once the call is over
+  transcriptStopped: CALL_END_COPY.transcriptStopped,
+  transcriptStoppedGuest: CALL_END_COPY.transcriptStoppedGuest,
 } as const));
 
 export const CALL_HEADER_COPY = copyOf(() => ({

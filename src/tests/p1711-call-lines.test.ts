@@ -11,6 +11,8 @@ import { listPreview } from '@/app/pages/chat/chat-preview';
 import { messageSummary } from '@/app/pages/chat/chat-text';
 import { CallLineRow } from '@/app/pages/chat/call/CallLineRow';
 import { CallContext } from '@/app/contexts/call-context';
+import { generateMessageId } from '@lingui/message-utils/generateMessageId';
+import { i18n } from '@/i18n/i18n';
 import type { ChatSummary } from '@/app/data/chat-service';
 
 const body = (o: string, s = 0, v = false) => JSON.stringify({ o, s, v, c: 'call-id-1' });
@@ -105,6 +107,20 @@ describe('CallLineRow', () => {
       createElement(CallLineRow, { ...props, chatName: 'Deleted user', body: body('missed'), direct: true })));
     fireEvent.click(screen.getByRole('button'));
     expect(screen.getByRole('dialog', { name: 'Want to call Deleted user back?' })).toBeTruthy();
+  });
+  it.each([
+    ['a deleted account', 'Deleted user', 'Gelöschtes Konto', 'Gelöschtes Konto'],
+    ['a deleted account under the server\'s English name', 'Deleted user', 'Gelöschtes Konto', 'Deleted user'],
+    ['a person without a name', 'Someone', 'Ai đó', undefined],
+  ])('P1945: in another language the placeholder of %s stays whole too', (_, english, translated, chatName) => {
+    try {
+      act(() => i18n.loadAndActivate({ locale: 'de', messages: { [generateMessageId(english)]: [translated] } }));
+      render(createElement(CallContext.Provider, { value: { ring: vi.fn() } as never }, createElement(CallLineRow, { ...props, chatName, body: body('missed'), direct: true })));
+      fireEvent.click(screen.getByRole('button'));
+      expect(screen.getByRole('dialog', { name: `Want to call ${translated} back?` })).toBeTruthy();
+    } finally {
+      act(() => i18n.loadAndActivate({ locale: 'en', messages: {} }));
+    }
   });
   it('P1953: the title keeps the first name as written', () => {
     render(createElement(CallContext.Provider, { value: { ring: vi.fn() } as never },

@@ -18,7 +18,7 @@ export function partLeftMs(clock: RoundClock, timing: RoundTiming): number {
   return clock.phaseRemainingMs + (clock.phase === 'first' ? timing.secondMs : 0);
 }
 
-const minutes = (ms: number) => `${Math.max(1, Math.round(ms / 60_000))} min`;
+const minutes = (ms: number) => t`${Math.max(1, Math.round(ms / 60_000))} min`;
 
 /**
  * Seating: the finding minute is left, then the reading part when there is one, else the talk. Reading: its rest, then the talk. A speaking part: what is left of the talk before the observer's part (this speaker's rest plus the

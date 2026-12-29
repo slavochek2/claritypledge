@@ -11,10 +11,10 @@ import { viewerShortDate, viewerTime, type ViewerFormat } from '@/lib/viewer-tim
 /** "45 sec", "12 min", "1 h 5 min". */
 export function lengthText(ms: number): string {
   const sec = Math.max(1, Math.round(ms / 1000));
-  if (sec < 60) return `${sec} sec`;
+  if (sec < 60) return t`${sec} sec`;
   const min = Math.round(sec / 60);
-  if (min < 60) return `${min} min`;
-  return min % 60 === 0 ? `${min / 60} h` : t`${Math.floor(min / 60)} h ${min % 60} min`;
+  if (min < 60) return t`${min} min`;
+  return min % 60 === 0 ? t`${min / 60} h` : t`${Math.floor(min / 60)} h ${min % 60} min`;
 }
 
 /** "84 MB", "1.8 GB"; under a megabyte "1 MB". */

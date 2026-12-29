@@ -13,6 +13,7 @@ import { ArrowLeft, Forward, Loader2, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { shownAuthorName } from '@/app/data/chat-snapshot';
 import { forwardMessage, renameMirror, type ChatMessage, type ChatSummary } from '@/app/data/chat-service';
 import { filterShareables, loadMyShareables, type Shareable } from '@/app/data/chat-ui-helpers';
 import { ChatRowTitle, FOCUS_RING, HOVER, InlineError, PRIMARY_CLASS } from './chat-kit';
@@ -121,7 +122,7 @@ export function ForwardDialog({
 
   const q = query.trim().toLowerCase();
   const shown = chats.filter((c) => !q || chatTitle(c).toLowerCase().includes(q));
-  const forwardedFrom = source.forwardSnapshot?.authorName ?? authorName;
+  const forwardedFrom = shownAuthorName(source.forwardSnapshot?.authorName ?? authorName);
 
   const send = async () => {
     if (!target) return;

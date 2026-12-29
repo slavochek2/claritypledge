@@ -9,7 +9,8 @@ import { useState, type ReactNode } from 'react';
 import { useLanguage } from '@/i18n/use-language';
 import { Phone, Video } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { isDeletedUserName } from '@/app/data/chat-snapshot';
+import { isDeletedUserName, shownAuthorName } from '@/app/data/chat-snapshot';
+import { isStandIn } from '@/i18n/no-name';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { ConfirmDialog } from '@/app/components/shared/confirm-dialog';
 import { isIOSDevice } from '@/lib/device/is-ios';
@@ -59,8 +60,8 @@ function CallBackButton({ text, video, name = CALL_LINE_COPY.someone, className,
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        // A deleted account's placeholder stays whole: its "first name" would be "Deleted".
-        title={CALL_LINE_COPY.confirmTitle(isDeletedUserName(name) ? name : firstWord(name), video)}
+        // A placeholder (a deleted account, no name) stays whole: its "first name" would be "Deleted".
+        title={CALL_LINE_COPY.confirmTitle(isDeletedUserName(name) || isStandIn(name, 'Someone') ? shownAuthorName(name) : firstWord(name), video)}
         confirmLabel={CALL_LINE_COPY.confirmCall}
         cancelLabel={CALL_LINE_COPY.confirmCancel}
         variant="default"

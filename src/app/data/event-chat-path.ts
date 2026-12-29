@@ -4,9 +4,6 @@
  * the event channel (P1592), in the round-table thread. Currently seated in an open round: that round's thread. Not seated (or no thread yet): the event
  * channel. The route shapes are the chat router's (`/chats/c/:conversationId[/t/:rootId]`).
  */
-// The wording lives in capture-copy.ts (the info icon reads it too, without pulling the chat service in).
-export { EVENT_TEXT_ARRIVES, EVENT_TEXT_ARRIVES_SHORT } from '@/app/components/session/capture-copy';
-
 import { getMyChats } from './chat-service';
 import { getMyOpenRoundSeat, type OpenRoundSeat } from './chat-round-threads';
 

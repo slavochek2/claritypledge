@@ -49,8 +49,8 @@ export const PLAN_ROWS: PlanRow[] = copyOf(() => ([
   { label: t`Video recording`, free: false, subscription: true },
   {
     label: t`Mirror agent messages`,
-    free: "50/mo",
-    subscription: "500/mo",
+    free: t`50/mo`,
+    subscription: t`500/mo`,
     note: t`an AI that helps you put your thinking into words`,
   },
   { label: t`Priority support`, free: false, subscription: true },

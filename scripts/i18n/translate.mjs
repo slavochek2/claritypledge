@@ -55,7 +55,10 @@ async function ask(model, prompt) {
       let out = ''; let err = ''
       p.stdout.on('data', (d) => { out += d }); p.stderr.on('data', (d) => { err += d })
       p.on('error', reject)
-      p.on('close', (code) => (code === 0 ? resolve(readable(out)) : reject(new Error(`${model}: exit ${code}: ${(err || out).trim().slice(-300)}`))))
+      p.on('close', (code) => {
+        // Caught here: thrown inside an event handler, one garbled answer would end the whole run.
+        try { if (code === 0) resolve(readable(out)); else throw new Error(`${model}: exit ${code}: ${(err || out).trim().slice(-300)}`) } catch (e) { reject(e) }
+      })
       p.stdin.end(prompt)
     })
   } finally { release() }

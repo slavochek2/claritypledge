@@ -20,6 +20,8 @@ export type ChatKind = (typeof KNOWN_CHAT_KINDS)[number];
 export let DELETED_USER_NAME = follow(() => t`Deleted user`, (words) => { DELETED_USER_NAME = words; });
 /** An erased person carries the server's English name, or our own word for a missing one. */
 export const isDeletedUserName = (name: string) => name === 'Deleted user' || isSameLine(name, DELETED_USER_NAME);
+/** A copy's author as shown now: the word for an erased person follows the language, a name stays as it is. */
+export const shownAuthorName = (name: string) => (isDeletedUserName(name) ? DELETED_USER_NAME : name);
 
 /** P1592: the title-only root of a thread the server opens: a round table's thread, or the event's "Outside rounds" thread. */
 export type ChatSystemKind = 'round_thread' | 'outside_rounds' | 'call' | 'call_unread' | 'listening_round' | 'circle_event' | 'breakout_room';

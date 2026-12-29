@@ -21,8 +21,8 @@ export const CALL_LINE_COPY = copyOf(() => ({
   neutral: t`Call`,
   /** The starter of a group call when their name is not known. */
   someone: t`Someone`,
-  seconds: (n: number) => `${n} sec`,
-  minutes: (n: number) => `${n} min`,
+  seconds: (n: number) => t`${n} sec`,
+  minutes: (n: number) => t`${n} min`,
   callBackLabel: (text: string) => t`${text}. Call back`,
   /** P1953: the box a press on a direct line opens (founder's wording). `name` is the person's first name. */
   confirmTitle: (name: string, video: boolean) => (video ? t`Want to video call ${name} back?` : t`Want to call ${name} back?`),

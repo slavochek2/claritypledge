@@ -14,7 +14,7 @@ import { useAuth } from '@/auth';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { getMessage, type ChatMessage } from '@/app/data/chat-service';
-import { isDeletedUserName } from '@/app/data/chat-snapshot';
+import { isDeletedUserName, shownAuthorName } from '@/app/data/chat-snapshot';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { AuthorNameSkeleton, QuoteSkeleton } from './MessageRowPlaceholders';
 import { MessageAttachment } from './MessageAttachment';
@@ -161,13 +161,13 @@ function ForwardedLabel({ snap, clarify, mirror }: { snap: Snapshot; clarify: bo
   if (snap.systemKind) return <><Trans>Forwarded</Trans></>;
   return (
     <>
-      <Trans>Forwarded from <span className="font-semibold text-foreground">{snap.authorName}</span></Trans>
+      <Trans>Forwarded from <span className="font-semibold text-foreground">{shownAuthorName(snap.authorName)}</span></Trans>
     </>
   );
 }
 
 function forwardSummary(snap: Snapshot, clarify: boolean, clarifiedAuthor: string): string {
-  const who = snap.systemKind ? '' : clarify ? `, ${clarifiedAuthor}` : t` from ${snap.authorName}`;
+  const who = snap.systemKind ? '' : clarify ? `, ${clarifiedAuthor}` : t` from ${shownAuthorName(snap.authorName)}`;
   return `${clarify ? t`Clarify` : t`Forwarded`}${who}: ${snap.body ?? t`message removed`}`;
 }
 
@@ -198,11 +198,11 @@ const removedCopyRow = (t: Snapshot['thread'][number]): boolean => t.body === nu
 function CopiedThreadRow({ t }: { t: Snapshot['thread'][number] }) {
   useLanguage();
   if (removedCopyRow(t)) {
-    return <><span className="font-semibold text-foreground">{t.authorName}</span><span className="text-muted-foreground"> <Trans>· Message removed</Trans></span></>;
+    return <><span className="font-semibold text-foreground">{shownAuthorName(t.authorName)}</span><span className="text-muted-foreground"> <Trans>· Message removed</Trans></span></>;
   }
   return (
     <>
-      {!t.systemKind && <span className="font-semibold text-foreground">{t.authorName}</span>}
+      {!t.systemKind && <span className="font-semibold text-foreground">{shownAuthorName(t.authorName)}</span>}
       {!t.systemKind && <span className="text-muted-foreground">: </span>}
       {t.body === null ? <span className="text-muted-foreground" data-testid="forwarded-thread-attachment">{ATTACHMENT_LABEL}</span> : (
         <>
@@ -281,7 +281,7 @@ export function ForwardedBody({ msg, viewerId }: { msg: ChatMessage; viewerId: s
   // The clarifier owns the mirror: their own words read "You". Decided by the original author's id, never by a name
   // (two people can share one). No id (erased account, or a row without it) means the snapshot's name, which erasure
   // sets to "Deleted user".
-  const clarifiedAuthor = user?.id && msg.forwardAuthorId === user.id ? t`You` : snap.authorName;
+  const clarifiedAuthor = user?.id && msg.forwardAuthorId === user.id ? t`You` : shownAuthorName(snap.authorName);
   // An erased author's text is gone from the copy too (removed, above): say so instead of showing an empty card;
   // and there is nowhere to go from a copy whose author was erased or whose text was removed (hasOriginal).
   return (

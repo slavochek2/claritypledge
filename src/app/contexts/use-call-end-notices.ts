@@ -22,7 +22,7 @@ import { toast } from 'sonner';
 import { playEndTone } from '@/lib/calls/call-sounds';
 import type { ChatCallEndReason } from '@/app/data/chat-calls';
 import { ChatContext } from '@/app/pages/chat/chat-state';
-import { CALL_SCREEN_COPY, INCOMING_COPY } from '@/app/pages/chat/call/call-screen-copy';
+import { CALL_END_COPY } from '@/app/pages/chat/call/call-notice-copy';
 import { useRoomCall } from './call-context';
 import { useRoomCapture, type RoomCaptureContextValue } from './room-capture-context';
 import { capturingInChat, startingInChat } from './capture-in-chat';
@@ -60,7 +60,7 @@ function endNotice(title: string, line: string | undefined): void {
 /** P1809: this tab's person is a guest: the chat the transcript goes to is closed to them once the call is over.
  *  About the person, not the call, so the reset below (run as each call starts) leaves it alone. */
 let guestHere = false;
-const stoppedLine = () => (guestHere ? CALL_SCREEN_COPY.transcriptStoppedGuest : CALL_SCREEN_COPY.transcriptStopped);
+const stoppedLine = () => (guestHere ? CALL_END_COPY.transcriptStoppedGuest : CALL_END_COPY.transcriptStopped);
 
 /** The other person ended this tab's direct call (D23). */
 export function announceOtherEnded(reason: ChatCallEndReason | null): void {
@@ -69,7 +69,7 @@ export function announceOtherEnded(reason: ChatCallEndReason | null): void {
   otherEndedAt = Date.now();
   const told = onScreen(transcriptToldAt);
   transcriptToldAt = null;
-  endNotice(INCOMING_COPY.ended, told ? stoppedLine() : undefined);
+  endNotice(CALL_END_COPY.ended, told ? stoppedLine() : undefined);
 }
 
 /** Transcribe or Join was pressed in this call's chat, on the call screen or in the chat: noted through
@@ -130,7 +130,7 @@ export function resetCallEndNotices(): void {
 /** `shown`: "The call has ended." is up for this call's end, so the transcript line goes under it. */
 function transcriptStoppedNotice(shown: boolean): void {
   transcriptToldAt = shown ? null : Date.now();
-  if (shown) endNotice(INCOMING_COPY.ended, stoppedLine());
+  if (shown) endNotice(CALL_END_COPY.ended, stoppedLine());
   else endNotice(stoppedLine(), undefined);
 }
 

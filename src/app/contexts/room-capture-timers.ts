@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { toast } from 'sonner';
-import { ROOM_ENDED_NOTICE } from '@/app/components/session/capture-copy';
+import { ROOM_ENDED_NOTICE } from '@/app/components/session/capture-notice-copy';
 import { getCaptureRoomState } from '@/app/data/transcribe-capture-status';
 import { touchRoomCapture } from '@/app/data/transcribe-service';
 import type { MovedTo } from '@/app/data/transcribe-slice-destination';
