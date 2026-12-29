@@ -8,7 +8,11 @@
  */
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { supabaseAdmin as admin } from './helpers/supabase-admin';
-import { createTestUser, deleteTestUsers, setTestSession, type TestUser } from './helpers/test-user';
+import { createTestUser, deleteTestUsers, generateTestEmail, setTestSession, type TestUser } from './helpers/test-user';
+import { appEmailLink, openEmailLink, submitAndReadCallback } from './helpers/email-link';
+import { recordCreatedUser } from './helpers/run-ledger';
+import { CURRENT_PLEDGE_VERSION } from '../src/app/content/pledge-version';
+import { CURRENT_TERMS_VERSION } from '../src/lib/constants';
 import { ok, purgeChatFor, signIn } from './helpers/test-chat';
 import { words } from './helpers/catalog-words';
 
@@ -143,4 +147,76 @@ test('the pledge sentence is one translated sentence, and the name in it can be 
   await expect(field).toBeFocused();
   await expect(field).toHaveValue('Ada Lovelace');
   await context.close();
+});
+
+/** Sends the form, opens the emailed link in the same browser, agrees to the terms, and gives the new person's id. */
+async function signedBy(page: Page, email: string, agree: string, send: () => Promise<void>): Promise<string> {
+  const callback = await submitAndReadCallback(page, send);
+  const { data: link, error } = await admin.auth.admin.generateLink({ type: 'magiclink', email, options: { redirectTo: callback } });
+  expect(error).toBeNull();
+  recordCreatedUser(link.user!.id);
+  await openEmailLink(page, appEmailLink(link.properties!.hashed_token, callback));
+  // The pledge form does not store the terms answer: the app asks once, after the first sign-in.
+  await page.goto('/settings');
+  await page.getByRole('dialog').getByRole('button', { name: agree }).click({ timeout: 30_000 });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  return link.user!.id;
+}
+
+test('signing in German records what an English signer gets, says it is a translation, and a change of language asks for no consent', async ({ browser }) => {
+  const { context, page } = await device(browser, 'de-DE', { width: 1280, height: 900 });
+  const email = generateTestEmail();
+  const note = page.getByTestId('translated-note');
+  let [id, control] = ['', ''];
+  try {
+    for (const path of ['/about', '/feed']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading').first()).toBeVisible({ timeout: 30_000 });
+      expect(await language(page), path).toBe('de');
+      await expect(note, `${path} is not signed`).toHaveCount(0);
+    }
+    await page.goto('/sign-pledge');
+    const sign = page.getByRole('button', { name: words('de', 'Sign the Pledge') });
+    await expect(sign).toBeVisible({ timeout: 30_000 });
+    await expect(note).toHaveCount(1);
+    const [button, line] = [(await sign.boundingBox())!, (await note.boundingBox())!];
+    expect(line.y - (button.y + button.height), 'just below the button').toBeLessThan(40);
+    expect(line.y).toBeGreaterThanOrEqual(button.y + button.height);
+    await page.locator('input#name').fill('Dora Deutsch');
+    await page.locator('input#email').fill(email);
+    await page.locator('textarea#reason').fill('Weil Zuhören Arbeit ist');
+    await note.getByRole('button').click();
+    await expect(page.getByRole('button', { name: 'Sign the Pledge' })).toBeVisible(); // the English text, nothing typed is lost
+    await expect(page.locator('input#name')).toHaveValue('Dora Deutsch');
+    await note.getByRole('button').click();
+    await expect(sign).toBeVisible();
+
+    id = await signedBy(page, email, words('de', 'Agree and continue'), () => sign.click());
+    const english = await device(browser, 'en-US', { width: 1280, height: 900 });
+    const other = generateTestEmail();
+    await english.page.goto('/sign-pledge');
+    await english.page.locator('input#name').fill('Erin English');
+    await english.page.locator('input#email').fill(other);
+    await english.page.locator('textarea#reason').fill('Because listening is work');
+    control = await signedBy(english.page, other, 'Agree and continue', () => english.page.getByRole('button', { name: 'Sign the Pledge' }).click());
+    const record = async (who: string) => (await admin.from('profiles').select('has_pledged, pledge_version, accepted_terms_version').eq('id', who).maybeSingle()).data;
+    await expect.poll(() => record(control), { timeout: 30_000 }).toEqual({ has_pledged: true, pledge_version: CURRENT_PLEDGE_VERSION, accepted_terms_version: CURRENT_TERMS_VERSION });
+    await english.context.close();
+    await expect.poll(() => record(id), { timeout: 30_000 }).toEqual(await record(control));
+    expect((await admin.from('profiles').select('preferred_language').eq('id', id).single()).data?.preferred_language).toBe('de');
+    const before = await record(id);
+    await page.goto('/settings');
+    for (const tag of ['fr', 'th', 'en']) {
+      await page.getByTestId('language-row').getByTestId('language-select').selectOption(tag);
+      await expect.poll(() => language(page)).toBe(tag);
+      await page.reload();
+      await expect(page.getByTestId('language-row')).toBeVisible({ timeout: 30_000 });
+      await page.waitForTimeout(2000); // the prompt comes after a look at the profile; absence needs a moment
+      await expect(page.getByRole('dialog'), `no consent prompt in ${tag}`).toHaveCount(0);
+    }
+    expect(await record(id)).toEqual(before);
+  } finally {
+    await context.close();
+    await deleteTestUsers([id, control].filter(Boolean));
+  }
 });

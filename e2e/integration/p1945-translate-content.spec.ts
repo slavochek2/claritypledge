@@ -161,6 +161,19 @@ test('a guest: the chat of their meeting only, and outside a meeting the share o
   expect(MAY).toContain((await ask({ kind: 'message', id: said.id, target: 'ru' }, as)).status);
   expect((await supabaseAdmin.from('translation_usage').select('characters').eq('profile_id', guest)).data).toHaveLength(1);
   expect((await ask({ kind: 'message', id: other.msg.id, target: 'ru' }, as)).status).toBe(404);
+
+  // A private point: the one shown in their meeting, not the one shown in another.
+  const show = async (who: SignedIn, conversation: string) => {
+    const point = await createTestPoint(who.userId, { statement: `Shown ${conversation.slice(0, 8)} ${RUN}`, visibility: 'private' });
+    const card = await ok<Row>(who.client.rpc('send_chat_message', { p_conversation: conversation, p_body: null, p_attachment_kind: 'point', p_attachment_id: point.id }), 'show');
+    await ok(supabaseAdmin.from('point_chat_shares').insert({ message_id: card.id, point_id: point.id, conversation_id: conversation, shared_by: who.userId }).select('point_id'), 'share');
+    return point.id;
+  };
+  const [here, there] = [await show(A, mine.conversation_id), await show(C, other.conversation_id)];
+  expect(MAY).toContain((await ask({ kind: 'point', id: here, target: 'ru' }, as)).status);
+  expect(MAY, 'its own author may').toContain((await ask({ kind: 'point', id: there, target: 'ru' }, token.C)).status);
+  expect(await ask({ kind: 'point', id: there, target: 'ru' }, as)).toEqual(await ask({ kind: 'point', id: MISSING, target: 'ru' }, as));
+  expect((await ask({ kind: 'point', id: there, target: 'ru' }, as)).status).toBe(404);
 });
 
 test('words are never accepted, nor a token that is not one', async () => {

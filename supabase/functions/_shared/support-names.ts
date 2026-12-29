@@ -11,6 +11,6 @@ export function supportNames(language: string | null | undefined, guide: string,
   if (!language || !Object.hasOwn(all, language) || !Object.hasOwn(LANGUAGE_NAMES, language)) return null;
   const names = Object.entries(all[language] ?? {}).filter(([english]) => guide.includes(english)); // the store app's guide is shorter
   if (names.length === 0) return null;
-  return `Button and menu names for this member: their app is in ${LANGUAGE_NAMES[language]}, so a button or menu the guide names reads there as below. Write the name on the right, exactly, instead of the guide's, whatever language you answer in. A name that is not here, and every name of a plan, a payment or the Pricing page, stays as the guide writes it.
+  return `Button and menu names for this member: their app is in ${LANGUAGE_NAMES[language]}, so a button or menu the guide names reads there as below. Write the name on the right, exactly, instead of the guide's, whatever language you answer in. They are also the app's words for these things (points, stories, letters): use them throughout, not another word for the same thing. A name that is not here, and every name of a plan, a payment or the Pricing page, stays in English as the guide writes it: that page is called "Pricing" in every language, so never write a translated name for it.
 ${names.map(([english, own]) => `${english} = ${own}`).join('\n')}`;
 }

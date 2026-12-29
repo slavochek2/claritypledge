@@ -52,6 +52,8 @@ it.each([
   ['the Partner Agreement, co-signed (signed out and signed in)', 'src/app/pages/accept-agreement-page.tsx', 2],
   ['the Group Terms', 'src/app/pages/org-join-terms.tsx', 1],
   ['the meeting terms in a call', 'src/app/components/calls/EventRoomPrincipleOverlay.tsx', 1],
+  ['the meeting terms on the event screen', 'src/app/prototypes/events/components/EventRoomMeet.tsx', 1],
+  ['the Group Terms after an event (first join and joining again)', 'src/app/prototypes/events/close/EventClosePage.tsx', 2],
   ['the meeting terms on their page', 'src/app/components/agreements/meeting-principle-view.tsx', 1],
 ])('%s has the line', (_name, file, times) => {
   expect(readFileSync(file, 'utf8').match(/<TranslatedNote\b/g)).toHaveLength(times);

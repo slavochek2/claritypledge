@@ -1,7 +1,9 @@
 /** P1945 B: "Translate" under a story, with the translation service stubbed. Languages are switched on for this browser only (preview). */
 import { expect, test, type Page } from '@playwright/test';
-import { createTestUser, deleteTestUser, type TestUser } from './helpers/test-user';
+import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
+import { createTestPoint } from './helpers/test-point';
 import { createTestStory, type TestStory } from './helpers/test-story';
+import { supabaseAdmin } from './helpers/supabase-admin';
 import { words } from './helpers/catalog-words';
 
 let author: TestUser;
@@ -13,7 +15,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await deleteTestUser(author.user.id); });
 
 const RUSSIAN = 'Мы проверили и нашли разрыв.';
-async function reading(page: Page, answer: { status: number; body: object }) {
+async function reading(page: Page, answer: { status: number; body: object }, path = `/story/${story.id}`) {
   const asked: Record<string, unknown>[] = [];
   await page.route('**/functions/v1/translate-content', async (route) => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
@@ -24,7 +26,7 @@ async function reading(page: Page, answer: { status: number; body: object }) {
     localStorage.setItem('cp_languages_preview', '1');
     localStorage.setItem('cp_language', JSON.stringify({ tag: 'ru', chosen: true }));
   });
-  await page.goto(`/story/${story.id}`);
+  await page.goto(path);
   return asked;
 }
 
@@ -48,6 +50,24 @@ test('says when the day is used up, and keeps the original', async ({ page }) =>
   await page.getByRole('button', { name: words('ru', 'Translate'), exact: true }).first().click();
   await expect(page.getByRole('alert').filter({ hasText: words('ru', "You've reached today's translations, try again tomorrow") })).toBeVisible();
   await expect(page.getByText(story.content).first()).toBeVisible();
+});
+
+test('a position taken while reading a translation is on the point itself, and the point keeps its words', async ({ page }) => {
+  const reader = await createTestUser({ name: 'Position Reader' });
+  try {
+    const point = await createTestPoint(author.user.id, { statement: `Listening is work ${reader.user.id.slice(0, 8)}`, visibility: 'public' });
+    await setTestSession(page, reader.email);
+    const asked = await reading(page, { status: 200, body: { text: 'Слушать это труд', language: 'en' } }, `/point/${point.id}`);
+    await page.getByRole('button', { name: words('ru', 'Translate'), exact: true }).first().click();
+    await expect(page.getByText('Слушать это труд').first()).toBeVisible();
+    await page.getByRole('button', { name: words('ru', 'Agree'), exact: true }).first().click();
+    const taken = async () => (await supabaseAdmin.from('point_positions').select('point_id, position').eq('user_id', reader.user.id)).data;
+    await expect.poll(taken, { timeout: 15_000 }).toEqual([{ point_id: point.id, position: 'agree' }]);
+    expect(asked).toEqual([{ kind: 'point', id: point.id, target: 'ru' }]);
+    expect((await supabaseAdmin.from('points').select('statement').eq('id', point.id).single()).data?.statement).toBe(point.statement);
+  } finally {
+    await deleteTestUser(reader.user.id);
+  }
 });
 
 test('without the preview there is no language list, and what is written in Thai is not drawn with a new font', async ({ page }) => {

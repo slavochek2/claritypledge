@@ -371,6 +371,14 @@ Deno.test('ring and stop: the words are in the language of the person called; ph
   assertEquals(brand.webSent[0].payload.title, 'ZZ zz member!');
 }));
 
+Deno.test('a member who uses the app in Thai is called in Thai, with the real translations', async () => {
+  const f = fakes({ ringRow: RING, stopRow: STOP('missed'), languages: { [CALLEE]: 'th' } });
+  await ring(f.deps, CALL);
+  await stop(f.deps, CALL);
+  const words = f.webSent.map((w) => `${w.payload.title} ${w.payload.body ?? ''}`.replace(/Ana Lima|Ana|ClarityPledge/g, ''));
+  assertEquals(words.map((w) => /\p{Script=Thai}/u.test(w) && !/[a-z]/i.test(w)), words.map(() => true), words.join(' | '));
+});
+
 Deno.test('a word without a translation, a language we do not have, and a failed look-up read as English', () => withLanguage(async () => {
   for (const [languages, reason, title] of [[{ [CALLEE]: 'zz' }, 'answered', PUSH_ENGLISH.answeredTitle], [{ [CALLEE]: 'constructor' }, 'missed', 'Missed call from Ana'], ['broken', 'missed', 'Missed call from Ana'], [null, 'missed', 'Missed call from Ana']] as const) {
     const f = fakes({ stopRow: STOP(reason), languages });
