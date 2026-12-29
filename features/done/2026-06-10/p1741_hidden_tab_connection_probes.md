@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 364
 severity: low
@@ -10,8 +10,8 @@ exec_model: sonnet
 exec_effort: medium
 tags: [offline, metered-services, hidden-tab]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
+completed_at: 2026-12-29
 ---
 
 # P1741: Hidden tabs still send connection checks and reconnect re-reads
