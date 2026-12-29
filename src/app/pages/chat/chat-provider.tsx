@@ -306,8 +306,8 @@ function ChatProviderInner({ userId, enabled, listShown, children }: { userId: s
   );
 
   const setArchived = useCallback(
-    (conversationId: string, archived: boolean) =>
-      runOp(conversationId, { archived }, () => setChatState(conversationId, { archived }), false),
+    (conversationId: string, archived: boolean, quiet = false) =>
+      runOp(conversationId, { archived }, () => setChatState(conversationId, { archived }), quiet),
     [runOp],
   );
   const setManualUnread = useCallback(

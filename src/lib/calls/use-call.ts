@@ -123,6 +123,13 @@ function useLimits({ maxCallMs = CALL_MAX_MS, hiddenMaxMs = HIDDEN_MAX_MS, force
   return limits;
 }
 
+/** P1964: the caller's `onInCall` as of its last render, as one function that never changes (split from useCall, quality ratchet). */
+function useTellInCall(onInCall: UseCallOptions['onInCall']) {
+  const latest = useRef(onInCall);
+  latest.current = onInCall;
+  return useCallback((conversationId: string) => latest.current?.(conversationId), []);
+}
+
 /** A mute chosen before the call connects lives on the session from the start (split from join, quality ratchet). P1802: a
  *  call that starts muted holds the transcript from its first moment. */
 function beginMuted(mine: Session, muted: boolean, setMuted: (m: boolean) => void, muteKey: symbol) {
@@ -210,6 +217,7 @@ export function useCall(options: UseCallOptions): UseCall {
   const statusRef = useRef<CallStatus>('idle');
   const limits = useLimits(options);
   const refs = { session, gen, statusRef, depsRef, muteKey, limits };
+  const tellInCall = useTellInCall(options.onInCall);
   const { micLost, setLost, watchMic, micOn, toggleMute, reacquireMic } = useCallMic({ ...refs, setMuted, setTiles, setDeviceError });
   // P1780: the screen share's state and its start/stop (use-call-share.ts).
   const shareState = useCallShare(session, gen, statusRef);
@@ -346,9 +354,10 @@ export function useCall(options: UseCallOptions): UseCall {
       // Any throw after the pass (a refused connect, a failed publish, an engine that cannot be created) releases the whole attempt.
       // P1749: a throw before the engine loaded has opened nothing, and releaseLate is only reachable through the engine.
       if (stale()) return await releaseLateAny(mine);
-      await end('failed');
+      return await end('failed');
     }
-  }, [end, move, onJoined, resetFlags, resetPlace, setPlace, wire, watchMic, muteKey, alive, tapRef, micOn, limits, setMuted, setHostMuted, setTiles]);
+    tellInCall(conversationId); // P1964: outside the try, so nothing the caller does with it can end the call
+  }, [end, move, onJoined, resetFlags, resetPlace, setPlace, wire, watchMic, muteKey, alive, tapRef, micOn, limits, setMuted, setHostMuted, setTiles, tellInCall]);
 
   const { leave, endedByServer } = useCallEnds(session, statusRef, end);
 

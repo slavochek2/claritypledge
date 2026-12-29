@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -14,8 +14,8 @@ tags:
 workstream: clarity-chat
 created_date: '2026-12-29'
 disclosure: public
-delivery_stage: change-request
-pipeline_ran: [change-request]
+delivery_stage: dev
+pipeline_ran: [change-request, dev]
 ---
 
 # P1964: After a call, the meeting's chat is in the Inbox and shows who was there
@@ -49,6 +49,7 @@ Approved by the founder 2026-12-29: a call I start or join brings the chat back 
 
 1. **A call I start or join, in a chat I archived, moves that chat back to my Inbox**, once, when I am connected. Any kind of chat.
    Archiving it again during or after the call sticks: a reconnect or a move between breakout rooms does not undo it.
+   Pressing Rejoin after losing the call is joining, so the chat comes back; an automatic reconnect is not.
 2. **Unchanged:** a new message never does this. Neither does someone else's call I do not join, a ring I do not answer, or a
    transcript arriving. Another person's archive is never touched.
 3. **The Members list of a group or meeting has a second part, "Left"**, under the current members: everyone who was in and is
@@ -94,15 +95,15 @@ Do NOT add a setting. Do NOT add rejoin or invite buttons to Left. Do NOT change
 
 ## Acceptance Criteria
 
-- [ ] I archive a meeting, start a call in it, and hang up: the chat is in my Inbox, not in Archived.
-- [ ] The same when I join from the meeting's link, with the chat list never opened before.
-- [ ] The same in a one-to-one chat, when I call and when I answer. A ring nobody answers changes nothing.
-- [ ] A new message, or a call I do not join, leaves my archived chat archived.
-- [ ] I archive the chat during the call: a reconnect, or a move to a breakout room and back, leaves it archived.
-- [ ] After a guest's call, Members shows them under "Left" with "guest", without a link; the number counts current members only.
-- [ ] A registered person who left, and one the host removed, are under Left. After coming back they are only among the members.
-- [ ] Nobody outside the meeting, and nobody who left it, can read who was in it (checked against the server).
-- [ ] At 320 px, 375 px and desktop the list scrolls, long names are cut with "…" and "guest" stays whole.
+- [x] I archive a meeting, start a call in it, and hang up: the chat is in my Inbox, not in Archived. — `e2e/p1964-archived-chat-after-a-call.spec.ts`, a real call on TEST: back in the Inbox once connected
+- [x] The same when I join from the meeting's link, with the chat list never opened before. — same file, second test: opened from the link, no chat list before; the chat is in the Inbox and there is no Archived row
+- [x] The same in a one-to-one chat, when I call and when I answer. A ring nobody answers changes nothing. — `src/tests/p1964-archived-chat-returns.test.tsx`: with the real call code and a fake engine, the caller once answered and the person who answers each get the chat back, once; a ring nobody answers, and a call left or hung up while still connecting, write nothing. Not tried between two real phones
+- [x] A new message, or a call I do not join, leaves my archived chat archived. — nothing but a join of mine writes: same file; P1929's own tests still pass
+- [x] I archive the chat during the call: a reconnect, or a move to a breakout room and back, leaves it archived. — a real call on TEST: still archived 5 seconds later and after hanging up. Reconnect and breakout move: with the real call code and a fake engine
+- [x] After a guest's call, Members shows them under "Left" with "guest", without a link; the number counts current members only. — `src/tests/p1964-members-left.test.tsx` and the screenshots
+- [x] A registered person who left, and one the host removed, are under Left. After coming back they are only among the members. — `e2e/integration/p1964-circle-left.spec.ts`, 6 of 6 on TEST
+- [x] Nobody outside the meeting, and nobody who left it, can read who was in it (checked against the server). — same file: a stranger, the people who left, a signed-out visitor and a guest in the meeting get nothing or a refusal
+- [x] At 320 px, 375 px and desktop the list scrolls, long names are cut with "…" and "guest" stays whole. — screenshots at 320, 375 and 1280, reviewed separately from the build
 
 ## Falsifier
 

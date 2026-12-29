@@ -32,6 +32,8 @@ export const GROUP_COPY = copyOf(() => ({
   limitPartial: (n: number) => t`Added ${plural(n, { one: '# person', other: '# people' })}. Today's limit of new chats held the rest back. Send them the invite link.`, // [FOUNDER DECISION: copy]
   alreadyIn: t`Everyone you picked is already in the group.`, // [FOUNDER DECISION: copy]
   membersCount: (n: number) => t`Members · ${n}`, // P1857 D125 (founder): without "of 100000"
+  // P1964 [FOUNDER DECISION: copy]. The comment is for the translator: "Left" is also a side.
+  left: t({ message: 'Left', comment: 'Heading over the people who were in this group and are not in it now' }),
   creator: t`Admin`, // P1952 (founder, 2026-12-29): "Creator" reads as something else
   memberLine: (n: number) => plural(n, { one: '# member', other: '# members' }), // P1952 [FOUNDER DECISION: copy]
 } as const));

@@ -2,7 +2,8 @@
  * @file ArchivedChats.tsx
  * @description P1929: the slim Archived row at the top of the Inbox (WhatsApp's place and shape), and the Archived page it
  * opens: every archived chat under a Back arrow, in the place of the whole list. There is no setting: a chat stays archived
- * until it is unarchived (nothing but set_chat_state changes the flag), and the page says so.
+ * when new messages arrive, and the page says so. Only set_chat_state changes the flag: for Archive and Unarchive, and when the
+ * person joins a call in the chat (P1964, contexts/archived-chat-returns.tsx).
  */
 import { useLanguage } from '@/i18n/use-language';
 import { Trans } from '@lingui/react/macro';

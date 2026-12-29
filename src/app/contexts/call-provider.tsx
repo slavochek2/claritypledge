@@ -23,6 +23,7 @@ import { useOwnCallAfterReconnect, useRunningCalls } from './use-running-calls';
 import { useServerEndReason } from './use-server-end-reason';
 import { useConfirmRemoval } from './use-removed-by-host';
 import { ringLive } from './direct-call-shared';
+import { ArchivedChatReturns } from './archived-chat-returns';
 import { aloneCheckCall, useBreakouts, useTellLeft } from './use-breakouts';
 import { useCallSignals, useDirectWiring } from './use-direct-wiring';
 import { useAfterLeave } from './use-after-leave';
@@ -196,11 +197,18 @@ function useTargetForAccount(account: string | null): [string | null, (id: strin
   return [target, setTarget];
 }
 
-/** The call itself. `roomGone`: what it asks when its engine room is gone, filled by use-breakouts.ts (P1908). */
-function useProviderCall(signedIn: boolean, requestPass: UseCallDeps['requestPass'], recordingTap: RecordingTap | null) {
+/** The call itself. `roomGone`: what it asks when its engine room is gone, filled by use-breakouts.ts (P1908). `inCall`: what
+ *  it tells once a join has connected, filled by ArchivedChatReturns (P1964). */
+function useProviderCall(signedIn: boolean, requestPass: UseCallDeps['requestPass']) {
+  // P1799: the recording tap is this device's recording controller while a call has one (useCallRecording sets it).
+  const [recordingTap, setRecordingTap] = useState<RecordingTap | null>(null);
   const roomGone = useRef<NonNullable<UseCallOptions['onRoomGone']>>(() => 'end');
-  const call = useReportCallQuality(useReportJoinFailure(useCall({ signedIn, maxCallMs: ROOM_CALL_MAX_MS, hiddenMaxMs: null, requestPass, recordingTap, onRoomGone: (why, place) => roomGone.current(why, place) })));
-  return [call, roomGone] as const;
+  const inCall = useRef<(conversationId: string) => void>(() => undefined);
+  const call = useReportCallQuality(useReportJoinFailure(useCall({
+    signedIn, maxCallMs: ROOM_CALL_MAX_MS, hiddenMaxMs: null, requestPass, recordingTap,
+    onRoomGone: (why, place) => roomGone.current(why, place), onInCall: (id) => inCall.current(id),
+  })));
+  return { call, roomGone, inCall, setRecordingTap };
 }
 
 function useKept<T>(ref: MutableRefObject<T>, value: T) {
@@ -230,9 +238,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { callIdRef, requestPass } = usePassRequest(useCallback(() => setRemovedByHost(true), []));
   /** The direct call the last start was for (null for a group or event call): told apart from a new call in the same chat. */
   const targetCallRef = useRef<string | null>(null);
-  // P1799: the recording tap is this device's recording controller while a call has one (useCallRecording sets it).
-  const [recordingTap, setRecordingTap] = useState<RecordingTap | null>(null);
-  const [call, roomGone] = useProviderCall(signedIn, requestPass, recordingTap);
+  const { call, roomGone, inCall, setRecordingTap } = useProviderCall(signedIn, requestPass);
   // The chat the last Call press was for. Read as "this call's chat" only while the call holds the microphone.
   const [target, setTarget] = useTargetForAccount(account);
   const [endReason, setEndReason] = useState<ChatCallEndReason | null>(null);
@@ -336,6 +342,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   );
   return (
     <CallContext.Provider value={value}>
+      <ArchivedChatReturns inCall={inCall} held={held} />
       {children}
       <CallRecordingLayer uploads={uploads.progress} joinNotice={joinNotice} onPhone={recording.onPhone} held={held} />
       <AloneCheckDialog call={aloneCheckCall(call, breakouts)} conversationId={conversationId} onLeave={leaveRoom} />{/* nobody pressed: it tells the server nothing (P1908) */}

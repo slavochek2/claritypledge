@@ -1,6 +1,7 @@
 /**
  * @file meeting-people-service.ts
- * @description P1820: the host adds a person to a meeting directly (Add people), and members read who is in it.
+ * @description P1820: the host adds a person to a meeting directly (Add people), and members read who is in it (and, P1964,
+ * who was).
  * The server decides who may be added (supabase/migrations/20261209161925_p1820_meeting_add_person.sql).
  */
 import type { PostgrestError } from '@supabase/supabase-js';
@@ -36,4 +37,18 @@ export async function getMeetingMemberIds(conversationId: string): Promise<strin
   return ((data ?? []) as unknown[]).map((v) =>
     typeof v === 'string' ? v : String((v as Record<string, unknown>).circle_members ?? ''),
   ).filter(Boolean);
+}
+
+/** P1964: someone who was in the group or meeting and is not now. */
+export interface LeftPerson {
+  id: string;
+  isGuest: boolean;
+}
+
+/** Who left, had their call end or was removed (the server does not say which), most recent first, at most 100. Empty for
+ *  anyone not in the group. */
+export async function getLeftPeople(conversationId: string): Promise<LeftPerson[]> {
+  const { data, error } = await supabase.rpc('circle_left', { p_conversation: conversationId });
+  if (error) fail('circle_left', error);
+  return ((data ?? []) as Array<{ profile_id: string; is_guest: boolean }>).map((r) => ({ id: r.profile_id, isGuest: r.is_guest }));
 }

@@ -246,6 +246,8 @@ export interface UseCallOptions extends Partial<UseCallDeps> {
   recordingTap?: RecordingTap | null;
   /** P1908: asked when this page's breakout room is gone, or it was removed from one. Absent: the call ends here. */
   onRoomGone?: (why: 'ended' | 'removed', place: CallPlace) => RoomGoneAnswer;
+  /** P1964: told once per join, as it reaches 'in-call'. A move between rooms and a reconnect are not joins. */
+  onInCall?: (conversationId: string) => void;
 }
 
 /** P1799: what the video upload queue reads to decide whether it may send during the call. */

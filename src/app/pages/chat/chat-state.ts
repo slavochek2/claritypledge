@@ -43,7 +43,8 @@ export interface ChatContextValue {
   unreadCount: number;
   /** Reads the list again; resolves with it (null when the read failed). */
   refresh: () => Promise<ChatSummary[] | null>;
-  setArchived: (conversationId: string, archived: boolean) => Promise<void>;
+  /** `quiet`: a write that fails says nothing (P1964: nobody pressed Unarchive). */
+  setArchived: (conversationId: string, archived: boolean, quiet?: boolean) => Promise<void>;
   setManualUnread: (conversationId: string, manualUnread: boolean) => Promise<void>;
   /** Marks read exactly through `throughMessageId` (a client clock cannot say a microsecond), else up to now. */
   markRead: (conversationId: string, throughMessageId?: string) => Promise<void>;
