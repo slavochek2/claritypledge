@@ -6,6 +6,24 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-29 [process]: The app's texts are translated by Claude Sonnet on the subscription, and outside models judge (P1945)
+
+**Context:** P1945 planned one paid Gemini model for 21 languages, with the founder judging Russian samples blind. The founder found the samples too many and asked why the work should cost cash at all.
+**Decision:** (founder) Outside models judge. Sonnet translates on the subscription already paid for, up to a weekly share the founder set; Haiku translates back and gives a verdict on every text. In a blind Russian test Sonnet came second of four, behind the best paid model and ahead of Gemini Flash and Haiku.
+**Alternatives rejected:** The best paid model (a little better, and the only one with a real bill). Haiku as the translator (up to 11 serious mistakes in 100 texts). A free machine translator for the screens: it takes no house words, no note about the screen and no tone.
+**Consequences:** A house word that looks right in a list can read wrong in use: Burmese "canvas" came back as "business form chart". Check the words by translating real buttons back, before a full run. A checking model that is asked only for differences also lists texts that are the same; ask for a verdict on each. The flagged list is worked through before a language is switched on.
+**Falsifier:** Native readers report wrong or odd wording on call screens in a language whose flagged list was worked through.
+**References:** [P1945](../features/p1945_app_in_many_languages.md) D15, A6 · `scripts/i18n/translate.mjs`
+
+## 2026-12-29 [technical]: How the app speaks many languages: words are made again on a change, and are never values (P1954)
+
+**Context:** The whole interface was prepared for 21 languages while people keep using it in English, also in the middle of a call.
+**Decision:** The languages land switched off (`LANGUAGES_LIVE`). Texts are wrapped with Lingui's macros. A component that shows text calls `useLanguage()`; lists of words are `copyOf(() => ({...}))`, which makes the words again after a change. Lingui's own `useLingui().t` is not used: it changes with the language, so an effect holding it runs again, which in a call means joining again. A translated word is never compared, stored or used as a key. Servers keep their English and the app says known sentences in the reader's language.
+**Alternatives rejected:** Codes in every server answer (every function and old app would change). Lingui's own catalog files (609,000 lines before one translation); a language is one small file of ids and translations.
+**Consequences:** A new text without a wrapper is refused at commit (`scripts/i18n/check.mjs`). Shared word files pull words into the first download, which went over its 480 KB limit after a merge: words a screen needs only in a call or a recording live in their own file. A rebase does not run the size check, so build after one.
+**Falsifier:** Changing the language in a call reconnects it, or a feature behaves differently in another language.
+**References:** [P1954](../features/done/2026-06-10/p1954_languages_code_lands_hidden.md) · [P1945](../features/p1945_app_in_many_languages.md) · `src/i18n/copy.ts` · `src/pwa/entry-size-budget.ts`
+
 ## 2026-12-29 [product]: Pressing a call line in a chat asks before it calls (P1953)
 
 **Context:** P1711 D26 made a direct call line a one-press call-back, as in Telegram. The founder pressed "Cancelled call", rang the person by accident and got another "Cancelled call" line: the line reads as a record, not as a button.

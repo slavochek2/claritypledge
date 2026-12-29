@@ -123,6 +123,11 @@ choices are made below; the open ones are in Open Questions.
   hidden (`LANGUAGES_LIVE = false`); it is turned on when every language is ready. Until then everyone sees
   English. Installing Lingui: approved the same day.
 
+- **D15 Who translates, and who judges (founder, 2026-12-29).** Outside models judge the samples, the founder does not
+  read them: *"too many - let gemini decide or some hother model"*. The screens are translated by Claude Sonnet on the
+  subscription the founder already pays for, not by a model paid per use: *"it will cost a lot right"*, *"even cheap
+  models suffice, no?"*. A run stops at a weekly share the founder set (the number is kept private). Measured below (A6).
+
 ## Solution
 
 Three parts. Part A can ship alone; Part B needs Part A's language choice.
@@ -266,6 +271,25 @@ translation of each message, one per line. The English is not repeated in it, an
 missing line. The library's own catalog files held every message, its English and every place it is used, in 22
 copies: 609,000 lines before a single translation, enough to stop the privacy scan of a commit.
 
+**Model choice (2026-12-29): Claude Sonnet, on the subscription.** 100 Russian texts, translated by four models, judged
+blind by two outside models (good of 100 / serious mistakes; first number DeepSeek, second Gemini Carbon):
+
+| Translator | Good | Serious mistakes |
+|---|---|---|
+| Gemini Carbon (paid per use) | 87 / 85 | 1 / 0 |
+| **Claude Sonnet** (subscription) | 79 / 84 | 5 / 3 |
+| Gemini Flash (paid per use) | 77 / 77 | 6 / 6 |
+| Claude Haiku (subscription) | 66 / 63 | 6 / 11 |
+
+Carbon judged its own work among the four, so its lead there counts less. German and Thai were not compared. Sonnet
+translates; Haiku translates back without seeing the English and gives a verdict on every text (asked only for the
+differences, it listed 1,704 of 5,820 Thai texts, hundreds of them to say "no difference"). The two outside models also
+check the house words. Words that failed in use were changed: "canvas" and "story" in Burmese and Khmer, "story" in
+Chinese, Japanese, German and French, "canvas" in Vietnamese and Brazilian Portuguese.
+
+A flagged text is kept and listed. Some flags are real mistakes (Thai said "End call" for "Turn off calls"), so **every
+language's flagged list is worked through before that language is switched on.**
+
 **A7. Language choice, detection and storage.**
 - First visit: the phone or browser language, normalised to a supported tag (`in`→`id`,
   `tl`→`fil`, `zh-*`→`zh-Hans`, `de-AT`→`de`), else English.
@@ -368,7 +392,7 @@ person a day (about 12 typical stories) and a smaller shared pool for all signed
 rows are pruned by the same writes after 35 days. `/day` sums the month against the allowance.
 
 **Check before release, not a benchmark (D13):** 5 public stories translated into Thai, Burmese,
-Russian and German; the founder reads the Russian, Gemini scores the others. If the result is clearly
+Russian and German; outside models score them (D15). If the result is clearly
 poor, or a listed language is not supported, the founder decides what next. Google's translation
 service is the nearest alternative, but its free 500,000 characters a month is a credit on a billed
 account, so it charges past that: never switched to without the founder's yes. The service sits behind
@@ -555,14 +579,15 @@ The service codes are re-checked against Microsoft's language list at `/dev`.
 ## Done-When
 
 - [x] Bake-off result (Haiku vs Sonnet on 10 call files, three checks) recorded in this spec, with the model chosen
-- [ ] Translation model comparison recorded: the founder's blind Russian verdict and back-translation scores for German and Thai
+- [x] Translation model comparison recorded (A6, 2026-12-29: Russian, two outside models judging blind; D15 replaced the founder's verdict)
+- [ ] Every live language's flagged texts are worked through, and its long texts pass the overflow check
 - [x] The static check reports 0 unwrapped texts in `src/` outside its named exclusions (A5) (2026-12-29: `i18n check: 1942 files, 0 findings`, exit 0)
 - [x] The commit check is shown failing on a planted unwrapped string and on a literal `'en-US'`, and passing on a normal commit (exit codes pasted) (2026-12-29, planted in `app-version-line.tsx`: the string exit 1, `'en-US'` exit 1, the file as it is exit 0)
 - [x] The `/push` completeness gate is shown failing on a new untranslated message (exit code pasted) (2026-12-29: with the switch on and nothing translated exit 1; one new message in a complete commit exit 1, `p1945-i18n-push-gate.test.ts`)
 - [x] Every Playwright config pins `locale: 'en-US'` (`p1945-i18n-playwright-locale.test.ts` finds the configs by itself)
 - [ ] Glossary filed for every live language, with plan and product names marked do-not-translate
 - [ ] `privacy.md` describes content translation (which content, Microsoft's translation service, no server copy of private content, public translations removed on edit and delete): written and held back, see "Privacy wording" below
-- [ ] The check before release (B4) recorded: the founder's Russian verdict and Gemini's scores for Thai, Burmese and German, and the service kept or switched
+- [ ] The check before release (B4) recorded: outside models' scores for Russian, Thai, Burmese and German (D15), and the service kept or switched
 - [ ] [FOUNDER DECISION] answers recorded below
 
 ## Cost Budget
@@ -583,6 +608,10 @@ Catalog E ≈ 3,500 messages × 13 tokens = 45,500 tokens, plus the `src/app/con
   58,600 + 55,000 + 87,900 = 260,100; output 87,900 + 58,600 = 146,500.
 - Per language: 260,100 × $1.50/1M = $0.39; 146,500 × $7.50/1M = $1.10; ≈ $1.49.
 - 21 languages ≈ $31.
+
+**Re-priced 2026-12-29:** the $31 was too low: the app has 5,820 texts, not 3,500, and a flagged text is translated and read back
+again. The best paid model was estimated at $100 or more for all languages. The run uses the subscription instead (D15): $0 in cash.
+Paid calls left: the two judges' checks of samples and house words, a few cents each.
 
 **Per release** with C changed messages: per message 13 + 13 in and 19.5 out, then 19.5 in and 13 out
 = 45.5 in, 32.5 out; plus one glossary per language. At C = 50, L = 21: input 50 × 45.5 × 21 = 47,775
@@ -636,8 +665,11 @@ use English only.
 
 **Left, in this order:**
 
-1. The founder's blind verdict on the Russian samples. It picks the model that translates.
-2. All texts into 21 languages, with a glossary each; then the overflow check in the three longest languages.
+1. Done 2026-12-29: the model is chosen (D15, A6).
+2. All texts into 21 languages: running since 2026-12-29. Then, per language: the flagged list, the texts longer than the screens were
+   tested for, and new texts since the run; then the overflow check in the three longest languages. Burmese has the most long texts.
+   `translate.mjs` reaches Claude through a small stand-in kept outside the repo; it needs its own `claude:` lane, so that
+   later texts can be translated the same way.
 3. The Microsoft account and its key on TEST only, then the 5-story check (B4).
 4. The privacy wording below, read by the founder, put into `privacy.md`, with `LEGAL_LAST_UPDATED`, and live on production. Only
    then the key on production: the function does not know the switch, and with a key it sends what it is asked to.

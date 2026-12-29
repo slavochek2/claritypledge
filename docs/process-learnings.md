@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 671
+**Next ID:** 675
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6410,5 +6410,49 @@ From P1953: after Cancel or Escape in the call-back box, keyboard focus jumps to
 **due:** month
 
 On the meeting link (/m/:code), when the host lets a waiting guest in and joining the call then fails, the page stops checking and shows only Rejoin (MeetingLinkPage.tsx, useApplyPeek swallows the failed start; there before P1955, found in its review). Say that joining failed and try once more. Possibly related, not proven: in one live run of e2e/p1809-meeting-guest.spec.ts an admitted guest's page sent nothing for 45 seconds; the next 10 runs passed, and the test machine lost its connection to TEST for about 4 seconds twice that hour. Drop it if a failed join after being let in never shows up in real calls.
+
+---
+
+## The ship gate accepts a review stamp whose receipt was refused
+
+**ID:** INBOX-671
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** week
+
+scripts/ship-gates.sh gate 2.7 reads only .finish-reviewed; it never asks review_receipt.py. On 2026-12-29 (P1954) `write` refused a receipt ("needs two clean rounds"), but the command was `write ... | tail -2 && echo stamp`, so tail's exit 0 let the stamp through, and gate 2.7 and 2.7b said PASS. The missing round was run before landing. Fix to weigh: let `write` append the stamp itself, or let 2.7 check that a current receipt covers the branch's code files.
+
+---
+
+## Two live-call browser tests fail on main
+
+**ID:** INBOX-672
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** week
+
+Seen on main at ee030a8a5 (2026-12-29), not caused by P1954: e2e/p1688-calls.spec.ts case 2 (a hidden tile on the dev call page) and the P1809 live test's ended heading ("Gina & Hana"). Check first whether P1947 or P1955 already changed the second one.
+
+---
+
+## Two saved choices can be overwritten on screen by an older read
+
+**ID:** INBOX-673
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+Found while wrapping texts for P1945, pre-existing, read in code and not reproduced in a browser. (1) "Hide my photo on my votes" can jump back when the page refreshes while the save is under way. (2) In the event close, guest stars can overwrite a rating the person already gave; /topics does not have this. P1950's rule fits both: what the person set stays on screen until the server has it.
+
+---
+
+## Translation lane: Claude inside translate.mjs
+
+**ID:** INBOX-674
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** week
+
+P1945: scripts/i18n/translate.mjs reaches Claude Sonnet and Haiku through a stand-in for ask-model that lives outside the repo, so new texts cannot be translated the chosen way (D15) by another session. Add a `claude:` lane to the script (claude -p on the subscription, at most 6 at once, answers cached so a stopped run resumes) and a stop at a weekly allowance share read from ~/.claude/.quota-cache.json.
 
 ---
