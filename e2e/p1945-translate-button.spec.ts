@@ -1,7 +1,7 @@
 /** P1945 B: "Translate" under a story, with the translation service stubbed. Languages are switched on for this browser only (preview). */
 import { expect, test, type Page } from '@playwright/test';
 import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
-import { createTestPoint } from './helpers/test-point';
+import { createTestPoint, deleteTestPoint } from './helpers/test-point';
 import { createTestStory, type TestStory } from './helpers/test-story';
 import { supabaseAdmin } from './helpers/supabase-admin';
 import { words } from './helpers/catalog-words';
@@ -54,8 +54,8 @@ test('says when the day is used up, and keeps the original', async ({ page }) =>
 
 test('a position taken while reading a translation is on the point itself, and the point keeps its words', async ({ page }) => {
   const reader = await createTestUser({ name: 'Position Reader' });
+  const point = await createTestPoint(author.user.id, { statement: `Listening is work ${reader.user.id.slice(0, 8)}`, visibility: 'public' });
   try {
-    const point = await createTestPoint(author.user.id, { statement: `Listening is work ${reader.user.id.slice(0, 8)}`, visibility: 'public' });
     await setTestSession(page, reader.email);
     const asked = await reading(page, { status: 200, body: { text: 'Слушать это труд', language: 'en' } }, `/point/${point.id}`);
     await page.getByRole('button', { name: words('ru', 'Translate'), exact: true }).first().click();
@@ -66,6 +66,7 @@ test('a position taken while reading a translation is on the point itself, and t
     expect(asked).toEqual([{ kind: 'point', id: point.id, target: 'ru' }]);
     expect((await supabaseAdmin.from('points').select('statement').eq('id', point.id).single()).data?.statement).toBe(point.statement);
   } finally {
+    await deleteTestPoint(point.id); // it would stay without its author
     await deleteTestUser(reader.user.id);
   }
 });

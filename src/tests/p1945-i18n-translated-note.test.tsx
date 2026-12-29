@@ -1,6 +1,6 @@
 /** P1945 D10: the line under a signing button, and that every place that signs a text has it. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { i18n } from '@/i18n/i18n';
 import { LANGUAGE_KEY, PREVIEW_KEY, chooseLanguage } from '@/i18n/language-store';
@@ -46,7 +46,7 @@ it('leaving the page while it shows the original gives the language back', async
   await waitFor(() => expect(i18n.locale).toBe('de'));
 });
 
-it.each([
+const PLACES: [string, string, number][] = [
   ['the Pledge', 'src/app/components/pledge/sign-pledge-form.tsx', 1],
   ['the Partner Agreement, sent', 'src/app/pages/create-agreement-page.tsx', 1],
   ['the Partner Agreement, co-signed (signed out and signed in)', 'src/app/pages/accept-agreement-page.tsx', 2],
@@ -55,6 +55,12 @@ it.each([
   ['the meeting terms on the event screen', 'src/app/prototypes/events/components/EventRoomMeet.tsx', 1],
   ['the Group Terms after an event (first join and joining again)', 'src/app/prototypes/events/close/EventClosePage.tsx', 2],
   ['the meeting terms on their page', 'src/app/components/agreements/meeting-principle-view.tsx', 1],
-])('%s has the line', (_name, file, times) => {
+];
+it.each(PLACES)('%s has the line', (_name, file, times) => {
   expect(readFileSync(file, 'utf8').match(/<TranslatedNote\b/g)).toHaveLength(times);
+});
+
+it('and no other screen has it', () => {
+  const files = (readdirSync('src', { recursive: true }) as string[]).filter((f) => f.endsWith('.tsx') && !f.startsWith('tests/')).map((f) => `src/${f}`);
+  expect(files.filter((f) => /<TranslatedNote\b/.test(readFileSync(f, 'utf8'))).sort()).toEqual(PLACES.map(([, f]) => f).sort());
 });

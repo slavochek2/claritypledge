@@ -167,6 +167,7 @@ test('signing in German records what an English signer gets, says it is a transl
   const { context, page } = await device(browser, 'de-DE', { width: 1280, height: 900 });
   const email = generateTestEmail();
   const note = page.getByTestId('translated-note');
+  const english = await device(browser, 'en-US', { width: 1280, height: 900 });
   let [id, control] = ['', ''];
   try {
     for (const path of ['/about', '/feed']) {
@@ -192,7 +193,6 @@ test('signing in German records what an English signer gets, says it is a transl
     await expect(sign).toBeVisible();
 
     id = await signedBy(page, email, words('de', 'Agree and continue'), () => sign.click());
-    const english = await device(browser, 'en-US', { width: 1280, height: 900 });
     const other = generateTestEmail();
     await english.page.goto('/sign-pledge');
     await english.page.locator('input#name').fill('Erin English');
@@ -201,7 +201,6 @@ test('signing in German records what an English signer gets, says it is a transl
     control = await signedBy(english.page, other, 'Agree and continue', () => english.page.getByRole('button', { name: 'Sign the Pledge' }).click());
     const record = async (who: string) => (await admin.from('profiles').select('has_pledged, pledge_version, accepted_terms_version').eq('id', who).maybeSingle()).data;
     await expect.poll(() => record(control), { timeout: 30_000 }).toEqual({ has_pledged: true, pledge_version: CURRENT_PLEDGE_VERSION, accepted_terms_version: CURRENT_TERMS_VERSION });
-    await english.context.close();
     await expect.poll(() => record(id), { timeout: 30_000 }).toEqual(await record(control));
     expect((await admin.from('profiles').select('preferred_language').eq('id', id).single()).data?.preferred_language).toBe('de');
     const before = await record(id);
@@ -209,14 +208,16 @@ test('signing in German records what an English signer gets, says it is a transl
     for (const tag of ['fr', 'th', 'en']) {
       await page.getByTestId('language-row').getByTestId('language-select').selectOption(tag);
       await expect.poll(() => language(page)).toBe(tag);
+      const looked = page.waitForResponse((r) => /\/profiles\?.*accepted_terms_version/.test(r.url()), { timeout: 30_000 });
       await page.reload();
+      await looked; // the prompt is decided on this answer
       await expect(page.getByTestId('language-row')).toBeVisible({ timeout: 30_000 });
-      await page.waitForTimeout(2000); // the prompt comes after a look at the profile; absence needs a moment
+      await page.waitForTimeout(2000); // and drawn a moment later
       await expect(page.getByRole('dialog'), `no consent prompt in ${tag}`).toHaveCount(0);
     }
     expect(await record(id)).toEqual(before);
   } finally {
-    await context.close();
+    await Promise.all([context.close(), english.context.close()]);
     await deleteTestUsers([id, control].filter(Boolean));
   }
 });

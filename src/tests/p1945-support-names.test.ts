@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { estimateTokens } from '../../supabase/functions/_shared/mirror-agent';
 import { buildSupportRequest, MAX_IN_TOKENS, MAX_NAMES_TOKENS, requestTokens } from '../../supabase/functions/_shared/support-agent';
 import { SUPPORT_GUIDE } from '../../supabase/functions/_shared/support-guide.generated';
+import { appGuide } from '../../supabase/functions/_shared/support-store-app';
 import { supportNames } from '../../supabase/functions/_shared/support-names';
 import { SUPPORT_NAMES } from '../../supabase/functions/_shared/support-names.generated';
 // @ts-expect-error plain .mjs without types
@@ -46,6 +47,11 @@ describe('the list of names', () => {
 });
 
 describe('what Support is told', () => {
+  it('names the Pricing page in English, and not at all to the store app, whose guide has none', () => {
+    expect(supportNames('de', SUPPORT_GUIDE)).toContain('"Pricing"');
+    expect(supportNames('de', appGuide(SUPPORT_GUIDE))).not.toMatch(/pricing|plans/i);
+  });
+
   const de = { de: { 'Save Changes': 'Änderungen speichern', 'Not in the guide': 'x' } };
   it('names the buttons that are in the guide it is given', () => {
     const text = supportNames('de', SUPPORT_GUIDE, de)!;

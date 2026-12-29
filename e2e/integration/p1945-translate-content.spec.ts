@@ -10,7 +10,7 @@ import { expect, test } from '@playwright/test';
 import { supabaseAdmin } from '../helpers/supabase-admin';
 import { createTestUser, deleteTestUser, type TestUser } from '../helpers/test-user';
 import { createTestStory } from '../helpers/test-story';
-import { createTestPoint } from '../helpers/test-point';
+import { createTestPoint, deleteTestPoint } from '../helpers/test-point';
 import { anonClient, ok, purgeChatFor, refused, RUN, signIn, type Row, type SignedIn } from '../helpers/test-chat';
 import { createTestAgreement } from '../helpers/test-agreement';
 import { createTestMembership, createTestOrganization, deleteTestOrganization, type TestOrganization } from '../helpers/test-organization';
@@ -45,6 +45,15 @@ const keep = (id: string, text: string, body: string | null, kind = 'story') => 
 }), 'keep');
 const saved = async (id: string) => (await supabaseAdmin.from('content_translations').select('body').eq('content_id', id)).data ?? [];
 
+/** A point stays when its author goes, so it is removed by hand. */
+const points: string[] = [];
+const pointOf = async (...a: [string, { statement: string; visibility?: 'private' | 'public' }]) => {
+  const point = await createTestPoint(...a);
+  points.push(point.id);
+  return point;
+};
+const refusal = { status: 404, body: { error: 'not_found' } };
+
 test.beforeAll(async () => {
   test.setTimeout(180_000);
   for (const l of ['A', 'B', 'C']) users.push(await createTestUser({ name: `Tr${l} ${RUN}` }));
@@ -59,6 +68,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   test.setTimeout(240_000);
   for (const id of letters) await deleteTestLetter(id);
+  for (const id of points) await deleteTestPoint(id);
   await purgeChatFor([...users.map((u) => u.user.id), ...guests], convs);
   for (const id of guests) await supabaseAdmin.auth.admin.deleteUser(id);
   if (org) await deleteTestOrganization(org.id);
@@ -71,7 +81,7 @@ test('a public story: anyone, signed in or not', async () => {
   expect(MAY).toContain((await ask({ kind: 'story', id: story.id, target: 'ru' }, token.B)).status);
 });
 
-test('a private story: its author only, and "not allowed" reads like "not there"', async () => {
+test('a private story or point: its author only, and "not allowed" reads like "not there"', async () => {
   const story = await createTestStory(A.userId, { content: `Private ${RUN}`, visibility: 'private' });
   expect(MAY).toContain((await ask({ kind: 'story', id: story.id, target: 'ru' }, token.A)).status);
   const none = await ask({ kind: 'story', id: MISSING, target: 'ru' }, token.B);
@@ -80,6 +90,12 @@ test('a private story: its author only, and "not allowed" reads like "not there"
   expect(await ask({ kind: 'story', id: story.id, target: 'ru' })).toEqual(none);
   expect(await keep(story.id, story.content, 'приватное')).toBe(false); // never kept on the server
   expect(await saved(story.id)).toEqual([]);
+
+  const point = await pointOf(A.userId, { statement: `Private point ${RUN}`, visibility: 'private' });
+  expect(MAY).toContain((await ask({ kind: 'point', id: point.id, target: 'ru' }, token.A)).status);
+  expect(await ask({ kind: 'point', id: point.id, target: 'ru' }, token.B)).toEqual(none);
+  expect(await ask({ kind: 'point', id: point.id, target: 'ru' })).toEqual(none);
+  expect(await keep(point.id, point.statement, 'приватное', 'point')).toBe(false);
 });
 
 test('a chat message: the people in the chat only', async () => {
@@ -99,7 +115,7 @@ test('a chat message: the people in the chat only', async () => {
 
 test('a sent letter: its invitation, its receiver and its sender; the answer to it: those two', async () => {
   const story = await createTestStory(A.userId, { content: `Letter ${RUN}`, visibility: 'private' });
-  const [point, hidden] = [await createTestPoint(A.userId, { statement: `LP ${RUN}` }), await createTestPoint(A.userId, { statement: `LH ${RUN}` })];
+  const [point, hidden] = [await pointOf(A.userId, { statement: `LP ${RUN}` }), await pointOf(A.userId, { statement: `LH ${RUN}` })];
   const letter = await createTestLetter(A.userId, (await createTestDoc(A.userId)).id);
   letters.push(letter.id);
   await createTestStorySnapshot(letter.id, story.id, await getTestStoryVersionId(story.id), {
@@ -115,6 +131,9 @@ test('a sent letter: its invitation, its receiver and its sender; the answer to 
   expect((await ask(asReader, token.C)).status).toBe(404);
   expect((await ask({ ...byLink, token: MISSING })).status).toBe(404);
   expect(MAY).toContain((await ask({ kind: 'letter_point', id: point.id, target: 'ru', letter: letter.id }, token.B)).status);
+  for (const [to, as] of [[{ letter: letter.id }, token.C], [{ letter: letter.id }, undefined], [{ token: MISSING }, undefined]] as const) {
+    for (const [kind, id] of [['letter_story', story.id], ['letter_point', point.id]]) expect(await ask({ kind, id, target: 'ru', ...to }, as), `${kind} ${JSON.stringify(to)}`).toEqual(refusal);
+  }
   expect((await ask({ kind: 'letter_point', id: hidden.id, target: 'ru', token: delivery.invitationToken })).status).toBe(404);
 
   const answer = await createTestStory(B.userId, { content: `Answer ${RUN}`, visibility: 'private' });
@@ -134,6 +153,7 @@ test('an agreement: its two people and its invitation', async () => {
   expect((await ask(terms, token.C)).status).toBe(404);
   expect((await ask(terms)).status).toBe(404);
   expect(MAY).toContain((await ask({ ...terms, token: made.invitationToken })).status);
+  expect(await ask({ ...terms, token: MISSING })).toEqual(refusal);
 });
 
 test('a guest: the chat of their meeting only, and outside a meeting the share of people signed out', async () => {
@@ -164,7 +184,7 @@ test('a guest: the chat of their meeting only, and outside a meeting the share o
 
   // A private point: the one shown in their meeting, not the one shown in another.
   const show = async (who: SignedIn, conversation: string) => {
-    const point = await createTestPoint(who.userId, { statement: `Shown ${conversation.slice(0, 8)} ${RUN}`, visibility: 'private' });
+    const point = await pointOf(who.userId, { statement: `Shown ${conversation.slice(0, 8)} ${RUN}`, visibility: 'private' });
     const card = await ok<Row>(who.client.rpc('send_chat_message', { p_conversation: conversation, p_body: null, p_attachment_kind: 'point', p_attachment_id: point.id }), 'show');
     await ok(supabaseAdmin.from('point_chat_shares').insert({ message_id: card.id, point_id: point.id, conversation_id: conversation, shared_by: who.userId }).select('point_id'), 'share');
     return point.id;
@@ -197,7 +217,7 @@ test('a kept translation is what the next reader gets, and goes when the text ch
   await ok(supabaseAdmin.from('stories').delete().eq('id', story.id), 'delete');
   expect(await saved(story.id)).toEqual([]);
 
-  const point = await createTestPoint(A.userId, { statement: `Point ${RUN}`, visibility: 'public' });
+  const point = await pointOf(A.userId, { statement: `Point ${RUN}`, visibility: 'public' });
   expect(await keep(point.id, point.statement, 'Тезис', 'point')).toBe(true);
   expect((await ask({ kind: 'point', id: point.id, target: 'ru' })).body.text).toBe('Тезис');
   await ok(supabaseAdmin.from('points').delete().eq('id', point.id), 'delete point');

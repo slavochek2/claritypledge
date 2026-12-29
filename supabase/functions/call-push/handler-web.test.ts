@@ -376,6 +376,7 @@ Deno.test('a member who uses the app in Thai is called in Thai, with the real tr
   await ring(f.deps, CALL);
   await stop(f.deps, CALL);
   const words = f.webSent.map((w) => `${w.payload.title} ${w.payload.body ?? ''}`.replace(/Ana Lima|Ana|ClarityPledge/g, ''));
+  assertEquals(words.length, 3); // two browsers ring, one hears it was missed
   assertEquals(words.map((w) => /\p{Script=Thai}/u.test(w) && !/[a-z]/i.test(w)), words.map(() => true), words.join(' | '));
 });
 
