@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 8
 severity: medium
@@ -12,12 +12,12 @@ tags:
   - stories
   - blog
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
 driver: anomaly
+completed_at: 2026-12-29
 ---
 
 # P1287: In an embedded point, the first expand click is lost; `?expanded=true` hides it
