@@ -4,6 +4,7 @@ import { useLanguage } from '@/i18n/use-language';
 interface StoryGapLineProps {
   perspective: 'sender' | 'receiver';
   gap: number;
+  /** The reader rates their own understanding higher than the author believes it is. */
   isOverconfident: boolean;
   senderName: string;
   receiverName: string | null;

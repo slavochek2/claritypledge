@@ -1661,7 +1661,7 @@ export interface StoryWalkItem {
   rating: number | undefined;
   /** Gap = |prediction - rating|; undefined when either is missing */
   gap: number | undefined;
-  /** Whether sender overestimated receiver's understanding (prediction > rating) */
+  /** The receiver rates their own understanding higher than the sender believes it is (rating > prediction), as in /live (P1982) */
   isOverconfident: boolean;
   /** Point responses for this story's points (indexed by point_id) */
   receiverPositions: Map<string, PositionType>;

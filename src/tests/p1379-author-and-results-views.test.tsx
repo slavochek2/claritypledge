@@ -136,7 +136,7 @@ function walkItem(prediction: number | undefined, rating: number): StoryWalkItem
     prediction,
     rating,
     gap: prediction !== undefined ? Math.abs(prediction - rating) : undefined,
-    isOverconfident: prediction !== undefined ? prediction > rating : false,
+    isOverconfident: prediction !== undefined ? rating > prediction : false,
     receiverPositions: new Map(),
     viewerPositions: new Map(),
     explainBack: null,
@@ -186,7 +186,7 @@ describe('P1379 A2/A4: StoryWalk (results page)', () => {
   it('CONTROL one-to-one reader: belief row + gap line unchanged', () => {
     renderWalk('one-to-one', 'receiver', walkItem(8, 4));
     expect(screen.getByTestId('journey')).toHaveTextContent('belief 8 confidence 4');
-    expect(screen.getByText(/Alice thinks you understand/)).toBeInTheDocument();
+    expect(screen.getByText(/Alice thinks you understand/)).toHaveTextContent('Alice thinks you understand more than you think');
     expect(screen.queryByTestId('story-walk-rating-only')).not.toBeInTheDocument();
   });
 });

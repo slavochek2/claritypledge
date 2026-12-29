@@ -4,7 +4,7 @@
  *
  * Tests:
  * 1. Smoke: results page loads without console errors
- * 2. Story walk renders story counter, JourneyToUnderstanding, GapBanner, story card
+ * 2. Story walk renders story counter, JourneyToUnderstanding, which way the numbers differ, story card
  * 3. Previous/Next navigation between stories
  * 4. Last story shows /live CTA when gap > 0
  * 5. ClarityLandingLayout: top menu visible (not chromeFree)
@@ -217,15 +217,16 @@ test.describe('P699: Sender Results — Story Walk', () => {
     await expect(journey).toBeVisible({ timeout: 10000 });
   });
 
-  test('story walk shows GapBanner on first story', async ({ page }) => {
+  test('story walk says which way the two numbers differ, on each story', async ({ page }) => {
     await setTestSession(page, sender.email);
     // Sender must include ?delivery= to get receiver ratings (and thus gap) from the RPC
     await page.goto(`/letter/${letterId}/results?delivery=${deliveryId}`);
     await page.waitForLoadState('networkidle');
 
-    // GapBanner includes "N points gap" badge text — story 1 gap = |3-8| = 5
-    const gapBanner = page.locator('text=/points gap|perfectly calibrated/i').first();
-    await expect(gapBanner).toBeVisible({ timeout: 10000 });
+    // Story 1: the author believed 3, the reader said 8. Story 2: 8 and 4. (P904 replaced the box with this line; P1982)
+    await expect(page.getByText('You think P699 Receiver Results understand less than they think')).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: /next story/i }).click();
+    await expect(page.getByText('You think P699 Receiver Results understand more than they think')).toBeVisible({ timeout: 10000 });
   });
 
   test('story walk shows LiveStoryCardExpanded with story content', async ({ page }) => {

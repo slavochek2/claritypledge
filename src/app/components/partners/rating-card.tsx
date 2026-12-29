@@ -23,6 +23,15 @@ function getRatingLabel(value: number): string {
   return `${value}/10`;
 }
 
+/** The verdict on the listener; `gap` is the speaker's number minus the listener's own. */
+function gapLabel(gap: number, listenerName: string): { text: string; color: string } {
+  if (Math.abs(gap) <= 1) return { text: t`Well calibrated!`, color: 'text-green-600' };
+  return {
+    text: gap > 0 ? t`${listenerName} underestimated (+${gap})` : t`${listenerName} overestimated (${gap})`,
+    color: 'text-blue-600',
+  };
+}
+
 /** This person has rated and the other has not. */
 function RatingWaiting({ otherName, myRating }: { otherName: string; myRating: number | undefined }) {
   useLanguage();
@@ -94,7 +103,6 @@ export function RatingCard({
 
   const isSpeaker = role === 'speaker';
   const bothRated = myRating !== undefined && otherRating !== undefined;
-  const calibrationGap = (myRating !== undefined && otherRating !== undefined) ? (myRating - otherRating) : null;
 
   // Silence unused variable warning
   void _isWaiting;
@@ -113,20 +121,12 @@ export function RatingCard({
     }
   };
 
-  const getGapLabel = (gap: number): { text: string; color: string } => {
-    const absGap = Math.abs(gap);
-    if (absGap <= 1) {
-      return { text: t`Well calibrated!`, color: 'text-green-600' };
-    }
-    if (gap > 0) {
-      return { text: t`${listenerName} underestimated (+${gap})`, color: 'text-blue-600' };
-    }
-    return { text: t`${listenerName} overestimated (${gap})`, color: 'text-blue-600' };
-  };
-
   // Show results view when both have rated
   if (bothRated) {
-    const gapInfo = getGapLabel(calibrationGap ?? 0);
+    // The result reads the same for both people: "mine" is the speaker's number only on the speaker's screen (P1982).
+    const speakerRating = isSpeaker ? myRating : otherRating;
+    const listenerRating = isSpeaker ? otherRating : myRating;
+    const gapInfo = gapLabel(speakerRating - listenerRating, listenerName);
 
     return (
       <div className="space-y-4 p-4 bg-muted/50 rounded-lg">
@@ -139,11 +139,11 @@ export function RatingCard({
         <div className="grid grid-cols-2 gap-4 text-center">
           <div className="p-3 bg-background rounded-lg">
             <p className="text-xs text-muted-foreground mb-1"><Trans>{speakerName}'s Rating</Trans></p>
-            <p className="text-2xl font-bold">{getRatingLabel(myRating)}</p>
+            <p className="text-2xl font-bold">{getRatingLabel(speakerRating)}</p>
           </div>
           <div className="p-3 bg-background rounded-lg">
             <p className="text-xs text-muted-foreground mb-1"><Trans>{listenerName}'s Self-Assessment</Trans></p>
-            <p className="text-2xl font-bold">{getRatingLabel(otherRating)}</p>
+            <p className="text-2xl font-bold">{getRatingLabel(listenerRating)}</p>
           </div>
         </div>
 

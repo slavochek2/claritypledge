@@ -195,13 +195,13 @@ test.describe('P699: Receiver Results — Story Walk', () => {
     await expect(ratingValue).toBeVisible({ timeout: 10000 });
   });
 
-  test('receiver results page shows GapBanner', async ({ page }) => {
+  test('receiver results page says which way the two numbers differ', async ({ page }) => {
     await setTestSession(page, receiver.email);
     await page.goto(`/letter/${letterId}/results?delivery=${deliveryId}`);
     await page.waitForLoadState('networkidle');
 
-    const gapBanner = page.locator('text=/points gap|perfectly calibrated/i').first();
-    await expect(gapBanner).toBeVisible({ timeout: 10000 });
+    // The author believed 6, the reader said 9 (P904 replaced the box with this line; P1982)
+    await expect(page.getByText('P699 Rcvr Story Sender thinks you understand less than you think')).toBeVisible({ timeout: 10000 });
   });
 
   test('receiver results page shows story card content', async ({ page }) => {

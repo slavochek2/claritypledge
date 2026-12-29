@@ -1,7 +1,7 @@
 /**
  * @file letter-results-page.tsx
  * @description P699: Letter results story walk — paginated per-story view showing
- * JourneyToUnderstanding, GapBanner, and full story card with position badges.
+ * JourneyToUnderstanding, one line on which way the two numbers differ, and full story card with position badges.
  * Serves both sender (/letter/:id/results) and receiver (/letter/:id/results?delivery=:id).
  *
  * Route: /letter/:id/results
@@ -89,7 +89,7 @@ function mapToStoryWalkItems(
         ? Math.abs(prediction - rating)
         : undefined;
       const isOverconfident = prediction !== undefined && rating !== undefined
-        ? prediction > rating
+        ? rating > prediction
         : false;
 
       const explainBack = explainBackByStory.get(snap.story_id) ?? null;
