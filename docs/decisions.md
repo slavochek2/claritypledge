@@ -6,6 +6,30 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-29 [product]: A hang-up from Android or a headset only takes that person out of a one-on-one call (P1956, reverses part of P1949)
+
+**Context:** Two one-on-one video calls ended for both people at about 7 m 15 s with nobody pressing anything, recorded as `hung_up` sent by a device. A desktop test and a two-phone test (app 1.7 and 1.6) held 10 and 20 minutes. The other person was on store app 1.0 (`push_registrations`), whose shell already sends `callEndedBySystem`; since P1949 the page turns that into a hang-up for both. P1949's own falsifier ("one-on-one calls keep ending … with nobody pressing its button") had fired.
+**Decision:** (founder, on the agent's recommendation) An Android or headset hang-up leaves the way P1793's leave does: the call ends for both only when nobody else is in it. Only the red button and a switch to another call end it for both. P1949's other half stays: the direct flow lets go of the call, so Call and Video call work again. The other person was also asked to update the app.
+**Alternatives rejected:** Keep P1949 until the hang-up tracking (P1967) proves the cause: the calls keep cutting off meanwhile. Rely only on asking people to update: if Android on that phone ends the connection, a newer app sends the same event.
+**Consequences:** A real headset hang-up now also only leaves; the server ends a one-on-one after 5 minutes alone. The cause is UNVERIFIED: the tracking's path record would read `system` on the next occurrence. Built in P1963.
+**Falsifier:** After P1963 ships, one-on-one calls still end for both at about 7 minutes. Then the hang-up comes from another path, and the tracking names it.
+**References:** [P1956](../features/p1956_one_to_one_call_ends_after_seven_minutes.md), [P1963](../features/p1963_a_system_hang_up_only_takes_you_out_of_a_call.md), 2026-12-28 "A hang-up from a headset or from Android ends a one-on-one call for both" (P1949)
+
+## 2026-12-29 [product]: A hard minimum store-app version, set to the first release with the crash fix (P1956, P1960)
+
+**Context:** Fixes to the app's own Android code reach a phone only when it updates, and nothing makes anyone update. On 2026-12-29, `push_registrations` showed two people on 1.0 and one each on 1.5, 1.6 and 1.7, and the 1.0 shell was the likely cause of calls ending at 7 minutes.
+**Decision:** (founder) Below a minimum version, the app shows only an "update the app" screen with a Play Store button. The website enforces it, since every app version loads the live site and the site already reads the app's version (`src/lib/store-app.ts`). The minimum is the first release containing the P1960 crash fix, never 1.7, which introduced that crash; 1.0 does not have the code. Until then, people on old versions are asked to update by hand.
+**Alternatives rejected:** Asking people only: nothing stops the next old version. Gating only calls: half the app keeps running old native code. A minimum of 1.7: it would push everyone onto the crash.
+**Consequences:** Raising the minimum needs no app release. The screen's text is a founder decision in its own spec, not yet filed.
+**References:** [P1956](../features/p1956_one_to_one_call_ends_after_seven_minutes.md), [P1960](../features/p1960_store_app_crashes_when_call_microphone_changes.md)
+
+## 2026-12-29 [technical]: Debugging a call on phones: versions are in push_registrations, and a phone's log must be recorded before the test (P1956)
+
+**Context:** P1956's investigation lost time on two facts that were in plain sight. The other person's app version "could not be known" until `push_registrations.app_version` turned up. The founder's phone still held the app's crash from the incident in its crash buffer, but the main log had rolled over within about an hour, so the app's own call messages were gone.
+**Decision:** To debug a call: read each person's shell and app version from `push_registrations` first. On an Android phone, read `adb logcat -b crash` first; it survives for days. Start `adb logcat -v time > file` on every phone before a test call, since the main buffer keeps about an hour. Filter on the app's tag `P1738` (`telecom: call active`, `telecom: disconnect`). A desktop probe exists: `e2e/p1956-reproduce.spec.ts` holds a one-on-one for 10 minutes and names the stack of any `hang_up` request.
+**Consequences:** A phone hosting a hotspot cannot use wireless debugging. Put that phone on the cable and the other phone on its Wi-Fi.
+**References:** [P1956](../features/p1956_one_to_one_call_ends_after_seven_minutes.md), `e2e/p1956-reproduce.spec.ts`, `android/app/android/app/src/main/java/com/claritypledge/app/CallConnection.java`
+
 ## 2026-12-29 [product]: Nothing that is only said ends full screen in a call; messages stand over the picture (P1957). Founder decision
 
 **Decision:** While the controls are hidden, the call's messages show over the picture with their buttons. The controls and the pictures stay as they are, also while reconnecting. The person ends full screen with a tap. Only what asks for an answer whose buttons are among the hidden controls brings them back: a request or round of yours, somebody waiting to be let in, another call ringing, a dialog, the end of the call. A weak connection shows as bars alone. A warning on the transcription mark is blue with a warning sign, not amber.
@@ -83,6 +107,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ## 2026-12-28 [product]: A hang-up from a headset or from Android ends a one-on-one call for both, like the red button (P1949)
 
+**Reversed in part 2026-12-29, see "A hang-up from Android or a headset only takes that person out of a one-on-one call". Still in force: the direct flow lets go of the call, so Call and Video call work again.**
 **Context:** P1920 left this case open. On 2026-12-28 a Bluetooth headset ended the founder's call: the app only left it, the other person stayed in the call, and Call and Video call did nothing for 64 seconds, until the server closed it.
 **Decision:** (founder, on the agent's recommendation) It runs the red button's leave. A one-on-one ends for both; a group, event or meeting call is only left. It counts as a press under rule 3's sixth exception in `docs/technical/metered-services.md`, since the phone is often locked then.
 **Alternatives rejected:** Only this person leaves, with Call bringing them back (the other person sits alone, which P1920 ended). Holding back because Android may end a call for its own reasons: an answered phone call puts the Clarity call on hold and does not end it.
