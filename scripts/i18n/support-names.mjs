@@ -28,15 +28,17 @@ export function guideNames(guide) {
 /** `read(tag)` gives a language's translations by message id. A quoted sentence that is no message of the app has none, and is left out. */
 export function supportNamesFile(guide, read) {
   const names = guideNames(guide)
-  const all = {}
+  const all = []
   for (const { tag } of LANGUAGES) {
     if (tag === SOURCE_LANGUAGE) continue
     const translations = read(tag)
     // a button may end in an arrow that the guide leaves out
     const own = names.map((name) => [name, translationOf(translations, name) ?? translationOf(translations, `${name} →`)?.replace(/\s*→$/, '')]).filter(([name, words]) => words && words !== name)
-    if (own.length) all[tag] = Object.fromEntries(own)
+    if (own.length) all.push([tag, Object.fromEntries(own)])
   }
-  return `// Made by \`npm run i18n:push\` from docs/support-guide.md and src/locales. Do not edit.\nexport const SUPPORT_NAMES: Record<string, Record<string, string>> = ${JSON.stringify(all, null, 2)};\n`
+  // A text per language, as in support-guide.generated.ts: it is data, and the size rule for code would count every word as a line.
+  const lines = all.map(([tag, own]) => `  ${JSON.stringify(tag)}: JSON.parse(${JSON.stringify(JSON.stringify(own))}),`).join('\n')
+  return `// Made by \`npm run i18n:push\` from docs/support-guide.md and src/locales. Do not edit.\nexport const SUPPORT_NAMES: Record<string, Record<string, string>> = {${lines && `\n${lines}\n`}};\n`
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {

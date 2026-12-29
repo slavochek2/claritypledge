@@ -72,8 +72,8 @@ export function LanguageRow({ place, className }: { place: 'call' | 'settings'; 
   return (
     <div className={cn('flex min-h-[52px] w-full items-center gap-3', className)} data-testid="language-row">
       <Globe className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span id={id} className="min-w-0 flex-1 truncate text-sm font-medium">{t`Language`}</span>
-      <List place={place} look="page" labelledBy={id} className="max-w-[60%]" />
+      <span id={id} className="flex-auto shrink-0 text-sm font-medium">{t`Language`}</span>
+      <List place={place} look="page" labelledBy={id} className="min-w-0 max-w-[60%]" />
     </div>
   );
 }

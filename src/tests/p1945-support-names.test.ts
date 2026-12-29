@@ -38,7 +38,7 @@ describe('the list of names', () => {
   it('takes over what is translated, also for a button that ends in an arrow', () => {
     const made = supportNamesFile('press "Send letter", "Leave" or "Not a button"', (tag: string) => (tag === 'de'
       ? { [generateMessageId('Send letter →')]: 'Brief senden →', [generateMessageId('Leave')]: 'Verlassen', [generateMessageId('Chats')]: 'Chats' } : {}));
-    expect(JSON.parse(made.slice(made.indexOf('= {') + 2, -2))).toEqual({ de: { Leave: 'Verlassen', 'Send letter': 'Brief senden' } });
+    expect(new Function(`return ${made.slice(made.indexOf('= {') + 2)}`)()).toEqual({ de: { Leave: 'Verlassen', 'Send letter': 'Brief senden' } });
   });
   it('no language says more than its room', () => {
     for (const tag of Object.keys(SUPPORT_NAMES)) expect(estimateTokens(supportNames(tag, SUPPORT_GUIDE)!), tag).toBeLessThanOrEqual(MAX_NAMES_TOKENS);

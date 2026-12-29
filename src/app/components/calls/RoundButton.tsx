@@ -127,7 +127,7 @@ export function RoundButton({
         {icon}
         <NewMark dot={dot} count={count} />
       </button>
-      {showLabel && <span className={cn('max-w-[6.5rem] truncate text-xs text-white/80', showLabel === 'sm' && 'hidden sm:block')}>{caption}</span>}
+      {showLabel && <span className={cn('max-w-[7.25rem] truncate text-xs text-white/80', showLabel === 'sm' && 'hidden sm:block')}>{caption}</span>}
     </div>
   );
 }

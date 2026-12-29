@@ -1,4 +1,5 @@
 /** P1945 A10: the Android app's own words: the resources, the catalogs and the Java that reads them agree. */
+import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { generateMessageId } from '@lingui/message-utils/generateMessageId';
 import { describe, expect, it, vi } from 'vitest';
@@ -47,6 +48,10 @@ describe('P1945 the words of the Android app', () => {
   it("takes every language of the app: the same pattern as the Java's", () => {
     const pattern = /TAG = Pattern\.compile\("([^"]+)"\)/.exec(java('Words.java'))?.[1] ?? 'none';
     for (const { tag } of LANGUAGES) expect(tag).toMatch(new RegExp(`^(?:${pattern})$`));
+  });
+
+  it('has the files the switch asks for: none while the languages are off (else: npm run i18n:android)', () => {
+    expect(spawnSync('node', ['scripts/i18n/android-strings.mjs', '--check'], { encoding: 'utf8' })).toMatchObject({ status: 0, stderr: '' });
   });
 
   it('writes a language as Android reads it, and leaves out what has no translation', () => {

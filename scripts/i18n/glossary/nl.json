@@ -15,5 +15,17 @@
   "canvas": "canvas",
   "mirror": "spiegel",
   "round": "ronde",
-  "guest": "gast"
+  "agent": "AI-assistent",
+  "guest": "gast",
+  "Clarity Canvas": "Clarity-canvas",
+  "Clarity Badge": "Clarity-badge",
+  "Clarity Session": "Clarity-sessie",
+  "Clarity Letter": "Clarity-brief",
+  "Clarity Meeting Principle": "Clarity-vergaderprincipe",
+  "Clarity Group": "Clarity-groep",
+  "Clarity Group Terms": "Clarity-groepsregels",
+  "Clarity Partner": "Clarity-partner",
+  "Clarity Partner Agreement": "Clarity-partnerovereenkomst",
+  "Clarity Practice Rooms": "Clarity-oefenruimtes",
+  "Clarity Champion": "Clarity-ambassadeur"
 }

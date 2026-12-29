@@ -103,6 +103,22 @@ describe('P1945 the push gate', () => {
     edit('src/i18n/language-store.ts', (s) => s.replace('LANGUAGES_LIVE = false', 'LANGUAGES_LIVE = !!1'));
     expect(push().code).toBe(2);
     expect(run('node', ['scripts/i18n/push-gate.mjs', 'nowhere']).status).toBe(2);
+    expect(run('node', ['scripts/i18n/android-strings.mjs']).status).not.toBe(0);
+  }, 60_000);
+
+  it('gives the Android app no other language while they are hidden: it would follow the phone, not our switch', () => {
+    const folders = () => readdirSync(at('android/app/android/app/src/main/res'));
+    const android = (...args: string[]) => run('node', ['scripts/i18n/android-strings.mjs', ...args]).status;
+    edit('src/i18n/language-store.ts', (s) => s.replace(/LANGUAGES_LIVE = [^;]+;/, 'LANGUAGES_LIVE = false;'));
+    expect(folders()).toContain('values-ru');
+    expect(android('--check')).toBe(1);
+    expect(android()).toBe(0);
+    expect(folders()).toEqual(['values']);
+    expect(android('--check')).toBe(0);
+    edit('src/i18n/language-store.ts', (s) => s.replace('LANGUAGES_LIVE = false', 'LANGUAGES_LIVE = true'));
+    expect(android('--check')).toBe(1);
+    expect(android()).toBe(0);
+    expect(folders()).toContain('values-ru');
   }, 60_000);
 
   it('lets a commit through that takes the whole feature back, not one that lost a part of it, hidden or not', () => {

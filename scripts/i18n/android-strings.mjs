@@ -2,13 +2,16 @@
  * P1945 A10: writes the Android app's words in every language from the app's catalogs.
  *   npm run i18n:android            writes res/values-<language>/strings.xml for each language that has them
  *   npm run i18n:android -- --check exits 1 when those files are not what the catalogs give now
+ * While the languages are switched off (LANGUAGES_LIVE) there are no such files: Android goes by the phone's language and does
+ * not know our switch, so a German phone would show German call buttons in an English app.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, rmdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { LANGUAGES, SOURCE_LANGUAGE } from '../../src/i18n/languages.ts'
 import { readTranslations, translationOf } from './catalogs.ts'
 
+const SWITCH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/i18n/language-store.ts')
 export const RES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../android/app/android/app/src/main/res')
 /** Names and addresses, the same in every language. */
 export const NOT_TRANSLATED = ['app_name', 'title_activity_main', 'package_name', 'custom_url_scheme', 'call_brand']
@@ -49,7 +52,9 @@ export function androidFiles(read, words = english()) {
 
 // Real paths: through a symlink the two differ, and the command would do nothing and exit 0.
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  const files = androidFiles(readTranslations)
+  const live = /^export const LANGUAGES_LIVE = (true|false);$/m.exec(readFileSync(SWITCH, 'utf8'))?.[1]
+  if (!live) throw new Error('LANGUAGES_LIVE not found in src/i18n/language-store.ts')
+  const files = live === 'true' ? androidFiles(readTranslations) : {}
   const file = (folder) => path.join(RES, folder, 'strings.xml')
   const there = readdirSync(RES).filter((d) => d.startsWith('values-') && existsSync(file(d)) && readFileSync(file(d), 'utf8').includes('npm run i18n:android'))
   const stale = there.filter((d) => !files[d])
@@ -60,8 +65,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
       process.exit(1)
     }
   } else {
-    for (const d of stale) rmSync(file(d))
+    for (const d of stale) { rmSync(file(d)); if (!readdirSync(path.join(RES, d)).length) rmdirSync(path.join(RES, d)) }
     for (const [d, xml] of wrong) { mkdirSync(path.join(RES, d), { recursive: true }); writeFileSync(file(d), xml) }
-    console.log(`Android: ${Object.keys(files).length} languages`)
+    console.log(live === 'true' ? `Android: ${Object.keys(files).length} languages` : 'Android: English only, the languages are switched off')
   }
 }

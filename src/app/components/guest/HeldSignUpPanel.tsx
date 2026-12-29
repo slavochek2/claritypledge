@@ -119,7 +119,7 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, si
             : <Trans>That login already belongs to an account. Sign in to use it.</Trans>}
         </p>
       )}
-      <Button size="lg" variant={phase === 'taken' || secondary ? 'outline' : 'default'} className="w-full" onClick={google} disabled={busy} data-testid="held-sign-up-google">
+      <Button size="lg" variant={phase === 'taken' || secondary ? 'outline' : 'default'} className="h-auto min-h-10 w-full whitespace-normal py-2" onClick={google} disabled={busy} data-testid="held-sign-up-google">
         <Trans>Continue with Google</Trans>
       </Button>
       <form

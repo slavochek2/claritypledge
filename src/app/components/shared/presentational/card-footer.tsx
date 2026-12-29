@@ -58,8 +58,10 @@ export function CardFooterActions({
   loading?: boolean;
   children?: ReactNode;
 }) {
+  const english = useLanguage() === 'en';
   return (
-    <div className="flex items-center justify-between gap-2">
+    // P1945: where the words are longer than the English ones, `Details →` goes to a row of its own before anything is cut.
+    <div className={`flex items-center justify-between gap-2${english ? '' : ' flex-wrap [&>button:last-child]:ml-auto'}`}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-2">
         {loading && <span aria-hidden="true" className="inline-block h-10" data-testid="card-footer-loading" />}
         {children}
@@ -109,6 +111,8 @@ export function CardExpander({
 /** Prototype K's `ADD_LINK`: the viewer's slot, a blue text link with a 40px hit area. */
 const SLOT_LINK =
   `inline-flex h-10 items-center text-sm font-medium text-blue-700 hover:underline whitespace-nowrap rounded-sm ${FOCUS_RING}`;
+/** P1945: the same link in a language with longer words, which may take a second line. */
+const SLOT_LINK_LONG = SLOT_LINK.replace('h-10', 'min-h-10 text-left [&>svg]:shrink-0').replace('whitespace-nowrap ', '');
 
 /** P1366: "+ Add a story" on every surface. P1468: its one home (`getPositionCTACopy` reads it). */
 // eslint-disable-next-line react-refresh/only-export-components -- the slot link's copy lives beside the slot link (P1468)
@@ -124,7 +128,7 @@ type SlotLinkProps =
 
 /** The viewer's one slot in the bottom row. */
 export function CardSlotLink(props: SlotLinkProps) {
-  useLanguage();
+  const english = useLanguage() === 'en';
   // add-point: the same accessible name as the story page's `+ Add a point` pills
   // (story-card-with-links.tsx, StoryCardDetail.tsx).
   const label =
@@ -142,7 +146,7 @@ export function CardSlotLink(props: SlotLinkProps) {
       }}
       aria-label={label}
       data-add-point={props.kind === 'add-point' ? '' : undefined}
-      className={SLOT_LINK}
+      className={english ? SLOT_LINK : SLOT_LINK_LONG}
     >
       {props.kind === 'add-story' && props.copy.ctaText}
       {props.kind === 'your-story' && (

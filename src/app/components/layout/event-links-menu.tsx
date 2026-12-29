@@ -160,7 +160,8 @@ export function EventLinksButton({
   const triggerContent = appearance?.content ?? (
     <>
       <ToolsIcon className="h-4 w-4" aria-hidden="true" />
-      <span><Trans>Tools</Trans></span>
+      {/* P1945: on the narrowest phones a longer word would run into the logo; the icon stays, the word is still read out. */}
+      <span className="[html:not([lang=en])_&]:max-[374px]:sr-only"><Trans>Tools</Trans></span>
     </>
   );
 

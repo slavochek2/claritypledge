@@ -15,5 +15,17 @@
   "canvas": "lienzo",
   "mirror": "espejo",
   "round": "ronda",
-  "guest": "invitado"
+  "agent": "agente de IA",
+  "guest": "invitado",
+  "Clarity Canvas": "Lienzo Clarity",
+  "Clarity Badge": "Insignia Clarity",
+  "Clarity Session": "Sesión Clarity",
+  "Clarity Letter": "Carta Clarity",
+  "Clarity Meeting Principle": "Principio de reunión Clarity",
+  "Clarity Group": "Grupo Clarity",
+  "Clarity Group Terms": "Normas del Grupo Clarity",
+  "Clarity Partner": "Compañero Clarity",
+  "Clarity Partner Agreement": "Acuerdo de Compañeros Clarity",
+  "Clarity Practice Rooms": "Salas de práctica Clarity",
+  "Clarity Champion": "Embajador Clarity"
 }

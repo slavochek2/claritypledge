@@ -1,5 +1,5 @@
 {
-  "keepEnglish": ["ClarityPledge", "Clarity Pledge", "Guided start", "Premium", "Pricing", "Pay by card", "Work with the founder", "Google", "WhatsApp", "Telegram", "Signal", "LinkedIn", "AllTrails", "Android", "Chrome", "Safari", "Gemini", "ChatGPT", "Claude"],
+  "keepEnglish": ["ClarityPledge", "Clarity Pledge", "Clarity Night", "Clarity Hike", "Guided start", "Premium", "Pricing", "Pay by card", "Work with the founder", "Google", "WhatsApp", "Telegram", "Signal", "LinkedIn", "AllTrails", "Android", "Chrome", "Safari", "Gemini", "ChatGPT", "Claude"],
   "terms": {
     "clarity": "Two people know they understood each other, because it was checked. Not 'transparency' and not 'sharpness'.",
     "explain back": "The listener says in their own words what they understood, so the speaker can check it. Not 'repeat' and not 'report'.",
@@ -17,6 +17,18 @@
     "canvas": "Clarity Canvas: a business on one page, in nine boxes. Not a painting.",
     "mirror": "An AI helper that says back what you meant so you can put it better.",
     "round": "One turn in which one person speaks and the other explains back.",
-    "guest": "Someone in a call without an account."
+    "agent": "A computer program with AI that writes or answers for someone. Not a spy, not a salesperson, not an office.",
+    "guest": "Someone in a call without an account.",
+    "Clarity Canvas": "Product name of the canvas.",
+    "Clarity Badge": "Product name of the mark on a profile: this person has shown they understood 9 points.",
+    "Clarity Session": "Product name of one meeting in which two people check that they understand each other.",
+    "Clarity Letter": "Product name of the letter.",
+    "Clarity Meeting Principle": "Name of the rule a group opts in to: before you disagree, check that you understood.",
+    "Clarity Group": "Name of a community that uses the app together.",
+    "Clarity Group Terms": "Name of the rules of such a group, accepted when joining.",
+    "Clarity Partner": "Name for the person someone has the agreement with.",
+    "Clarity Partner Agreement": "Name of the written agreement of two such people.",
+    "Clarity Practice Rooms": "Name of a meeting where people practise in small rooms.",
+    "Clarity Champion": "Name for someone who brings the practice to others."
   }
 }

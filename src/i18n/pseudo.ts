@@ -14,7 +14,8 @@ const TO = 'áčéíķľñóřšťúýžÁČÉÍĶĽÑÓŘŠŤÚÝŽ';
 const stretch = (words: string): string => words.split(/(<\/?\d+\/?>)/).map((part) => {
   if (/^<\/?\d+\/?>$/.test(part)) return part;
   // Word by word: one long tail would be a word that no line can break.
-  return part.replace(/[a-z]+/gi, (word) => [...word].map((c) => TO[FROM.indexOf(c)] ?? c).join('') + '~'.repeat(Math.round(word.length * 0.35)));
+  // The app's name stays as it is in every language.
+  return part.replace(/[a-z]+/gi, (word) => word === 'ClarityPledge' ? word : [...word].map((c) => TO[FROM.indexOf(c)] ?? c).join('') + '~'.repeat(Math.round(word.length * 0.35)));
 }).join('');
 
 export const compilePseudo = (message: string): CompiledMessage => {

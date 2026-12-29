@@ -116,7 +116,7 @@ export function GoogleAuthButton({ context, source, redirect, action, extraParam
         variant="outline"
         onClick={handleClick}
         disabled={disabled || isLoading}
-        className={`w-full h-11 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 dark:bg-gray-800 dark:hover:bg-gray-700 dark:text-gray-100 dark:border-gray-600 font-medium ${className}`}
+        className={`w-full h-auto min-h-11 whitespace-normal bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 dark:bg-gray-800 dark:hover:bg-gray-700 dark:text-gray-100 dark:border-gray-600 font-medium ${className}`}
       >
         <GoogleLogo className="mr-3" />
         {isLoading ? t`Redirecting...` : t`Continue with Google`}

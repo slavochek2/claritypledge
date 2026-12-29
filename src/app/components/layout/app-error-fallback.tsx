@@ -6,7 +6,7 @@ import { useLanguage } from "@/i18n/use-language";
 export function AppErrorFallback() {
   useLanguage();
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-background text-foreground" data-testid="app-error">
       <div className="flex flex-col items-center justify-center min-h-[50vh] px-4 text-center">
         <h1 className="text-2xl font-bold text-gray-900 mb-4">
           <Trans>Something went wrong</Trans>

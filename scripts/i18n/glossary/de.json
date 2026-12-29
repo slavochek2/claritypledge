@@ -15,5 +15,17 @@
   "canvas": "Canvas",
   "mirror": "Spiegel",
   "round": "Runde",
-  "guest": "Gast"
+  "agent": "KI-Agent",
+  "guest": "Gast",
+  "Clarity Canvas": "Clarity Canvas",
+  "Clarity Badge": "Clarity-Abzeichen",
+  "Clarity Session": "Clarity-Sitzung",
+  "Clarity Letter": "Clarity-Brief",
+  "Clarity Meeting Principle": "Clarity-Meeting-Prinzip",
+  "Clarity Group": "Clarity-Gruppe",
+  "Clarity Group Terms": "Clarity-Gruppenregeln",
+  "Clarity Partner": "Clarity-Partner",
+  "Clarity Partner Agreement": "Clarity-Partnervereinbarung",
+  "Clarity Practice Rooms": "Clarity-Übungsräume",
+  "Clarity Champion": "Clarity-Botschafter"
 }

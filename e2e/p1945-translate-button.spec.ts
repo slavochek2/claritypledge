@@ -2,6 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createTestUser, deleteTestUser, type TestUser } from './helpers/test-user';
 import { createTestStory, type TestStory } from './helpers/test-story';
+import { words } from './helpers/catalog-words';
 
 let author: TestUser;
 let story: TestStory;
@@ -30,22 +31,22 @@ async function reading(page: Page, answer: { status: number; body: object }) {
 test('translates on a tap, goes back to the original, and does not ask twice', async ({ page }) => {
   const asked = await reading(page, { status: 200, body: { text: RUSSIAN, language: 'en' } });
   await expect(page.getByText(story.content).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Translate', exact: true }).first().click();
+  await page.getByRole('button', { name: words('ru', 'Translate'), exact: true }).first().click();
   await expect(page.getByText(RUSSIAN).first()).toBeVisible();
-  await expect(page.getByText('Automatically translated.').first()).toBeVisible();
+  await expect(page.getByText(words('ru', 'Automatically translated.')).first()).toBeVisible();
   expect(asked).toEqual([{ kind: 'story', id: story.id, target: 'ru' }]); // the story by name, never its words
-  await page.getByRole('button', { name: 'See original' }).first().click();
+  await page.getByRole('button', { name: words('ru', 'See original') }).first().click();
   await expect(page.getByText(story.content).first()).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: 'Translate', exact: true }).first().click();
+  await page.getByRole('button', { name: words('ru', 'Translate'), exact: true }).first().click();
   await expect(page.getByText(RUSSIAN).first()).toBeVisible();
   expect(asked).toHaveLength(1);
 });
 
 test('says when the day is used up, and keeps the original', async ({ page }) => {
   await reading(page, { status: 429, body: { error: 'limit', until: 'day' } });
-  await page.getByRole('button', { name: 'Translate', exact: true }).first().click();
-  await expect(page.getByRole('alert').filter({ hasText: "You've reached today's translations, try again tomorrow" })).toBeVisible();
+  await page.getByRole('button', { name: words('ru', 'Translate'), exact: true }).first().click();
+  await expect(page.getByRole('alert').filter({ hasText: words('ru', "You've reached today's translations, try again tomorrow") })).toBeVisible();
   await expect(page.getByText(story.content).first()).toBeVisible();
 });
 

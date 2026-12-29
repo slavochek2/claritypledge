@@ -39,6 +39,21 @@
 
 @tailwind utilities;
 
+/* P1945: letters of these scripts carry marks above and below. Tight lines cut them off or run them into the next line, and
+ * spaced letters pull the marks away from the letter they belong to. Unlayered, so it wins over the utilities. */
+html:is(:lang(my), :lang(km), :lang(th), :lang(hi)) [class*='tracking-'] {
+  letter-spacing: normal;
+}
+html:is(:lang(my), :lang(km)) :is(h1, h2, h3, .truncate, .leading-none, .leading-tight, [class*='line-clamp-']) {
+  line-height: 1.6;
+}
+html:is(:lang(th), :lang(hi)) :is(h1, h2, h3, .truncate, .leading-none, .leading-tight, [class*='line-clamp-']) {
+  line-height: 1.55;
+}
+html:is(:lang(my), :lang(km), :lang(th)) :is(h1, h2, h3) {
+  text-wrap: balance;
+}
+
 /* P528: Prevent pull-to-refresh from chaining up to the viewport on mobile.
  * `contain` stops overscroll at this element; inner .live-scroll containers
  * are unaffected — their scrolling still works normally. */

@@ -75,7 +75,9 @@ there: it is in the code, and changing it makes a new message that waits for its
 | `npm run i18n:code-words` | code words shown in English from another file, such as `Loading {kind}` (20 s; run it before translating) |
 | `node scripts/i18n/server-check.mjs --all` | sentences of the server the app cannot say in other languages (new ones: on every commit) |
 | `node scripts/i18n/translate.mjs --glossary <tag>` | drafts the house terms of a language, once; a person reads them |
-| `node scripts/i18n/translate.mjs <tag>` or `all` | translates what is missing, drops what the app no longer has |
+| `node scripts/i18n/translate.mjs <tag>` or `all` | translates what is missing, drops what the app no longer has; a last reader goes over the new texts |
+| `node scripts/i18n/translate.mjs <tag> --settle <dir>` | a second look at the texts named in `<dir>/<tag>.json` (`{id: what is wrong or how much room there is}`) |
+| `node scripts/i18n/translate.mjs <tag> --read` | the last reader over the whole language; what it writes is read back like any other text |
 | `npm run i18n:push`, `npm run i18n:android` | takes the words of push notifications and of the Android app out of the translations |
 | `node scripts/i18n/push-gate.mjs <commit>` | what a push checks: every language says everything |
 

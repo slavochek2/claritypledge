@@ -290,6 +290,26 @@ Chinese, Japanese, German and French, "canvas" in Vietnamese and Brazilian Portu
 A flagged text is kept and listed. Some flags are real mistakes (Thai said "End call" for "Turn off calls"), so **every
 language's flagged list is worked through before that language is switched on.**
 
+**All 21 languages are filled (2026-12-29): 5,830 texts each, none missing.** After the first translation came two more
+passes, both by Claude Opus and both in `translate.mjs`: a second look at every flagged or long text, then a last reader over
+every text of a language, who wrote 241 to 627 texts per language better. A normal run now ends with that last reader. Then
+an outside model (Gemini Flash), which had no part in the work, judged 120 random texts per language:
+
+| | Clearly wrong | Clumsy |
+|---|---|---|
+| All 21 languages, 2,520 texts | 14 (0.6%) | 45 |
+| Worst languages | German 3, Turkish 3, Malay 2 | Italian 7, Filipino 6 |
+
+Some of those verdicts are themselves mistaken (it called the plural forms Spanish and French need for whole millions an error).
+What showed a pattern was fixed in every language, not only where the sample hit it: "agent" could be read as a spy (now a
+house word), "Clarity" before a name such as Canvas or Badge was sometimes translated (now the check refuses that), a factor such as
+"1.5×" did not join its sentence, prices were written two ways, and Chinese and Japanese had Latin punctuation.
+An outside review then found what the check itself let through: labels in Japanese, Chinese and Korean counted as half their
+width, words left in English passed without notice, and the pledge sentence was worded differently on the form and on the
+certificate. The check was made stricter, the last reader went over the 995 texts it marked, 372 were written better (most of them
+Japanese and Korean labels), and the pledge has one wording per language in all five places (a test holds them equal).
+**What this does not show:** the judge is one model and nobody who speaks these languages has read them.
+
 **A7. Language choice, detection and storage.**
 - First visit: the phone or browser language, normalised to a supported tag (`in`→`id`,
   `tl`→`fil`, `zh-*`→`zh-Hans`, `de-AT`→`de`), else English.
@@ -336,7 +356,8 @@ follows the app's language, not only the phone's.
 **As built (2026-12-28):** the app keeps its language itself (`Words.java`) and does not use Android's per-app
 language: that also changes the browser language the page reads, so a person who never chose one would be
 followed wrongly. The page tells the app its language (`StoreShellPlugin.setLanguage`); an older app ignores it.
-The files come from `npm run i18n:android`. Needs an app release.
+The files come from `npm run i18n:android`. Needs an app release. While `LANGUAGES_LIVE` is false that command writes none: Android
+goes by the phone's language and does not know our switch, so a German phone would show German call buttons in an English app.
 
 ### Part B: stories, points, letters, chat and other content, translated on tap
 
@@ -554,12 +575,12 @@ The service codes are re-checked against Microsoft's language list at `/dev`.
 ## Acceptance Criteria
 
 - [ ] With Playwright `locale: 'ru-RU'`, opening a meeting link shows the join screen, call controls, role cards and listener/speaker instructions in Russian on the first rendered frame, with `<html lang="ru">`; on a named Android phone with the system language Russian, the same
-- [ ] On the join screen a guest changes language at the top and the screen changes at once
-- [ ] Inside a call, More → Language changes that person's interface only; the other people keep theirs, and the call does not reconnect (no new connection in the call log)
-- [ ] The landing footer and the settings row change the language; a member's choice is there on another device after sign-in
+- [x] On the join screen a guest changes language at the top and the screen changes at once (2026-12-29, `e2e/p1945-languages.spec.ts`: Russian to German without a reload)
+- [x] Inside a call, More → Language changes that person's interface only; the other people keep theirs, and the call does not reconnect (no new connection in the call log) (2026-12-29, same file, two people in a real call on TEST: no new call connection, the other person stays in English)
+- [x] The landing footer and the settings row change the language; a member's choice is there on another device after sign-in (2026-12-29, same file)
 - [ ] A member with a Russian browser who never opened the language list gets a Russian mirror reply
 - [ ] On the Android app, with the app set to German on an English phone, an incoming call shows Accept and Decline in German
-- [ ] A Russian page renders in Inter's Cyrillic face, not a fallback (computed font check)
+- [x] A Russian page renders in Inter's Cyrillic face, not a fallback (computed font check) (2026-12-29, same file)
 - [ ] A Russian story read by a Russian reader shows no Translate action after its first check; an English story read by a Russian reader shows Translate, and tapping it shows the translation and a Show original link
 - [ ] After the author edits a translated public story, the server holds no translation of the old text, and Translate shows the new text's translation; an open translation reverts to the original when the text changes
 - [ ] After a chat message or private letter is translated, no copy of it exists on the server
@@ -573,19 +594,19 @@ The service codes are re-checked against Microsoft's language list at `/dev`.
 - [ ] Past the daily limit a member sees "You've reached today's translations"; with the month's allowance used up, readers see "Translations are paused until next month"
 - [ ] The installed app's precache list contains no non-Latin font file, and a Russian page still renders Cyrillic offline after one online visit
 - [ ] A member who chose Russian on one device and signs in on an English browser sees Russian there, and the profile still says Russian
-- [ ] English text and layout are unchanged apart from the four language controls (D3): the English e2e suite passes unchanged
-- [ ] An automated overflow check (`scrollWidth > clientWidth` on controls) passes for the call screen and feed at 320 px, 375 px and desktop in the pseudo-language and the three longest live languages; Thai and Burmese are also checked on a real phone
+- [ ] English text and layout are unchanged apart from the four language controls (D3): the English e2e suite passes unchanged. Compared box by box in the browser with the version before the translations (2026-12-29, sign-in, pledge form, feed, about and pricing, signed out, at 320, 375, 768 and 1280 px): the same; the full English suite is open
+- [ ] An automated overflow check (`scrollWidth > clientWidth` on controls) passes for the call screen and feed at 320 px, 375 px and desktop in the pseudo-language and the three longest live languages; Thai and Burmese are also checked on a real phone. The automated half passes in all 21 languages (2026-12-29, `e2e/p1945-overflow.spec.ts`, call included; it also finds controls that touch, lines cut above or below, words that end in … and hints longer than their field, and one planted fault of each kind proves it); the phone is open
 
 ## Done-When
 
 - [x] Bake-off result (Haiku vs Sonnet on 10 call files, three checks) recorded in this spec, with the model chosen
 - [x] Translation model comparison recorded (A6, 2026-12-29: Russian, two outside models judging blind; D15 replaced the founder's verdict)
-- [ ] Every live language's flagged texts are worked through, and its long texts pass the overflow check
+- [x] Every live language's flagged texts are worked through, and its long texts pass the overflow check (2026-12-29, all 21, A6)
 - [x] The static check reports 0 unwrapped texts in `src/` outside its named exclusions (A5) (2026-12-29: `i18n check: 1942 files, 0 findings`, exit 0)
 - [x] The commit check is shown failing on a planted unwrapped string and on a literal `'en-US'`, and passing on a normal commit (exit codes pasted) (2026-12-29, planted in `app-version-line.tsx`: the string exit 1, `'en-US'` exit 1, the file as it is exit 0)
 - [x] The `/push` completeness gate is shown failing on a new untranslated message (exit code pasted) (2026-12-29: with the switch on and nothing translated exit 1; one new message in a complete commit exit 1, `p1945-i18n-push-gate.test.ts`)
 - [x] Every Playwright config pins `locale: 'en-US'` (`p1945-i18n-playwright-locale.test.ts` finds the configs by itself)
-- [ ] Glossary filed for every live language, with plan and product names marked do-not-translate
+- [x] Glossary filed for every live language, with plan and product names marked do-not-translate (`scripts/i18n/glossary/`, 21 files; the names are in `terms.json`, and the check refuses a translation that changes one)
 - [ ] `privacy.md` describes content translation (which content, Microsoft's translation service, no server copy of private content, public translations removed on edit and delete): written and held back, see "Privacy wording" below
 - [ ] The check before release (B4) recorded: outside models' scores for Russian, Thai, Burmese and German (D15), and the service kept or switched
 - [ ] [FOUNDER DECISION] answers recorded below
@@ -666,15 +687,13 @@ use English only.
 **Left, in this order:**
 
 1. Done 2026-12-29: the model is chosen (D15, A6).
-2. All texts into 21 languages: running since 2026-12-29. Then, per language: the flagged list, the texts longer than the screens were
-   tested for, and new texts since the run; then the overflow check in the three longest languages. Burmese has the most long texts.
-   `translate.mjs` reaches Claude through a small stand-in kept outside the repo; it needs its own `claude:` lane, so that
-   later texts can be translated the same way.
+2. Done 2026-12-29: all texts into 21 languages (A6). `translate.mjs` has its own `claude:` lane, so later texts go the same way.
 3. The Microsoft account and its key on TEST only, then the 5-story check (B4).
 4. The privacy wording below, read by the founder, put into `privacy.md`, with `LEGAL_LAST_UPDATED`, and live on production. Only
    then the key on production: the function does not know the switch, and with a key it sends what it is asked to.
 5. The phone checks, and an Android release with the translated native screens.
-6. `LANGUAGES_LIVE = true` (in `language-store.ts` and `index.html`; a test holds the two equal).
+6. `LANGUAGES_LIVE = true` (in `language-store.ts` and `index.html`; a test holds the two equal). Then `npm run i18n:android`, which the push
+   check asks for.
 
 ### Privacy wording, held back until the switch
 

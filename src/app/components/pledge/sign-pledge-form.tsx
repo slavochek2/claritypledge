@@ -151,30 +151,24 @@ export function SignPledgeForm({
         {/* Pledge Text with Name Input */}
         <div className="space-y-4 md:space-y-6 py-4 md:py-6">
           <div className="text-base md:text-lg leading-relaxed text-[#1A1A1A]">
+            {/* One sentence for the translator: where the name stands in it differs by language. */}
             <span
               className="font-serif"
               style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
             >
-              I,{" "}
-            </span>
-            <Input
-              id="name"
-              type="text"
-              placeholder={t`John Smith`}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              title={shouldPrefill ? t`Your name (from profile)` : t`Enter your full name as it will appear on your certificate`}
-              className="inline-block w-auto min-w-[140px] md:min-w-[150px] mx-1 md:mx-2 px-2 md:px-3 py-0.5 md:py-1 border-0 border-b-2 border-[#1A1A1A] rounded-none bg-transparent focus-visible:ring-0 focus-visible:border-blue-600 font-serif text-base md:text-lg h-auto"
-              style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
-              readOnly={shouldPrefill}
-            />
-
-            <span
-              className="font-serif"
-              style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
-            >
-              <Trans>, hereby commit to <span className="font-semibold">everyone</span>
+              <Trans>I,{" "}
+                <Input
+                  id="name"
+                  type="text"
+                  placeholder={t`John Smith`}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  title={shouldPrefill ? t`Your name (from profile)` : t`Enter your full name as it will appear on your certificate`}
+                  className="inline-block w-auto min-w-[140px] md:min-w-[150px] mx-1 md:mx-2 px-2 md:px-3 py-0.5 md:py-1 border-0 border-b-2 border-[#1A1A1A] rounded-none bg-transparent focus-visible:ring-0 focus-visible:border-blue-600 font-serif text-base md:text-lg h-auto"
+                  style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+                  readOnly={shouldPrefill}
+                />, hereby commit to <span className="font-semibold">everyone</span>
               —including strangers, people I disagree with, and even those I
               dislike:</Trans>
             </span>
@@ -320,7 +314,7 @@ export function SignPledgeForm({
         <div className="space-y-2">
           <Button
             type="submit"
-            className="w-full font-semibold text-base md:text-lg py-4 md:py-6 relative overflow-hidden group"
+            className="h-auto min-h-10 md:min-h-12 w-full whitespace-normal font-semibold text-base md:text-lg py-2 md:py-1.5 relative overflow-hidden group"
             size="lg"
             disabled={isSubmitting}
           >
@@ -331,7 +325,7 @@ export function SignPledgeForm({
               </span>
             ) : (
               <span className="flex items-center justify-center gap-2">
-                <PenToolIcon className="w-5 h-5 group-hover:scale-110 transition-transform" />
+                <PenToolIcon className="w-5 h-5 shrink-0 group-hover:scale-110 transition-transform" />
                 <Trans>Sign the Pledge</Trans>
               </span>
             )}

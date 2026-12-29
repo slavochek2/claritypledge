@@ -30,13 +30,21 @@ import { PHONE_TAB_IDS, useShellEntries, useShellTodaysEvent, type ShellEntry, t
 
 
 function tabClass(active: boolean) {
-  return `flex flex-col items-center justify-center gap-1 flex-1 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+  return `flex flex-col items-center justify-center gap-1 min-w-0 flex-1 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
     active ? "text-blue-600" : "text-muted-foreground hover:text-foreground"
   }`;
 }
 
+/** P1945: a fifth of a 320 px screen holds eight or nine letters at the usual size; a longer name is drawn smaller there. Marks above and below a letter take no room. */
+const nameSize = (label: string, language: string) => {
+  const letters = label.replace(/\p{Mn}/gu, '').length;
+  if (language === 'en' || letters < 9) return 'text-xs';
+  return letters < 11 ? 'text-xs max-[399px]:text-[10px]' : 'text-xs max-[399px]:text-[9.5px] max-[399px]:tracking-tight';
+};
+
 function TabBody({ entry, active, children }: { entry: ShellEntry; active: boolean; children?: React.ReactNode }) {
   const Icon = entry.Icon;
+  const language = useLanguage();
   return (
     <>
       <span className="relative flex">
@@ -50,7 +58,7 @@ function TabBody({ entry, active, children }: { entry: ShellEntry; active: boole
           </span>
         )}
       </span>
-      <span className={`text-xs leading-none transition-all ${active ? "font-semibold" : "font-normal"}`}>{entry.label}</span>
+      <span className={`${nameSize(entry.label, language)} whitespace-nowrap leading-none transition-all ${active ? "font-semibold" : "font-normal"}`}>{entry.label}</span>
       <div className={`w-1 h-1 rounded-full mt-0.5 transition-colors ${active ? "bg-blue-600" : "bg-transparent"}`} />
     </>
   );

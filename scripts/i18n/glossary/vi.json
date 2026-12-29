@@ -1,5 +1,5 @@
 {
-  "clarity": "Hiểu đúng ý nhau",
+  "clarity": "hiểu đúng ý nhau",
   "explain back": "diễn giải lại",
   "explain-back": "lần diễn giải lại",
   "point": "ý kiến",
@@ -15,5 +15,17 @@
   "canvas": "canvas",
   "mirror": "gương phản chiếu",
   "round": "lượt",
-  "guest": "khách"
+  "agent": "trợ lý AI",
+  "guest": "khách",
+  "Clarity Canvas": "Canvas Clarity",
+  "Clarity Badge": "Huy hiệu Clarity",
+  "Clarity Session": "Phiên Clarity",
+  "Clarity Letter": "Lá thư Clarity",
+  "Clarity Meeting Principle": "Nguyên tắc họp Clarity",
+  "Clarity Group": "Nhóm Clarity",
+  "Clarity Group Terms": "Quy định Nhóm Clarity",
+  "Clarity Partner": "Bạn đồng hành Clarity",
+  "Clarity Partner Agreement": "Bản thỏa thuận Bạn đồng hành Clarity",
+  "Clarity Practice Rooms": "Phòng luyện tập Clarity",
+  "Clarity Champion": "Người lan tỏa Clarity"
 }

@@ -586,7 +586,7 @@ export function FeedPage() {
         )}
 
         {/* Tab bar + sort toggle */}
-        <div role="tablist" className="flex items-center gap-0 border-b border-border mb-4">
+        <div role="tablist" className="flex [html:not([lang=en])_&]:flex-wrap items-center gap-0 border-b border-border mb-4">
           <button
             role="tab"
             aria-selected={activeTab === 'stories'}

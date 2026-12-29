@@ -380,7 +380,8 @@ export function analyseFile(rel, code, sf = parse(rel, code)) {
     }
     if (quotedValue(n, sf)) add('quote', n, n.getText(sf))
     if (ts.isJsxText(n)) {
-      if (/\p{L}{2}/u.test(n.text.replace(/&[a-z]+;/g, '')) && !insideTrans(n, sf)) add('text', n, n.text, { where: 'jsx' })
+      // "I," before a field is half a sentence: the only one-letter word a person reads as one.
+      if ((/\p{L}{2}/u.test(n.text.replace(/&[a-z]+;/g, '')) || /^\s*I,?\s*$/.test(n.text)) && !insideTrans(n, sf)) add('text', n, n.text, { where: 'jsx' })
       return
     }
     // `[aria-label="Close"]` finds nothing in another language.
