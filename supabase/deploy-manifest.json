@@ -24,9 +24,9 @@
       "send-event-emails": "d38d65d5cf5715ba0ed2170243ed2e6ee33a11e2fff16ee9fd347fd12d7c38ab",
       "send-letter-emails": "0d98ac8aa8c0868b96ce6292793a3c2d4ac2b9a518c79687b6d14ec06b45d746",
       "transcribe-clip": "630b70c7ec0c627d4fec6fbdaf417e64b8d27cd311dee24d0af9fa383f2a6e36",
-      "transcribe-slice": "7cf816fe95587e6e2439814568e2527bb1ab396bf75c23ec75d6ebed1758717e",
+      "transcribe-slice": "1d33c7bb6e3050b22b66485fab965ce2e83398ca79c64463eff38340c3067029",
       "clarify-draft": "3c3d03754737e41173a5ef00464fea7d933248804c9e9abbfcf5ab5d1cb7dd70",
-      "call-pass": "215375cd1971143db839017540957b233561c05223054548a63959e4e83f7906",
+      "call-pass": "6d6821a2e482cd3e8f421dbbeb54cb45d54c9d0e45b07f1c263c916a9531a3c4",
       "demo-login": "848f41ad3c29cf50a498574f6cadf522f1161f44675d83dc94135284ac9315d9",
       "chat-media": "87a8f8e0b53e8c50ca8b1c2cd89db3c3d2bcf17e6aeed0ef1d16e3be58c67479",
       "meeting-invite": "7b0fbf6c586ab9cc39e468c270c647171f8707528286caf1c1bed67b484362c8",
@@ -39,9 +39,9 @@
       "stripe-webhook": "bb809d5c62b3aac5385336e0f40aba57aaa1b7c96e895236df6e9c4a75160464",
       "call-recording": "713abf222af607c5e9e5b192e192ddb7a346a5d2455b3e345ea006b64cef116d",
       "mail-counts": "e0823281f145cd7cd9d2c48389e5756f7d3c412ee23ff333f03c1e38782ce2ec",
-      "support-agent": "fa8e3c0bb4395a56db48640fd503c2073b5e8897439318aa2b0da928805ba7e5"
+      "support-agent": "a9c8c65e88f1a6e22b1bb1c7c294af7420fa261b9951928b92ceb07044cb6555"
     },
-    "functions_deployed_at": "2026-12-29T08:22:59Z",
+    "functions_deployed_at": "2026-12-29T08:24:35Z",
     "migrations": [
       "20250101",
       "20250117",
