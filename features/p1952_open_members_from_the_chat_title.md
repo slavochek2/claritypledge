@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 469
 workstream: clarity-chat
@@ -77,6 +77,8 @@ settings. Do NOT rename "Invite link". Do NOT change who may add, remove or see 
 
 1. **The label next to the group's maker says "Admin"** (2026-12-29), not "Creator". It still marks who made the group;
    labelling whoever manages it after they leave is filed as a follow-up (it needs a server change).
+   Known limitation, run on TEST 2026-12-29: a maker who leaves and comes back by the link has no host rights but is still
+   labelled "Admin". The same follow-up fixes both.
 2. **The guest criterion is dropped** (2026-12-29).
 
 ## Cost Budget
