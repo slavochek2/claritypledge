@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: change-request
 drafted_by: opus
 exec_model: sonnet
@@ -9,15 +9,15 @@ changes: p1711
 tags: [redesign, p1711, calls]
 disclosure: public
 created_date: '2026-12-29'
-delivery_stage: ship
 pipeline_ran: [change-request, dev, ship]
 spec_review_hash: c097f0b8f1b11941fbeba54d1dc4caab8224780100c9524ce5bef54921a0784b
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-29
 ---
 
 # P1953: Ask before calling when a call line in a chat is pressed
 
-> **Redesign of:** [P1711: In-app calls in the room](done/2026-06-10/p1711_in_app_calls_in_rooms_step_two.md)
+> **Redesign of:** [P1711: In-app calls in the room](p1711_in_app_calls_in_rooms_step_two.md)
 > **What was wrong:** pressing a call line in a direct chat ("Cancelled call", "Missed call") rings the other person at once. The line reads as a record of a past call, and nothing visible says that pressing it calls. Hanging up then adds another "Cancelled call" line.
 
 ## Operating Mode
