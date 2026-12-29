@@ -11,7 +11,7 @@
  */
 import { test, expect, Page } from '@playwright/test';
 import { waitForDBPresence } from './helpers/test-realtime';
-import { createTestUser, setTestSession, deleteTestUser } from './helpers/test-user';
+import { createTestUser, setTestSession, deleteTestUser, deleteClaritySession } from './helpers/test-user';
 
 test.describe('Mic Permission Gating', () => {
   test.describe.configure({ timeout: 60000 });
@@ -23,6 +23,9 @@ test.describe('Mic Permission Gating', () => {
    */
   async function createMeeting(page: Page): Promise<string> {
     await page.goto('/live');
+    // P1307 made a session private unless the host opts in, and a private one never asks for the microphone: opt in, or there is no gate to test.
+    await page.getByRole('switch', { name: 'Private session — recording disabled' }).click();
+    await expect(page.getByRole('switch', { name: 'Transcribe for AI insights' })).toBeVisible();
 
     // Click new meeting (no form inputs — authenticated creator)
     await page.getByRole('button', { name: /new session/i }).click();
@@ -96,6 +99,7 @@ test.describe('Mic Permission Gating', () => {
     });
 
     let testUser: Awaited<ReturnType<typeof createTestUser>> | null = null;
+    let sessionCode: string | null = null;
 
     try {
       // Step 0: Create and authenticate creator
@@ -103,7 +107,7 @@ test.describe('Mic Permission Gating', () => {
       await setTestSession(creatorPage, testUser.email);
 
       // Step 1: Creator creates meeting
-      const sessionCode = await createMeeting(creatorPage);
+      sessionCode = await createMeeting(creatorPage);
       console.log(`[Test] Created meeting with code: ${sessionCode}`);
 
       // Creator should be on waiting screen
@@ -179,6 +183,7 @@ test.describe('Mic Permission Gating', () => {
       console.log('[Test] SUCCESS: Creator still waiting after joiner denied mic');
 
     } finally {
+      if (sessionCode) await deleteClaritySession(sessionCode).catch(() => {});
       if (testUser) {
         await deleteTestUser(testUser.user.id);
       }
@@ -217,6 +222,7 @@ test.describe('Mic Permission Gating', () => {
     await joinerPage.addInitScript(mockMicScript);
 
     let testUser: Awaited<ReturnType<typeof createTestUser>> | null = null;
+    let sessionCode: string | null = null;
 
     try {
       // Step 0: Create and authenticate creator
@@ -224,7 +230,7 @@ test.describe('Mic Permission Gating', () => {
       await setTestSession(creatorPage, testUser.email);
 
       // Step 1: Creator creates meeting
-      const sessionCode = await createMeeting(creatorPage);
+      sessionCode = await createMeeting(creatorPage);
       console.log(`[Test] Created meeting with code: ${sessionCode}`);
 
       // Step 2: Joiner joins with mic granted
@@ -254,6 +260,7 @@ test.describe('Mic Permission Gating', () => {
       console.log('[Test] SUCCESS: Both users in live view after mic granted');
 
     } finally {
+      if (sessionCode) await deleteClaritySession(sessionCode).catch(() => {});
       if (testUser) {
         await deleteTestUser(testUser.user.id);
       }
@@ -269,14 +276,19 @@ test.describe('Mic Permission Gating', () => {
     const creatorContext = await browser.newContext({
       permissions: ['microphone'],
     });
-    const joinerContext = await browser.newContext({
-      permissions: [], // Mic will be denied
-    });
+    const joinerContext = await browser.newContext();
 
     const creatorPage = await creatorContext.newPage();
     const joinerPage = await joinerContext.newPage();
+    // An empty permission list does not deny the microphone here: refuse it by hand, as in the first test.
+    await joinerPage.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        throw Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' });
+      };
+    });
 
     let testUser: Awaited<ReturnType<typeof createTestUser>> | null = null;
+    let sessionCode: string | null = null;
 
     try {
       // Create and authenticate creator
@@ -284,7 +296,7 @@ test.describe('Mic Permission Gating', () => {
       await setTestSession(creatorPage, testUser.email);
 
       // Creator creates meeting
-      const sessionCode = await createMeeting(creatorPage);
+      sessionCode = await createMeeting(creatorPage);
 
       // Joiner tries to join
       await joinerPage.goto(`/live/${sessionCode}`);
@@ -298,14 +310,8 @@ test.describe('Mic Permission Gating', () => {
 
       await joinerPage.getByRole('button', { name: /join/i }).click();
 
-      // Wait for mic dialog
-      await joinerPage.waitForTimeout(2000);
-
-      // If there's a cancel button in the mic dialog, click it
-      const cancelButton = joinerPage.getByRole('button', { name: 'Cancel' });
-      if (await cancelButton.isVisible()) {
-        await cancelButton.click();
-      }
+      // The mic dialog, and its Cancel
+      await joinerPage.getByRole('button', { name: 'Cancel' }).click({ timeout: 10000 });
 
       // Joiner should return to start view (can see "Join" button again)
       await expect(joinerPage.getByRole('button', { name: /join/i })).toBeVisible({ timeout: 5000 });
@@ -314,6 +320,7 @@ test.describe('Mic Permission Gating', () => {
       await expect(creatorPage.getByText('Invite Your Partner')).toBeVisible();
 
     } finally {
+      if (sessionCode) await deleteClaritySession(sessionCode).catch(() => {});
       if (testUser) {
         await deleteTestUser(testUser.user.id);
       }

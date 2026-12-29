@@ -12,10 +12,7 @@
  *      'live'), so the exit must key on the PARTNER, not the view: confirmExitMeeting,
  *      and the partner is told the session ended.
  *
- * Not covered, because it is not reachable today: a participant re-gated on reload. On
- * restore gateMicAndGoLive returns early on isPrivate, which is local state that resets
- * to true on reload, so a reloaded participant is never mic-gated (measured while writing
- * this file; filed separately).
+ * A participant who is asked again after a reload: e2e/p1477-live-reload-mic-gate.spec.ts.
  *
  * Both drive the real UI (.claude/rules/live.md). Recording is switched ON because
  * private sessions skip the mic check entirely (P160 Gate D) and never show the dialog.

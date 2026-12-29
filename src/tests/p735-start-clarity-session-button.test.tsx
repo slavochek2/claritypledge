@@ -94,6 +94,16 @@ describe('StartClaritySessionButton (P735)', () => {
     expect(screen.queryByTestId('end-session-btn')).not.toBeInTheDocument();
   });
 
+  // P1477: recording starts off everywhere (founder 2026-09-15); a switch that is already on is not consent.
+  it.each([[false, true], [true, false]])('recording switched on by the person: %s, so the session is created private: %s', async (switchedOn, isPrivate) => {
+    renderButton();
+    const start = await screen.findByTestId('start-clarity-session-btn');
+    if (switchedOn) await userEvent.click(screen.getByTestId('recording-toggle'));
+    await userEvent.click(start);
+    await waitFor(() => expect(mockCreateClaritySession).toHaveBeenCalledTimes(1));
+    expect(mockCreateClaritySession.mock.calls[0]?.[2]).toBe(isPrivate);
+  });
+
   it('renders Return + End when invite exists and banner is absent', async () => {
     mockGetOpenInviteForSender = vi.fn().mockResolvedValue(OPEN_INVITE);
     mockActiveSessionCode = null;

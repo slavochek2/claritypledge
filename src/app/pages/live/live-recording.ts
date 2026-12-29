@@ -4,12 +4,24 @@
  * P566: flush the current chunk when the tab hides. P1711 D2 (review round 6, Opus M2): recording, and the event
  * collector that goes with it, does not start while a room call holds this tab's microphone; it starts when the call ends.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useCallHoldsMic } from '@/hooks/use-call-holds-mic';
 
 /** True when the live page should start recording by itself (Gate C, P160: never for a private session). */
 export function shouldAutoRecord(view: string, session: { isPrivate?: boolean } | null | undefined, isRecording: boolean, micStatus: string, callHoldsMic: boolean): boolean {
   return view === 'live' && !!session && !isRecording && micStatus === 'granted' && !session.isPrivate && !callHoldsMic;
+}
+
+/**
+ * P160, P1477: whether the session is private (never recorded). The switch's choice counts only until a session exists;
+ * from then on its stored setting does, also after a reload, where the page has forgotten the choice. The switch is then back at
+ * private, so a next session started from this page is recorded only when the host opts in again (P1307 D12).
+ */
+export function usePrivateSetting(session: { isPrivate?: boolean } | null, byDefault: boolean): [boolean, Dispatch<SetStateAction<boolean>>] {
+  const [choice, setChoice] = useState(byDefault);
+  const started = session !== null;
+  useEffect(() => { if (started) setChoice(true); }, [started]);
+  return [session?.isPrivate ?? choice, setChoice];
 }
 
 /** P28.1: starts the recorder after the page registered its event collector. A refused or failed start (a call took the

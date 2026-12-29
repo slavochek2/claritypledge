@@ -44,7 +44,8 @@ export function StartClaritySessionButton({
   const [openInvite, setOpenInvite] = useState<OpenInviteDetails | null>(null);
   const [creating, setCreating] = useState(false);
   const [isEnding, setIsEnding] = useState(false);
-  const [isPrivate, setIsPrivate] = useState(false);
+  // Recording starts off everywhere (founder, 2026-09-15, P1307): a switch that is already on is not consent (P1477)
+  const [isPrivate, setIsPrivate] = useState(true);
 
   const checkInvite = useCallback(async () => {
     const invite = await getOpenInviteForSender(receiverId);
@@ -179,6 +180,8 @@ export function StartClaritySessionButton({
     <div className="flex flex-col items-center gap-3">
       <button
         type="button"
+        role="switch"
+        aria-checked={!isPrivate}
         onClick={() => setIsPrivate(prev => !prev)}
         className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
         data-testid="recording-toggle"

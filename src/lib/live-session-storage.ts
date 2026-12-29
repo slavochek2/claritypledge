@@ -22,11 +22,16 @@ export const clearStoredSession = () => {
 
 type RestoreStep = 'transition' | 'waiting' | 'clear';
 
+/** Has somebody ended this session for good? Either side's End Session writes it. */
+export function isEndedSession(session: { liveState?: unknown } | null | undefined): boolean {
+  const liveState = session?.liveState as Record<string, unknown> | null | undefined;
+  return liveState?.sessionEnded === true || liveState?.joinerEnded === true;
+}
+
 /** Where a restored session goes: straight to the live view, the waiting room, or nowhere. */
 function nextStepAfterRestore(restored: ClaritySession, wasCreator: boolean): RestoreStep {
-  const liveState = restored.liveState as Record<string, unknown> | null;
-  const ended = liveState?.sessionEnded === true || liveState?.joinerEnded === true;
-  if (restored.joinerName) return ended ? 'clear' : 'transition';
+  if (isEndedSession(restored)) return 'clear'; // P1477: also with the guest already gone, or the host was asked for the microphone in a finished session
+  if (restored.joinerName) return 'transition';
   return wasCreator ? 'waiting' : 'clear';
 }
 
@@ -46,6 +51,7 @@ export async function restoreLiveSession(
   setPendingLiveTransition: Dispatch<SetStateAction<boolean>>,
   setView: Dispatch<SetStateAction<'start' | 'waiting' | 'live'>>,
   setIsRestoring: Dispatch<SetStateAction<boolean>>,
+  setSessionEndedOnLoad: Dispatch<SetStateAction<boolean>>,
 ): Promise<void> {
   try {
     // If user clicked a join link (/live/ABCD12), check if it matches the stored session.
@@ -69,8 +75,17 @@ export async function restoreLiveSession(
       const restoredSession = await getClaritySession(savedCode);
 
       if (restoredSession) {
-        setSession(restoredSession);
+        // Determine view based on session state
+        const next = nextStepAfterRestore(restoredSession, savedIsCreator === 'true');
         setName(savedName);
+        // P1477: nothing but the name is kept of a session nobody goes back into: held, it would lock the lobby's recording switch to
+        // its setting, and its rounds would show in the next session. An ended one shows the ended screen at once.
+        if (next === 'clear') {
+          if (isEndedSession(restoredSession)) setSessionEndedOnLoad(true);
+          clearStoredSession();
+          return;
+        }
+        setSession(restoredSession);
         setIsCreator(savedIsCreator === 'true');
 
         // Sync live state from session
@@ -78,13 +93,9 @@ export async function restoreLiveSession(
           setLiveState({ ...DEFAULT_LIVE_STATE, ...restoredSession.liveState } as LiveSessionState);
         }
 
-        // Determine view based on session state
         // B48: Use pendingLiveTransition to trigger mic permission gate
-        const next = nextStepAfterRestore(restoredSession, savedIsCreator === 'true');
         if (next === 'transition') setPendingLiveTransition(true);
         if (next === 'waiting') setView('waiting');
-        // Ended session, or a joiner without a session: don't restore into the live view
-        if (next === 'clear') clearStoredSession();
       } else {
         // Session expired or invalid
         clearStoredSession();

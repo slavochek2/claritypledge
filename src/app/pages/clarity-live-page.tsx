@@ -73,7 +73,7 @@ import { guestRoundToRecord } from '@/app/data/live-guest-round';
 import { badgeService } from '@/app/data/badge-service';
 import { supabase } from '@/lib/supabase';
 import { devLogReactiveReset, devLogStartCheckRejected, devLogDriftCompared, devLogDriftSkipped, devLogLiveUpdate, devLogRatingSubmit, devLogRealtimeEvent } from '@/lib/live-dev-log';
-import { STORAGE_KEYS, storage, clearStoredSession, restoreLiveSession } from '@/lib/live-session-storage';
+import { STORAGE_KEYS, storage, clearStoredSession, isEndedSession, restoreLiveSession } from '@/lib/live-session-storage';
 import { reportLiveUpdateFailure } from '@/lib/live-update-failure';
 import { decideSessionIdChange, isStaleWrite, mayFollowRolledOver } from '@/lib/session-rollover';
 import { useSessionRollover } from '@/hooks/use-session-rollover';
@@ -92,7 +92,8 @@ import { ReconnectingCountdown } from '@/app/components/session/reconnecting-cou
 import { RejoinPrompt } from '@/app/components/session/rejoin-prompt';
 import { SessionEndedScreen } from '@/app/components/session/session-ended-screen';
 import { useAudioRecorder } from '@/hooks/use-audio-recorder';
-import { startRecordingWithCollector, useLiveRecording } from './live/live-recording';
+import { startRecordingWithCollector, useLiveRecording, usePrivateSetting } from './live/live-recording';
+import { completedRoundCount, partnerInSession, useMicGate, waitBeforeStart } from './live/live-view-rules';
 import { LiveCallStrip } from '@/app/components/calls/call-mic-notice';
 import { useMicrophonePermission } from '@/hooks/useMicrophonePermission';
 import { MicrophonePermissionDialog } from '@/app/components/live-meeting/microphone-permission-dialog';
@@ -469,7 +470,7 @@ export function ClarityLivePage() {
   // opt-in (CJEU Planet49), a pre-checked/pre-on switch is not valid consent. ?insights=on
   // is the explicit opt-in; ?insights=off is kept as a harmless no-op (already the default) so
   // any existing link that still passes it keeps working.
-  const [isPrivate, setIsPrivate] = useState(() => searchParams.get('insights') !== 'on');
+  const [isPrivate, setIsPrivate] = usePrivateSetting(session, searchParams.get('insights') !== 'on');
   // P160: Recording state for join-via-link flow (fetched from session data)
   const [joinSessionIsPrivate, setJoinSessionIsPrivate] = useState(false);
   // P703: True when the join-via-link session is letter-sourced (requires authentication)
@@ -955,7 +956,7 @@ export function ClarityLivePage() {
   // HIGH #6: Restore session from sessionStorage on mount
   // IMPORTANT: Skip restoration if user is joining via link (urlCode takes priority)
   useEffect(() => {
-    void restoreLiveSession(isJoinViaLink, urlCode, setSession, setName, setIsCreator, setLiveState, setPendingLiveTransition, setView, setIsRestoring);
+    void restoreLiveSession(isJoinViaLink, urlCode, setSession, setName, setIsCreator, setLiveState, setPendingLiveTransition, setView, setIsRestoring, setSessionEndedOnLoad);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- session restore runs once on mount; urlCode is stable from URL
   }, [isJoinViaLink]);
 
@@ -2897,7 +2898,8 @@ export function ClarityLivePage() {
       const skipMicCheck = new URLSearchParams(window.location.search).get('skipMicCheck') === 'true';
 
       // Gate B (P160): private sessions don't need mic permission
-      let hasMicPermission = skipMicCheck || joinSessionIsPrivate || micStatus === 'granted';
+      // P1477: read here, not only from the link's earlier lookup: a typed code has none, and a quick join can overtake it
+      let hasMicPermission = skipMicCheck || joinSessionIsPrivate || micStatus === 'granted' || (await getClaritySession(code).catch(() => null))?.isPrivate === true;
       if (!hasMicPermission) {
         hasMicPermission = await requestMicPermission();
       }
@@ -2925,8 +2927,7 @@ export function ClarityLivePage() {
       // route through join → live → PartnerLeftScreen. joinClaritySession returns
       // an ended row without writing joiner_name (see api.ts guard); detect it
       // here and short-circuit before transitioning to the live view.
-      const joinedLiveState = joinedSession.liveState as Record<string, unknown> | null;
-      if (joinedLiveState?.sessionEnded === true || joinedLiveState?.joinerEnded === true) {
+      if (isEndedSession(joinedSession)) {
         clearStoredSession();
         clearActiveSessionFromStorage();
         clearActiveSession();
@@ -3208,9 +3209,8 @@ export function ClarityLivePage() {
       // gateMicAndGoLive → mic re-acquisition → view='live' → recording start effect.
       // MediaStream was released by browser on page unload; getUserMedia() runs again here.
       // Gap in recording during disconnect is expected (Decision 4).
-      const liveStateRecord = activeSession.liveState as Record<string, unknown> | null;
-      const isSessionEnded = liveStateRecord?.sessionEnded === true || liveStateRecord?.joinerEnded === true;
-      if (activeSession.joinerName && !isSessionEnded) {
+      // P1477: a guest has just taken the seat again, so they go in even if this row, read before that, has no guest
+      if ((rejoinSession.role === 'joiner' || activeSession.joinerName) && !isEndedSession(activeSession)) {
         setPendingLiveTransition(true);
       } else if (rejoinSession.role === 'creator') {
         setView('waiting');
@@ -3337,6 +3337,7 @@ export function ClarityLivePage() {
     if (isAuthLoading || isRestoring) return;
     if (!user) return;
     if (view !== 'start') return;
+    if (pendingLiveTransition || showMicDialog || sessionEndedOnLoad) return; // P1477: back after a reload (joining again asked for the microphone twice), or it has ended
     if (autoJoinFiredRef.current) return;
 
     autoJoinFiredRef.current = true;
@@ -3349,6 +3350,11 @@ export function ClarityLivePage() {
         // → restore them directly into the waiting room instead of the entry form
         const sessionInfo = await getClaritySession(code);
         if (sessionInfo?.creatorProfileId === user.id) {
+          if (isEndedSession(sessionInfo)) { // P1477: nothing to go back to, and nothing to ask the microphone for
+            setSessionEndedOnLoad(true);
+            setIsLoading(false);
+            return;
+          }
           const creatorName = user.name || '';
           iAmLeavingRef.current = false;
           partnerLeftRef.current = false;
@@ -3719,8 +3725,7 @@ export function ClarityLivePage() {
         // P921 Cause 1: same ended-session guard as completeJoin — if the session
         // ended while the mic dialog was open, route to SessionEndedScreen instead
         // of rejoining a dead room and landing on PartnerLeftScreen.
-        const retryLiveState = joinedSession?.liveState as Record<string, unknown> | null;
-        if (joinedSession && (retryLiveState?.sessionEnded === true || retryLiveState?.joinerEnded === true)) {
+        if (isEndedSession(joinedSession)) {
           clearStoredSession();
           clearActiveSessionFromStorage();
           clearActiveSession();
@@ -3749,11 +3754,14 @@ export function ClarityLivePage() {
         } else {
           setError(t`Session not found or already full`);
         }
+      } else if (session) {
+        // P1477: already in a session (a reload, or the partner came or left while the dialog was up)
+        setView(partnerInSession(session, isCreator, hasJoinerRef.current) ? 'live' : 'waiting');
       }
       // Recording will start automatically via the useEffect when micStatus becomes 'granted'
       // Note: Do NOT call resetMic() here - it would clear the 'granted' status
     }
-  }, [requestMicPermission, setActiveSession, user, clearActiveSession, setView]);
+  }, [requestMicPermission, setActiveSession, user, clearActiveSession, setView, session, isCreator]);
 
   // P40: Handle mic permission dialog cancel
   // B48: Cancel returns user to start view (they can't join without mic permission)
@@ -3780,8 +3788,7 @@ export function ClarityLivePage() {
       setView('start');
       return;
     }
-    const partnerPresent = !isCreator || hasJoinerRef.current || !!session.joinerName;
-    if (!partnerPresent) {
+    if (!partnerInSession(session, isCreator, hasJoinerRef.current)) {
       // Also END the session server-side: hasJoinerRef / session.joinerName lag the DB, so a
       // joiner may have written joiner_name a moment ago. sessionEnded is what their
       // subscription reads, and later joins hit joinClaritySession's ended-session guard
@@ -3826,15 +3833,8 @@ export function ClarityLivePage() {
     }
   }, [isPrivate, micStatus, requestMicPermission, setView]);
 
-  // B48: Effect to handle pending live transitions (from session restoration, subscription, polling)
-  // This decouples the async mic permission check from synchronous state updates
-  useEffect(() => {
-    if (pendingLiveTransition) {
-      gateMicAndGoLive().finally(() => {
-        setPendingLiveTransition(false);
-      });
-    }
-  }, [pendingLiveTransition, gateMicAndGoLive]);
+  // B48: a pending move to the live view (restore, subscription, polling) goes through the microphone gate
+  useMicGate(pendingLiveTransition, gateMicAndGoLive, setPendingLiveTransition);
 
   // P511 Task 6: Grace period expired — transition to final partner-left state
   // P511 Task 12 (P495 recording): setPartnerLeft(true) triggers the P28.2 auto-stop
@@ -3887,10 +3887,7 @@ export function ClarityLivePage() {
   // Show partner left screen if partner departed
   if (sessionEnded || partnerLeft) {
     // P584: Count completed (non-skipped) rounds for transcript messaging
-    const realRounds = (liveState.sessionHistory ?? []).filter(r => !r.skipped).length;
-    // Debug: ?debugRounds=N simulates completed rounds on localhost
-    const debugRounds = !import.meta.env.PROD ? parseInt(new URLSearchParams(window.location.search).get('debugRounds') ?? '', 10) : NaN;
-    const completedRounds = !isNaN(debugRounds) ? debugRounds : realRounds;
+    const completedRounds = completedRoundCount(liveState.sessionHistory);
 
     return (
       <div className="flex flex-col min-h-[calc(100dvh-9rem)] lg:min-h-[calc(100dvh-5rem)]">
@@ -3946,8 +3943,12 @@ export function ClarityLivePage() {
     );
   }
 
-  // Show loading while restoring session
-  if (isRestoring) return <ClarityPageLoader />;
+  const micDialog = <MicrophonePermissionDialog open={showMicDialog} error={micError} attemptCount={micAttemptCount} onRetry={handleMicRetry} onCancel={handleMicCancel} />;
+
+  // Show loading while restoring session, or while the microphone is asked for on the way back into one (P1477)
+  const wait = waitBeforeStart(isRestoring, view === 'start', !!session, pendingLiveTransition, showMicDialog);
+  if (wait === 'loader') return <ClarityPageLoader />;
+  if (wait === 'dialog') return micDialog;
 
   // P769 / P921: Cold-start or cold-link to an already-ended session — show the
   // explicit ended screen regardless of view. This must precede the `view ===
@@ -4065,13 +4066,7 @@ export function ClarityLivePage() {
           <TermsUpdateDialog open={missedTerms !== null} missed={missedTerms} onAccept={handleTermsAccept} onCancel={cancelTerms} isLoading={consentLoading} />
 
           {/* B48 Fix: Mic dialog must be rendered in all views */}
-          <MicrophonePermissionDialog
-            open={showMicDialog}
-            error={micError}
-            attemptCount={micAttemptCount}
-            onRetry={handleMicRetry}
-            onCancel={handleMicCancel}
-          />
+          {micDialog}
         </div>
       );
     }
@@ -4322,13 +4317,7 @@ export function ClarityLivePage() {
           <TermsUpdateDialog open={missedTerms !== null} missed={missedTerms} onAccept={handleTermsAccept} onCancel={cancelTerms} isLoading={consentLoading} />
 
           {/* B48 Fix: Mic dialog must be rendered in all views */}
-          <MicrophonePermissionDialog
-            open={showMicDialog}
-            error={micError}
-            attemptCount={micAttemptCount}
-            onRetry={handleMicRetry}
-            onCancel={handleMicCancel}
-          />
+          {micDialog}
         </div>
       </div>
     );
@@ -4507,13 +4496,7 @@ export function ClarityLivePage() {
         </div>
 
         {/* B48 Fix: Mic dialog must be rendered in all views */}
-        <MicrophonePermissionDialog
-          open={showMicDialog}
-          error={micError}
-          attemptCount={micAttemptCount}
-          onRetry={handleMicRetry}
-          onCancel={handleMicCancel}
-        />
+        {micDialog}
       </div>
     );
   }
@@ -4608,13 +4591,7 @@ export function ClarityLivePage() {
         <RemovePositionDialog {...liveRemoveDialogProps} />
 
         {/* P40: Microphone permission dialog */}
-        <MicrophonePermissionDialog
-          open={showMicDialog}
-          error={micError}
-          attemptCount={micAttemptCount}
-          onRetry={handleMicRetry}
-          onCancel={handleMicCancel}
-        />
+        {micDialog}
       </div>
     );
   }
@@ -4622,15 +4599,5 @@ export function ClarityLivePage() {
   // B48 Fix: Render MicrophonePermissionDialog even when not in 'live' view
   // This is needed because mic permission is checked BEFORE transitioning to 'live'
   // If permission is denied, view stays at 'waiting'/'start' but dialog must still show
-  return (
-    <>
-      <MicrophonePermissionDialog
-        open={showMicDialog}
-        error={micError}
-        attemptCount={micAttemptCount}
-        onRetry={handleMicRetry}
-        onCancel={handleMicCancel}
-      />
-    </>
-  );
+  return micDialog;
 }

@@ -69,7 +69,7 @@ export function PracticeRooms({ eventId, eventSlug, currentUserId, currentUserNa
 
     setIsOpening(true);
     try {
-      const session = await createClaritySession(currentUserName, currentUserId);
+      const session = await createClaritySession(currentUserName, currentUserId, true); // private, as the link says (insights=off)
       await eventsService.openPracticeRoom(eventId, currentUserId, session.id, session.code);
       navigate(`/live/${session.code}?returnTo=${encodeURIComponent(`/events/${eventSlug}/meet`)}&insights=off`);
     } catch (err) {
