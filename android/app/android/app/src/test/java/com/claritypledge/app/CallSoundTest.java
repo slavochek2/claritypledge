@@ -7,6 +7,8 @@ import static org.junit.Assert.assertTrue;
 
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import java.util.Arrays;
+import java.util.Iterator;
 import org.junit.Test;
 
 /** P1942: which Android device is which entry of the call's lists. */
@@ -43,6 +45,19 @@ public class CallSoundTest {
         assertTrue(CallSound.isWanted(true, CallSound.USB, CallSound.USB));
         assertTrue(CallSound.isWanted(true, null, CallSound.USB));
         assertTrue(CallSound.isWanted(false, null, CallSound.HEADSET));
+    }
+
+    /** P1960: Android answers a recording's microphone live, so it can be gone the next time it is asked. */
+    @Test
+    public void aMicrophoneThatGoesAwayWhileItIsReadDoesNotCrashTheCall() {
+        Iterator<Integer> answers = Arrays.asList(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, null).iterator();
+        assertEquals(CallSound.HEADSET, CallSound.micOf(answers::next, Integer::intValue, null));
+    }
+
+    @Test
+    public void aRecordingWithNoMicrophoneKeepsWhatIsKnown() {
+        assertNull(CallSound.micOf(() -> null, Integer::intValue, null));
+        assertEquals(CallSound.USB, CallSound.micOf(() -> null, Integer::intValue, CallSound.USB));
     }
 
     @Test

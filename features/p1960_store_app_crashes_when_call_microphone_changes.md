@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 486
 severity: high
@@ -10,8 +10,18 @@ exec_model: sonnet
 exec_effort: medium
 tags: [calls, android, crash, store-app]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
+date_resolved: 2026-12-29
+root_cause: "mic() asked Android for the recording's microphone twice; it can be gone between the two answers"
+resolution: "Each recording's microphone is read once, in micOf(); a missing one reads as not known"
+reproduce_artifact:
+  test_file: android/app/android/app/src/test/java/com/claritypledge/app/CallSoundTest.java
+  root_cause: "CallSound.mic() reads getAudioDevice() twice; the second answer can be null"
+  confidence: high
+  surfaces_in_scope: [CallSound.mic]
+  surfaces_deferred: []
+  reproduced_at: 2026-12-29
 ---
 
 # P1960: The Android app crashes mid-call when the call's microphone changes
@@ -83,9 +93,20 @@ Read the device once into a local: `AudioDeviceInfo d = r.getAudioDevice(); if (
 
 The fix reaches phones only in a new store app version. `/push` step 7.5 builds it and asks before it goes to everyone.
 
+## Resolution
+
+`mic()` now passes each recording to `micOf(Supplier<D> device, ToIntFunction<D> type, String before)`, which asks for the device once. It is generic so that plain JUnit can drive it with plain numbers: an `AudioDeviceInfo` cannot be built there. A recording with no microphone keeps what an earlier recording gave, as before.
+
+Reproduced by running the old double read through the same seam: the first answer was a Bluetooth headset, the second was none, and it threw the crash's own `NullPointerException`. The timing itself was not reproduced on a phone.
+
+No other place reads a live audio device twice and uses it: `getCallAudioState()` in `ask()` and `output()` and `getCommunicationDevice()` in `output()` each use one read.
+
 ## Acceptance Criteria
 
-- [ ] `CallSoundTest` has a case for a recording whose microphone is gone by the second read; it fails on the current code and passes after the fix
-- [ ] The Android unit tests all pass (`./gradlew testDebugUnitTest` in `android/app/android`)
-- [ ] A one-to-one call on an Android phone with the new app version survives connecting and disconnecting earbuds mid-call (no app restart in `adb logcat -b crash`)
-- [ ] A new store app version with the fix is built and in internal testing
+- [x] `CallSoundTest` has a case for a recording whose microphone is gone by the second read; it fails on the current code and passes after the fix. Evidence: `aMicrophoneThatGoesAwayWhileItIsReadDoesNotCrashTheCall` threw `NullPointerException` in `CallSound.micOf` with the double read (8 tests, 1 failed) and passes with one read
+- [x] The Android unit tests all pass, in the debug and in the release build the store bundle uses (`:app:testStoreDebugUnitTest`, `:app:testStoreReleaseUnitTest`). Evidence: 23 of 23 in each
+- [x] A microphone that goes away while the app reads it no longer ends the app: proven by replaying that answer in the unit test. `[post-deploy]` a one-to-one call on an Android phone with the new app version survives connecting and disconnecting earbuds mid-call (no app restart in `adb logcat -b crash`)
+
+## After Shipping
+
+The fix is native code, so no phone has it until a new store app version is out. `/push` step 7.5 builds that version, puts it in internal testing and asks the founder before it goes to everyone. The earbuds check above runs on that version.

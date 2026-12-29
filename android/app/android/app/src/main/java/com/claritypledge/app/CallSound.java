@@ -18,6 +18,8 @@ import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 
 /**
  * P1942: where a call's sound plays, and which microphone it records, as Android reports them, and changing it by hand.
@@ -254,9 +256,18 @@ final class CallSound {
         for (AudioRecordingConfiguration r : am.getActiveRecordingConfigurations()) {
             boolean raw = r.getClientAudioSource() == MediaRecorder.AudioSource.MIC;
             if (!raw && (held || r.getClientAudioSource() != MediaRecorder.AudioSource.VOICE_COMMUNICATION)) continue;
-            if (r.getAudioDevice() != null) id = inputId(r.getAudioDevice().getType());
+            id = micOf(r::getAudioDevice, AudioDeviceInfo::getType, id);
         }
         return id;
+    }
+
+    /**
+     * One recording's microphone; `before` when it has none. Asked for ONCE: Android answers live, and null for a microphone
+     * that has just gone, so a second read after a null check crashed the app in a call (P1960).
+     */
+    static <D> String micOf(Supplier<D> device, ToIntFunction<D> type, String before) {
+        D d = device.get();
+        return d == null ? before : inputId(type.applyAsInt(d));
     }
 
     private String nameOf(String output) {
