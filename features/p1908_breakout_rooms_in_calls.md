@@ -6,8 +6,8 @@ workstream: live
 created_date: '2026-12-23'
 tags: [calls, breakout-rooms, host, premium]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
