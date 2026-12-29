@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 669
+**Next ID:** 670
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6388,5 +6388,16 @@ The Admin label in a group's Members list marks who made the group (P1952). A ma
 **due:** week
 
 `e2e/p1794-pricing.spec.ts`, monthly checkout: on 2026-12-28 `stripe-checkout` on the TEST server answered 412 `price_changed`, because the price in Stripe's test mode is not the one the page shows. Set the test-mode price to the page's (the founder, in Stripe) or point TEST at the right price id. Production was not checked. Done when the test passes; droppable if TEST checkout is no longer tested.
+
+---
+
+## Keep keyboard focus on the call line after the call-back box closes
+
+**ID:** INBOX-669
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** week
+
+From P1953: after Cancel or Escape in the call-back box, keyboard focus jumps to the top of the page instead of back to the call line. Fix by passing onCloseAutoFocus through the shared ConfirmDialog and focusing the call-line button. Drop it if keyboard use of chat is not being supported.
 
 ---
