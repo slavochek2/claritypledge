@@ -1,5 +1,5 @@
 ---
-status: backlog
+status: qa
 type: bug
 rank: 8
 severity: medium
@@ -12,9 +12,11 @@ tags:
   - stories
   - blog
 disclosure: public
-delivery_stage: create-bug
+delivery_stage: fix
 pipeline_ran:
   - create-bug
+  - reproduce
+  - fix
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
@@ -106,16 +108,26 @@ Confirm the remount first — instrument a mount counter, or log in a `useEffect
 (epistemic gate 2). If confirmed, the likely fix is hoisting the ref callback out of the render path
 (`useCallback`) and disconnecting both observers on detach.
 
+## Outcome (2026-12-30): already fixed, now held by a test
+
+It no longer reproduces, on today's code or on the live site. What fixed it is not known: the state of 2026-09-09 was not rebuilt. Since then the open/closed state moved from `useState(isExpanded)` to `useReturnState`, kept per history entry (P1364, `e750c7bb5`, 2026-09-28), which would survive a remount; today there is no remount to survive.
+
+Measured on a cold `?embed=true`, signed out, inside a frame whose height follows the card (as on the blog), with a video story among the linked ones:
+
+- The card does **not** remount: the marked button is the same element after every click. The embed page does not even render again on the click.
+- The observers do not multiply on the click (4 resize and 3 mutation observers before, the same after). They are still never disconnected when the page does render again. That is untidy, not the cause here, and was left alone (filed in the task inbox).
+- One click opens the stories, at once and after 10 seconds. Closing and opening again work.
+
+No application code changed.
+
 ## Acceptance Criteria
 
-- [ ] A mount counter proves whether the card remounts after the first expansion — recorded either
-      way, including if it disproves the leading hypothesis.
-- [ ] On `/point/{id}?embed=true` with no `expanded` param, one click on "N stories" renders them.
-- [ ] Collapse-then-expand still works repeatedly after that first click.
-- [ ] The feed control test in `p1282-point-embed-expands-stories.test.tsx` still passes unchanged.
-- [ ] A test covers the cold-load click path and was seen to FAIL before the fix, exit code recorded.
-- [ ] Verified signed-out on prod, not only in an authenticated session — the check P1282 could not
-      run because it was never deployed.
+- [x] A mount counter proves whether the card remounts after the first expansion. It does not (see Outcome).
+- [x] On `/point/{id}?embed=true` with no `expanded` param, one click on "N stories" renders them.
+- [x] Collapse-then-expand still works repeatedly after that first click.
+- [x] The feed control test in `p1282-point-embed-expands-stories.test.tsx` still passes unchanged (5 of 5).
+- [x] A test covers the cold-load click path: `e2e/p1287-embed-first-click.spec.ts`, 2 of 2. It could not be seen to fail before a fix, because the fix was already in. With the card made to close itself again half a second after the click, as in the report, 2 of 2 fail.
+- [x] Verified signed-out on prod, 2026-12-30: a published point with linked stories, one click, closed to open, and the text of the page grew from 443 to 1076 characters.
 
 ## Related
 
