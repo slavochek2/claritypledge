@@ -1,18 +1,18 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 493
 workstream: foundation
 created_date: '2026-12-30'
 tags: [bundle, deploy, performance, pre-commit]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 exec_model: sonnet
 exec_effort: medium
 driver: anomaly
 spec_review_hash: 12a954f6fcf6f3ca510454eaf4e20c5b528a33e333e45bc84c204c0debf75e1a
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-29
 ---
 
 # P1975: The commit check shows how much room the opening download has left
