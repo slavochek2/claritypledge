@@ -47,7 +47,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Alternatives rejected:** A fixed "Slava's meeting" for all (every unnamed row in the host's list looks alike). Filling the field with the default (sending it back would store it). "Add a name" as the hint (reads as adding a person; the founder's own "Give your meeting a name" does not say that it is optional, and with "(optional)" it does not fit a 320 px phone).
 **Consequences:** Joining by a link or an email writes no line in the chat, so nothing tells open screens that the name changed. People in the call re-read their list when somebody new appears; anyone else waits for the timed re-read. A dropped connection looks the same as a new person, so somebody back within a minute makes no read. Any new "react to a person joining a call" needs both rules: no read in a hidden tab, none for a reconnect.
 **Falsifier:** hosts rename most meetings right after creating them, or ask why the name changed.
-**References:** [P1947](../features/p1947_meeting_names.md) · P1748 (meetings) · P1800 (New group, the same rule)
+**References:** [P1947](../features/done/2026-06-10/p1947_meeting_names.md) · P1748 (meetings) · P1800 (New group, the same rule)
 
 ## 2026-12-28 [product]: No third lane for feelings, and no "did you feel understood?" question after a session. Founder decision
 
