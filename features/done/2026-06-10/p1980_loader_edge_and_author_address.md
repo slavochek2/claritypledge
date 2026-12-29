@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 475
 severity: low
@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: medium
 tags: [ui, loading, seo]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
+completed_at: 2026-12-29
 ---
 
 # P1980: A white strip beside the dark loading screen, and an author's address search engines cannot follow
