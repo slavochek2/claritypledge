@@ -1,5 +1,5 @@
 ---
-status: week
+status: all-done
 type: bug
 disclosure: public
 rank: 9
@@ -16,12 +16,13 @@ tags:
   - supabase
   - api-keys
   - crawlers
-delivery_stage: create-bug
 pipeline_ran:
   - create-bug
 ---
 
 # P1201: Link previews for every event/story/point/profile crash with HTTP 500
+
+> **Closed 2026-12-30:** released earlier, checked on the live site.
 
 ## Summary
 
@@ -167,6 +168,5 @@ Every tested request returns `HTTP 500 FUNCTION_INVOCATION_FAILED`. Practical ef
       HTTP 200, not a 500 — per route, in `p1108-fail-loud.test.ts`
 - [x] No regression in P1108's truthfulness contract — the full P1104 / P1108 / P1141 suites
       pass unchanged apart from the one over-specified assertion documented above
-- [ ] **Blocked on release:** `curl -A "facebookexternalhit/1.1"` against live production URLs
-      returning 200 with each row's real `og:image`. Cannot be checked until this ships, and
-      shipping is ALWAYS-ASK — not performed.
+- [x] On the live site (2026-12-30, asked as Facebook's crawler): the newest public event, story and point, and a
+      pledger's profile, each answer 200 with their own title and an absolute `og:image`.

@@ -1,5 +1,5 @@
 ---
-status: backlog
+status: rejected
 type: bug
 disclosure: public
 rank: 26
@@ -7,9 +7,12 @@ tags:
   - live
   - ux
 created_date: 2026-03-30T00:00:00.000Z
+rejected_reason: "the button it describes was removed from the header by P1351"
 ---
 
 # P612: /live — Header "Start a Session" Button Does Nothing When Already on /live
+
+> **Closed 2026-12-30, nothing to fix:** the header no longer has a "Start a Session" button. P1351 rebuilt the header and took it out.
 
 **Severity:** Low — centered button works, but header CTA is dead
 **Found during:** P609 manual UAT

@@ -1,5 +1,5 @@
 ---
-status: backlog
+status: rejected
 type: bug
 disclosure: public
 rank: 85
@@ -9,9 +9,12 @@ created_date: '2026-07-31'
 tags: [letters, live, iframe, loading-state, overlay]
 delivery_stage: create-bug
 pipeline_ran: [create-bug]
+rejected_reason: "not reproduced: the page shell shows its loader after about 0.2 s, also when the app loads slowly"
 ---
 
 # P1020: Letter live overlay is a full-screen white sheet while /live boots
+
+> **Closed 2026-12-30, not reproduced:** with the app's code held back for 3 seconds inside the overlay, the page shell's loader (`index.html`) was on screen after 208 ms. The white sheet this spec expected from reading the code does not happen.
 
 ## Summary
 

@@ -1,5 +1,5 @@
 ---
-status: week
+status: rejected
 type: bug
 rank: 410
 severity: low
@@ -13,9 +13,12 @@ tags: [calls, meetings, upgrade, design-system]
 disclosure: public
 delivery_stage: create-bug
 pipeline_ran: [create-bug]
+rejected_reason: "already fixed by P1857: the card holds no filled button any more"
 ---
 
 # P1838: A Free meeting host can see two filled blue buttons at once during a call
+
+> **Closed 2026-12-30, already done:** P1857 gave the card's button the blue-bordered style at all times (`MeetingReadyCard.tsx`, test D110 in `p1748-meeting-new.test.tsx`), so only "Upgrade to Premium" can be filled.
 
 ## Summary
 
