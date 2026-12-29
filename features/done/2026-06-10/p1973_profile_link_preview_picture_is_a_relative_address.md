@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 492
 severity: medium
@@ -10,7 +10,6 @@ exec_model: sonnet
 exec_effort: medium
 tags: [link-preview, og, profile]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 date_resolved: '2026-12-30'
 root_cause: "A stored picture path beginning with / was written into the picture tags as is, and the description always added its own full stop after the role"
@@ -26,6 +25,7 @@ reproduce_artifact:
   reproduced_at: 2026-12-30
 spec_review_hash: fcddeffb706a50d850a266b8acdb6b344c27ba6b9d8df7f0beb49252605c66d4
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-29
 ---
 
 # P1973: A profile's link preview gives its picture as a site-relative address, and a role ending in a full stop reads ".."
