@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 670
+**Next ID:** 671
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6399,5 +6399,16 @@ The Admin label in a group's Members list marks who made the group (P1952). A ma
 **due:** week
 
 From P1953: after Cancel or Escape in the call-back box, keyboard focus jumps to the top of the page instead of back to the call line. Fix by passing onCloseAutoFocus through the shared ConfirmDialog and focusing the call-line button. Drop it if keyboard use of chat is not being supported.
+
+---
+
+## A guest who is let in but whose call does not start sees only Rejoin, with no message
+
+**ID:** INBOX-670
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+On the meeting link (/m/:code), when the host lets a waiting guest in and joining the call then fails, the page stops checking and shows only Rejoin (MeetingLinkPage.tsx, useApplyPeek swallows the failed start; there before P1955, found in its review). Say that joining failed and try once more. Possibly related, not proven: in one live run of e2e/p1809-meeting-guest.spec.ts an admitted guest's page sent nothing for 45 seconds; the next 10 runs passed, and the test machine lost its connection to TEST for about 4 seconds twice that hour. Drop it if a failed join after being let in never shows up in real calls.
 
 ---
