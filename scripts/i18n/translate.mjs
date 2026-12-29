@@ -20,7 +20,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { LANGUAGES, SOURCE_LANGUAGE } from '../../src/i18n/languages.ts'
 import { collectMessages, readTranslations, writeTranslations } from './catalogs.ts'
-import { backPrompt, batches, comparePrompt, judge, languageName, readAnswer, translatePrompt } from './translate-lib.mjs'
+import { backPrompt, batches, comparePrompt, differsIn, judge, languageName, readAnswer, translatePrompt } from './translate-lib.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const { terms, keepEnglish } = JSON.parse(readFileSync(path.join(here, 'glossary/terms.json'), 'utf8'))
@@ -94,7 +94,7 @@ async function translateBatch(tag, items, glossary) {
     const back = await askTwice(BACK, backPrompt(tag, list))
     const withBack = list.map((m) => ({ ...m, back: back[m.id] ?? '' }))
     const differs = await askTwice(BACK, comparePrompt(withBack))
-    return withBack.filter((m) => differs[m.id]).map((m) => ({ ...m, problems: [`read back, it says "${m.back}": ${differs[m.id]}`] }))
+    return withBack.filter((m) => differsIn(differs[m.id])).map((m) => ({ ...m, problems: [`read back, it says "${m.back}": ${differsIn(differs[m.id])}`] }))
   }
   let drifted = await drift(good)
   if (drifted.length) {

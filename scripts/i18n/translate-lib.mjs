@@ -48,9 +48,17 @@ export const backPrompt = (tag, items) => `Translate these ${languageName(tag)} 
 ${JSON.stringify(items.map((m) => ({ id: m.id, text: m.translation })), null, 1)}`
 
 export const comparePrompt = (items) => `For each entry, "a" is an app's original English and "b" is a translation of it brought back into English by someone who did not see "a". Say whether a user would understand something different or would be told to do something different. Another wording, word order, tone or synonym is not a difference. A changed fact, number, person, negation, condition, action or name is.
-Answer with one JSON object and nothing else, only for entries that differ: {"<id>": "<the difference in one short sentence>"}. If none differ, answer {}.
+Answer with one JSON object and nothing else, with every id: {"<id>": "same"}, or {"<id>": "DIFFERS: <the difference in one short sentence>"}. Decide first; when you doubt whether it matters to the user, it is "same".
 
 ${JSON.stringify(items.map((m) => ({ id: m.id, a: m.message, b: m.back })), null, 1)}`
+
+/** A verdict per text: asked only for the differences, a small model also listed hundreds of texts to say "no difference". */
+export function differsIn(verdict) {
+  const said = typeof verdict === 'string' ? verdict.trim() : ''
+  if (/^same[.!]?$/i.test(said)) return ''
+  // Only a clear "same" passes: a missing or odd verdict counts as a difference, so the text is looked at.
+  return said.replace(/^differs:?\s*/i, '') || 'no verdict'
+}
 
 /** The JSON object in a model's answer, or an error that says what came instead. */
 export function readAnswer(text) {
