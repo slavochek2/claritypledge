@@ -904,7 +904,7 @@ export function ClarityLivePage() {
     analytics.registerMLCollector(eventsCollectorRef.current);
     recordingStartTimeRef.current = Date.now();
     return startRecordingWithCollector(startRecording, analytics.unregisterMLCollector);
-  });
+  }, [partnerLeft, sessionEnded, isExiting]);
 
   // P28.2: Keep sessionForChunks and userForChunks in sync with updates
   // This is important when joiner joins after recording has started
@@ -3425,13 +3425,13 @@ export function ClarityLivePage() {
   // In chunked mode, audio is already uploaded in 30s intervals
   // This function stops recording, drains the upload queue, and uploads events.json
   const stopAndUploadRecording = useCallback(async () => {
-    if (!session || !eventsCollectorRef.current.isStarted()) {
-      return;
-    }
-
     try {
       // Stop recording - this triggers final chunk via onChunkProduced
       await stopRecording();
+
+      // P1976: no session left, or the recorder came up after an earlier stop: nothing to report. It is stopped above, and the
+      // collector is switched off below, so neither runs on into what this person does next.
+      if (!session || !eventsCollectorRef.current.isStarted()) return;
 
       // P566: Drain the upload queue (wait for all chunks to finish uploading)
       const queue = uploadQueueRef.current;
@@ -3492,15 +3492,13 @@ export function ClarityLivePage() {
     } catch (err) {
       console.error('[P28.1] Failed to stop/upload recording:', err);
       // Don't throw - recording failure shouldn't block session exit
+    } finally {
+      // P28.2: Unregister ML collector so events outside session aren't captured
+      analytics.unregisterMLCollector();
+      eventsCollectorRef.current.reset();
+      sessionCodeForChunks.current = userNameForChunks.current = null;
+      sessionForChunks.current = userForChunks.current = null;
     }
-
-    // P28.2: Unregister ML collector so events outside session aren't captured
-    analytics.unregisterMLCollector();
-    eventsCollectorRef.current.reset();
-    sessionCodeForChunks.current = null;
-    userNameForChunks.current = null;
-    sessionForChunks.current = null;
-    userForChunks.current = null;
   }, [session, name, stopRecording]);
 
   // Actually exit meeting (P511: no confirmation dialog — session can be resumed via heartbeat)
@@ -3663,6 +3661,7 @@ export function ClarityLivePage() {
   useEffect(() => {
     if (!guestSeatLost) return;
     setGuestSeatLost(false);
+    eventsCollectorRef.current.reset(); // P1976: before anything else this person does here; the recorder stops in the effect below
     clearStoredSession();
     clearActiveSession();
     setSession(null);
@@ -3859,10 +3858,11 @@ export function ClarityLivePage() {
 
   // P28.2: Auto-stop recording when partner leaves (prevents orphan recordings)
   useEffect(() => {
-    if ((partnerLeft || sessionEnded) && isRecording) {
+    // P1976: also with no session, or in a private one, whatever started the recorder
+    if ((partnerLeft || sessionEnded || (session?.isPrivate ?? !session)) && isRecording) {
       stopAndUploadRecording();
     }
-  }, [partnerLeft, sessionEnded, isRecording, stopAndUploadRecording]);
+  }, [partnerLeft, sessionEnded, session, isRecording, stopAndUploadRecording]);
 
   // P511 Task 6: Show reconnecting countdown during grace period (before final departure)
   // Grace period only applies to joiner departure; sessionEnded (creator clicked End) is immediate.

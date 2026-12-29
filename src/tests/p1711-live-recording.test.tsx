@@ -173,7 +173,7 @@ describe('useLiveRecording', () => {
     setCallHoldsMic(true);
     const begin = vi.fn();
     try {
-      const view = renderHook(() => useLiveRecording('live', session, false, 'granted', () => {}, begin));
+      const view = renderHook(() => useLiveRecording('live', session, false, 'granted', () => {}, begin, []));
       expect(view.result.current).toBe(true);
       expect(begin).not.toHaveBeenCalled();
       act(() => { setCallHoldsMic(false); });
@@ -186,9 +186,26 @@ describe('useLiveRecording', () => {
   });
   it('control: no call, it returns false and starts on mount', () => {
     const begin = vi.fn();
-    const view = renderHook(() => useLiveRecording('live', session, false, 'granted', () => {}, begin));
+    const view = renderHook(() => useLiveRecording('live', session, false, 'granted', () => {}, begin, []));
     expect(view.result.current).toBe(false);
     expect(begin).toHaveBeenCalledTimes(1);
+    view.unmount();
+  });
+  // P1976: the page stops the recorder when the session is over; the start rule must not begin a new recording right after.
+  it('over (partner left, session ended or leaving): a stopped recording is not started again; a new session is', () => {
+    const begin = vi.fn();
+    const view = renderHook(({ rec, over, id }) => useLiveRecording('live', { ...session, id }, rec, 'granted', () => {}, begin, over),
+      { initialProps: { rec: false, over: [false, false, false], id: 's1' } });
+    expect(begin).toHaveBeenCalledTimes(1);
+    view.rerender({ rec: true, over: [false, false, false], id: 's1' });
+    for (const over of [[true, false, false], [false, true, false], [false, false, true]]) {
+      view.rerender({ rec: true, over, id: 's1' });
+      view.rerender({ rec: false, over, id: 's1' }); // the page's stop
+      expect(begin).toHaveBeenCalledTimes(1);
+      view.rerender({ rec: true, over, id: 's1' });
+    }
+    view.rerender({ rec: false, over: [false, false, false], id: 's2' });
+    expect(begin).toHaveBeenCalledTimes(2);
     view.unmount();
   });
 });

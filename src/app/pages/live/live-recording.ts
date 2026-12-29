@@ -84,6 +84,8 @@ export function useAutoRecord(
  * The live page's recording rules in one call (the page is over the size limit, so it may not grow): flush when the tab
  * hides, and start by itself when `shouldAutoRecord` allows, re-checking when a call lets go of the microphone. Returns
  * whether a call holds the microphone, for the page's notice.
+ * `over`: the partner has left, the session has ended, or this person is leaving. The page stops the recorder then while the
+ * live view is still set, so without this the start rule began a new recording after every stop (P1976).
  */
 export function useLiveRecording(
   view: string,
@@ -92,9 +94,10 @@ export function useLiveRecording(
   micStatus: string,
   flush: () => void,
   begin: () => Promise<unknown> | undefined,
+  over: readonly boolean[],
 ): boolean {
   const callHolds = useCallHoldsMic();
   useFlushWhenHidden(isRecording, flush);
-  useAutoRecord(view, session, isRecording, micStatus, callHolds, begin);
+  useAutoRecord(over.includes(true) ? 'over' : view, session, isRecording, micStatus, callHolds, begin);
   return callHolds;
 }
