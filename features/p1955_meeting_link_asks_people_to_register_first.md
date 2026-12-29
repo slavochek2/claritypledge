@@ -137,10 +137,10 @@ The two other steps, under the same title and tile, which do not move:
 | Item | Text |
 |---|---|
 | Google | **Continue with Google** (founder, 2026-12-29; the site's existing label) |
-| Email | [FOUNDER DECISION at UAT: copy] draft "Continue with email" |
+| Email | "Continue with email" (founder, 2026-12-29: shipped as drafted) |
 | Way back | **Other ways to join** (founder, 2026-12-29) |
 | Who you are | **Joining as {name}**, **Joining as {name} (guest)** (founder, 2026-12-29) |
-| Email step | [FOUNDER DECISION at UAT: copy] drafts "Enter your email", "Email me a link", "Sending...", "Check your email", "We sent a link to {email}. Open it to come back to this meeting.", "Send it again", "We sent it again.", "Use a different email", "We couldn't send the email. Please try again."; at a send limit the server's own words, which say how long to wait, as on `/signup` |
+| Email step | (founder, 2026-12-29: shipped as drafted) "Enter your email", "Email me a link", "Sending...", "Check your email", "We sent a link to {email}. Open it to come back to this meeting.", "Send it again", "We sent it again.", "Use a different email", "We couldn't send the email. Please try again."; at a send limit the server's own words, which say how long to wait, as on `/signup` |
 | Guest | **Join as guest** (founder, 2026-12-29; it was "Continue as guest", which reads too much like "Continue with email") |
 | "Or sign in to join" | removed |
 | Late email, title | [FOUNDER DECISION at UAT: copy] draft "You're in a meeting as a guest" |
@@ -258,6 +258,12 @@ has no mailbox; the request, the account and the return are real.
 - [x] A registered person sees their own photo in the tile while asking and waiting. — `src/tests/p1955-one-screen.test.tsx`.
 - [x] The unit tests that cover this page, the Google button and the emailed-link page pass, and so does `e2e/p1809-meeting-guest.spec.ts`. — on this branch moved onto main with P1947: all unit tests, 25,153 passed, 0 failed; the guest live test 9 of 9 on TEST.
   Two other live runs of it failed once each. A leftover guest's page could not reach TEST for a few seconds and said so; this machine lost its connection to TEST for about 4 s twice in 465 tries in that hour. Before that, an admitted guest's page sent nothing for 45 s: **cause not proven**; that step passed in the 10 runs after it, 8 of them in a row. Every live run here says `FUNCTIONS: started-on-other-code` (this branch changes no server function except the support guide's text).
+
+**After P1954 (the app in many languages) landed first:** this branch became one commit on top of it, every new text goes through the
+translation system, and the language list stands above every step (nothing shows while languages are off). On that commit: all unit tests, 25,534 passed, 0
+failed; `e2e/p1955-meeting-link-registers.spec.ts` 9 of 9; `e2e/p1809-meeting-guest.spec.ts` 9 of 9 on the third run. The two runs before it failed because the
+dev server reloaded every open page when it met a library for the first time (its log, 18:48:28 and 18:52:34); the built app has no such step.
+Known for the day languages go live: with the list above the door, the email step's last button no longer fits a 643 px phone screen, and an error already on the email step keeps the old language.
 
 ## Next Steps
 
