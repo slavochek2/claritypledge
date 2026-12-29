@@ -107,7 +107,7 @@ export function NewMeetingDialog({ open, onOpenChange, returnFocus }: {
         >
           <DialogHeader className="px-2 pt-1 text-left">
             <DialogTitle className="text-base">{MEETING_COPY.newMeeting}</DialogTitle>
-            <DialogDescription className="sr-only">Add a name if you like, then create a meeting link for later, start a meeting now, or schedule one in your calendar.</DialogDescription>
+            <DialogDescription className="sr-only">Give your meeting a name if you like, then create a meeting link for later, start a meeting now, or schedule one in your calendar.</DialogDescription>
           </DialogHeader>
           <input
             type="text"

@@ -33,7 +33,7 @@ const list = (p: Page) => p.getByTestId('chat-list');
 const row = (p: Page, id: string) => list(p).locator(`li[data-chat="${id}"]`);
 const heading = (p: Page) => p.locator('h1:not(.sr-only)'); // the list keeps a hidden "Chats"
 const dialog = (p: Page) => p.getByTestId('new-meeting-choice');
-const nameField = (p: Page) => dialog(p).getByRole('textbox', { name: 'Add a name (optional)' });
+const nameField = (p: Page) => dialog(p).getByRole('textbox', { name: 'Meeting name (optional)' });
 
 async function open(as: TestUser, path = '/chats'): Promise<Page> {
   const context = await browserRef.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['microphone', 'camera'] });

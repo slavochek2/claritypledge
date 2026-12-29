@@ -124,7 +124,7 @@ describe('P1852 Schedule in calendar', () => {
     renderList([MIRROR]);
     await userEvent.click(headerButton());
     const dialog = await screen.findByTestId('new-meeting-choice');
-    if (typed) await userEvent.type(within(dialog).getByRole('textbox', { name: 'Add a name (optional)' }), typed);
+    if (typed) await userEvent.type(within(dialog).getByRole('textbox', { name: 'Meeting name (optional)' }), typed);
     const rows = within(dialog).getAllByRole('button').map((b) => b.textContent?.trim()).filter((t) => t && t !== 'Close');
     expect(rows).toEqual(['Create a meeting for later', 'Start an instant meeting', 'Schedule in calendar']);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Schedule in calendar' }));

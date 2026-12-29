@@ -89,7 +89,7 @@ question deliberately deferred, see Open Questions).
 
 ### Naming it while creating (D6)
 
-One optional field in the New meeting choice, hint "Add a name (optional)". The hint is not the default
+One optional field in the New meeting choice, hint "Meeting name (optional)". The hint is not the default
 name, so nobody mistakes it for a fixed title. The field is **not** focused when the dialog opens, so no
 phone keyboard pops up. "Start an instant meeting", "Create a meeting for later" and "Schedule in
 calendar" all use whatever is typed. Empty means the default. Same 60-character limit as Rename.

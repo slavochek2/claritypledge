@@ -105,7 +105,7 @@ describe('P1820 New meeting choice', () => {
   });
 
   // P1947 D6
-  const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Add a name (optional)' });
+  const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Meeting name (optional)' });
 
   it.each(['Start an instant meeting', 'Create a meeting for later', 'Schedule in calendar'])('P1947: "%s" uses the typed name', async (choice) => {
     await openChoice();

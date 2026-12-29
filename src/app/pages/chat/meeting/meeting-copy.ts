@@ -11,7 +11,7 @@ export const MEETING_COPY = {
   startNow: 'Start an instant meeting',
   linkForLater: 'Create a meeting for later',
   schedule: 'Schedule in calendar', // P1852 D3
-  namePlaceholder: 'Add a name (optional)', // P1947 D6
+  namePlaceholder: 'Meeting name (optional)', // P1947 D6
   scheduleLine: 'Opens with the meeting link filled in. Choose the time and the people there.', // the prototype's words
   laterTitle: "Here's your joining information",
   laterLine: 'Send this to people that you want to meet with. Make sure that you save it so that you can use it later, too.',
