@@ -674,6 +674,26 @@
       "at": "a8eea64e4674",
       "guide": "changed",
       "why": "Same change as its decision entry: Calls now describes the meeting name field and the default name."
+    },
+    "2026-12-29 [product]: A meeting link asks people to register first; the calendar's link is the one invitation (P1955, changes P1809)": {
+      "at": "2476f048f6f1",
+      "guide": "changed",
+      "why": "The guide's Calls paragraph already says someone without an account presses Continue with Google, Continue with email or Join as guest; that edit shipped with P1955."
+    },
+    "P1955": {
+      "at": "7c2f53a990ac",
+      "guide": "changed",
+      "why": "Same change as its decision entry: the Calls paragraph was rewritten in the P1955 commit."
+    },
+    "P1954": {
+      "at": "9a3ec75aaae8",
+      "guide": "no change",
+      "why": "The languages land switched off (LANGUAGES_LIVE false), so nothing a member sees changes yet; the guide gets a language section when they go live."
+    },
+    "P1959": {
+      "at": "cb9ddd6f252e",
+      "guide": "no change",
+      "why": "The host's name in a meeting invitation is tidied like the meeting's name; the guide never describes invitation names."
     }
   }
 }
