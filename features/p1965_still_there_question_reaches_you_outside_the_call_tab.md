@@ -1,12 +1,12 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 488
 created_date: '2026-12-29'
 tags: [calls, meetings, android, notifications]
 disclosure: public
 delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+pipeline_ran: [create-spec, dev, kdd]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
