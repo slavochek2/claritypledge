@@ -116,9 +116,9 @@ function usePanel({ b, callId, me, tiles, authors, isDesktop, onClose }: Props) 
 function footerOf(p: ReturnType<typeof usePanel>): ReactNode {
   if (p.draft) {
     return (
-      <div className="flex gap-2">
-        <Button variant="outline" className="min-h-11" data-testid="breakout-cancel" onClick={p.cancel}>{COPY.cancel}</Button>
-        <Button className={MAIN} aria-busy={p.busy} data-testid="breakout-save" onClick={() => void p.save()}>{p.openCopy ? COPY.save : COPY.openRooms}</Button>
+      <div className="flex flex-col gap-1">
+        <Button className="min-h-11 w-full" aria-busy={p.busy} data-testid="breakout-save" onClick={() => void p.save()}>{p.openCopy ? COPY.save : COPY.openRooms}</Button>
+        <Button variant="ghost" className="min-h-10 self-center text-muted-foreground" data-testid="breakout-cancel" onClick={p.cancel}>{COPY.cancel}</Button>
       </div>
     );
   }

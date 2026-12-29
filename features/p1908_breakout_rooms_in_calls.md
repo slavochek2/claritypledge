@@ -518,7 +518,8 @@ main room, with a line saying so); setup again after a close (names and places k
 upgrade prompt).
 
 Per `visual-qa.md`: one primary button per view (Set up breakout rooms, Open rooms, Close rooms or
-Close rooms now, Save changes), no white action buttons, no disabled primary. Phone: the panel is a
+Close rooms now, Save changes), no white action buttons, no disabled primary. Set up breakout
+rooms, Open rooms and Save changes are blue and full width; Cancel is plain text below (founder, 2026-12-29). Phone: the panel is a
 full-height sheet and its footer stays above the browser toolbar.
 
 ## UI Contract
