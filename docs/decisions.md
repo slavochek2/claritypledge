@@ -6,6 +6,25 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-29 [product]: A call I start or join brings an archived chat back to the Inbox, and Members shows who left (P1964, changes P1929). Founder decision
+
+**Context:** A chat made for a meeting eight days ahead had been archived before the meeting took place. After the call its transcript arrived in the archive, where the host did not look. The guest was in neither the members list nor the transcript, so nothing in the chat showed they had been there.
+**Decision:** Starting or joining a call in a chat I archived moves it back to my Inbox, once per join, pressing Rejoin included. Archiving it again during or after the call sticks. New messages alone still never bring a chat back. The Members list has a second part, "Left": who was in the group or meeting and is not now, guests marked, with no access and no change to the count.
+**Alternatives rejected:** Any new message brings the chat back: nobody asked for that, and it undoes archiving. Keeping a guest as a member after the call: they would keep reading the chat.
+**Reverses in part:** 2026-12-26 (P1929).
+**Consequences:** People who joined later also see who left before them. People who were removed appear under "Left" too. The word "Left" is ours, not yet confirmed by the founder. Answering between two real phones was not tried.
+**Falsifier:** People ask why a chat they archived is back in the Inbox, or a removed person's name under "Left" causes trouble.
+**References:** [P1964](../features/done/2026-06-10/p1964_meeting_chat_after_a_call_archive_and_who_was_there.md) · `src/app/contexts/archived-chat-returns.tsx` · `src/app/pages/chat/group/MembersDialog.tsx`
+
+## 2026-12-29 [technical]: What was said in a call is posted by when it was said, not by who is a member when it is posted (P1961)
+
+**Context:** A transcript is posted some minutes after the call. A guest's seat ends when they leave or the call ends, so the step that posts it found no member and skipped every guest line. The lines were in the database all along, and nothing reported the gap.
+**Decision:** The posting step asks whether the person was in the chat when the words were said. Leaving a chat or being removed from it now ends that person's recording there, for members as well as guests, so nothing said afterwards counts.
+**Alternatives rejected:** Changing only the membership check: a second rule about guests would then have refused the whole transcript, the host's half included. Keeping the guest's seat open until the transcript is posted: they would keep their access for that time.
+**Consequences:** A step that runs after an event must judge people by the time of the event. Calls that ended before this is live keep their gaps; one meeting has a repair script, which runs only on the founder's yes.
+**Falsifier:** A meeting's cleaned texts outnumber the lines in its thread.
+**References:** [P1961](../features/done/2026-06-10/p1961_guest_words_missing_from_meeting_transcript.md) · `scripts/archive/migrations/20261229-p1961-post-missing-guest-lines.sql`
+
 ## 2026-12-29 [product]: A hang-up from Android or a headset only takes that person out of a one-on-one call (P1956, reverses part of P1949)
 
 **Context:** Two one-on-one video calls ended for both people at about 7 m 15 s with nobody pressing anything, recorded as `hung_up` sent by a device. A desktop test and a two-phone test (app 1.7 and 1.6) held 10 and 20 minutes. The other person was on store app 1.0 (`push_registrations`), whose shell already sends `callEndedBySystem`; since P1949 the page turns that into a hang-up for both. P1949's own falsifier ("one-on-one calls keep ending … with nobody pressing its button") had fired.
@@ -267,6 +286,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** [P1910](../features/done/2026-06-10/p1910_android_floating_call_window.md), `src/lib/store-app-call-view.ts`
 
 ## 2026-12-26 [product]: Archived is a slim row at the top of the Inbox that opens its own page, and archived chats always stay archived (P1929). Founder decision
+
+**Reversed in part 2026-12-29, see "A call I start or join brings an archived chat back to the Inbox, and Members shows who left (P1964, changes P1929). Founder decision". Still in force: the row, the Archived page, and that a new message never takes a chat out of the archive.**
 
 **Context:** "Archived (n)" was the last thing in the chat list, so the longer the list, the further the scroll. WhatsApp and Telegram both put it first. The first version opened the archive in place, under the row; on trying it the founder pointed out that a person can have very many archived chats.
 **Decision:** One slim row at the top of the Inbox opens a separate Archived page (`/chats/archived`) with every archived chat, newest first. Back goes from an archived chat to Archived, then to Chats. On a computer, beside an open chat, only the left column changes and the address keeps naming the open chat. No "Keep chats archived" setting: a new message never takes a chat out of the archive, which is WhatsApp's behaviour with that switch on, and one line on the page says so.

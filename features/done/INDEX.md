@@ -6,6 +6,7 @@ Last updated: 2026-12-29
 ---
 
 ## Live Session / Real-time
+- **P1961** (Dec 29) A guest's words reach the meeting's transcript — judge who may post by when they spoke, not when the job runs
 - **P1957** (Dec 29) Nothing ends full screen in a call by itself; messages stand over the picture — a test page must say what the real call's model says, or its test passes on wrong words
 - **P1954** (Dec 29) The code for the app in many languages lands switched off — a translated word is never a value; words a screen needs later stay out of the first download
 - **P1959** (Dec 29) The host's name in a meeting invitation is tidied like the meeting's name — one shared clean-up for every typed name, never a second routine beside it
@@ -109,6 +110,7 @@ Last updated: 2026-12-29
 - **P1868** (Dec 26) Live-text joint repeats removed — measured window (6), any script, 2-word-anchored edge skip; switch decision postponed
 
 ## Clarity Chat
+- **P1964** (Dec 29) After a call the meeting's chat is in the Inbox and shows who was there — tell once per join; a reconnect is not a join
 - **P1952** (Dec 29) Tap a group's name to see who is in it — a join by link writes no chat line, so open chats don't update their member count
 - **P1929** (Dec 26) Archived chats at the top, on their own page — a row that opens a screen under the finger needs a double-tap test
 - **P1812** (Dec 26) Phone alerts for messages and calls — browser push is a channel of the email rule; needs the public key in the site build
