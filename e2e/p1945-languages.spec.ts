@@ -180,6 +180,7 @@ test('signing in German records what an English signer gets, says it is a transl
     const sign = page.getByRole('button', { name: words('de', 'Sign the Pledge') });
     await expect(sign).toBeVisible({ timeout: 30_000 });
     await expect(note).toHaveCount(1);
+    await expect(note).toBeVisible();
     const [button, line] = [(await sign.boundingBox())!, (await note.boundingBox())!];
     expect(line.y - (button.y + button.height), 'just below the button').toBeLessThan(40);
     expect(line.y).toBeGreaterThanOrEqual(button.y + button.height);
@@ -208,10 +209,12 @@ test('signing in German records what an English signer gets, says it is a transl
     for (const tag of ['fr', 'th', 'en']) {
       await page.getByTestId('language-row').getByTestId('language-select').selectOption(tag);
       await expect.poll(() => language(page)).toBe(tag);
+      await expect.poll(async () => (await admin.from('profiles').select('preferred_language').eq('id', id).single()).data?.preferred_language, { timeout: 15_000 }).toBe(tag);
       const looked = page.waitForResponse((r) => /\/profiles\?.*accepted_terms_version/.test(r.url()), { timeout: 30_000 });
       await page.reload();
       await looked; // the prompt is decided on this answer
       await expect(page.getByTestId('language-row')).toBeVisible({ timeout: 30_000 });
+      expect(await language(page), 'still there after a reload').toBe(tag);
       await page.waitForTimeout(2000); // and drawn a moment later
       await expect(page.getByRole('dialog'), `no consent prompt in ${tag}`).toHaveCount(0);
     }

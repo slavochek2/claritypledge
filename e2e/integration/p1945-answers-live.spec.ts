@@ -41,8 +41,9 @@ const member = async (name: string, language: string): Promise<SignedIn> => {
   expect(error, error?.message).toBeNull();
   return signIn(user);
 };
+const mirrors: string[] = [];
 test.afterAll(async () => {
-  await purgeChatFor(users.map((u) => u.user.id), []);
+  await purgeChatFor(users.map((u) => u.user.id), mirrors);
   for (const u of users) await deleteTestUser(u.user.id).catch(() => {});
 });
 
@@ -78,6 +79,7 @@ function wrongIn(q: string, names: string[], a: string): string[] {
     ...quoted.filter((n) => !known.has(n)).map((n) => `"${n}" is no name in the app`),
     ...Object.entries(german).filter(([e, o]) => e !== o && !ALSO_GERMAN.includes(e) && says(a, e)).map(([e, o]) => `"${e}" is "${o}" in the app`),
     ...(/Preis(e?-?)seite|Preisübersicht|(auf|unter|Seite) „?Preise/i.test(a) ? ['the pricing page is called Pricing'] : []),
+    ...(/mit Karte (be)?zahlen|(Geführter|Begleiteter) Start|Mit dem Gründer arbeiten|Prämien?-?(Plan|Paket)/i.test(a) ? ['names of plans and of ways to pay stay English'] : []),
     ...(/(?<!\p{L})Punkten?(?!\p{L})/u.test(a) ? ['a point is an Aussage in the app; Punkte are a score'] : []),
   ].map((w) => `${q}: ${w}`);
 }
@@ -85,7 +87,7 @@ function wrongIn(q: string, names: string[], a: string): string[] {
 test('the check itself finds what a wrong answer could hold', () => {
   const found = (a: string) => wrongIn('q', ['Settings'], a);
   expect(found('Öffne Einstellungen und tippe auf Änderungen speichern.')).toEqual([]);
-  for (const bad of ['Öffne Settings.', 'Einstellungen, dann Report.', 'Einstellungen, dann „Kontoverwaltung“.', 'Einstellungen, dann die Preisseite.', 'Einstellungen: deine Punkte bleiben.', 'Das weiß ich nicht.']) {
+  for (const bad of ['Öffne Settings.', 'Einstellungen, dann Report.', 'Einstellungen, dann „Kontoverwaltung“.', 'Einstellungen, dann die Preisseite.', 'Einstellungen, dann Mit Karte bezahlen.', 'Einstellungen, dann Geführter Start.', 'Einstellungen: deine Punkte bleiben.', 'Das weiß ich nicht.']) {
     expect(found(bad), bad).not.toEqual([]);
   }
 });
@@ -116,6 +118,7 @@ test('Support keeps the one line about plans in the store app, and speaks the la
 test('the mirror answers a member with a Russian app in Russian', async () => {
   const s = await member('Russian', 'ru');
   const mirror = await mirrorOf(s);
+  mirrors.push(mirror);
   const { data } = await s.client.functions.invoke('mirror-reply', { body: { availability: true } });
   expect((data as { enabled?: boolean } | null)?.enabled, 'the mirror is on here').toBe(true);
   // Words of no language, so only the profile can decide.

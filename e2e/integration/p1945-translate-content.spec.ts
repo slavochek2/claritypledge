@@ -96,6 +96,7 @@ test('a private story or point: its author only, and "not allowed" reads like "n
   expect(await ask({ kind: 'point', id: point.id, target: 'ru' }, token.B)).toEqual(none);
   expect(await ask({ kind: 'point', id: point.id, target: 'ru' })).toEqual(none);
   expect(await keep(point.id, point.statement, 'приватное', 'point')).toBe(false);
+  expect(await saved(point.id)).toEqual([]);
 });
 
 test('a chat message: the people in the chat only', async () => {
