@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 474
 severity: low
@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: medium
 tags: [topics, events, ui]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
+completed_at: 2026-12-29
 ---
 
 # P1979: On the topic votes, two saved choices could be replaced by older ones
