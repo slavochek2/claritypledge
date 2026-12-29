@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 486
 severity: high
@@ -10,7 +10,6 @@ exec_model: sonnet
 exec_effort: medium
 tags: [calls, android, crash, store-app]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 date_resolved: 2026-12-29
 root_cause: "mic() asked Android for the recording's microphone twice; it can be gone between the two answers"
@@ -22,6 +21,7 @@ reproduce_artifact:
   surfaces_in_scope: [CallSound.mic]
   surfaces_deferred: []
   reproduced_at: 2026-12-29
+completed_at: 2026-12-29
 ---
 
 # P1960: The Android app crashes mid-call when the call's microphone changes
