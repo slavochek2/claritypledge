@@ -167,7 +167,7 @@ third request and 83 KB a page.)
 | Egress | 2.3 x 39 KB = 90 KB per call | 2,700 x 39 KB = 105 MB a month; 105 / 730 = 0.14 MB | 5 x 1.5 KB = 7.5 KB |
 | Reconnects | 0 reads for anyone back within a minute; at most 1 read a minute per person after that, asserted in `src/tests/p1947-name-follows-people.test.ts` | at most the joins above again, if everyone is away over a minute once: 2,700 / 730 = 3.7 list reads | 0 |
 | Log lines | 0; a failed read is not retried | 0 | 0 |
-| Test accounts | none | 0 | integration file 4 + 24 + 3 guests = 31 made and deleted; browser file 3 |
+| Test accounts | none | 0 | integration file 4 + 24 + 3 guests = 31 made and deleted; browser file 3; 34 x 2 = 68 auth requests, on the self-hosted TEST server |
 | Call minutes (LiveKit) | 0 new | 0 | 3 people x 1 minute = 3, only with `P1947_LIVE=1` |
 
 The name itself is worked out inside the existing list read: 3.9 ms for a 30-person chat on TEST, 2.4 ms before.
@@ -183,6 +183,9 @@ Joining by a link or an email writes no line in the chat. The host who lets some
 the new name within seconds. A member who only has the chat or the list open, outside the call, sees it at the next
 message, on returning to the tab, or at the timed re-read (one minute with a chat open, two with only the list). This
 delay is older than this spec.
+
+In a call, somebody who leaves the meeting and comes back by a link or an email within a minute counts as a dropped connection
+(`BACK_WITHIN_MS`), so the others may miss their name in the title until the same timed re-read.
 
 ## Acceptance Criteria
 
