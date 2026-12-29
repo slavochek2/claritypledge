@@ -147,19 +147,19 @@ The bars, their place and when they show; `call_quality`; what every notice says
 
 ## Acceptance Criteria
 
-- [ ] With the controls hidden, a connection that goes weak and recovers several times, each for longer than 6 seconds, leaves the controls hidden and every picture in its place (375 and 320 px).
-- [ ] With the controls shown, the same moves nothing.
-- [ ] While it is weak the bars on that person's picture show it.
-- [ ] On a real Android phone in full screen, the same does not end full screen.
-- [ ] Controls hidden: the transcription mark is as tall as the check mark and level with it, at 375 and 320 px and on a real Android phone; a press 20 px above or below its middle still works.
-- [ ] Each message of P1909 section 3, arriving while the controls are hidden, is on the screen over the picture; the controls stay hidden and no picture moves (375 and 320 px).
-- [ ] Several messages at once: none covers another or the marks, and their buttons work while the controls stay hidden.
-- [ ] Reconnecting while hidden: the controls stay hidden and "Reconnecting…" is on the screen.
+- [x] With the controls hidden, a connection that goes weak and recovers several times, each for longer than 6 seconds, leaves the controls hidden and every picture in its place (375 and 320 px). — browser test at 375 and 320, five changes of 8 s each
+- [x] With the controls shown, the same moves nothing. — same test
+- [x] While it is weak the bars on that person's picture show it. — same test
+- [ ] On a real Android phone in full screen, the same does not end full screen. (Held on the phone on the first build of this spec; owed again on the final one.)
+- [ ] Controls hidden: the transcription mark is as tall as the check mark and level with it, at 375 and 320 px and on a real Android phone; a press 20 px above or below its middle still works. (Browser tests pass; held on the phone on the first build; owed again on the final one.)
+- [x] Each message of P1909 section 3, arriving while the controls are hidden, is on the screen over the picture; the controls stay hidden and no picture moves (375 and 320 px). — browser tests "section 3, said over the picture"
+- [x] Several messages at once: none covers another or the marks, and their buttons work while the controls stay hidden. — browser test "messages one under the other"
+- [x] Reconnecting while hidden: the controls stay hidden and "Reconnecting…" is on the screen. — browser test "reconnecting is said beside the marks", the other person's picture gone as in a real call
 - [ ] On a real Android phone in full screen, a lost microphone and reconnecting do not end full screen.
-- [ ] What asks for an answer (Redesign 6) still brings the controls back.
-- [ ] A screen reader is told of a weak connection after 6 seconds; your own muted mark is 20 px tall while hidden.
-- [ ] The founder has chosen the warning look from before and after screenshots, and it is built on the mark and in the floating window.
-- [ ] Surfaces not in scope are unchanged; P1862's and P1909's other tests pass.
+- [x] What asks for an answer (Redesign 6) still brings the controls back. — browser tests of P1909 section 4
+- [x] A screen reader is told of a weak connection after 6 seconds; your own muted mark is 20 px tall while hidden. — unit test, and 20 px in the browser test
+- [x] The founder has chosen the warning look from before and after screenshots, and it is built on the mark and in the floating window. — founder, 2026-12-29: "rest ok", blue with a sign
+- [x] Surfaces not in scope are unchanged; P1862's and P1909's other tests pass. — P1909, P1862 and the other call tests: 363 passed; one fails the same way on main without this change (p1857-round8 D109)
 
 ## Next Steps
 
