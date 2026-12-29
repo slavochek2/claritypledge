@@ -6,6 +6,7 @@ Last updated: 2026-12-29
 ---
 
 ## Live Session / Real-time
+- **P1947** (Dec 29) An unnamed meeting is called after the people in it — work the default name out on every read, never store it; a reconnect is not a join
 - **P1953** (Dec 29) A call line asks before calling back — check a dialog with a long unbroken name at phone width; it pushed Call off screen
 - **P1950** (Dec 29) The round slider keeps your number on a weak connection — show the unsaved value until the server confirms it; never let a timer decide
 - **P1908** (Dec 29) Breakout rooms in calls, each room a chat thread — a press and a timer need different leaves; only the press may tell the server from a hidden tab
