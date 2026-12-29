@@ -1,24 +1,24 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 467
 workstream: product
 created_date: '2026-12-29'
 tags: [localization, i18n, landing]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
 driver: heuristic
+completed_at: 2026-12-29
 ---
 
 # P1974: The app's texts in 21 languages land on main, switched off
 
 ## Problem
 
-[P1945](p1945_app_in_many_languages.md) now has every text of the app in 21 languages, on a branch. Each day it waits, other
+[P1945](../../p1945_app_in_many_languages.md) now has every text of the app in 21 languages, on a branch. Each day it waits, other
 sessions change English texts and screens, and the translations drift from them. The branch cannot close P1945: the Microsoft
 key, the phone checks and the switch itself are still open.
 
@@ -26,7 +26,7 @@ key, the phone checks and the switch itself are still open.
 > interface."*
 
 On 2026-12-28 the founder picked **"Bit by bit, hidden"**: finished parts land on local main, and the language switch stays
-hidden. [P1954](done/2026-06-10/p1954_languages_code_lands_hidden.md) landed the code this way. This is the second part, with
+hidden. [P1954](p1954_languages_code_lands_hidden.md) landed the code this way. This is the second part, with
 a number of its own because `git-ops.sh ship pN` closes pN.
 
 ## Appetite
@@ -73,5 +73,5 @@ a number of its own because `git-ops.sh ship pN` closes pN.
 
 ## Related
 
-- [P1945](p1945_app_in_many_languages.md): the whole feature, which stays open
-- [P1954](done/2026-06-10/p1954_languages_code_lands_hidden.md): the first part
+- [P1945](../../p1945_app_in_many_languages.md): the whole feature, which stays open
+- [P1954](p1954_languages_code_lands_hidden.md): the first part
