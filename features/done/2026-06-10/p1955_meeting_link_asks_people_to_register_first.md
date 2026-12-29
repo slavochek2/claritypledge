@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -11,15 +11,15 @@ tags: [redesign, p1809, meetings, guests, sign-in]
 related: [p1809, p1852, p1748, p1954]
 created_date: '2026-12-29'
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [change-request, dev, ship]
 spec_review_hash: 503ecb18621fb142e7c717635d5dfc48743188ab8e2db19a07c9c137df566c43
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-29
 ---
 
 # P1955: A meeting link asks people to register first, and guest stays one press away
 
-> **Redesign of:** [P1809: Guests join a meeting from a link with a name, as a held account they can claim later](done/2026-06-10/p1809_meeting_placeholder_guests.md)
+> **Redesign of:** [P1809: Guests join a meeting from a link with a name, as a held account they can claim later](p1809_meeting_placeholder_guests.md)
 > **What was wrong:** The first screen of a meeting link makes "Continue as guest" the one big button and
 > puts a single "Sign in" under it, on another page. That page is for people who already have an account:
 > a new person who types an email there reads "No account found with this email. Sign up instead." So the
