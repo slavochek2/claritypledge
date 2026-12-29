@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 678
+**Next ID:** 679
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6487,5 +6487,16 @@ A guest in a running meeting who opens an older sign-in email reads "You're in a
 **due:** month
 
 On a fresh or just merged worktree Vite meets `livekit-client` and `framer-motion` late and reloads every open page; two runs of `e2e/p1809-meeting-guest.spec.ts` failed on it on 2026-12-29 (P1955), and P1937 hit the same trap. Try adding both to `optimizeDeps.include` in `vite.config.ts`. Done when that test passes on a server started with an empty Vite cache; drop it if the include does not stop the reload.
+
+---
+
+## Call test D109 fails on main: with a lost microphone the pictures are 55 px high at the rating step
+
+**ID:** INBOX-678
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** week
+
+`e2e/p1857-round8.spec.ts` test D109 expects each picture at least 72 px high at 320x568 with the "microphone was lost" line under them, and gets 55 px. It failed three times on P1957 and the same way once on main at 27cea9242 (2026-12-29), so it is not P1957's. The gate page shows 72 px in the same state, so look first at what the real call has that the page has not. Done when the test passes or the founder accepts the smaller pictures.
 
 ---
