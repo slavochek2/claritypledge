@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -14,8 +14,8 @@ tags:
 workstream: clarity-chat
 created_date: '2026-12-29'
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [change-request, dev]
+completed_at: 2026-12-29
 ---
 
 # P1964: After a call, the meeting's chat is in the Inbox and shows who was there
