@@ -83,7 +83,7 @@ export const BELOW_TOP_BAR = 'pt-[calc(max(0.5rem,env(safe-area-inset-top))+var(
  * over the picture (SAID_OVER), and the notices stand below it; nothing said (its height counts ten times), no space.
  * `--said-push`: how far the stage's own line (somebody left) moves down for them.
  */
-export const BARE_COLUMN = '[--top-bar:0px] [--edge-bottom:env(safe-area-inset-bottom)] has-[[data-testid=call-activity-labels]]:[--label-line:3.5rem] [--said-push:calc(var(--said-line,0px)+var(--label-line,0px))] [--said-over:min(calc(10*var(--said-line,0px)),calc(var(--said-line,0px)+3.25rem+var(--label-line,0px)-var(--top-marks,0px)))]';
+export const BARE_COLUMN = '[--top-bar:0px] [--edge-bottom:env(safe-area-inset-bottom)] has-[[data-testid=call-activity-labels]]:[--label-line:3.5rem] [--said-push:calc(max(0.5rem,env(safe-area-inset-top))-0.5rem+var(--said-line,0px)+var(--label-line,0px)+var(--join-line,0px))] [--said-over:min(calc(10*var(--said-line,0px)),calc(var(--said-line,0px)+3.25rem+var(--label-line,0px)-var(--top-marks,0px)))]';
 export const BARE_MARKS = 'has-[[data-top-mark]]:[--top-marks:3rem]';
 /** P1957: what the call says while the controls are hidden, over the picture, so nothing moves. Below the marks' row, which the
  *  check mark on the picture shares. A tap beside a message is a tap on the picture. */
