@@ -219,7 +219,8 @@ describe('P1691/P1705: one rule decides the host of a mailed link', () => {
   });
 
   describe('forwarding controls (seeded into the real send-event-emails)', () => {
-    const events = read('send-event-emails/index.ts');
+    // P1966: the cancelled and back-on notices live in cancellation.ts.
+    const events = `${read('send-event-emails/index.ts')}\n${read('send-event-emails/cancellation.ts')}`;
     it('the clean file passes', () => expect(droppedRequests(events)).toEqual([]));
     it('linkBaseFor() with no request is caught', () => {
       expect(events).toContain('buildCancellation(event, profileData?.name, linkBaseFor(req))');

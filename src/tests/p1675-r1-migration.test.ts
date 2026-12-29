@@ -10,7 +10,9 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = join(__dirname, '..', '..');
 const FILE = join(ROOT, 'supabase', 'migrations', '20261117210000_p1675_hike_questions_per_event.sql');
-const INDEX = join(ROOT, 'supabase', 'functions', 'send-event-emails', 'index.ts');
+const SEND_DIR = join(ROOT, 'supabase', 'functions', 'send-event-emails');
+/** P1966: the cancelled and back-on handlers live in cancellation.ts; the contracts below cover both files. */
+const SEND_FILES = ['cancellation.ts', 'index.ts'].map((f) => join(SEND_DIR, f));
 
 function fnBody(sql: string, name: string): string {
   const start = sql.indexOf(`CREATE OR REPLACE FUNCTION public.${name}(`);
@@ -94,7 +96,7 @@ describe('P1675 R6 migration: hike questions per event', () => {
 describe('P1771: no event schedules or sends a feedback email (source; supersedes P1675 R7)', () => {
   const shared = (f: string) => readFileSync(join(ROOT, 'supabase', 'functions', '_shared', f), 'utf8');
   const sources = {
-    send: readFileSync(INDEX, 'utf8'),
+    send: SEND_FILES.map((f) => readFileSync(f, 'utf8')).join('\n'),
     dispatch: readFileSync(join(ROOT, 'supabase', 'functions', 'dispatch-event-emails', 'index.ts'), 'utf8'),
     row: shared('event-dispatch.ts'),
     helpers: shared('email-helpers.ts'),
@@ -113,7 +115,7 @@ describe('P1771: no event schedules or sends a feedback email (source; supersede
     if (/tally|buildFeedback/i.test(s.helpers + s.send + s.dispatch + s.row)) failed.push('no Tally link or builder');
     if (!/if \(typeof body === 'object' && body !== null && 'backfill_event_id' in body\) \{\s+return new Response\([^\n]+\{\s+status: 400,/.test(s.dispatch)) failed.push('backfill refused');
     if (s.dispatch.indexOf("'backfill_event_id' in body") > s.dispatch.indexOf('await runDispatch(')) failed.push('refused before the run');
-    if (!/\.select\('id, title, datetime, duration_minutes, timezone, location, description, slug, host_id, series_slug, flow'\)/.test(s.send)) failed.push('edit reads flow');
+    if (!/\.select\('id, title, datetime, duration_minutes, timezone, location, description, slug, host_id, status, series_slug, flow'\)/.test(s.send)) failed.push('edit reads flow');
     if ((s.send.match(/if \(isCancellableId\(feedbackId\)\) await cancelScheduledEmail\(feedbackId\)/g) ?? []).length !== 2) failed.push('cancel and edit withdraw');
     if ((s.send.match(/\['reminder', 'feedback', 'starting_soon'\]/g) ?? []).length !== 2) failed.push('uncancel and edit clear');
     return failed;
@@ -134,7 +136,7 @@ describe('P1771: no event schedules or sends a feedback email (source; supersede
       ['backfill refused', 'dispatch', (t) => t.replace('status: 400', 'status: 200')],
       ['backfill refused', 'dispatch', (t) => t.replace("&& 'backfill_event_id' in body", "&& typeof Reflect.get(body, 'backfill_event_id') === 'string' && 'backfill_event_id' in body")],
       ['no Tally link or builder', 'send', (t) => `${t}\nconst u = 'https://tally.so/r/x';`],
-      ['edit reads flow', 'send', (t) => t.replace(", host_id, series_slug, flow')", ", host_id, series_slug')")],
+      ['edit reads flow', 'send', (t) => t.replace(", host_id, status, series_slug, flow')", ", host_id, status, series_slug')")],
       ['cancel and edit withdraw', 'send', (t) => t.replace('if (isCancellableId(feedbackId))', 'if (false)')],
       ['refused before the run', 'dispatch', (t) => t.replace("'backfill_event_id' in body", 'false') + "\n// 'backfill_event_id' in body"],
       ['cancel and edit withdraw', 'send', (t) => t.replace('await cancelScheduledEmail(feedbackId)', '')],

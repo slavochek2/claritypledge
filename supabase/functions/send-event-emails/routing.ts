@@ -57,8 +57,10 @@ export async function mailWaiting(
   eventId: string,
   emailType: LogEmailSendOpts['emailType'],
   send: (to: string, name: string | null) => Promise<string | null>,
+  allowed: () => Promise<boolean>,
 ): Promise<void> {
   const waiting = await loadWaitingRecipients(db, eventId);
+  if (waiting.length === 0 || !(await allowed())) return; // P1966
   await Promise.all(waiting.map(async (w) => {
     const id = await send(w.email, w.name);
     await logEmailSend(db, {

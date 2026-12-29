@@ -47,7 +47,7 @@ export class Query implements PromiseLike<QueryResult> {
   constructor(private db: QueryStore, private table: string) {}
 
   select(columns?: string) {
-    this.columns = !columns || columns.trim() === '*' ? null : columns.split(',').map((c) => c.trim());
+    this.columns = !columns || columns.trim() === '*' ? null : columns.split(/,(?![^(]*\))/).map((c) => c.trim().replace(/\(.*\)$/s, '')); // `profiles(email, name)` reads the row's own `profiles`
     if (this.op !== 'select') this.returning = true;
     return this;
   }
