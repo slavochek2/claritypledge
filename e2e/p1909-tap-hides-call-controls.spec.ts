@@ -346,12 +346,14 @@ for (const [width, height] of PHONES) {
       await open(page, `${TWO}&mark=1`);
       await hide(page);
       await expect(page.getByTestId('call-lost-mark')).toHaveCount(0);
-      await happens(page, { call: { status: 'reconnecting' } });
+      // The engine lets go of everyone else until you are back.
+      await happens(page, { call: { status: 'reconnecting' }, people: { 'user-id-2': { gone: true } } });
       await expect(page.getByTestId('call-lost-mark')).toBeInViewport({ ratio: 1 });
       await expect(page.getByTestId('call-lost-mark')).toHaveText('Reconnecting…');
-      await happens(page, { call: { status: 'in-call' } });
+      await happens(page, { call: { status: 'in-call' }, people: {} });
       await expect(page.getByTestId('call-lost-mark')).toHaveCount(0);
       await expectHidden(page);
+      await expect(page.getByTestId('call-duo')).toBeVisible();
     });
 
     test('section 4: a finished round\'s result stays until it is closed, then a tap hides again', async ({ page }) => {

@@ -106,13 +106,15 @@ function Middle({ model, people, tiles, isDesktop, inCall, bare, rooms }: {
   return <span data-testid="call-screen-status" className={cn(PILL, 'flex-1 justify-center bg-black/45 px-3 text-white', bare && 'hidden')}><span className="truncate">{[model.name, model.status].filter(Boolean).join(' · ')}</span></span>;
 }
 
-/** P1957: the connection is lost while the controls are hidden, so the words that stand in the bar otherwise stand here. */
+/** P1957: the connection is lost while the controls are hidden, so the words that stand in the bar otherwise stand here. A
+ *  one-on-one's model calls it connecting: everyone else's picture is gone until you are back (inCallModel). */
 function LostMark({ model, rooms, bare }: { model: ScreenModel; rooms: RoomsWiring | undefined; bare?: BareBar }) {
+  useLanguage();
   if (!bare) return null;
   if (!rooms?.reconnecting && model.mode !== 'connecting') return null;
   return (
     <span role="status" data-testid="call-lost-mark" data-top-mark className={cn('flex h-11 shrink-0 items-center', LEVEL_WITH_CHECK)}>
-      <span className="flex h-5 items-center gap-1 rounded-full bg-black/55 px-2 text-xs text-white"><WifiOff size={12} aria-hidden="true" />{model.status}</span>
+      <span className="flex h-5 items-center gap-1 rounded-full bg-black/55 px-2 text-xs text-white"><WifiOff size={12} aria-hidden="true" />{rooms?.reconnecting ? CALL_SCREEN_COPY.reconnecting : model.status}</span>
     </span>
   );
 }

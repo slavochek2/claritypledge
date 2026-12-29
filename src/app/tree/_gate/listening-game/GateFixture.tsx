@@ -153,9 +153,9 @@ function useFixtureOver(wired: ReturnType<typeof useFixtureWiring>, over: boolea
   }, [wired, over, closed]);
 }
 
-/** `message`: the one-on-one's line after the other person left. */
+/** `message`: the one-on-one's line after the other person left. Reconnecting as inCallModel says it. */
 const modelOf = (isDm: boolean, { message, call }: FixtureEvents, chat: unknown) =>
-  ({ mode: isDm ? 'direct' : 'group', conversationId: 'conv-id-1', name: isDm ? 'Test Listener' : 'Event Meeting', status: call?.status === 'reconnecting' ? CALL_SCREEN_COPY.reconnecting : '04:12', direct: isDm, message: message ?? null, chat }) as unknown as ScreenModel;
+  ({ mode: !isDm ? 'group' : call?.status === 'reconnecting' ? 'connecting' : 'direct', conversationId: 'conv-id-1', name: isDm ? 'Test Listener' : 'Event Meeting', status: call?.status !== 'reconnecting' ? '04:12' : isDm ? CALL_SCREEN_COPY.connecting : CALL_SCREEN_COPY.reconnecting, direct: isDm, message: message ?? null, chat }) as unknown as ScreenModel;
 
 /** Who else transcribes the call (`other=1`, or an event of it), and what a press on Join does. */
 const otherOf = (on: boolean) => (on ? { otherName: 'Test Listener', onJoin: nothing } : { otherName: null, onJoin: undefined });
