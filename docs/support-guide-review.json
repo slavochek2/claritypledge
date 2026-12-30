@@ -376,9 +376,9 @@
       "why": "Settings now has \"Log out everywhere\" and Log Out ends this device only; the guide says both."
     },
     "2026-12-25 [product]: On a phone, a tap on the picture hides the call's controls, and in Chrome on Android the page goes full screen with them (P1909). Founder decision": {
-      "at": "8187ad8a437e",
+      "at": "8ee48658d1ca",
       "guide": "changed",
-      "why": "Calls now says a tap on the picture hides and brings back the buttons on a phone, when they return by themselves, and the Chrome full screen."
+      "why": "Same sentence of the calls paragraph, rewritten for the reversal in part of 2026-12-29 (P1957); the tap and Chrome on Android full screen are still described."
     },
     "P1909": {
       "at": "e05bfd112bc9",
@@ -491,9 +491,9 @@
       "why": "Marked as changed in part by P1941. The guide describes the window for app 1.4+, now for every call."
     },
     "2026-12-26 [product]: Archived is a slim row at the top of the Inbox that opens its own page, and archived chats always stay archived (P1929). Founder decision": {
-      "at": "145c209c5558",
+      "at": "b5a51353693b",
       "guide": "changed",
-      "why": "Chats now says where Archived is and that a chat stays archived when new messages arrive."
+      "why": "Now marked reversed in part by P1964: the Archived line adds that a call brings the chat back; new messages still do not."
     },
     "2026-12-25 [product]: End call in the floating call window ends a one-on-one for both, even while the tab is hidden (P1920)": {
       "at": "157ff10c4b58",
@@ -616,9 +616,9 @@
       "why": "The guide does not describe how the locked-phone ringing screen looks, and the new look reaches people only with the next Google Play version."
     },
     "2026-12-28 [product]: A hang-up from a headset or from Android ends a one-on-one call for both, like the red button (P1949)": {
-      "at": "335a55866be3",
-      "guide": "changed",
-      "why": "Calls now says a headset or Android hang-up ends a one-on-one for both, and only leaves other calls."
+      "at": "12aaba9f228e",
+      "guide": "no change",
+      "why": "Only a note that it is reversed in part was added; the reversal (P1963) is not live yet, so the guide sentence still holds."
     },
     "P1949": {
       "at": "56de81699d80",
@@ -694,6 +694,166 @@
       "at": "cb9ddd6f252e",
       "guide": "no change",
       "why": "The host's name in a meeting invitation is tidied like the meeting's name; the guide never describes invitation names."
+    },
+    "2026-12-29 [product]: Nothing that is only said ends full screen in a call; messages stand over the picture (P1957). Founder decision": {
+      "at": "8202e51434df",
+      "guide": "changed",
+      "why": "The guide listed a lost connection among what brings the call's controls back; now only what needs an answer does, and a weak connection shows over the picture."
+    },
+    "P1957": {
+      "at": "599280b09450",
+      "guide": "changed",
+      "why": "Same calls-paragraph sentence: messages show over the picture and no longer end full screen."
+    },
+    "P1961": {
+      "at": "00ebc1dd126d",
+      "guide": "no change",
+      "why": "A guest's transcript lines now reach the meeting; the guide only says transcription is included in meeting hours, which still holds."
+    },
+    "P1968": {
+      "at": "657531817121",
+      "guide": "no change",
+      "why": "An event's date and time are read in the event's own timezone in the form; the guide says nothing about the event form's timezone."
+    },
+    "2026-12-30 [product]: \"Are you still there?\" gives two minutes and reaches people who are not at the call (P1965, reverses part of P1787)": {
+      "at": "cf32e3a27a3b",
+      "guide": "changed",
+      "why": "The calls paragraph now says a person alone in a meeting for 20 minutes is asked \"Are you still there?\", also by sound and notification, and has two minutes to press Stay."
+    },
+    "2026-12-29 [product]: A call I start or join brings an archived chat back to the Inbox, and Members shows who left (P1964, changes P1929). Founder decision": {
+      "at": "71782e8e0c87",
+      "guide": "changed",
+      "why": "The Archived line now says a call started or joined there brings the chat back, and that the members list shows who left."
+    },
+    "2026-12-29 [product]: A hang-up from Android or a headset only takes that person out of a one-on-one call (P1956, reverses part of P1949)": {
+      "at": "a9a8dcdd5b4a",
+      "guide": "no change",
+      "why": "Built in P1963, which is not on main yet; the guide keeps saying such a hang-up ends a one-on-one for both until it lands."
+    },
+    "2026-12-29 [product]: A hard minimum store-app version, set to the first release with the crash fix (P1956, P1960)": {
+      "at": "f42b4021be46",
+      "guide": "no change",
+      "why": "The minimum is still 1, so nobody sees the update screen yet; the commit that raises it is reviewed then."
+    },
+    "P1983": {
+      "at": "e4c4cc137987",
+      "guide": "no change",
+      "why": "Typing and the way on after a perfect rating in the two-person demo; the guide does not describe the demo round."
+    },
+    "P1981": {
+      "at": "c688e7a61f66",
+      "guide": "no change",
+      "why": "Browser tests brought up to date and a long name above a letter ends with dots; nothing a member would ask about."
+    },
+    "P1982": {
+      "at": "f8d2039ce984",
+      "guide": "no change",
+      "why": "A private letter's results say less and more the right way round; the guide does not describe the results wording."
+    },
+    "P1980": {
+      "at": "d828f7a2fc66",
+      "guide": "no change",
+      "why": "A loading screen edge and an author address for search engines; the guide says nothing about either."
+    },
+    "P1979": {
+      "at": "41c4a7fa9385",
+      "guide": "no change",
+      "why": "Saved choices on the topic votes are no longer replaced by older ones; a fix, the guide does not describe the votes."
+    },
+    "P1978": {
+      "at": "7a939b903645",
+      "guide": "no change",
+      "why": "A restricted account's words are refused in event meeting answers; the guide does not describe restrictions."
+    },
+    "P894": {
+      "at": "ef711910496a",
+      "guide": "no change",
+      "why": "Letter results name the private recipient; the guide does not describe the results page."
+    },
+    "P1477": {
+      "at": "bd8aa34913ef",
+      "guide": "no change",
+      "why": "A reloaded live session keeps its recording setting; the guide's Clarity Session lines still hold."
+    },
+    "P1976": {
+      "at": "2398878bca56",
+      "guide": "no change",
+      "why": "The live page stays quiet after a session ends; nothing the guide describes changes."
+    },
+    "P1945": {
+      "at": "2042ad8945aa",
+      "guide": "no change",
+      "why": "The app's texts in 21 languages are still switched off; nothing a member sees changed."
+    },
+    "P1874": {
+      "at": "40edde4258c7",
+      "guide": "no change",
+      "why": "A typed reply after a refused Clarify press is offered its story; the guide's Clarify lines still hold."
+    },
+    "P1741": {
+      "at": "465cf9673fe2",
+      "guide": "no change",
+      "why": "Hidden tabs send fewer connection checks; not visible to a member."
+    },
+    "P1745": {
+      "at": "4c57d2a193a6",
+      "guide": "no change",
+      "why": "The canvas thread's poll backs off on failed reads; not visible to a member."
+    },
+    "P1971": {
+      "at": "100940960c3f",
+      "guide": "no change",
+      "why": "Small display fixes to text that broke or repeated; nothing the guide describes."
+    },
+    "P1935": {
+      "at": "746754fc560c",
+      "guide": "no change",
+      "why": "A letter opened signed out is checked again after sign-in; a fix, the guide's letter lines still hold."
+    },
+    "P1975": {
+      "at": "1554ea7b2a93",
+      "guide": "no change",
+      "why": "A developer check of download size; not visible to a member."
+    },
+    "P1839": {
+      "at": "e7f60c1af86a",
+      "guide": "no change",
+      "why": "Event cards show an in-person event in its own time and name the zone; the guide says nothing about event times."
+    },
+    "P1973": {
+      "at": "8b1e798ce071",
+      "guide": "no change",
+      "why": "A link preview picture address and a doubled full stop; nothing the guide describes."
+    },
+    "P1965": {
+      "at": "cd5e36b0c2a6",
+      "guide": "changed",
+      "why": "The calls paragraph now describes \"Are you still there?\" and its two minutes."
+    },
+    "P1972": {
+      "at": "cb6fabf5ae70",
+      "guide": "no change",
+      "why": "Two daily limits also hold for calls sent together; the guide does not describe these limits."
+    },
+    "P1966": {
+      "at": "d8e2b0ddea5c",
+      "guide": "no change",
+      "why": "Repeated event notices are limited per hour; changes to an event are still always emailed, as the guide says."
+    },
+    "P1969": {
+      "at": "f02b976bc999",
+      "guide": "no change",
+      "why": "Sign-ups to events that ask questions are counted; the guide's Events lines still hold."
+    },
+    "P1932": {
+      "at": "498566288538",
+      "guide": "no change",
+      "why": "Back works on the compare, terms, privacy and badge pages; nothing the guide describes."
+    },
+    "P1964": {
+      "at": "560e96f6afe5",
+      "guide": "changed",
+      "why": "The Archived line now says a call brings the chat back and the members list shows who left."
     }
   }
 }
