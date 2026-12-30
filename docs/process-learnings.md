@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 727
+**Next ID:** 728
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6673,6 +6673,8 @@ Any staged file under android/ makes pre-commit run every unit test, up to an ho
 
 Measured 2026-12-30 over 14 days of session history for this repo (289 sessions, 383 hours of tool time): 280 calls ended at the 10-minute limit (47 hours) and 367 at the 2-minute default (12 hours). At the 10-minute limit the most frequent were unit tests (32), Playwright (29), commits to main (21), commits in a worktree (about 40 across their spellings) and the prod function deploy in /push (14). At the 2-minute default: commits to main (47), unit tests (45), Playwright (33). Proposed: /dev, /fix, /finish, /ship and /push start the full unit suite, e2e runs, every commit and the prod function deploy as background tasks that print their exit code, instead of in the foreground. Not checked: whether a call that reaches the limit is stopped or carries on, and how many were re-run. The time measured is from the call to its result, so it includes any wait for a permission prompt. Drop this if a re-measurement shows fewer than two limit hits a day.
 
+Re-measured 2026-12-30 (14 days): 221 of 273 calls that reached the 10-minute limit moved to the background and carried on, and 2 were sent again, so nothing is lost; the session only sits blocked until the limit. Still about 40 limit hits a day. Remaining change is one line in /dev, /fix, /finish, /ship and /push (start these in the background), which needs the founder's yes for a skill edit.
+
 ---
 
 ## Agents wait for background work with sleep loops: 1,642 sleep calls in 14 days
@@ -6684,51 +6686,17 @@ Measured 2026-12-30 over 14 days of session history for this repo (289 sessions,
 
 Measured 2026-12-30 over 14 days of session history: 1,642 calls that sleep, 85 hours of clock time, median 83 seconds. Of the 1,201 longer than 30 seconds, 862 (64 hours) only re-read the output of a background task, 91 waited for an e2e run and 57 for the main lock or git-ops. The clock time overlaps the job being waited for, so removing the loops saves turns and tokens, not hours: every poll is a turn that sends the whole conversation again. The harness already wakes the session when a background task ends. Proposed: the skills that start background work (/dev, /fix, /finish, /ship) say once that the session is told when the task ends and must not poll. Drop this if a sample of sessions shows the end-of-task notice arriving late or not at all, because then the loops are doing real work.
 
----
-
-## Sessions compact often: 586 compactions in 289 sessions over 14 days
-
-**ID:** INBOX-708
-**Date:** 2026-12-30
-**Status:** proposed
-**due:** week
-
-Measured 2026-12-30 over 14 days of session history: 586 compactions, 42 sessions compacted five times or more, and one orchestrator session 34 times over 40 hours. Every compaction is followed by the five-step re-read in CLAUDE.md (git state, spec, last file), so a session that compacts 15 times re-gathers its context 15 times. Proposed: an orchestrator session hands over with /handover at a fixed point (for example after the second compaction, or when a spec ships) instead of running on, and the count of compactions per session is added to the weekly numbers so the trend is visible. Not measured: how long one compaction and its re-read take. Drop this if that turns out to be under a minute per compaction.
+Re-measured 2026-12-30: the end-of-task notice came within a minute of the task's last output for 1,599 of 1,605 tasks, so the sleep loops do no work the notice does not do. Remaining change is one line in the same skills as the entry on long commands, which needs the founder's yes for a skill edit.
 
 ---
 
-## Measure where test time goes: unit tests and Playwright are 86 of 383 tool hours in 14 days
+<!-- Dropped 2026-12-30: "Sessions compact often" - measured on 585 compactions: median 13 s from the compaction to the first real call, re-read included, 113 of 585 over a minute; its own drop rule (under a minute) is met -->
 
-**ID:** INBOX-709
-**Date:** 2026-12-30
-**Status:** proposed
-**due:** month
+<!-- Resolved 2026-12-30: "Measure where test time goes" - most of a small run is set-up and clean-up, not tests: one 10-test spec took 128 to 146 s, of which the tests were about 30 to 38 s. The edge function check, run before and after every run, was the largest part; it now takes 9.6 s instead of 21.6 (6 s of processor time instead of 24 under load), commit 9bb184a82 -->
 
-Measured 2026-12-30 over 14 days of session history: Playwright 2,004 runs and 49 hours (median 46 seconds, one run in ten over 3.7 minutes); unit tests 2,579 runs and 37 hours (median 13 seconds, one in ten over 2 minutes). The 11 runs that were plainly the whole unit suite took a median of 8.9 minutes and several reached the 10-minute tool limit. What is not known is why: how much of an e2e run is server and browser start, and how much of the slow tail is other sessions loading the computer (23 worktrees were open at the time of measuring). Proposed: time one e2e spec alone on a quiet computer and again with three sessions running, and split start-up from test time, before changing anything. Drop this if the split shows the time is the tests themselves.
+<!-- Dropped 2026-12-30: "The session waits for the founder in two places" - 39 of the 40 question errors are the ask-gate hook sending a question back for a rewrite (69 s in all), and the prod function deploys stand at the keychain dialog until someone clicks Allow; both are the founder being away -->
 
----
-
-## The session waits for the founder in two places: questions, and the prod function deploy in /push
-
-**ID:** INBOX-710
-**Date:** 2026-12-30
-**Status:** proposed
-**due:** week
-
-Measured 2026-12-30 over 14 days of session history: 70 questions asked with the question dialog waited 11.5 hours in total, and one in ten waited over 31 minutes; 38 of the 70 came back as errors, which was not looked into. The prod function deploy at the end of /push ran into the 10-minute tool limit in 14 of 91 calls. UNTESTED explanation for the deploy: it waits for an approval the founder has to give by hand, and nobody is at the keyboard. Proposed: check what the 14 deploy calls were waiting for, and what the 38 question errors were, before deciding anything. Drop this if both turn out to be the founder being away, which no tooling change fixes.
-
----
-
-## Check whether the review bookkeeping scripts are slow: about 24 hours in 14 days, attribution unverified
-
-**ID:** INBOX-711
-**Date:** 2026-12-30
-**Status:** proposed
-**due:** week
-
-Measured 2026-12-30 over 14 days of session history, UNTESTED: calls whose first named script was review_receipt (tally 6.9 hours over 1,059 calls, plan 4.0, write 1.7, snapshot 1.3, resolve 1.0), finish-skip-check (5.1 hours, 422 calls), quality-ratchet (3.2) or spec_review_stamp (1.1) add up to about 24 hours. The median call is 2 to 5 seconds, so the hours come from a slow tail: one call in ten takes 40 to 120 seconds and several reach the 10-minute limit. The measurement names a call after the first script in the command, and many of these commands also stage and commit, so part of this is the commit time filed separately. Proposed: time each script alone on its own. Drop this if every one of them finishes in under 5 seconds alone.
-
----
+<!-- Resolved 2026-12-30: "Check whether the review bookkeeping scripts are slow" - each takes 0.3 to 2.6 s alone except the quality ratchet over a commit range, which now parses unchanged files once (20.6 to 13.3 s of processor time), commit 9bb184a82 -->
 
 ## Record seconds per step in the commit checks, and the wait for the main lock in git-ops
 
@@ -6738,6 +6706,8 @@ Measured 2026-12-30 over 14 days of session history, UNTESTED: calls whose first
 **due:** week
 
 Measured 2026-12-30 over 14 days of session history: 648 slow commit calls took 35 hours, the median was 105 seconds, and 63 reached the 10-minute tool limit. Docs-only commits to main were 127 of them, with a median of 101 seconds, although the checks skip the type check, the build and the tests for those. Finding which step was slow needed a hand-made probe, because pre-commit-checks.sh prints no times and git-ops.sh counts the seconds it waits for the main lock and then throws the number away. Proposed: the checks write one line per step with its seconds to a log under .git, git-ops writes the lock wait to the same log, and /weekly reads the slowest three. The computer was also heavily loaded while measuring (load average 20 to 38, 19 sessions, 23 worktrees), which stretches every step, so the log should carry the load average too. Drop this if the median commit falls under 30 seconds after the two slow checks found on 2026-12-30 are fixed.
+
+2026-12-30: the commit checks write seconds per step to cp-step-times.log in the git common dir and python3 scripts/step-times.py reads it (commit 9bb184a82). Built and reviewed but NOT landed: the main-lock wait in git-ops.sh, on branch chore/record-main-lock-wait. Landing it runs every git-ops test inside commit-to-main, which holds the main lock for an hour or more (the gc test alone took 16 minutes), so it waits for a quiet moment the founder picks. Also open: /weekly reading the slowest steps, which is a skill edit.
 
 ---
 
@@ -6892,5 +6862,16 @@ From P1985. On 2026-12-30, before the fast version was in use, 79 of the 615 Cla
 **due:** week
 
 scripts/lib/precommit-tests.sh (pct_query_referencers) adds every file that uses import.meta.glob to the test selection whenever a staged file is under e2e/, scripts/, public/ or another narrowable folder, whatever the glob names. Since 2026-12-29 (P1954) src/i18n/language-store.ts:77 is such a file, and most screens import it, so a commit with one browser test ran 1,315 test files; a static estimate is that this one file adds several hundred of them (not measured). Long runs under load then fail on unrelated timeouts and block the commit. Fix: add a glob user only when its pattern can match the staged path, and keep adding it when the pattern cannot be worked out. Check in the same change whether PCT_DISK_PATTERN also matches a variable named fs in src/app/data/clarify-invoke.ts:43. Done when a new case in scripts/test-p1635-precommit-tests.sh fails first and then passes, and the number of files run is measured before and after. Never fix this by re-running failed tests until they pass.
+
+---
+
+## A change to pre-commit-checks.sh holds the main lock for 42 minutes, 32 of them in one test
+
+**ID:** INBOX-727
+**Date:** 2026-12-30
+**Status:** proposed
+**due:** week
+
+Measured 2026-12-30 with the new step record (python3 scripts/step-times.py), one commit to main at load average 32: 2,503 seconds, of which the typecheck gate canary (P861) took 1,944, the type check 296, the tests-step canary 195 and the quality ratchet canary 183. commit-to-main holds the main lock for all of it, so no other session can ship. The canary runs whenever pre-commit-checks.sh is staged, although what it proves lives in typecheck-gate.sh. The same holds for git-ops.sh: a worktree commit that staged it took 1 hour 46 minutes at a load up to 150, and its gc test alone 16 minutes. Proposed: find out how often the canary compiles the whole project and let it share one build cache between its cases; for pre-commit-checks.sh, test the call to the gate and not the gate again. Drop this if fewer than two commits a month touch either file.
 
 ---
