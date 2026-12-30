@@ -204,9 +204,10 @@ def _latest(receipts_file):
 def _lending(receipts_file):
     """What one worktree may take over from another (P1984), as (newest, own_at, held, buggy):
     newest: relpath -> (line, hash) of the newest real review in any worktree. A waiver is not one, it
-    is the founder's word for one checkout. own_at: key -> line of its latest record or serious bug.
-    held: every (key, hash) recorded. buggy: every (relpath, hash) a serious bug was found in. Lines are appended under a lock, so line order is time.
-    A take-back that does not say which content was bad (written before P1984) counts as the last line."""
+    is the founder's word for one checkout. own_at: key -> line of its latest record, or infinity
+    when that is a serious bug: this checkout then needs a review of its own.
+    held: every (key, hash) recorded. buggy: every (relpath, hash) a serious bug was found in. Lines
+    are appended under a lock, so line order is time."""
     newest, own_at, held, buggy = {}, {}, set(), set()
     try:
         with open(receipts_file) as f:
@@ -217,11 +218,10 @@ def _lending(receipts_file):
                     continue
                 if not isinstance(rec, dict) or not isinstance(rec.get("files"), dict):
                     continue
-                bad = rec.get("buggy")
-                own_at.update(dict.fromkeys(rec["files"], n if "buggy" in rec or not rec.get("reopened") else float("inf")))
-                own_at.update(dict.fromkeys(rec.get("found_in") or [], n))
+                own_at.update(dict.fromkeys(rec["files"], float("inf") if rec.get("reopened") else n))
+                own_at.update(dict.fromkeys(rec.get("found_in") or [], float("inf")))
                 held.update(rec["files"].items())
-                buggy.update((b[0], b[1]) for b in bad or [])
+                buggy.update((b[0], b[1]) for b in rec.get("buggy") or [])
                 if FLOOR_VENDORS & set(rec.get("vendors") or []):  # what `write` asks of a receipt
                     newest.update({k.split("::", 1)[-1]: (n, h) for k, h in rec["files"].items()})
     except FileNotFoundError:
@@ -231,9 +231,9 @@ def _lending(receipts_file):
 
 def _borrowed(key, h, lending):
     """True when a review done in another worktree covers content `h` of this checkout too: it is the
-    newest review of the path anywhere, nothing was recorded here since, this checkout did not already
-    move on from that content (old content put back is still not a pass), and no serious bug was found
-    in it."""
+    newest review of the path anywhere, nothing was recorded here since, no serious bug was found here,
+    this checkout did not already move on from that content (old content put back is still not a pass),
+    and no serious bug was found in it."""
     newest, own_at, held, buggy = lending
     rel = key.split("::", 1)[1]
     at, reviewed = newest.get(rel, (-1, None))
@@ -862,7 +862,7 @@ def _reopen(body, rounds):
         hit = {k: "reopened" for k, h in latest.items()
                if h != "reopened" and (k in keys or (k.split("::", 1)[-1], h) in new)}
         new |= {(k.split("::", 1)[-1], latest[k]) for k in hit} - known  # a receipt taken back is not lent either
-        if hit or new or keys - set(own_at):
+        if hit or new or any(own_at.get(k) != float("inf") for k in keys):
             rec = {"ts": _now(), "files": hit, "buggy": sorted(new), "found_in": sorted(keys)}
             _append(rf, dict(rec, reopened=", ".join(h["id"] for _, h in found)) if hit else rec)
         if hit:

@@ -395,6 +395,7 @@ def borrowed():
     """P1984: a review done in another worktree counts here, until a serious bug is found in that content."""
     def pair():
         r = Repo(); other = os.path.join(r.top, ".git", "scratch", "w"); r.git("worktree", "add", "-q", other, "-b", "w")
+        r.git("worktree", "add", "-q", other + "3", "-b", "third")
         return r, r.top, other
     def reviewed(r, top):
         r.top = top; r.round([A]); return r.write(r.round([A])).returncode == 0
@@ -405,7 +406,8 @@ def borrowed():
     s = r.round([A], [D(A)]); check("borrow: a serious bug found here takes the pass back", not passes(r, home) and "REOPENED" in r.t.stdout, r.t.stdout)
     check("...and the receipt it was borrowed from, which covers the same bytes", not passes(r, other))
     r.top = home; r.put(A, "fixed\n"); r.resolve(s, "fixed"); r.round([A]); check("the fix is reviewed here", r.write(r.round([A])).returncode == 0)
-    r.top = other; r.put(A, "fixed\n"); check("...and the fix, once reviewed, is borrowed there", passes(r, other))
+    r.top = other; r.put(A, "fixed\n"); check("...the worktree whose receipt was taken back needs its own review", not passes(r, other))
+    r.top = other + "3"; r.put(A, "fixed\n"); check("...and a third one borrows the reviewed fix", passes(r, r.top))
     r, home, other = pair(); r.top = home; r.round([A], [D(A)]); check("borrow: reviewed clean elsewhere after the bug was found here", reviewed(r, other))
     check("...is not borrowed here while the bug is open", not passes(r, home))
     r, home, other = pair(); reviewed(r, other)
@@ -417,7 +419,8 @@ def borrowed():
     r, home, other = pair(); r.top = home; s = r.snap(A); r.put(A, "fixed\n"); r.tally(s, [D(A)]); r.put(A, "one\n")
     check("the bad content is the one the round read, not the fix made before the tally", reviewed(r, other) and not passes(r, home))
     r, home, other = pair(); r.top = home; s = r.snap(A); r.put(A, "fixed\n"); r.tally(s, [D(A)]); r.top = other; r.put(A, "fixed\n")
-    check("...and the fix itself can be borrowed", reviewed(r, other) and passes(r, home))
+    check("...the checkout with the open bug does not borrow the fix", reviewed(r, other) and not passes(r, home))
+    r.top = other + "3"; r.put(A, "fixed\n"); check("...and a third one does", passes(r, r.top))
     r, home, other = pair(); reviewed(r, other); r.top = home; os.remove(os.path.join(home, A)); r.round(["src/b.ts"], [D(A)]); r.put(A, "one\n")
     check("a bug in a file deleted before the tally still ends borrowing here", not passes(r, home))
     r, home, other = pair(); reviewed(r, home); r.top = home; r.edit(A); r.round([A], [D(A)])

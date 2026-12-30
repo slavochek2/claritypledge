@@ -54,7 +54,8 @@ older reviews of the same path. "The newest record anywhere" is as strict about 
 - A founder's waiver counts only in the worktree it was given for.
 - Content in which a serious bug was found is never borrowed, whichever came first, the bug or the review. A bug found in borrowed content
   also takes back the receipt it was borrowed from.
-- A checkout never borrows content it moved on from, nor anything older than its own latest record or bug of that file.
+- A checkout never borrows content it moved on from, nor anything older than its own latest record of that file. Once a serious bug was found
+  in a file there, that file needs its own review there, as before.
 - Another worktree's different version does not void a review here.
 - A founder's skip is recorded for a borrowed file too, so it holds after the lender's next review.
 

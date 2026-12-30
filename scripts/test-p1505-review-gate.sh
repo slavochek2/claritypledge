@@ -396,8 +396,8 @@ fresh; rec "$BW" "$ONE" "$S"; rec "$BR" "$TWO" '"waived":"founder"'; check "...b
 bug() { printf '"reopened":"b1","buggy":[["src/f.ts","%s"]]' "$1"; }
 fresh; rec "$BW" "$ONE" "$S"; rec "$BW" reopened "$(bug "$ONE")"; check "a review taken back there is not borrowed" 1 "$(asks)"
 fresh; rec "$BR" reopened "$(bug "$ONE")"; rec "$BW" "$ONE" "$S"; check "content with a bug found here is not borrowed, however new the review" 1 "$(asks)"
-fresh; rec "$BR" "$TWO" "$S"; rec "$BR" reopened "$(bug "$TWO")"; rec "$BW" "$ONE" "$S"; check "the fixed content reviewed elsewhere afterwards passes" 0 "$(asks)"
-fresh; rec "$BR" "$ONE" "$S"; rec "$BR" reopened '"reopened":"b1"'; rec "$BW" "$ONE" "$S"; check "a take-back that names no content (older record) is not replaced by a borrowed one" 1 "$(asks)"
+fresh; rec "$BR" "$TWO" "$S"; rec "$BR" reopened "$(bug "$TWO")"; rec "$BW" "$ONE" "$S"; check "after a bug here, a review elsewhere does not stand in for one here" 1 "$(asks)"
+fresh; rec "$BR" "$ONE" "$S"; rec "$BR" reopened '"reopened":"b1"'; rec "$BW" "$ONE" "$S"; check "...nor after a take-back that names no content (older record)" 1 "$(asks)"
 fresh; rec "$BR" "$ONE" "$S"; rec "$BW" "$TWO" "$S"; check "another worktree's own version still does not void a review here" 0 "$(asks)"
 fresh; rec "$BW" "$ONE" "$S"; TB="$TMP/borrow.jsonl"; transcript "$TB" "$(edit_of "$BR/src/f.ts")" "$(say 'Done, all tests pass.')"
 check "the Stop hook lets a borrowed review pass" 0 "$(rc run_hook "$TB" false borrow-1)"
