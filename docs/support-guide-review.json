@@ -864,6 +864,11 @@
       "at": "f5ab3513e37e",
       "guide": "changed",
       "why": "Calls now describes \"Request a call back\" and the email for a missed call."
+    },
+    "P1963": {
+      "at": "148a1aef0168",
+      "guide": "changed",
+      "why": "The calls paragraph now says a headset or Android hang-up takes only you out, and Call goes back in."
     }
   }
 }
