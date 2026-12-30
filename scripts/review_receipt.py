@@ -40,7 +40,7 @@ It records the SNAPSHOT's hashes, never the files' later content. This is accide
 not a security boundary: an agent determined to forge a receipt can.
 
 Only the LATEST record per file counts, so reverting a file to content reviewed long ago is not
-a pass. Deleted files are skipped (there is nothing left to review). Receipts are JSON lines in
+a pass. A review of the same content in another worktree counts here too (P1984, `_borrowed`). Deleted files are skipped (there is nothing left to review). Receipts are JSON lines in
 <git-common-dir>/.review-receipts (shared by worktrees, appended under an flock). Paths are
 classified LEXICALLY (the link, not its target). The Stop hook
 (.claude/hooks/verify-before-stop.py) imports this module, so these rules live in one place.
@@ -201,9 +201,49 @@ def _latest(receipts_file):
     return latest
 
 
-def unreviewed(paths):
-    """Paths (as given) whose current content the latest receipt does not cover.
-    Skipped: files outside a git repo, and deleted files."""
+def _lending(receipts_file):
+    """What one worktree may take over from another (P1984), as (newest, own_at, held, buggy):
+    newest: relpath -> (line, hash) of the newest real review in any worktree. A waiver is not one, it
+    is the founder's word for one checkout. own_at: key -> line of its latest record or serious bug.
+    held: every (key, hash) recorded. buggy: every (relpath, hash) a serious bug was found in. Lines are appended under a lock, so line order is time.
+    A take-back that does not say which content was bad (written before P1984) counts as the last line."""
+    newest, own_at, held, buggy = {}, {}, set(), set()
+    try:
+        with open(receipts_file) as f:
+            for n, line in enumerate(f):
+                try:
+                    rec = json.loads(line)
+                except Exception:
+                    continue
+                if not isinstance(rec, dict) or not isinstance(rec.get("files"), dict):
+                    continue
+                bad = rec.get("buggy")
+                own_at.update(dict.fromkeys(rec["files"], n if "buggy" in rec or not rec.get("reopened") else float("inf")))
+                own_at.update(dict.fromkeys(rec.get("found_in") or [], n))
+                held.update(rec["files"].items())
+                buggy.update((b[0], b[1]) for b in bad or [])
+                if FLOOR_VENDORS & set(rec.get("vendors") or []):  # what `write` asks of a receipt
+                    newest.update({k.split("::", 1)[-1]: (n, h) for k, h in rec["files"].items()})
+    except FileNotFoundError:
+        pass
+    return newest, own_at, held, buggy
+
+
+def _borrowed(key, h, lending):
+    """True when a review done in another worktree covers content `h` of this checkout too: it is the
+    newest review of the path anywhere, nothing was recorded here since, this checkout did not already
+    move on from that content (old content put back is still not a pass), and no serious bug was found
+    in it."""
+    newest, own_at, held, buggy = lending
+    rel = key.split("::", 1)[1]
+    at, reviewed = newest.get(rel, (-1, None))
+    return (h is not None and reviewed == h and at > own_at.get(key, -1)
+            and (key, h) not in held and (rel, h) not in buggy)
+
+
+def unreviewed(paths, borrow=True):
+    """Paths (as given) whose current content neither this checkout's latest receipt covers nor one it
+    may borrow (_borrowed; not with borrow=False). Skipped: files outside a git repo, and deleted files."""
     out, cache = [], {}
     for p in paths:
         loc = locate(p)
@@ -219,8 +259,10 @@ def unreviewed(paths):
             continue
         receipts_file, rel = loc
         if receipts_file not in cache:
-            cache[receipts_file] = _latest(receipts_file)
-        if cache[receipts_file].get(rel) != h:
+            cache[receipts_file] = _latest(receipts_file), _lending(receipts_file)
+        latest, lending = cache[receipts_file]
+        own = latest.get(rel)
+        if own != h and not (borrow and _borrowed(rel, h, lending)):
             out.append(p)
     return out
 
@@ -804,14 +846,26 @@ def _verdict(rounds, keys):
 
 
 def _reopen(body, rounds):
-    """A serious bug recorded after a receipt of its file: take that receipt back."""
-    bugs = [h for r in rounds for h in r["open"]]
-    keys = {t + "::" + h["rel"] for h in bugs for t in _snap_tops(body)}
+    """A serious bug recorded after a receipt of its file: take that receipt back, and every receipt of
+    the same content in another worktree. The content is noted even when no receipt holds it, so a
+    later review elsewhere is not borrowed here while the bug is open (P1984)."""
+    found = [(r, h) for r in rounds for h in r["open"]]
+    tops = _snap_tops(body)
+    keys = {t + "::" + h["rel"] for _, h in found for t in tops}
     for rf in body["groups"]:
-        hit = {k: "reopened" for k, h in _latest(rf).items() if k in keys and h != "reopened"}
+        latest, (_, _, _, known) = _latest(rf), _lending(rf)
+        # The content the round read, not today's: today's may already hold the fix.
+        buggy = {(h["rel"], g[k][1] if k in g else fingerprint(k.replace("::", os.sep, 1)))
+                 for r, h in found for g in [r["groups"].get(rf) or {}] for k in [t + "::" + h["rel"] for t in tops]}
+        new = {(rel, h) for rel, h in buggy if h not in (None, DELETED)} - known
+        hit = {k: "reopened" for k, h in latest.items()
+               if h != "reopened" and (k in keys or (k.split("::", 1)[-1], h) in new)}
+        new |= {(k.split("::", 1)[-1], latest[k]) for k in hit} - known  # a receipt taken back is not lent either
+        if hit or new:
+            rec = {"ts": _now(), "files": hit, "buggy": sorted(new), "found_in": sorted(keys)}
+            _append(rf, dict(rec, reopened=", ".join(h["id"] for _, h in found)) if hit else rec)
         if hit:
-            _append(rf, {"ts": _now(), "files": hit, "reopened": ", ".join(h["id"] for h in bugs)})
-            print("REOPENED: do not ship, no longer reviewed: " + ", ".join(sorted(k.split("::", 1)[-1] for k in hit)))
+            print("REOPENED: do not ship, no longer reviewed: " + ", ".join(sorted({k.split("::", 1)[-1] for k in hit})))
 
 
 def _print_job(body):

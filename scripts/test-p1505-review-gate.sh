@@ -374,5 +374,39 @@ check "receipt check raising keeps the incomplete reason" "exit=2" "$(patched "$
 TP="$TMP/plain.jsonl"; transcript "$TP" "$(user go)" "$(say 'Done.')"; mkdir -p "$TMP/plain"; : > "$TMP/plain/subagents"
 check "subagents as a plain file is no subagents" 0 "$(rc run_hook "$TP" false plain-1)"
 
+# P1984: the same content reviewed in another worktree is not asked for again. Records are written by hand:
+# the rule reads only the record of receipts and the file.
+BR="$TMP/borrow"; mkdir -p "$BR/src"; git -C "$BR" init -q; echo one > "$BR/src/f.ts"; git -C "$BR" add src/f.ts
+git -C "$BR" -c user.email=t@t -c user.name=t commit -qm x; git -C "$BR" worktree add -q "$TMP/bw" -b other; git -C "$BR" worktree add -q "$TMP/bx" -b third
+BR="$(cd "$BR" && pwd -P)"; BW="$(cd "$TMP/bw" && pwd -P)"; BX="$(cd "$TMP/bx" && pwd -P)"
+h() { shasum -a 256 "$1" | cut -d' ' -f1; }
+rec() { printf '{"ts":"x","files":{"%s::src/f.ts":"%s"},%s}\n' "$1" "$2" "$3" >> "$BR/.git/.review-receipts"; }
+fresh() { rm -f "$BR/.git/.review-receipts"; }
+S='"snapshot":"s.json","vendors":["gemini"]'; ONE="$(h "$BR/src/f.ts")"; TWO="$(printf 'two\n' | shasum -a 256 | cut -d' ' -f1)"
+asks() { rc python3 "$RR" check "$BR/src/f.ts"; }
+fresh; check "no review anywhere: asked for" 1 "$(asks)"
+rec "$BW" "$ONE" "$S"; check "the same content reviewed in another worktree passes" 0 "$(asks)"
+fresh; rec "$BW" "$TWO" "$S"; check "another content reviewed there does not" 1 "$(asks)"
+fresh; rec "$BR" "$TWO" "$S"; rec "$BW" "$ONE" "$S"; check "an older review here of other content does not stand in the way" 0 "$(asks)"
+fresh; rec "$BW" "$ONE" "$S"; rec "$BR" "$TWO" "$S"; check "old content put back over a newer review here is asked for" 1 "$(asks)"
+fresh; rec "$BW" "$ONE" "$S"; rec "$BX" "$TWO" "$S"; check "...and over a newer review in a third worktree" 1 "$(asks)"
+fresh; rec "$BW" "$ONE" '"waived":"founder"'; check "a waiver is not borrowed" 1 "$(asks)"
+fresh; rec "$BW" "$ONE" "$S"; rec "$BX" "$TWO" '"waived":"founder"'; check "...and a waiver elsewhere does not void a review" 0 "$(asks)"
+fresh; rec "$BW" "$ONE" "$S"; rec "$BR" "$TWO" '"waived":"founder"'; check "...but old content put back over a waiver here is asked for" 1 "$(asks)"
+bug() { printf '"reopened":"b1","buggy":[["src/f.ts","%s"]]' "$1"; }
+fresh; rec "$BW" "$ONE" "$S"; rec "$BW" reopened "$(bug "$ONE")"; check "a review taken back there is not borrowed" 1 "$(asks)"
+fresh; rec "$BR" reopened "$(bug "$ONE")"; rec "$BW" "$ONE" "$S"; check "content with a bug found here is not borrowed, however new the review" 1 "$(asks)"
+fresh; rec "$BR" "$TWO" "$S"; rec "$BR" reopened "$(bug "$TWO")"; rec "$BW" "$ONE" "$S"; check "the fixed content reviewed elsewhere afterwards passes" 0 "$(asks)"
+fresh; rec "$BR" "$ONE" "$S"; rec "$BR" reopened '"reopened":"b1"'; rec "$BW" "$ONE" "$S"; check "a take-back that names no content (older record) is not replaced by a borrowed one" 1 "$(asks)"
+fresh; rec "$BR" "$ONE" "$S"; rec "$BW" "$TWO" "$S"; check "another worktree's own version still does not void a review here" 0 "$(asks)"
+fresh; rec "$BW" "$ONE" "$S"; TB="$TMP/borrow.jsonl"; transcript "$TB" "$(edit_of "$BR/src/f.ts")" "$(say 'Done, all tests pass.')"
+check "the Stop hook lets a borrowed review pass" 0 "$(rc run_hook "$TB" false borrow-1)"
+fresh; check "...and blocks without it" 2 "$(rc run_hook "$TB" false borrow-2)"
+fresh; rec "$BR" "$ONE" "$S"; rec "$BR" "$TWO" "$S"; rec "$BW" "$ONE" "$S"; check "content this checkout moved on from is asked for, even reviewed again elsewhere" 1 "$(asks)"
+fresh; rec "$BW" "$ONE" '"snapshot":"s.json","vendors":["openrouter"]'; check "a receipt without the reviewers that write asks for is not borrowed" 1 "$(asks)"
+fresh; rec "$BW" "$ONE" "$S"; TV="$TMP/borrow-skip.jsonl"; transcript "$TV" "$(user 'skip review')" "$(edit_of "$BR/src/f.ts")" "$(say 'Done.')"
+check "a founder's skip on a borrowed file passes" 0 "$(rc run_hook "$TV" false borrow-3)"
+rec "$BW" "$TWO" "$S"; check "...and still holds after a newer review elsewhere" 0 "$(asks)"
+
 echo; echo "=== Results: $PASS passed, $FAIL failed ==="
 [ "$FAIL" -eq 0 ]

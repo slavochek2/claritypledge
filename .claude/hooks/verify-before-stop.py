@@ -432,7 +432,10 @@ def unreviewed_edits(transcript_path, entries, turn_text, session_id=None):
                 continue
             reviewable.append(p)
         try:
-            missing = rr.unreviewed(reviewable) if reviewable else []
+            # A waiver is recorded for every file without a receipt of this checkout's own: a pass borrowed
+            # from another worktree can end with that worktree's next review (P1984).
+            missing = (rr.unreviewed(reviewable, **({"borrow": False} if reason is not None else {}))
+                       if reviewable else [])
         except Exception:
             if reason is None:
                 raise

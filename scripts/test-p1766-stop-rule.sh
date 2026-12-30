@@ -391,7 +391,37 @@ def end_to_end():
     y = subprocess.run([sys.executable, YIELD, "--tallies", os.path.join(r.top, ".git", ".review-tallies")], cwd=r.top, capture_output=True, text=True)
     check("yield report lists a lowered HIGH with its reason", "nobody can reach this in normal use" in y.stdout, y.stdout[-600:])
 
-for fn in (two_clean, why_needed, what_counts, open_bugs, wrong_rounds, forgotten_bugs, small_faults, waivers, prose, notice, limit, incomplete, plan, end_to_end): section(fn)
+def borrowed():
+    """P1984: a review done in another worktree counts here, until a serious bug is found in that content."""
+    def pair():
+        r = Repo(); other = os.path.join(r.top, ".git", "scratch", "w"); r.git("worktree", "add", "-q", other, "-b", "w")
+        return r, r.top, other
+    def reviewed(r, top):
+        r.top = top; r.round([A]); return r.write(r.round([A])).returncode == 0
+    def passes(r, top):
+        r.top = top; return r.run("check", A).returncode == 0
+    r, home, other = pair(); check("borrow: reviewed in the other worktree", reviewed(r, other))
+    check("borrow: the same file here needs no review", passes(r, home))
+    s = r.round([A], [D(A)]); check("borrow: a serious bug found here takes the pass back", not passes(r, home) and "REOPENED" in r.t.stdout, r.t.stdout)
+    check("...and the receipt it was borrowed from, which covers the same bytes", not passes(r, other))
+    r.top = home; r.put(A, "fixed\n"); r.resolve(s, "fixed"); r.round([A]); check("the fix is reviewed here", r.write(r.round([A])).returncode == 0)
+    r.top = other; r.put(A, "fixed\n"); check("...and the fix, once reviewed, is borrowed there", passes(r, other))
+    r, home, other = pair(); r.top = home; r.round([A], [D(A)]); check("borrow: reviewed clean elsewhere after the bug was found here", reviewed(r, other))
+    check("...is not borrowed here while the bug is open", not passes(r, home))
+    r, home, other = pair(); reviewed(r, other)
+    r.top = home; r.edit(A); r.round([A], [D(A)])
+    check("borrow: a bug in other content here leaves the review there alone", "REOPENED" not in r.t.stdout and passes(r, other), r.t.stdout)
+    r.top = home; r.put(A, "one\n"); check("...but putting the reviewed content back does not dodge it here", not passes(r, home))
+    r, home, other = pair(); r.put("src/b.ts", "b"); r.top = home; r.round(["src/b.ts"], [D(A)])
+    check("a bug named in a file the round did not hold counts for its content", reviewed(r, other) and not passes(r, home))
+    r, home, other = pair(); r.top = home; s = r.snap(A); r.put(A, "fixed\n"); r.tally(s, [D(A)]); r.put(A, "one\n")
+    check("the bad content is the one the round read, not the fix made before the tally", reviewed(r, other) and not passes(r, home))
+    r, home, other = pair(); r.top = home; s = r.snap(A); r.put(A, "fixed\n"); r.tally(s, [D(A)]); r.top = other; r.put(A, "fixed\n")
+    check("...and the fix itself can be borrowed", reviewed(r, other) and passes(r, home))
+    r, home, other = pair(); reviewed(r, home); r.top = home; r.edit(A); r.round([A], [D(A)])
+    check("a receipt taken back over newer content is not lent either", not passes(r, other))
+
+for fn in (two_clean, why_needed, what_counts, open_bugs, wrong_rounds, forgotten_bugs, small_faults, waivers, borrowed, prose, notice, limit, incomplete, plan, end_to_end): section(fn)
 for t in tmps: shutil.rmtree(t, ignore_errors=True)
 print("=== Results: %d passed, %d failed ===" % (ok, bad))
 sys.exit(1 if bad else 0)
