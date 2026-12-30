@@ -14,7 +14,7 @@ spec_review_hash: 6e8c98d63259b19b5e6f02416e21586b0fe67dd19fc88eb6311097f1caba97
 spec_review_vendors: [gemini, openrouter]
 ---
 
-# P1985: History search answers in seconds from a local text cache, and stops missing matches
+# P1985: History search answers in seconds from a local text cache, without missing matches
 
 ## Problem
 
@@ -22,7 +22,8 @@ spec_review_vendors: [gemini, openrouter]
 stores (Claude Code, Codex, DSH, Gemini, OMP). It keeps nothing between runs: every query opens
 every transcript and scans it. Measured 2026-12-30, one query (`hist "message board" --here`)
 took **82.6 seconds** wall time across 9,960 transcripts (9,961 a few minutes later, when a
-new session had started). The transcripts it reads total 25 GB (`history-stores.md` still says
+new session had started). With the raw-file shortcut off (point 2 below, fixed the same day) the
+same query takes **34 to 38 seconds**. The transcripts it reads total 25 GB (`history-stores.md` still says
 "~11 GB" for the Claude store).
 
 **Complication:** Two things.
@@ -32,13 +33,13 @@ new session had started). The transcripts it reads total 25 GB (`history-stores.
    mid-run. In the last 30 days 56 of 609 ClarityPledge session transcripts ran it, against 401
    that read the decision log, which is searched in milliseconds. Whether the low use is
    because the search is slow or because it is rarely needed is not known.
-2. **The search already reports nothing for things that are there.** To save time it first
-   tests the pattern against each transcript's raw file and skips the file on no match. The
-   raw file is JSON, so a pattern anchored to the start of a message (`^Word`) or one that
-   crosses a line break never matches the raw bytes. Reproduced 2026-12-30 on a live
-   transcript with the tool's own reader: both kinds of pattern had one real match in the
-   message text and were skipped. The shortcut is only turned off for patterns containing a
-   quote, backslash, newline or tab.
+2. **The search reported nothing for things that were there. Fixed 2026-12-30, before this
+   build** (`~/.agents` commit `fc2a3ee`). To save time it first tested the pattern against each
+   transcript's raw file and skipped the file on no match. The raw file is JSON, so a pattern
+   anchored to the start of a message (`^Word`) or one that crosses a line break never matched
+   the raw bytes. The shortcut is now off, and was slower than none: 75.8 s with it against
+   34.3 s and 38.1 s without, same query, same transcripts found. `hist.test.sh` cases 7 and 8
+   hold the fix; they fail on the tool before it.
 
 **Question:** How does the same search return in seconds without ever reporting "not in your
 history" for something that is there?
@@ -70,42 +71,56 @@ over the cached text instead of over 25 GB of raw transcripts. The transcripts s
 source of truth.
 
 Of the 25 GB, 0.6 GB is text the readers yield; the rest is read and thrown away on every
-query. That is where the 82 seconds go.
+query. That is where the time goes.
 
-1. **Same answers, minus the misses.** Existing flags, regex semantics, standard output and
-   exit codes do not change. The reference for "same" is a full scan **with the raw-file
-   shortcut off**, because the shortcut is what misses matches today. The cached path has no
-   such shortcut: the regex decides every hit over every cached message. Where today's default
-   returns nothing for an anchored or line-crossing pattern, the new default returns the
-   match; that is the only intended difference in results.
+1. **Same answers.** Existing flags, regex semantics, standard output (order included) and exit
+   codes do not change. The reference for "same" is today's full scan, called **the scan** below:
+   it reads every transcript and has no shortcut. The cached path has none either: the regex
+   decides every hit over every cached message. Hits come out in the scan's order: by time, then
+   by the transcript's place in the store listing, then by position in the transcript. Messages
+   with no text (a turn that only calls a tool) are not cached: the scan drops them before the
+   regex runs, so no pattern can find them.
 2. **Split across processes.** One process over the cache took 5.2 to 6.5 seconds in the
    prototype and 4 to 8 took 1.9 to 3.0. The cached scan runs in parallel.
 3. **The cache builds itself.** A query that finds no cache builds it and then answers from
-   it. A full build took 35 seconds in the prototype, less than the scan it replaces. The
+   it. A full build took 35 seconds in the prototype, about the time of one scan. The
    build is written aside and swapped in whole only when complete, so a build that was
    interrupted is never read.
 4. **Fresh at query time.** Each query first checks the stores for transcripts that are new,
-   changed or removed since the cache last saw them, and reads only those.
+   changed or removed since the cache last saw them, and reads only those. "Changed" means any
+   difference in file identity, size, modification time or status-change time, never "newer
+   than", so a clock that moves backwards hides nothing.
    - Claude, Codex and OMP write one record per line. When such a file is the same file, has
      only grown, and the last cached line still sits byte for byte at its recorded position,
      reading resumes after that line, carrying forward what the reader had learned from
-     earlier lines (the project path). In every other case the file is read whole.
+     earlier lines (the project path). In every other case the file is read whole. Positions are
+     bytes, and a line ends at a newline byte.
    - Gemini (one document per session) and DSH (compressed) are always read whole when changed.
-   - A final line with no line ending yet is served to the query that sees it and never
-     stored; it is read again until it is terminated.
+   - A transcript that could not be read properly (an unreadable file, a decompress that
+     exits non-zero) serves that query whatever was read, exactly as the scan would. It is not
+     stored, and rows cached for it earlier are removed.
+   - A final line with no line ending yet goes through the reader like any other: a complete
+     record is served to that query, a half-written one yields nothing, as in the scan. Neither
+     is stored, nor is any project path it carries; the line is read again until terminated.
    - Anything that depends on more than the transcript's own bytes is worked out at query
      time and not cached. Today that is the Gemini project path, which is derived from which
-     project directories exist.
-5. **Fail open to the scan.** Cache unreadable, corrupt, of an unknown layout, a build or
-   refresh that fails, or a lock held past the wait: the query is answered by the forced
-   scan, and one stderr line says so. A cache problem never produces fewer hits.
+     project directories exist: the cache holds the project hash and each query resolves it.
+5. **Fail open to the scan.** Cache unreadable, corrupt, of an unknown layout, holding a
+   different number of messages than it recorded, a build or refresh that fails, or a lock held
+   past the wait: the query is answered by the scan, and one stderr line says so. A cache problem
+   never produces fewer hits. A cache that is bad in itself (corrupt, unknown layout, wrong count) is
+   also deleted, under the same locks, so the next query rebuilds it instead of falling back for
+   ever. The count costs nothing extra: a search visits every row anyway.
 6. **Safe with many sessions.** Sixteen sessions were open when this was written. One query
-   refreshes at a time; another that arrives meanwhile waits for it, up to a stated limit,
-   then reads the refreshed cache. Past the limit it falls back to the scan. No query reads a
-   half-written update.
-7. **Two added flags.** One forces the scan (the reference for the tests) and one rebuilds the
-   cache from nothing; the rebuild runs without a query and exits 0. Both are in the help
-   text. The summary line on stderr keeps its shape. The kanban caller reads standard output
+   refreshes at a time; another that arrives meanwhile waits for it, up to 45 seconds (long
+   enough for a build, and wait plus scan stays under the 120-second cutoff), then reads the
+   refreshed cache. Past the limit it falls back to the scan. No query reads a
+   half-written update: writing and searching exclude each other through file locks that the
+   operating system drops when a process dies, however it dies.
+7. **Two added flags.** `--scan` forces the scan (the reference for the tests). `--rebuild` builds
+   the cache again from nothing; it takes no query and exits 0, or 1 with a message if it could
+   not build. Both are in the help text. The summary line on stderr keeps its shape and still
+   counts the transcripts present in the searched stores. The kanban caller reads standard output
    only, so the one extra stderr line on fallback does not reach it.
 8. **Private by placement.** The cache is a second copy of private conversation text. It
    gets its own directory under `~/.agents/state/`, which that repository already ignores.
@@ -133,7 +148,8 @@ database was a scratch file and is deleted.
 
 | What | Measured |
 |---|---|
-| Today, one query | 82.6 s |
+| One query, shortcut on (before `fc2a3ee`) | 82.6 s; 75.8 s in a second run |
+| One query, shortcut off (the scan, today) | 34.3 s and 38.1 s |
 | Checking all 9,961 transcripts for changes | 0.07 s |
 | Building the text cache from nothing, 8 processes | 35 s, 398,516 messages, 0.71 GB |
 | Regex over the text cache, 1 process | 5.2 to 6.5 s |
@@ -182,14 +198,14 @@ available without a revert.
 | The cache lacks a message the transcripts hold, so a search reports nothing for something that is there | MITIGATE | Row-for-row comparison of the cache against a fresh full read of every store, plus fail-open |
 | Resumed reading files appended messages under the wrong or an empty project | MITIGATE | The reader's carried state is stored with the position; test with `--here` after an append |
 | A line-per-record transcript is rewritten in place, grows, and still has the last cached line at the same position | ACCEPT | Needs a writer that edits earlier bytes and leaves that line where it was. The three stores are believed to append only; that is unverified (Open Question 3). The rebuild flag clears it |
-| A transcript is rewritten with the same size and the same modification time | ACCEPT | No store's writer does this; the rebuild flag clears it |
+| A transcript is rewritten with the same size and the same modification time | MITIGATE | The file's status-change time is compared too, and a rewrite moves it |
 | A transcript still being written has a half-written last line | MITIGATE | Unterminated lines are served and never stored; test by appending in two steps |
 | A build or refresh is interrupted | MITIGATE | Written aside and swapped in whole; refresh commits a transcript and its position together; test by killing it midway |
 | Refresh is slow after a long gap (1.27 GB changed in a day) | MITIGATE | Resume after the last cached line; timed in Done-When with a pass mark |
 | The cache is a second copy of private text, including anything sensitive that reached a transcript | MITIGATE | Own directory, owner-only, every file in it; never in a repository |
 | Two sessions query while one refreshes | MITIGATE | Solution item 6; tested with a slowed refresh |
 | A caller's match-everything query gets slower or changes | MITIGATE | The kanban day reflection runs `hist --role user --jsonl --since <day> '\S'`; that exact call is in Done-When |
-| Results differ from today's default for anchored and line-crossing patterns | ACCEPT | That is the fix: the new default finds what the old shortcut skipped |
+| A temporary read failure is stored as "this transcript is empty" and hides it from then on | MITIGATE | Failed reads are never stored; tested with a DSH transcript that does not decompress |
 | The cache grows with the stores | ACCEPT | 0.71 GB today, on the same disk as 25 GB of transcripts |
 
 **Non-Goals**
@@ -204,14 +220,13 @@ available without a revert.
 
 ## Invariants
 
-1. **No false absence.** For any query, the cached path returns exactly the hits a full scan
-   with the raw-file shortcut off returns at that moment, apart from the two accepted rewrite
-   cases in the risk table. If that cannot be guaranteed for a query, that query is answered
+1. **No false absence.** For any query, the cached path returns exactly the hits the scan
+   returns at that moment, apart from the one accepted rewrite case in the risk table. If that cannot be guaranteed for a query, that query is answered
    by the scan.
 2. **Fail open, and say so.** Any cache failure falls back to the scan with one stderr line.
    A bad regex still exits 2; it is never reported as "no hits".
 3. **The cache is never the source.** Nothing is written to it that cannot be rebuilt from
-   the transcripts, and nothing reads it except `hist`.
+   the transcripts, and nothing reads it except `hist` and its tests.
 4. **Concurrent runs are safe.** No run corrupts the cache or reads a half-written update.
 5. **The regex decides.** Nothing between the regex and the cached messages may remove a
    message from consideration because of its content.
@@ -219,37 +234,40 @@ available without a revert.
 ## Done-When
 
 - [ ] For every transcript in all five stores that has not changed in the last hour, the
-      cache's rows (time, project path, role, text, in order) equal what the readers yield
-      from a fresh full read, compared per transcript. The number of transcripts compared in
+      cache's rows (time, project path, role, text, in order) equal the messages with text that
+      the readers yield from a fresh full read, compared per transcript. The number of transcripts compared in
       each store is pasted, and the check fails if any store compares none.
 - [ ] On frozen fixtures, at least 20 patterns give identical `--jsonl` output (every field,
-      project path and session included) from the cached path and the forced scan, after the
-      same deterministic sort. The list covers: plain literals, alternations, `^` and `$`
+      project path and session included) from the cached path and the forced scan, in the same
+      order, with nothing sorted by the test. The list covers: plain literals, alternations, `^` and `$`
       anchors, a pattern crossing a line break, a one-character pattern, a pattern containing
       a quote or backslash, Cyrillic text, and mixed case.
 - [ ] An anchored pattern and a line-crossing pattern that the old default skipped are found
-      by the new default and by the forced scan. The old default's miss is shown first, on the
-      unchanged tool.
+      by the new default and by the forced scan. The old default's miss is shown on the tool
+      before `fc2a3ee` (its parent: `git show fba0617:bin/hist`, cases 7 and 8 fail).
 - [ ] The fixtures hold at least one known hit in each of the five stores, and the test fails
       if any store's reader returns nothing.
 - [ ] Refresh, on fixtures: an appended message is found by the next query and keeps its
       project (`--here` finds it) in each line-per-record store; a last line written in two
       steps is found once complete and never stored half; a complete last line with no line
-      ending is found at once; a transcript whose earlier line is changed to add a unique hit
-      while the file grows returns that hit; a truncated transcript and a deleted one lose
+      ending is found at once; a transcript whose earlier line is made longer to
+      add a unique hit while the file grows returns that hit (the accepted case in the risk table
+      is the one where the later lines do not move); a truncated transcript and a deleted one lose
       their old hits; a changed Gemini and a changed DSH transcript return their new hits.
 - [ ] Failure paths, each with output pasted: cache removed (rebuilt, answer equals the scan,
-      no fallback line); cache corrupted; cache of an unknown layout; a build killed midway
-      (its partial file is never read); a lock held longer than the wait. Each of the last
-      four returns the scan's hits, prints exactly one fallback line, and exits with the
-      forced scan's code. A bad regex exits 2 in every one of these states.
+      no fallback line); cache corrupted; cache of an unknown layout; a build whose worker
+      process is killed midway; a lock held longer than the wait. Each of the last four returns
+      the scan's hits, prints exactly one fallback line, and exits with the scan's code. When
+      the whole tool is killed mid-build, its partial file is never read and the next query
+      rebuilds and equals the scan. After a corrupt or unknown-layout cache the next query
+      rebuilds without a fallback line. A bad regex exits 2 in every one of these states.
 - [ ] Concurrency: with the refresh artificially slowed, a second query waits and returns the
       refreshed hits with no fallback line; slowed past the limit, it returns the scan's hits
       with one fallback line. Afterwards the cache holds no duplicate rows.
-- [ ] Speed on the real stores, numbers pasted next to today's 82.6 seconds: a literal query
+- [ ] Speed on the real stores, numbers pasted next to today's 34 to 38 seconds: a literal query
       under 4 seconds including the change check, three runs; one query after a gap of at
       least a day under 15 seconds, with the changed files and bytes; and the time from no
-      cache to a first answer.
+      cache to a first answer, under 60 seconds.
 - [ ] Every existing flag in the help text (`--here`, `--project`, `--harness`, `--role`,
       `--since`, `--full`, `--files`, `--jsonl`, `--stores`) gives the same standard output as
       before on a fixture, the two new flags are in the help text, and the kanban
