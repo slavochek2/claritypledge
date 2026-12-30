@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -13,15 +13,15 @@ tags:
   - android
 created_date: 2026-12-29
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [change-request, dev, ship]
 spec_review_hash: 03f81d6189b8bbc97415dd196c93f4e921f030a9f8de527100dfd346672ac5d5
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-30
 ---
 
 # P1963: When Android or a headset ends a one-to-one call, only that person leaves it
 
-> **Redesign of:** [P1949: After a headset hangs up a call, the call buttons do nothing and the other person stays in the call](done/2026-06-10/p1949_headset_hang_up_leaves_call_buttons_dead.md)
+> **Redesign of:** [P1949: After a headset hangs up a call, the call buttons do nothing and the other person stays in the call](p1949_headset_hang_up_leaves_call_buttons_dead.md)
 > **What was wrong:** P1949 treated every call end that Android reports as a person's press, and gave it the red button's leave, which ends a one-to-one for both. Android and headsets also report such an end when nobody pressed anything. The app then hangs up on two people who are still talking.
 
 ## Operating Mode
@@ -33,7 +33,7 @@ spec_review_vendors: [gemini, openrouter]
 
 ## Problem Statement
 
-On 2026-12-29, the day after P1949 shipped, two one-to-one calls ended for both people after about 7 minutes with nobody pressing anything ([P1956](p1956_one_to_one_call_ends_after_seven_minutes.md)). The founder:
+On 2026-12-29, the day after P1949 shipped, two one-to-one calls ended for both people after about 7 minutes with nobody pressing anything ([P1956](../../p1956_one_to_one_call_ends_after_seven_minutes.md)). The founder:
 
 > "the call, most importantly, ended after seven minutes and then again ended after seven minutes. That's so weird."
 
