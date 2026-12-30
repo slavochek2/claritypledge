@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 470
 severity: medium
@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: medium
 tags: [tests, e2e]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
+completed_at: 2026-12-30
 ---
 
 # P1981: Browser tests that fail on main, or check nothing, because what they check has moved on
