@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 severity: medium
 rank: 491
