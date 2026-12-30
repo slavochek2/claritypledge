@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 471
 severity: medium
@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: medium
 tags: [demo]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
+completed_at: 2026-12-30
 ---
 
 # P1983: In the two-person demo nobody can type, and a perfect rating stops both people
