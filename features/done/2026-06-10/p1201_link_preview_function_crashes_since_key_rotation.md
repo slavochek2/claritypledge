@@ -16,8 +16,7 @@ tags:
   - supabase
   - api-keys
   - crawlers
-pipeline_ran:
-  - create-bug
+pipeline_ran: [create-bug, inline]
 ---
 
 # P1201: Link previews for every event/story/point/profile crash with HTTP 500
