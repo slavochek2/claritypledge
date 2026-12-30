@@ -854,10 +854,9 @@ def _reopen(body, rounds):
     keys = {t + "::" + h["rel"] for _, h in found for t in tops}
     for rf in body["groups"]:
         latest, (_, own_at, _, known) = _latest(rf), _lending(rf)
-        # The content the round read, not today's: today's may already hold the fix.
-        buggy = {(h["rel"], g[k][1] if k in g else fingerprint(k.replace("::", os.sep, 1)))
-                 for r, h in found for g in [r["groups"].get(rf) or {}]
-                 for k in {x.split("::", 1)[0] + "::" + h["rel"] for x in g}}
+        # Only content a round read: today's file may already hold the fix.
+        buggy = {(h["rel"], v[1]) for r, h in found for k, v in (r["groups"].get(rf) or {}).items()
+                 if k.split("::", 1)[-1] == h["rel"]}
         new = {(rel, h) for rel, h in buggy if h not in (None, DELETED)} - known
         hit = {k: "reopened" for k, h in latest.items()
                if h != "reopened" and (k in keys or (k.split("::", 1)[-1], h) in new)}
