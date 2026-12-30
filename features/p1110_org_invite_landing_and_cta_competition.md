@@ -106,6 +106,6 @@ driver: anomaly
 ## References
 
 - Predecessors: [p1010](done/2026-06-10/p1010_clarity_organizations_community_container.md) (the org page), [p1076](done/2026-06-10/p1076_org_invite_link.md) (the invite link + attribution). This spec completes P1076's stated intent rather than revising it.
-- Mechanism reused: P844 nav-CTA suppression on event detail pages; alias-exclusion history in [p957](p957_events_experiment_canonical_route.md).
+- Mechanism reused: P844 nav-CTA suppression on event detail pages; alias-exclusion history in [p957](archive/2026-12/p957_events_experiment_canonical_route.md).
 - Deferred sibling: [p1060](p1060_link_events_to_organizations.md) — org-scoped events, host-into-org, and the empty-Upcoming display decision.
 - Origin: founder screenshot review, session 2026-08-18/19.

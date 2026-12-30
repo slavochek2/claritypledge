@@ -112,4 +112,4 @@ Investigate, then decide, before building anything:
 
 - [p1096](done/2026-06-10/p1096_public_multisource_point_pipeline.md) — the pipeline's origin ("multisource" there means public material, not several sources per arguer)
 - [p1349](p1349_full_video_summary_page.md) — per-video summary page; a non-video source would need an equivalent
-- [p1166](p1166_topic_sourcing_from_interest_corpora.md) — topic sourcing that produces the "AI + older thinkers" topics
+- [p1166](archive/2026-12/p1166_topic_sourcing_from_interest_corpora.md) — topic sourcing that produces the "AI + older thinkers" topics

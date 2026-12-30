@@ -1,5 +1,5 @@
 ---
-status: week
+status: backlog
 type: story
 rank: 85
 workstream: transcription

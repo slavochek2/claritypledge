@@ -114,4 +114,4 @@ Phone at 320 and 375 px, desktop at 1280 px, two real people in a call on TEST. 
 - [P1857](p1857_calm_call_screen_phone_and_desktop.md) (D12, D16, D19, D26, D31, D57, D70), where this was asked and left out
 - [P1544](done/2026-06-10/p1544_mirror_launch_on_prod.md), [P1520](done/2026-06-10/p1520_mirror_v2_mira_answers_and_has_a_face.md), the Mirror's answers
 - [P1722](done/2026-06-10/p1722_solo_clarify_in_the_mirror.md), Clarify inside the Mirror
-- [P1615](p1615_mirror_agent_context_loading.md), what the Mirror is given to read
+- [P1615](archive/2026-12/p1615_mirror_agent_context_loading.md), what the Mirror is given to read

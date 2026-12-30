@@ -91,7 +91,7 @@ Decision density: high: who the user is decides whether to build at all.
 
 ## Related
 
-- [P1469](p1469_clarity_chat_letter_loop_v6.md) (the prototype assumes this works) ·
+- [P1469](archive/2026-12/p1469_clarity_chat_letter_loop_v6.md) (the prototype assumes this works) ·
   [P1457](p1457_clarity_chat_data_import.md) (import, which triggers the first scan).
 - `/slava:understanding:detect` (closest existing piece; evidence-anchoring rules reusable).
 

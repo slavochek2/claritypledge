@@ -262,7 +262,7 @@ new relationships here (a hire, a team, a partner).
 ## Related
 
 - [P1431](p1431_mirror_agent_letter_chat.md) — the first piece: private agent chat, transcript → letter.
-- [P593](p593_post_session_clarity_pipeline.md) — folded into this spec 2026-10-08.
+- [P593](archive/2026-12/p593_post_session_clarity_pipeline.md) — folded into this spec 2026-10-08.
 - P1215 / P1321 — agent acts as its user / the security gate before it; needed only for bring-your-own agents.
 - P876 — WebRTC video spike (later: calls from a thread).
 - P1104 (done) — agents must be visually distinguishable.

@@ -1,5 +1,5 @@
 ---
-status: week
+status: backlog
 type: story
 rank: 60
 workstream: events

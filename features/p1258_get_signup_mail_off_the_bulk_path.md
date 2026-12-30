@@ -1,5 +1,5 @@
 ---
-status: week
+status: backlog
 type: task
 disclosure: public
 rank: 2

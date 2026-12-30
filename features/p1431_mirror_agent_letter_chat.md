@@ -76,7 +76,7 @@ The Mirror Agent's current chat is the entry point. Reuse P1536's review interac
 - [P1631](p1631_mirror_drafts_reviewable_point_set.md) — reviewed point set.
 - [P1632](p1632_mirror_drafts_linked_owner_stories.md) — reviewed owner stories and links.
 - [P1536](done/2026-06-10/p1536_canvas_first_draft_from_owner_material.md) — owner-review interaction and chat creation entry.
-- [P1484](p1484_clarity_chat_letter_loop_v7.md) and [P1503](p1503_clarity_chat_v11_whole_vision_prototype.md) — behavioral rulings and rejected visual prototypes, not implementation templates.
+- [P1484](archive/2026-12/p1484_clarity_chat_letter_loop_v7.md) and [P1503](p1503_clarity_chat_v11_whole_vision_prototype.md) — behavioral rulings and rejected visual prototypes, not implementation templates.
 - [P948](p948_answer_letter_from_responses.md) — letter back, later.
 - [P1089](p1089_audience_scoped_point_list.md) — private group point-set audience, separate.
 

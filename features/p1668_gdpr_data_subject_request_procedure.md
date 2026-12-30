@@ -103,10 +103,10 @@ low. Each run's destructive step needs founder approval, and the reply wording i
 
 ## Done-When
 
-- [ ] First case completed: Mixpanel + Sentry deletion filed (ids logged privately), Ghost control run, re-census 0 with control >0
-- [ ] `.private/docs/gdpr-requests.md` holds the first case row
+- [x] First case completed: Mixpanel + Sentry deletion filed (ids logged privately), Ghost control run, re-census 0 with control >0 *(2026-12-30, from the private case log: re-census 0; Ghost 0 with a working control. Mixpanel and Sentry held 0 records of the person, each with a control that found others, so there was nothing to file a deletion for)*
+- [x] `.private/docs/gdpr-requests.md` holds the first case row *(checked 2026-12-30; it also records that the reply was sent)*
 - [ ] Skill file exists and dry-runs the census against a test-DB user end to end (destructive step on test only)
-- [ ] Reply template in the skill; first-case confirmation drafted from it
+- [x] Reply template in the skill; first-case confirmation drafted from it *(checked 2026-12-30: the template is in the skill, and the reply was sent)*
 - [ ] Reviewed by Gemini, GLM, Opus (Codex optional); verified findings folded
 
 ## Alternatives Considered

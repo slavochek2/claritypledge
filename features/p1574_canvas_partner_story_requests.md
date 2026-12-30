@@ -109,7 +109,7 @@ point when it is superseded.
 ## Related
 
 RELATED: [P1536](p1536_canvas_first_draft_from_owner_material.md) canvas draft versions ·
-P1467 / [P1469](p1469_clarity_chat_letter_loop_v6.md) letter loop ("Would you say this?") ·
+P1467 / [P1469](archive/2026-12/p1469_clarity_chat_letter_loop_v6.md) letter loop ("Would you say this?") ·
 [P1390](p1390_room_audio_fills_live_from_the_transcript.md) numbers and stories from the transcript ·
 [P1559](p1559_follow_through_record.md) recognition · P800 supersede ·
 [P1458](p1458_clarity_chat_agents_on_other_people.md) "Alice in Bob's eyes" (naming, visibility; prototyped in P1437 v5) ·
