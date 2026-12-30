@@ -418,6 +418,8 @@ def borrowed():
     check("the bad content is the one the round read, not the fix made before the tally", reviewed(r, other) and not passes(r, home))
     r, home, other = pair(); r.top = home; s = r.snap(A); r.put(A, "fixed\n"); r.tally(s, [D(A)]); r.top = other; r.put(A, "fixed\n")
     check("...and the fix itself can be borrowed", reviewed(r, other) and passes(r, home))
+    r, home, other = pair(); reviewed(r, other); r.top = home; os.remove(os.path.join(home, A)); r.round(["src/b.ts"], [D(A)]); r.put(A, "one\n")
+    check("a bug in a file deleted before the tally still ends borrowing here", not passes(r, home))
     r, home, other = pair(); reviewed(r, home); r.top = home; r.edit(A); r.round([A], [D(A)])
     check("a receipt taken back over newer content is not lent either", not passes(r, other))
 

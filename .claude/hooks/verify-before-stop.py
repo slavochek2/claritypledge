@@ -454,7 +454,7 @@ def unreviewed_edits(transcript_path, entries, turn_text, session_id=None):
         if missing or unscanned:
             try:
                 # The unclassified rest that lacks a receipt: their reviewed rounds get a waiver note.
-                lacking = (rr.unreviewed(unscanned)
+                lacking = (rr.unreviewed(unscanned, borrow=False)
                            if time.monotonic() - HOOK_START < WAIVER_TAIL_DEADLINE_S else list(unscanned))
             except Exception:
                 lacking = list(unscanned)
