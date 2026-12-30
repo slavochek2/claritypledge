@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 705
+**Next ID:** 706
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6659,5 +6659,16 @@ demo-level-view.tsx finds the speaker by comparing display names, and both peopl
 **due:** month
 
 Since P1932 both pages have Back at the top. The link at the bottom of the long text still always goes home. Nothing is broken; one of them is enough. [FOUNDER DECISION]
+
+---
+
+## An Android file in a commit should run the related tests, not the whole suite
+
+**ID:** INBOX-705
+**Date:** 2026-12-30
+**Status:** proposed
+**due:** week
+
+Any staged file under android/ makes pre-commit run every unit test, up to an hour, because the path is on no list ("its test edges are unknown", scripts/lib/precommit-tests.sh). No code in src/ imports from android/, and the tests that read those files are the disk-reading kind, which a narrowed run includes. Add android to NARROWABLE_RE in scripts/pre-commit-checks.sh and a case to scripts/test-p1635-precommit-tests.sh, seen failing first; package.json and config files keep forcing the full run. The time saved is not measured. Needs the founder's yes (asked 2026-12-30); droppable if they say no.
 
 ---
