@@ -277,17 +277,17 @@ available without a revert.
       refreshed hits with no fallback line; slowed past the limit, it returns the scan's hits
       with one fallback line. Afterwards the cache holds no duplicate rows.
       Evidence: T1 to T4 and T6 pass (six first queries at once, four queries per append, queries racing a rebuild).
-- [ ] Speed on the real stores, numbers pasted next to today's 34 to 38 seconds: a literal query
+- [x] Speed on the real stores, numbers pasted next to today's 34 to 38 seconds: a literal query
       under 4 seconds including the change check, three runs; one query after a gap of at
       least a day under 15 seconds, with the changed files and bytes; and the time from no
       cache to a first answer, under 60 seconds.
-      Evidence so far, box still open. Build before the review fixes, load about 9: 2.69, 2.77 and
-      2.78 s; from nothing 39.75 s; a day behind (50 transcripts, 432 MB) 6.77 s at load 45. Final
-      build, only measured at load about 130 while other work held the machine: 6.69, 9.47 and
-      8.77 s, and a rebuild in 115 s (the full scan took 106 s at load 114 to 170). On the same 3 GB
-      sample the final build answers as quickly as the earlier one (1.21 and 1.26 s against 1.34
-      and 1.42 s) and builds about 9% slower. To close: three queries and one `--rebuild` on the
-      final build at a normal load.
+      Evidence 2026-12-30, final build, other work running (load 31 to 40 on 11 cores): 2.31, 2.37,
+      3.89, 3.02, 2.66 and 2.25 s, then 3.19, 3.36 and 2.60 s; a day behind (52 transcripts, 435 MB)
+      4.43 s; no cache to first answer 57.79 s. The build before the review fixes, run in turn with
+      it, was no faster (2.18 to 4.56 s; rebuild 51.6 s against 52.7 s). Over target: the first
+      query after a long pause (6.83 s), one other at load 16 (5.23 s), a rebuild in that same
+      session (78.94 s), and most runs at load 65 to 170 (3.90 to 17.07 s, rebuild up to 115 s, where
+      a full scan took 106 s). The first build has little margin; a busy machine goes past 60 s.
 - [x] Every existing flag in the help text (`--here`, `--project`, `--harness`, `--role`,
       `--since`, `--full`, `--files`, `--jsonl`, `--stores`) gives the same standard output as
       before on a fixture, the two new flags are in the help text, and the kanban
