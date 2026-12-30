@@ -6,6 +6,8 @@ Last updated: 2026-12-30
 ---
 
 ## Live Session / Real-time
+- **P1477** (Dec 30) A reloaded recorded /live session asks for the microphone again and goes on recording — keep one derived "may record now" value, or the stop and the auto-start undo each other
+- **P1741** (Dec 30) Hidden tabs send no connection checks and no re-reads after a reconnect; they catch up when shown
 - **P1965** (Dec 30) "Are you still there?" reaches a host who is not at the call: two minutes, sound, notification, Stay in the pop-out — a dialog's page styles get copied into the pop-out, press it for real
 - **P1961** (Dec 29) A guest's words reach the meeting's transcript — judge who may post by when they spoke, not when the job runs
 - **P1957** (Dec 29) Nothing ends full screen in a call by itself; messages stand over the picture — a test page must say what the real call's model says, or its test passes on wrong words
@@ -112,6 +114,7 @@ Last updated: 2026-12-30
 - **P1868** (Dec 26) Live-text joint repeats removed — measured window (6), any script, 2-word-anchored edge skip; switch decision postponed
 
 ## Clarity Chat
+- **P1874** (Dec 30) A typed reply after a refused Clarify press gets its story offer; a used offer stays used, recorded on the press
 - **P1964** (Dec 29) After a call the meeting's chat is in the Inbox and shows who was there — tell once per join; a reconnect is not a join
 - **P1952** (Dec 29) Tap a group's name to see who is in it — a join by link writes no chat line, so open chats don't update their member count
 - **P1929** (Dec 26) Archived chats at the top, on their own page — a row that opens a screen under the finger needs a double-tap test
@@ -146,11 +149,14 @@ Last updated: 2026-12-30
 - **P1930** (Dec 26) Message notifications in the Android app — ringing and showing messages are separate answers; a card over a chat means unread
 
 ## Clarity Docs
+- **P1745** (Dec 30) The canvas thread's run poll backs off and gives up when reads keep failing
 
 - **P551** (Mar 26) Clarity Docs — Curated Story Collections — `renderPointRow` callback incompatible with `useSortable` hooks (use arrow buttons); `--primary` CSS var is near-black not blue (check theme before mapping Button variants); doc visibility must be immutable (mutable dropdown that never fires is worse than no dropdown); point hide/show is owner-only edit + non-owner display filter
 - **P590** (Mar 26) Clarity Docs Design Fixes — change-request for P551; 5 raw-Tailwind button violations from subagent ignoring shadcn theme; visual QA skipped = design violations ship to UAT; creation popover replaces useless mutable dropdown
 
 ## Points & Stories
+- **P1979** (Dec 30) On topic votes an older read no longer replaces a newer choice — what the person set on screen wins over an answer that left earlier
+- **P1287** (Dec 30) In an embedded point the first expand click counts, and `?expanded=true` works
 - **P1772** (Dec 26) Shared points show the right person's position, live — one store, one read per batch; separate reads per field raced.
 - **P1722** (Nov 26) Clarify alone in the Mirror — consent UIs gated on a shared lookup snapshot; separate hook calls raced the disclosure.
 - **P1728** (Nov 26) Changes view counts people who kept their position — a holder with no history row is still a reading (first = latest = current); count every surface from one reading set so tabs add up; `aria-hidden` needs a real box, not `display: contents`
@@ -282,6 +288,9 @@ Last updated: 2026-12-30
 - **P1896** (Dec 26) Members could not save their profile for five days — a rule that reads its own table breaks when any SELECT rule on it gains a sub-select
 
 ## Letters
+- **P1982** (Dec 30) The results sentence said "more" for "less" since April — one flag, two meanings: test numbers in, sentence out
+- **P894** (Dec 30) Letter results and overview on narrow screens
+- **P1935** (Dec 30) A letter opened signed out leaves the screen when the wrong person signs in — a list must know for whom it was read
 - **P1842** (Dec 26) Google sign-up after a public letter lost the answers — create the delivery before reading the letter; a mocked save hid the permission refusal
 - **P1368** (Sep 28) Letter story video plays in place, sharp poster — sealed snapshots freeze video at seal time; a later video needs a manual snapshot backfill
 
@@ -312,6 +321,7 @@ Last updated: 2026-12-30
 - **P968** (Jun 28) Prepare-letter prediction walk reuses reading components (finishes P665) — Radix `DialogOverlay` is null under `modal={false}` so a dimmed scrim needs `modal` (reverses P688 for the recipient dialog, which now overlays the draft page via compose's `location.state` contract instead of a blank `/compose` page); one primary action per view → Seal in `FixedBottomBar`, Preview demoted to outline; renaming a CTA label ("Next Story"→"Continue") breaks `getByRole` selectors — sweep E2E specs
 
 ## Navigation & Routing
+- **P1932** (Dec 30) Back on compare, terms, privacy and badge pages; a cold arrival goes home
 - **P1939** (Dec 27) My Profile / You lit on anyone's profile — one rule (shell-nav `ownProfileRest`) compares the address with your handle (any case) or id; every menu calls it, no inline copy
 - **P1899** (Dec 26) The Android app says where to upgrade — name the page in plain text, never a link; check signed out and signed in on a real phone
 - **P1897** (Dec 22) Support in the Android app gives no buying steps — a prompt rule is not a guarantee; check question, answer and the model's flag
@@ -360,6 +370,8 @@ Last updated: 2026-12-30
 - **P1903** (Dec 23) "Get the app" in the public menu — check each menu: logged out, signed in, phone, computer
 
 ## UI / Design System
+- **P1980** (Dec 30) The dark loading screen reaches the right edge — a selector list with one unknown selector drops the whole rule, so `:has()` stands alone
+- **P1971** (Dec 30) Small display faults found by looking at every main page
 - **P1938** (Dec 27) Long name/handle cut off by the profile card on phones — a flex row needs `min-w-0`; only `overflow-wrap:anywhere` (not `break-words`) lets a flex item shrink below its longest word
 - **P1905** (Dec 23) Phone bottom sheets close by swipe — a drawn drag handle is not a gesture; dismissible sheets use vaul at every width
 
@@ -517,6 +529,10 @@ Last updated: 2026-12-30
 - **P459** (Feb 27) Move Agreements to Connections Page — profile sub-page at `/p/:slug/connections`; service-layer filter for current user only (not creator); react-refresh requires named exports
 
 ## Events & Content
+- **P1978** (Dec 30) A restricted account cannot write words when registering — a guard over a list of tables misses tables added later
+- **P1968** (Dec 30) An event is saved at the time meant in its own timezone
+- **P1969** (Dec 30) Sign-ups with questions are counted in analytics
+- **P1839** (Dec 30) Event cards say whose time they show; in-person events show the place's time
 
 - **P1858** (Dec 26) Roundtable registration is three short questions: changing what a question asks needs new stored values, or old answers read as new ones
 - **P1855** (Dec 26) "You're registered" comes first, then one step at a time — two requests with equal weight compete; show the next only when the last is done or skipped

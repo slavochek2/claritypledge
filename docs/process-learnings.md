@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 679
+**Next ID:** 703
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -3865,16 +3865,7 @@ Gemini (P1711 review round 12, findings 2 and 6) flagged two issues that P1711 d
 
 ---
 
-## Event create/edit forms store the time in the browser's timezone, not the event's
-
-**ID:** INBOX-399
-**Date:** 2026-11-24
-**Status:** proposed
-**due:** week
-
-CreateEvent.tsx and EditEvent.tsx build `datetime` as `new Date(`${date}T${time}:00`).toISOString()`, which reads date+time in the BROWSER's timezone and ignores the Timezone select. Repro 2026-11-24 on localhost (TEST), browser in Asia/Bangkok: create an event at 15:00 with timezone Europe/Paris; the event page shows 9:00 AM - 10:30 AM (UTC+1 Paris). The edit form then shows 15:00 again (same browser-local conversion), so the error round-trips invisibly. Any host creating an event for another timezone than their own gets it shifted by the offset difference. Workaround used: entered 21:00 so it stored 15:00 Paris. Fix: interpret date+time in the selected timezone on create and edit (and display it in that timezone in the edit form); file via /create-bug. Done when an event created at 15:00 Europe/Paris from a Bangkok browser shows 3:00 PM Paris on its page and 15:00 in its edit form.
-
----
+<!-- Resolved 2026-12-30: "Event create/edit forms store the time in the browser timezone": fixed in P1968 -->
 
 ## Ship refuses a stacked branch while its base feature is still in progress
 
@@ -4342,16 +4333,7 @@ From the last clean code review. In review_receipt.py: a write that fails halfwa
 
 ---
 
-## Finished hike sign-ups are never counted in analytics
-
-**ID:** INBOX-452
-**Date:** 2026-12-03
-**Status:** proposed
-**due:** week
-
-Track event_rsvp_completed when registerForHike succeeds (use-registration-step.ts:131). Every hike sign-up since launch is uncounted: 27-30 Nov had 10 clicks, 6 saved in prod, 0 counted. Also one sales-mastermind registration on 2026-11-26 was saved but not counted, cause unknown: check that path too. Until fixed, the weekly RSVP numbers under-count. Past rows cannot be added by the client.
-
----
+<!-- Resolved 2026-12-30: "Finished hike sign-ups are never counted in analytics": fixed in P1969 -->
 
 ## Record the last question reached on the hike form (with P1714)
 
@@ -4397,16 +4379,7 @@ The test prints SKIP (ship finished before the first landed_sha was observed) an
 
 ---
 
-## Two event-date tests fail in the ten minutes after midnight
-
-**ID:** INBOX-457
-**Date:** 2026-12-04
-**Status:** proposed
-**due:** month
-
-`src/tests/p1757-same-day-and-duplicate.test.tsx` ("rejects a start 10 minutes ago", "moving the start into the past is rejected") builds its past time as now minus ten minutes, so just after local midnight the date is yesterday and the form gives another message. Failed at 00:08 and passed under TZ=UTC in the same minute (2026-12-04). Done when the test fixes its own clock.
-
----
+<!-- Resolved 2026-12-30: "Two event-date tests fail in the ten minutes after midnight": fixed in P1839 -->
 
 <!-- Resolved 2026-12-25: "Offline regression tests fail against a self-hosted TEST server" - see decisions.md 2026-12-25 [process] -->
 
@@ -4822,16 +4795,7 @@ e2e/filled (p1765-js-on 'signed in', all 9 pages x 3 widths) failed 2026-12-09: 
 
 ---
 
-## Pin the clock in the p1757 same-day event form test (fails just after midnight)
-
-**ID:** INBOX-503
-**Date:** 2026-12-09
-**Status:** proposed
-**due:** week
-
-src/tests/p1757-same-day-and-duplicate.test.tsx failed 2 tests ("Event must start in the future" not shown) in a pre-commit run that started at 00:04 local time; the same file passed 11/11 at 00:12 on main and on the P1787 branch. It builds a "past" time with localTime(), so it likely breaks in the minutes after local midnight. Done when the test pins the clock (vi.setSystemTime) and passes at 00:05; droppable if the test is removed.
-
----
+<!-- Resolved 2026-12-30: "Pin the clock in the p1757 same-day event form test": fixed in P1839 -->
 
 <!-- Resolved 2026-12-25: "Fix the one-on-one call controls overflowing a 320 px screen" - see decisions.md 2026-12-25 [process] -->
 
@@ -4960,16 +4924,7 @@ P1810 is live with alerts switched off. Adding notify.claritypledge.com in Mailg
 
 ---
 
-## Make p1757 past-start tests clock-independent (fail just after midnight)
-
-**ID:** INBOX-516
-**Date:** 2026-12-11
-**Status:** proposed
-**due:** week
-
-Two tests in src/tests/p1757-same-day-and-duplicate.test.tsx ("rejects a start 10 minutes ago", "moving the start into the past is rejected") fail when run just after local midnight: a start 10 minutes ago falls on the previous day. Reproduced on main, so it predates P1837. Done when the tests pin the clock with vi.setSystemTime and pass at 00:05.
-
----
+<!-- Resolved 2026-12-30: "Make p1757 past-start tests clock-independent": fixed in P1839 -->
 
 ## ship-check: warn when a branch migration re-creates a function main changed after the branch base
 
@@ -5364,16 +5319,7 @@ The chat stops re-reading the recordings once the only unfinished one is "failed
 
 ---
 
-## Dark mode: the loading screen leaves a strip at the right edge
-
-**ID:** INBOX-560
-**Date:** 2026-12-16
-**Status:** proposed
-**due:** month
-
-Found by visual QA of P1587 at phone width; older than P1587. In dark mode the loading screen in index.html does not cover the right edge, so a narrow strip of another colour shows while the main file downloads. Done when the loader covers the full width in dark and light mode at 320 and 375 px; droppable if the loading screen is replaced.
-
----
+<!-- Resolved 2026-12-30: "Dark mode: the loading screen leaves a strip at the right edge": fixed in P1980 -->
 
 
 ## Page speed, for P1854: what still slows a first visit after P1587
@@ -5597,16 +5543,7 @@ P1868 shipped the joint fix (English held-out: live 11.6% errors vs cleanup 13.3
 
 ---
 
-## Pin the clock in P1757's same-day tests: two fail in the ten minutes after local midnight
-
-**ID:** INBOX-586
-**Date:** 2026-12-17
-**Status:** proposed
-**due:** week
-
-In src/tests/p1757-same-day-and-duplicate.test.tsx, "rejects a start 10 minutes ago with the message" and "moving the start into the past is rejected" expect "Event must be now or in the future", but between local 00:00 and 00:10 a start 10 minutes ago falls on yesterday's date, which the same-day rule treats differently. Seen 2026-12-18 at 00:05 local (UTC+7): 2 failed, 9 passed; the same code under TZ=UTC passed 11 of 11. Done when the tests pin the clock (vi.setSystemTime) or the form's same-day rule is corrected, whichever is wrong; droppable if P1757's same-day rule is removed.
-
----
+<!-- Resolved 2026-12-30: "Pin the clock in P1757 same-day tests": fixed in P1839 -->
 
 <!-- cleared by P1857 2026-12-18: "P1711 useCall commit-gap test fails on main: the control case never reaches the microphone" (INBOX-587), resolved: the join also waits for the call engine, loaded on first use; src/tests/p1711-use-call-commit-gap.test.tsx loads it before the test -->
 
@@ -6178,16 +6115,7 @@ Found by P1920 code review round 9 (Gemini 1, Codex 1). The shared hang-up path 
 
 <!-- Resolved 2026-12-27: "Android app version 4 (P1910, the floating call window)": live on Google Play for everyone (Google reports it live; the public store page shows 1.4), checked on the S22 Ultra from internal testing (founder), docs/support-guide.md updated. Not seen: an ordinary phone, outside internal testing, taking the update -->
 
-## p1757-same-day-and-duplicate.test.tsx fails when the suite runs across midnight
-
-**ID:** INBOX-649
-**Date:** 2026-12-25
-**Status:** proposed
-**due:** month
-
-Two tests in src/tests/p1757-same-day-and-duplicate.test.tsx failed in a pre-commit run that started at 23:57 and crossed midnight (2026-12-25 to 26, P1920 branch, which does not touch them): "Event must start in the future" was not shown. Run alone minutes later they pass, 11 of 11. The test builds a past time from the local date, so the day it reads can change mid-test. Done when the test pins the clock (vi.setSystemTime) or builds its times from one captured now; drop if it never recurs.
-
----
+<!-- Resolved 2026-12-30: "p1757-same-day-and-duplicate.test.tsx fails across midnight": fixed in P1839 -->
 
 ## git-ops commit-to-main: take its own files out of the index again when it refuses
 
@@ -6222,16 +6150,7 @@ Found while building P1927. register_for_event, register_with_meeting_answers, r
 
 ---
 
-## The P1763 restriction guard does not cover event_meeting_answers
-
-**ID:** INBOX-653
-**Date:** 2026-12-25
-**Status:** proposed
-**due:** week
-
-Found while building P1927. P1763's a_restrict trigger list (20261204015720_p1763_report_restrict.sql) predates event_meeting_answers (P1819), so a restricted person can still write its free text (own_meetings, from P1858) and linkedin through register_with_meeting_answers. P1927 put event_waitlist's own_meetings and help_other under the guard; this table needs the same one-line trigger. Done when a restricted person's meeting answers are refused like their waiting-list answers.
-
----
+<!-- Resolved 2026-12-30: "The P1763 restriction guard does not cover event_meeting_answers": fixed in P1978 -->
 
 ## The host's event page reads the waiting list on every event
 
@@ -6422,6 +6341,8 @@ On the meeting link (/m/:code), when the host lets a waiting guest in and joinin
 
 scripts/ship-gates.sh gate 2.7 reads only .finish-reviewed; it never asks review_receipt.py. On 2026-12-29 (P1954) `write` refused a receipt ("needs two clean rounds"), but the command was `write ... | tail -2 && echo stamp`, so tail's exit 0 let the stamp through, and gate 2.7 and 2.7b said PASS. The missing round was run before landing. Fix to weigh: let `write` append the stamp itself, or let 2.7 check that a current receipt covers the branch's code files.
 
+2026-12-30: happened again (P1978, P1979): the receipt was refused because one review round had no tally, a landing script went on, and only a by-hand look caught it before the gate ran. Gate 2.7 would have said PASS.
+
 ---
 
 ## Two live-call browser tests fail on main
@@ -6435,27 +6356,9 @@ Seen on main at ee030a8a5 (2026-12-29), not caused by P1954: e2e/p1688-calls.spe
 
 ---
 
-## Two saved choices can be overwritten on screen by an older read
+<!-- Resolved 2026-12-30: "Two saved choices can be overwritten on screen by an older read": fixed in P1979 -->
 
-**ID:** INBOX-673
-**Date:** 2026-12-29
-**Status:** proposed
-**due:** month
-
-Found while wrapping texts for P1945, pre-existing, read in code and not reproduced in a browser. (1) "Hide my photo on my votes" can jump back when the page refreshes while the save is under way. (2) In the event close, guest stars can overwrite a rating the person already gave; /topics does not have this. P1950's rule fits both: what the person set stays on screen until the server has it.
-
----
-
-## Translation lane: Claude inside translate.mjs
-
-**ID:** INBOX-674
-**Date:** 2026-12-29
-**Status:** proposed
-**due:** week
-
-P1945: scripts/i18n/translate.mjs reaches Claude Sonnet and Haiku through a stand-in for ask-model that lives outside the repo, so new texts cannot be translated the chosen way (D15) by another session. Add a `claude:` lane to the script (claude -p on the subscription, at most 6 at once, answers cached so a stopped run resumes) and a stop at a weekly allowance share read from ~/.claude/.quota-cache.json.
-
----
+<!-- Resolved 2026-12-30: "translate.mjs has its own claude: lane and a stop at the weekly allowance" — see P1974 -->
 
 ## Before languages go live: make room on the meeting link page (P1955, P1945)
 
@@ -6498,5 +6401,250 @@ On a fresh or just merged worktree Vite meets `livekit-client` and `framer-motio
 **due:** week
 
 `e2e/p1857-round8.spec.ts` test D109 expects each picture at least 72 px high at 320x568 with the "microphone was lost" line under them, and gets 55 px. It failed three times on P1957 and the same way once on main at 27cea9242 (2026-12-29), so it is not P1957's. The gate page shows 72 px in the same state, so look first at what the real call has that the page has not. Done when the test passes or the founder accepts the smaller pictures.
+
+---
+
+## One-to-one call: closing the page while the other person is still coming back ends the call for both
+
+**ID:** INBOX-679
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+Both people drop out of a one-to-one call, one is back first and alone, and closes the page: the page-close rule (P1793) then ends the call for both, while the other phone is still trying to come back by itself (P1958, which left hang-up paths unchanged). Possible fix: a page that is alone after the other person dropped only leaves, and the server's 5-minute alone rule ends the call. Done when that close no longer ends the call; drop it if P1956's hang-up record shows no such ends.
+
+---
+
+## When P1963 ships, correct the support guide and P1958's hang-up rule
+
+**ID:** INBOX-680
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** week
+
+The 2026-12-29 decision "A hang-up from Android or a headset only takes that person out of a one-on-one call" reverses part of P1949, and is built in P1963. Two places state the old rule and stay true until P1963 ships: docs/support-guide.md line ~101 ("A headset or Android hang-up ends a one-on-one for both too") and features/p1958_a_dropped_one_to_one_call_comes_back_by_itself.md line ~207 ("red button and headset end the call for both"). Whoever ships P1963 corrects both in the same change. Worktree copies of P1958 (w15, w16, w17, w19) are that spec's own branches.
+
+---
+
+## commit-to-main leaves its own staged files in the shared index when it refuses
+
+**ID:** INBOX-681
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+On a refusal (commit_staged_exact rc 1, nothing committed) git-ops.sh commit-to-main exits without unstaging the paths its own add loop staged (around scripts/git-ops.sh 2200-2253; only the --content-file path restores the index). The spec then sits staged in the shared main index and a co-tenant's commit can sweep it in: on 2026-12-29 spec P1960 landed inside another session's P1959 commit (ee959d0dd). Proposed: unstage exactly the paths this call added (track which were not already staged, so a caller's deliberate pre-staged deletion or rename survives), with a test beside scripts/test-p1279-commit-to-main-index-race.sh including that positive control (epistemic gate 7c). Separately, create-bug.md lines ~181 and ~604 pre-stage with git add before commit-to-main, which is redundant for new files and widens the window; drop it, and say what to do on a non-zero exit. Found by the P1956 /kdd critics; kdd's own step 4.4 also uses a raw add-then-commit on main.
+
+---
+
+## Fix the visual findings below the first screen on /builders and /feed, and the missing main headings
+
+**ID:** INBOX-682
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+From a review of /builders and /feed at 375, 320 and 1280 px, signed out (no sideways scroll, no console errors, no blank sections). (1) /builders "The illusion of shared understanding": the diagram's labels render at 7 px on a 375 px phone and 6 px at 320, the caption at 10 and 8 px, because the text scales with the SVG. (2) /feed story cards on phones: a long author name is cut with an ellipsis and the time beside the tagline breaks over two lines; a tagline ending in a full stop is followed by a separator dot. (3) /builders "Clarity Group Terms" at 320: the TEMPLATE watermark is wider than the screen. (4) White action buttons against the no-white-buttons rule: Details, Show more stories and Sort on feed cards, and the booking button on the blue closing section of /builders. (5) Touch targets under 40 px: footer links 24, hashtag chips 24, author-name buttons 20, Stories and Points tabs 36. (6) No main heading (h1) on /me, where the name is an h2 in profile-page-v2.tsx, on /story/:id and on /agreements/new/create. Each fix needs a look at three widths. Drop an item when its page is redesigned or the founder says the look is intended.
+
+---
+
+## Measure main's opening download when a feature lands or is pushed
+
+**ID:** INBOX-683
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** week
+
+The commit check's opening-size line (P1975) is the branch's number. Features reach main by cherry-pick, which runs no build, so two branches can each show room and together pass the 480 KB limit, and only the production build finds out. Decide whether ship or push should build main once and print the opening against its limit, with Sentry's injection on so the number is close to production's. Drop this when P1854 has put the opening well under the target, or when the founder says the push-time build failure is signal enough.
+
+---
+
+## P1965: check the still-there alert on an Android phone before the new app version goes to everyone
+
+**ID:** INBOX-684
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** week
+
+Alone in an event meeting in the app for 20 minutes: (1) in the small window, the "Tap to stay" line shows; (2) with the phone locked, a notification and a sound come at 2:00 and again at 0:30, and pressing the notification opens the call; (3) the time shown in the notification does not jump at the second sound. The founder let P1965 ship before this look. Done when seen on a real phone, or when each defect has its own bug.
+
+---
+
+## P1965: press the still-there browser notification once by hand
+
+**ID:** INBOX-685
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** week
+
+The automated test sees the notification and checks that a press picks the tab with the call, but no person has pressed a real one on a desktop. Leave a meeting tab hidden for 20 minutes alone, press the notification, and see that the call's tab comes forward. The automated check also failed once in about ten runs with no cause found: if it fails again, its message now says whether the page or the browser was at fault. Droppable after one good press.
+
+---
+
+## P1965: translate the still-there texts before the 21 languages are switched on
+
+**ID:** INBOX-686
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** week
+
+The question, the failed line and the notification of P1965 were written after the translations were made, so they are English only. Nobody sees it while the languages are off. Done when the texts are in every catalog, or droppable if the languages are never switched on.
+
+---
+
+## The app's first download is 0.3 KB under its 480 KB limit
+
+**ID:** INBOX-687
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** week
+
+Measured at 479.7 KB on the P1965 build (limit in src/pwa/entry-size-budget.ts). The next feature that adds code to the first download will be blocked at commit. Done when something is moved out of it to leave room, or droppable if the measured size has fallen by itself.
+
+---
+
+<!-- Resolved 2026-12-30: "A story page search data gives the author address as a site path": fixed in P1980 -->
+
+## Count the type errors outside the gate, and decide whether the gate widens
+
+**ID:** INBOX-689
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+The type gate (scripts/typecheck-gate.sh, P861) blocks undefined names only and planned to widen later. Its header gives about 845 other type errors for 2026-05-31. A plain compiler run on main at 31fc2718d (2026-12-30) reports 2,267: 1,606 in test files, 661 outside them, 577 of those under src. Of the 661, 369 are the "possibly undefined" kinds (TS2532, TS18048, TS18047), which is where a null value crashes at run time. Nothing stops the count from growing. Done when the count is tracked and may not rise (a ratchet in the commit check), or when the founder says the current gate is enough. Droppable if the plan to widen the gate is given up.
+
+---
+
+## Letter results: "You think Bob understand less" should be "understands"
+
+**ID:** INBOX-690
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+story-walk-gap-line.tsx, the three sentences for an author whose reader has a name (found in P1982). /live already has the right wording in gap-banner.tsx. The sentences exist in 20 translations, so the change goes through the translation steps (npm run i18n:push). Done when the author reads "understands"; droppable if the line is reworded.
+
+---
+
+## The two-person demo: "Try Again" does nothing
+
+**ID:** INBOX-691
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+rating-card.tsx resets only its own state, while both ratings come from the session, so the press changes nothing. A working "Let them try again" button sits right below it (demo-level-view.tsx, handleRetry). Also there: the check for a perfect score compares with 100, but the scale ends at 10, so the automatic step never fires and "Let them try again" also shows at 10. Found in P1982. Done when one button is left and 10 moves on; droppable if /demo is removed.
+
+---
+
+## Integration tests p1631-publish (a) and (d) are stale
+
+**ID:** INBOX-692
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+e2e/integration/p1631-publish fails on main in cases (a) and (d) with and without the changes of P1874 (2026-12-30). Read what replaced the rule each checks, then repair or remove, with the proof .claude/rules/tests.md asks for.
+
+---
+
+## Two quick stars on one topic can reach the server in the wrong order
+
+**ID:** INBOX-693
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+use-topic-votes.ts: photo choices are sent one after another since P1979, stars are not. Two fast presses on one topic can arrive reversed, and the older number stays. Seen while reviewing P1979, not measured. Done when stars of one topic are queued too; droppable if a check shows the browser keeps the order.
+
+---
+
+
+## Point pages in embeds never stop their size observers
+
+**ID:** INBOX-695
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+point-detail-page.tsx: the observer that tells the host page the height is not disconnected when the page goes away (seen in P1287). Harmless in one iframe, a leak when pages change inside it.
+
+---
+
+## Remove letters-section.tsx, which nothing shows any more
+
+**ID:** INBOX-696
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+Found in P894 (2026-12-30): no page renders it. Check once more with a search, then delete it with its tests.
+
+---
+
+## Recording: the last seconds can be lost, and an old upload line can show
+
+**ID:** INBOX-697
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+Three small cases seen in P1477 and P1976: (1) going back to the letter at once after ending can lose the last recorded seconds; (2) the upload line of an earlier session can show after a later private one; (3) on a rejoin the seat is taken before the microphone question, so a cancel leaves it taken. None measured. Each needs its own look before a fix.
+
+---
+
+## The author waiting in a letter session sees no recording badge
+
+**ID:** INBOX-698
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+P1477: the badge shows in the session, not in the waiting room before it, although the recording choice is already made there.
+
+---
+
+## Try Again after a failed join shows nothing when the network is the reason
+
+**ID:** INBOX-699
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+clarity-live-page.tsx: when the join request itself fails on the network, pressing Try Again gives no sign (seen in P1477). Done when the press shows that it is trying and why it failed.
+
+---
+
+## Event times still shown without saying whose time it is
+
+**ID:** INBOX-700
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+P1839 labelled the event cards. The meeting prep pieces, the RSVP confirmation, the way on after a room and texts in the meeting room still print a time without "your time" or the event place (PrepPieces, RsvpConfirm, RoomWayOn). Only matters for online events across timezones.
+
+---
+
+## Two test files put a topic first in the shared list and can disturb each other
+
+**ID:** INBOX-701
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+e2e/p1429-follow-up.spec.ts inserts topics at sort_order -5000, and p1389-event-close.spec.ts rates the first five rows by position. Running together, the second can lose count ("3 of 5 rated" read "1 of 5" when P1981 tried the same, which then moved its own topics to the end). Done when p1429 uses the end of the list or p1389 picks rows by title.
+
+---
+
+## The embed cards are a button with buttons inside
+
+**ID:** INBOX-702
+**Date:** 2026-12-29
+**Status:** proposed
+**due:** month
+
+story-card-with-links.tsx and point-card-with-links.tsx render the whole card as role=button and put "Expand linked points" inside it (seen in P1981). Screen readers can miss the inner one. The Artifacts row solves this with one stretched link and the controls above it.
 
 ---
