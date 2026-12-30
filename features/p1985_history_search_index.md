@@ -208,8 +208,9 @@ available without a revert.
 | Two sessions query while one refreshes | MITIGATE | Solution item 6; tested with a slowed refresh |
 | A caller's match-everything query gets slower or changes | MITIGATE | The kanban day reflection runs `hist --role user --jsonl --since <day> '\S'`; that exact call is in Done-When |
 | A temporary read failure is stored as "this transcript is empty" and hides it from then on | MITIGATE | Failed reads are never stored; tested with a DSH transcript that does not decompress |
-| A transcript is rewritten while it is being read, and a mixture of both versions is cached | MITIGATE | Reading stops at the size seen at the start; if the file changed meanwhile the bytes read are compared again, and on a difference the next query reads it whole |
-| The text of a deleted transcript, or of a killed build, stays on disk | MITIGATE | Deleted rows are overwritten, not just freed; the next query clears a killed build's file |
+| A transcript is rewritten while it is being read, and a mixture of both versions is cached | MITIGATE | Reading stops at the size seen at the start; if the file changed meanwhile the bytes read are compared again, and on a difference it is read afresh for that query and not stored |
+| The text of a deleted transcript, or of a killed build, stays on disk | MITIGATE | Deleted rows are overwritten, not just freed; a build that fails clears its own file, and the next query clears a killed one's |
+| A transcript cannot be read for a moment, and is remembered as empty | MITIGATE | A read error means the transcript is not stored, so the next query tries it again |
 | A character inside the cached text is altered on disk | ACCEPT | SQLite has no page checksums; damage to its structure or to the message count is noticed. The rebuild flag clears it |
 | The cache grows with the stores | ACCEPT | 0.71 GB today, on the same disk as 25 GB of transcripts |
 
@@ -263,7 +264,7 @@ available without a revert.
       add a unique hit while the file grows returns that hit (the accepted case in the risk table
       is the one where the later lines do not move); a truncated transcript and a deleted one lose
       their old hits; a changed Gemini and a changed DSH transcript return their new hits.
-      Evidence: R1 to R24 pass, including a transcript rewritten during its own read (R19). Copies of the tool with one property broken fail the case that guards it (18 broken copies tried).
+      Evidence: R1 to R26 pass, including a transcript rewritten during its own read (R19, R25) and a one-off read error (R26). Copies of the tool with one property broken fail the case that guards it (18 broken copies tried).
 - [x] Failure paths, each with output pasted: cache removed (rebuilt, answer equals the scan,
       no fallback line); cache corrupted; cache of an unknown layout; a build whose worker
       process is killed midway; a lock held longer than the wait. Each of the last four returns
@@ -280,11 +281,18 @@ available without a revert.
       under 4 seconds including the change check, three runs; one query after a gap of at
       least a day under 15 seconds, with the changed files and bytes; and the time from no
       cache to a first answer, under 60 seconds.
+      Evidence so far, box still open. Build before the review fixes, load about 9: 2.69, 2.77 and
+      2.78 s; from nothing 39.75 s; a day behind (50 transcripts, 432 MB) 6.77 s at load 45. Final
+      build, only measured at load about 130 while other work held the machine: 6.69, 9.47 and
+      8.77 s, and a rebuild in 115 s (the full scan took 106 s at load 114 to 170). On the same 3 GB
+      sample the final build answers as quickly as the earlier one (1.21 and 1.26 s against 1.34
+      and 1.42 s) and builds about 9% slower. To close: three queries and one `--rebuild` on the
+      final build at a normal load.
 - [x] Every existing flag in the help text (`--here`, `--project`, `--harness`, `--role`,
       `--since`, `--full`, `--files`, `--jsonl`, `--stores`) gives the same standard output as
       before on a fixture, the two new flags are in the help text, and the kanban
       day-reflection tests that consume `--jsonl` pass.
-      Evidence: C5 to C9: 15 flag combinations with two patterns each, `--here` and `--stores`, equal to the tool before the cache. Kanban day-reflection tests: 51 passed.
+      Evidence: C5 to C9: 15 flag combinations with two patterns each, `--here` and `--stores`, equal to the tool before the cache. One intended difference (C14): a store named twice is now searched once, where the old tool listed its hits twice. Kanban day-reflection tests: 51 passed.
 - [x] The kanban day reflection's two real calls (`--role user --jsonl --since <day>` with the
       pattern `\S`, and with a term alternation) return the forced scan's output on the real
       stores for messages older than the start of the test; the same call with a `--since`
