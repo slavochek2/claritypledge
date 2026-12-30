@@ -6720,6 +6720,8 @@ Measured 2026-12-30 over 14 days of session history: 648 slow commit calls took 
 
 Measured 2026-12-30 by timing the commit checks line by line on a commit that changes one docs file, on a loaded computer (load average 20 to 26): about 92 seconds, of which the leaked-process check took 35, the hosted-TEST reader check 21, the agent-skills sync 9, the Codex hooks test 7, the hosted-TEST-off test 4.5, the duplicate-spec check 4.4 and the privacy check 3.5. A 44-second Deno check in the same run does not count: main moved during the probe and the probe's frozen index made the new commits look staged. The first two are fixed on the branch chore/faster-hosted-test-reader-check (27 seconds to 2, and 46 seconds to 1.4, same output before and after), waiting for review and ship. Still open: whether the agent-skills sync, the Codex hooks test and the hosted-TEST-off test need to run when none of their files is staged, the way the neighbouring canaries already skip. That is a choice about a gate, so it needs the reason each was made always-on before it is changed. Drop this when a docs-only commit takes under 20 seconds in the checks.
 
+Re-measured 2026-12-30 on a real docs-only commit to main, from the step record: 26 seconds in the checks (load average 14), against 92 in the first probe (load 20 to 26). The slowest left are the privacy check (6), the Codex hooks test (3) and about fifteen steps of a second each. The three always-on tests stay always-on by the founder's decision and are faster (commit 9bb184a82). Not yet under the 20 seconds that would close this; the privacy check is a security gate and was left alone.
+
 ---
 
 ## Keep a leftover p1607 fixture folder out of the unit test run
