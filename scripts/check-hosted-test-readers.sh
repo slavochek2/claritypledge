@@ -28,15 +28,19 @@ PATTERN='ayibkeoyukulb''sjpxgaw|TEST_SUPABASE''_|(^|[^A-Za-z0-9_])HOSTED''_TEST_
 
 cd "$ROOT" || exit 2
 if git rev-parse --show-toplevel >/dev/null 2>&1 && [ "$(git rev-parse --show-toplevel)" = "$(pwd -P)" ]; then
-  FILES=$(git ls-files -co --exclude-standard -- scripts e2e src/tests playwright.config.ts)
+  # core.quotePath=false: git otherwise prints a name with non-ASCII characters in quotes with
+  # escapes, the regular-file test below then fails on it, and the file is never scanned.
+  FILES=$(git -c core.quotePath=false ls-files -co --exclude-standard -- scripts e2e src/tests playwright.config.ts)
 else
   FILES=$(find scripts e2e src/tests playwright.config.ts -type f 2>/dev/null | sed 's|^\./||')
 fi
-HITS=""
-while IFS= read -r f; do
-  [ -f "$f" ] || continue
-  grep -qE "$PATTERN" "$f" 2>/dev/null && HITS="${HITS}${f}"$'\n'
-done <<< "$FILES"
+# One grep over the whole list, not one per file: this runs on every commit, and a grep process per
+# file took 27 seconds over 3,450 files on a busy computer. The loop only filters to regular files
+# and starts no process. /dev/null is for an xargs that runs the command even with no input (GNU):
+# grep then reads /dev/null and not stdin. BSD xargs does not run the command at all in that case.
+HITS=$(printf '%s\n' "$FILES" | while IFS= read -r f; do
+  [ -f "$f" ] && printf '%s\0' "$f"
+done | xargs -0 grep -lE -e "$PATTERN" -- /dev/null 2>/dev/null)
 NEW=$(printf '%s' "$HITS" | grep -v '^$' | sort -u | grep -vxFf <(grep -v '^[[:space:]]*#' "$ALLOW" | grep -v '^[[:space:]]*$') || true)
 if [ -n "$NEW" ]; then
   echo "check-hosted-test-readers: FAIL. New file(s) reach the hosted TEST project directly:" >&2

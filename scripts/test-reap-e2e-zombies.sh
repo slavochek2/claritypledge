@@ -112,6 +112,47 @@ check "at 24h only the 11-day-old orphan classes remain" "" \
 check "  and it is the deleted-worktree vite, which age never gated" "" \
   "$( reaped 9002 && echo 1 || echo 0 )"
 
+echo "${DIM}odd spacing parses the same: tabs, doubled and trailing spaces, short lines${NC}"
+# The scan reads the whole process list through one awk and a bash read. These rows are the
+# shapes where that could differ from reading a line at a time.
+{
+  printf ' 9101     1    05:00:00 node /repo/node_modules/.bin/vite   \n'
+  printf ' 9102\t1\t05:00:00\tnode\t/repo/node_modules/.bin/vite\t--port\t5173\n'
+  printf ' 9103     1    05:00:00 node  /repo/node_modules/.bin/playwright   test  a  \n'
+  printf ' 9104     1    05:00:00 /bin/sh  -c  backup   job vite marker  \n'
+  printf ' 9105     1    05:00:00\n 9106 1\n 9107\n   \n\n'
+  printf ' 9108     1    05:00:00 /bin/sh -c echo vite\\\n'
+} > "$WORK/ps-odd.txt"
+OUT="$( REAP_PS_FIXTURE="$WORK/ps-odd.txt" REAP_CWD_FIXTURE="$WORK/cwd.txt" "$REAPER" --list 2>&1 )"; RC=$?
+check "9101 vite with trailing spaces"            "" "$( reaped 9101 && echo 1 || echo 0 )"
+check "9102 vite with tabs between every field"   "" "$( reaped 9102 && echo 1 || echo 0 )"
+check "9103 playwright test with doubled spaces"  "" "$( reaped 9103 && echo 1 || echo 0 )"
+check "9104 a shell that mentions vite, oddly spaced, is spared" "" "$( reaped 9104 && echo 0 || echo 1 )"
+check "9108 a shell whose command ends in a backslash is spared" "" "$( reaped 9108 && echo 0 || echo 1 )"
+n_odd="$(printf '%s\n' "$OUT" | grep -c '^REAPABLE:' || true)"
+check "exactly 3 of the odd rows are reapable, short lines included (got ${n_odd})" "" "$( [[ "$n_odd" == 3 ]] && echo 1 || echo 0 )"
+
+echo "${DIM}the scan loop's pre-filter cannot hide a pattern${NC}"
+# The loop skips any command without the word vite or playwright before it asks kind_of. That
+# is only safe while every pattern in kind_of has one of the two words. This reads the patterns
+# out of the real script; the control is the same script with one pattern added that has neither.
+patterns_of() {   # patterns_of <script> — one kind_of case pattern per line
+  awk '/^kind_of\(\) \{/ { f = 1; next } f && /^\}/ { f = 0 } f' "$1" |
+    grep -E '^[[:space:]]+[^[:space:]#].*\)([[:space:]]|$)' |
+    grep -vE '^[[:space:]]*(case|local|echo|esac)' |
+    sed -E 's/\)[[:space:]]*(echo.*)?$//' | tr '|' '\n' | sed -E 's/^[[:space:]]+//' | grep -v '^$' || true
+}
+wordless_of() { patterns_of "$1" | grep -vE 'vite|playwright' || true; }
+n_pat="$(patterns_of "$REAPER" | grep -c . || true)"
+OUT="$(patterns_of "$REAPER")"
+check "kind_of's patterns were read from the script (got ${n_pat}, need 14)" "" "$( [[ "$n_pat" == 14 ]] && echo 1 || echo 0 )"
+OUT="$(wordless_of "$REAPER")"
+check "every kind_of pattern contains vite or playwright" "" "$( [[ -z "$OUT" ]] && echo 1 || echo 0 )"
+sed 's#^    vite|\*/vite) echo vite; return ;;#    vite|*/vite|*chromium*) echo vite; return ;;#' "$REAPER" > "$WORK/reaper-mutant.sh"
+OUT="$(wordless_of "$WORK/reaper-mutant.sh")"
+check "control: a pattern with neither word, added to the real script, is caught" "" \
+  "$( { ! cmp -s "$REAPER" "$WORK/reaper-mutant.sh" && [[ "$OUT" == '*chromium*' ]]; } && echo 1 || echo 0 )"
+
 echo "${DIM}a clean machine exits 0${NC}"
 : > "$WORK/ps-clean.txt"
 printf ' 9010     1 20-03:31:41 claude --chrome --model opus\n' >> "$WORK/ps-clean.txt"

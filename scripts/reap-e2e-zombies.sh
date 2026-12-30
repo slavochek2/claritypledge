@@ -135,6 +135,10 @@ etime_seconds() {
 # classified as a vite server and --kill would have signalled it — a live,
 # unrelated process (code review 2026-09-09; canary rows 9012 and 9013). Every
 # pattern below therefore anchors on an executable path or on the first word.
+#
+# Every pattern must contain the word vite or playwright: the scan loop skips a command with
+# neither before it calls this function. scripts/test-reap-e2e-zombies.sh fails on a pattern
+# that has neither word.
 kind_of() {
   local cmd="$1" exe="${1%% *}"
   # Never ours: the Playwright MCP server belongs to a live Claude session.
@@ -178,13 +182,15 @@ CANDIDATES=0
 REAPABLE=0
 REAP_PIDS=""
 
-while IFS= read -r line; do
-  [[ -z "$line" ]] && continue
-  pid=$(printf '%s\n' "$line" | awk '{print $1}')
-  ppid=$(printf '%s\n' "$line" | awk '{print $2}')
-  etime=$(printf '%s\n' "$line" | awk '{print $3}')
-  cmd=$(printf '%s\n' "$line" | awk '{ $1=""; $2=""; $3=""; sub(/^ +/, ""); print }')
+# One awk for the whole list, not four per process: the commit hook runs --list on every commit,
+# and four awk processes for each of about 1,200 running processes took 35 seconds on a busy
+# computer. The awk prints pid, ppid, etime and the command with single spaces between its words,
+# which is what the four separate awks produced, so `read` splits the line into the same values.
+while IFS=' ' read -r pid ppid etime cmd; do
   [[ "$pid" =~ ^[0-9]+$ ]] || continue
+  # Every pattern in kind_of contains one of these two words, so a command with neither is never
+  # ours. Skipping it here saves a subshell per process and cannot change what kind_of answers.
+  [[ "$cmd" == *vite* || "$cmd" == *playwright* ]] || continue
 
   kind="$(kind_of "$cmd")"
   [[ -z "$kind" ]] && continue
@@ -218,7 +224,7 @@ while IFS= read -r line; do
       echo "  keep      pid ${pid}  ${kind}  — has a live parent (ppid ${ppid}), age ${age}s"
     fi
   fi
-done < <(ps_lines)
+done < <(ps_lines | awk 'NF { p = $1; pp = $2; et = $3; $1 = ""; $2 = ""; $3 = ""; sub(/^ +/, ""); print p, pp, et, $0 }')
 
 if [[ "$MODE" != list ]]; then
   echo "reap-e2e-zombies: ${CANDIDATES} vite/playwright process(es) seen, ${REAPABLE} reapable"

@@ -150,6 +150,22 @@ rm "$M/scripts/brand-new-reader.mjs"
 printf 'const k = process.env.%s%s;\n' "HOSTED" "_TEST_ANON_KEY" > "$M/scripts/brand-new-reader2.mjs"
 "$M/scripts/check-hosted-test-readers.sh" > "$TMPROOT/o" 2>&1; RC=$?
 [ "$RC" -eq 1 ] && ok "new file reading a hosted-TEST variable fails the guard" || bad "var mutation (rc=$RC)"
+# Git mode, in a throwaway repo: the list comes from git ls-files, which quotes a name with non-ASCII
+# characters unless told not to, and a quoted name is never scanned. The ignored file proves git mode
+# ran: find mode would list it.
+GM="$TMPROOT/gitmode"; mkdir -p "$GM/scripts" "$GM/e2e"
+cp "$G" "$GM/scripts/"; : > "$GM/scripts/hosted-test-readers.allowlist"
+git -C "$GM" init -q
+# Only this repo's own .gitignore may decide what is listed, not the ignore file of whoever runs this.
+git -C "$GM" config core.excludesFile /dev/null
+NONASCII="$(printf 'caf\303\251-reader.spec.ts')"
+printf 'const url = "%s";\n' "$HOSTED_URL" > "$GM/e2e/$NONASCII"
+printf 'const url = "%s";\n' "$HOSTED_URL" > "$GM/e2e/ignored-reader.ts"
+printf 'e2e/ignored-reader.ts\n' > "$GM/.gitignore"
+"$GM/scripts/check-hosted-test-readers.sh" > "$TMPROOT/o" 2>&1; RC=$?
+{ [ "$RC" -eq 1 ] && grep -qF -- "$NONASCII" "$TMPROOT/o"; } && ok "git mode: a reader with a non-ASCII name is scanned" || { bad "non-ASCII name in git mode (rc=$RC)"; cat "$TMPROOT/o"; }
+# Exit 1 is required too: a check that crashed lists nothing, and that must not read as git mode.
+{ [ "$RC" -eq 1 ] && ! grep -qF 'ignored-reader.ts' "$TMPROOT/o"; } && ok "control: the gitignored reader is not listed, so git mode ran" || bad "control: git mode did not run, or the check did not finish (rc=$RC)"
 
 echo ""
 echo "--- finish-review fixes: read-only SQL wrapper, resolver reads the MAIN checkout ---"
