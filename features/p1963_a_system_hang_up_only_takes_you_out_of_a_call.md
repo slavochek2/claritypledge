@@ -13,8 +13,8 @@ tags:
   - android
 created_date: 2026-12-29
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [change-request, dev]
+delivery_stage: ship
+pipeline_ran: [change-request, dev, ship]
 spec_review_hash: 03f81d6189b8bbc97415dd196c93f4e921f030a9f8de527100dfd346672ac5d5
 spec_review_vendors: [gemini, openrouter]
 ---
