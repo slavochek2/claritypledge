@@ -25,6 +25,30 @@ interface TranscriptionInputProps {
   initialValue?: string;
 }
 
+/** What the microphone heard, while it records and after. */
+function SpokenWords({ transcript, interim, placeholder, isListening }: { transcript: string; interim: string; placeholder: string; isListening: boolean }) {
+  useLanguage();
+  return (
+    <div className={`min-h-[120px] p-3 rounded-md border bg-background ${isListening ? 'border-red-500 ring-2 ring-red-500/20' : 'border-input'}`}>
+      {(transcript + interim).trim() ? (
+        <p className="text-foreground whitespace-pre-wrap">
+          {transcript}
+          {interim && <span className="text-muted-foreground">{interim}</span>}
+        </p>
+      ) : (
+        <p className="text-muted-foreground">{placeholder}</p>
+      )}
+
+      {isListening && (
+        <div className="absolute top-2 right-2 flex items-center gap-1.5">
+          <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
+          <span className="text-xs text-red-500 font-medium"><Trans>Recording</Trans></span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function TranscriptionInput({
   onConfirm,
   placeholder = t`Tap the mic to speak, or type below...`,
@@ -94,7 +118,11 @@ export function TranscriptionInput({
   const handleEditChange = (value: string) => {
     setEditText(value);
     setTranscript(value);
+    setIsEditing(value.trim() !== '');
   };
+
+  // The empty box is a text field too: typing is the only way for someone without a microphone (P1983).
+  const canType = isEditing || (!isListening && !hasContent);
 
   return (
     <div className="space-y-4">
@@ -104,40 +132,18 @@ export function TranscriptionInput({
 
       {/* Transcription display / edit area */}
       <div className="relative">
-        {isEditing ? (
+        {canType ? (
           <Textarea
+            aria-label={label || placeholder}
             value={editText}
             onChange={(e) => handleEditChange(e.target.value)}
             placeholder={placeholder}
             disabled={disabled}
             className="min-h-[120px] pr-10"
-            autoFocus
+            autoFocus={isEditing}
           />
         ) : (
-          <div
-            className={`min-h-[120px] p-3 rounded-md border bg-background ${
-              isListening ? 'border-red-500 ring-2 ring-red-500/20' : 'border-input'
-            }`}
-          >
-            {hasContent ? (
-              <p className="text-foreground whitespace-pre-wrap">
-                {transcript}
-                {interimTranscript && (
-                  <span className="text-muted-foreground">{interimTranscript}</span>
-                )}
-              </p>
-            ) : (
-              <p className="text-muted-foreground">{placeholder}</p>
-            )}
-
-            {/* Recording indicator */}
-            {isListening && (
-              <div className="absolute top-2 right-2 flex items-center gap-1.5">
-                <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
-                <span className="text-xs text-red-500 font-medium"><Trans>Recording</Trans></span>
-              </div>
-            )}
-          </div>
+          <SpokenWords transcript={transcript} interim={interimTranscript} placeholder={placeholder} isListening={isListening} />
         )}
 
         {/* Edit button (only when not listening and has content) */}
@@ -148,6 +154,7 @@ export function TranscriptionInput({
             className="absolute top-2 right-2 h-8 w-8"
             onClick={handleStartEditing}
             disabled={disabled}
+            aria-label={t`Edit`}
           >
             <Edit3 className="h-4 w-4" />
           </Button>
@@ -193,7 +200,7 @@ export function TranscriptionInput({
         )}
 
         {/* Done editing button */}
-        {isEditing && (
+        {isEditing && isSupported && (
           <Button
             variant="outline"
             onClick={() => setIsEditing(false)}

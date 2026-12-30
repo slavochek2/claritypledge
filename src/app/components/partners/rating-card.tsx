@@ -164,37 +164,19 @@ export function RatingCard({
           </div>
         )}
 
-        {/* Actions - only speaker can accept or continue */}
-        {isSpeaker && myRating < 10 && (
-          <div className="flex gap-3">
-            <Button
-              variant="outline"
-              className="flex-1"
-              onClick={() => {
-                setHasSubmitted(false);
-                setRating(null);
-                setCorrection('');
-              }}
-              disabled={disabled}
-            >
-              <Trans>Try Again</Trans>
-            </Button>
-            <Button
-              className="flex-1"
-              onClick={onAcceptUnderstanding}
-              disabled={disabled}
-            >
-              <CheckCircle2 className="h-4 w-4 mr-2" />
-              <Trans>Accept as Understood</Trans>
-            </Button>
-          </div>
-        )}
-
         {isSpeaker && myRating === 10 && (
           <div className="flex items-center justify-center text-green-600">
             <CheckCircle2 className="h-5 w-5 mr-2" />
             <span className="font-medium"><Trans>Perfect understanding achieved!</Trans></span>
           </div>
+        )}
+
+        {/* Only the speaker goes on; asking for another try is the page's own button below (P1983) */}
+        {isSpeaker && (
+          <Button className="w-full" onClick={onAcceptUnderstanding} disabled={disabled}>
+            <CheckCircle2 className="h-4 w-4 mr-2" />
+            <Trans>Accept as Understood</Trans>
+          </Button>
         )}
 
         {!isSpeaker && (

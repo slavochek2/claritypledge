@@ -6,7 +6,7 @@
 import { useLanguage } from '@/i18n/use-language';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { TranscriptionInput } from './transcription-input';
 import { RatingCard } from './rating-card';
@@ -97,14 +97,20 @@ export function DemoLevelView({
   }, [isSpeaker, onUpdateState]);
 
   // Handle accepting understanding (speaker only)
+  const accepting = useRef(false);
   const handleAcceptUnderstanding = useCallback(async () => {
-    if (!levelConfig) return;
-    // P1224: the round is saved only once the acceptance it records has landed.
-    const landed = await onUpdateState({
-      isAccepted: true,
-      phase: levelConfig.positionRequired ? 'position' : 'transition',
-    });
-    if (landed) onSaveRound();
+    if (!levelConfig || accepting.current) return; // a second press would save the round twice (P1983)
+    accepting.current = true;
+    try {
+      // P1224: the round is saved only once the acceptance it records has landed.
+      const landed = await onUpdateState({
+        isAccepted: true,
+        phase: levelConfig.positionRequired ? 'position' : 'transition',
+      });
+      if (landed) onSaveRound();
+    } finally {
+      accepting.current = false;
+    }
   }, [onUpdateState, onSaveRound, levelConfig]);
 
   // Handle position selection (listener only)
@@ -318,12 +324,6 @@ export function DemoLevelView({
   if (phase === 'rating') {
     const bothRated = demoState.speakerRating !== undefined && demoState.listenerSelfRating !== undefined;
 
-    // Check if 10/10 and auto-progress
-    if (bothRated && demoState.speakerRating === 100 && !demoState.isAccepted) {
-      // Auto-accept on 100
-      handleAcceptUnderstanding();
-    }
-
     return (
       <div className="space-y-6">
         {renderProgress()}
@@ -349,8 +349,8 @@ export function DemoLevelView({
           roundNumber={currentRound}
         />
 
-        {/* Retry button for speaker when understanding not achieved */}
-        {bothRated && demoState.speakerRating !== undefined && demoState.speakerRating < 100 && !demoState.isAccepted && isSpeaker && (
+        {/* Another round, below a 10 only: after a 10 the card's "Accept as Understood" is the way on (P1983) */}
+        {bothRated && demoState.speakerRating !== undefined && demoState.speakerRating < 10 && !demoState.isAccepted && isSpeaker && (
           <Button
             variant="outline"
             onClick={handleRetry}
@@ -463,7 +463,7 @@ export function DemoLevelView({
           <div className="flex items-center justify-center gap-4 text-sm">
             <span><Trans>Rounds: {currentRound}</Trans></span>
             <span>•</span>
-            <span><Trans>Final rating: {demoState.speakerRating}/100</Trans></span>
+            <span><Trans>Final rating: {demoState.speakerRating}/10</Trans></span>
             {demoState.position && (
               <>
                 <span>•</span>
