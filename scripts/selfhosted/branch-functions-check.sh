@@ -207,11 +207,50 @@ main_hash() { # rel -> hash of main's tip copy, or MISSING
   git -C "$REPO" cat-file blob "$DG_MAIN_REF:$(dg_repo_path_of_rel "$1")" > "$T/blob" 2>/dev/null && dg_sha256 "$T/blob" || echo MISSING
 }
 
-: > "$T/local.files"
-while IFS= read -r rel; do
-  p="$(dg_repo_path_of_rel "$rel")"
-  if [ -f "$REPO/$p" ]; then printf '%s\t%s\n' "$rel" "$(dg_sha256 "$REPO/$p")"; else printf '%s\tMISSING\n' "$rel"; fi
-done < "$T/rels" | LC_ALL=C sort > "$T/local.files"
+# hash_rels work|main LIST: one line per server-relative path in LIST, "path TAB sha256 of this
+# checkout's file" (work) or "... of main's tip copy" (main), or MISSING. One process for the whole
+# list: this check runs before and after every e2e run, and four processes per file were most of it.
+hash_rels() {
+  python3 -c '
+import hashlib, os, subprocess, sys
+mode, repo, ref, listing = sys.argv[1:5]
+SPECIAL = {b"main/index.ts": b"supabase/selfhosted/functions-main/index.ts",
+           b"main/no-verify-jwt-functions.txt": b"supabase/no-verify-jwt-functions.txt"}
+with open(listing, "rb") as fh:
+    rels = fh.read().split(b"\n")[:-1]
+paths = [SPECIAL.get(r, b"supabase/functions/" + r) for r in rels]
+out = []
+if mode == "work":
+    for rel, p in zip(rels, paths):
+        full = os.path.join(os.fsencode(repo), p)
+        if os.path.isfile(full):
+            with open(full, "rb") as fh:
+                out.append((rel, hashlib.sha256(fh.read()).hexdigest()))
+        else:
+            out.append((rel, "MISSING"))
+elif rels:
+    asked = b"".join(os.fsencode(ref) + b":" + p + b"\n" for p in paths)
+    got = subprocess.run(["git", "-C", repo, "cat-file", "--batch"], input=asked, stdout=subprocess.PIPE, check=True).stdout
+    at = 0
+    for rel, p in zip(rels, paths):
+        end = got.index(b"\n", at)
+        head = got[at:end].split(b" ")
+        at = end + 1
+        # An object answers "<id> <type> <size>"; a path main does not have answers "<name> missing".
+        if head[-1] == b"missing":
+            out.append((rel, "MISSING"))
+            continue
+        size = int(head[-1])
+        body = got[at:at + size]
+        if len(body) != size:
+            sys.exit("git cut its answer short")
+        at += size + 1
+        out.append((rel, hashlib.sha256(body).hexdigest() if head[-2] == b"blob" else "MISSING"))
+sys.stdout.buffer.write(b"".join(r + b"\t" + h.encode() + b"\n" for r, h in out))
+' "$1" "$REPO" "$DG_MAIN_REF" "$2"
+}
+
+hash_rels work "$T/rels" > "$T/local.files" || unknown "this checkout's function files could not be read"
 
 # Every other file the server holds is compared against main's tip (P1705): a branch that changed no
 # function still reads the server, and a branch that changed some also sees the others. A function
@@ -226,7 +265,7 @@ git -C "$REPO" -c core.quotepath=off ls-tree -r --name-only "$DG_MAIN_REF" -- "$
 } | dg_filter_deployed_repo_paths | while IFS= read -r p; do dg_rel_of_repo_path "$p"; done |
   LC_ALL=C sort -u | grep -v '^$' > "$T/others.all" || true
 LC_ALL=C comm -23 "$T/others.all" "$T/rels" > "$T/extra.rel"
-while IFS= read -r rel; do printf '%s\t%s\n' "$rel" "$(main_hash "$rel")"; done < "$T/extra.rel" >> "$T/local.files"
+hash_rels main "$T/extra.rel" >> "$T/local.files" || unknown "main's function files could not be read"
 LC_ALL=C sort -o "$T/local.files" "$T/local.files"
 LC_ALL=C sort -u "$T/rels" "$T/extra.rel" -o "$T/rels"
 # Server side, restricted to the compared set.

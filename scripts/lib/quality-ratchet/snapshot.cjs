@@ -35,4 +35,17 @@ function snapshot(rev, paths) {
   return files;
 }
 
-module.exports = { snapshot };
+// oncePerFile(fn): fn(path, content), run once per distinct path and content. A whole-graph
+// metric reads the project at two commits that share nearly every file, and parsing is most of
+// its time. Only for a fn whose answer depends on its two arguments alone and is never mutated.
+function oncePerFile(fn) {
+  const seen = new Map(); // path to Map(content to answer)
+  return (p, content) => {
+    if (!seen.has(p)) seen.set(p, new Map());
+    const byContent = seen.get(p);
+    if (!byContent.has(content)) byContent.set(content, fn(p, content));
+    return byContent.get(content);
+  };
+}
+
+module.exports = { snapshot, oncePerFile };

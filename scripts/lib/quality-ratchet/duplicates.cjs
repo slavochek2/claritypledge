@@ -16,6 +16,7 @@
 
 const { normalizedLines } = require('./size.cjs');
 const { scope } = require('./scope.cjs');
+const { oncePerFile } = require('./snapshot.cjs');
 
 const WINDOW = 10;
 const SUBSTANTIVE = 7;
@@ -37,13 +38,15 @@ function hash(s) {
   return h.toString(36) + ':' + s.length;
 }
 
+const codeLines = oncePerFile((p, content) => normalizedLines(content, p).filter((l) => !isImport(l)));
+
 function collect(files) {
   const windows = new Map(); // id to [{file, at}]
   const text = new Map(); // file to normalized lines
   for (const [p, content] of files) {
     if (!inScope(p)) continue;
     // A file that cannot be measured is a tool error (exit 2), never a silent skip.
-    const lines = normalizedLines(content, p).filter((l) => !isImport(l));
+    const lines = codeLines(p, content);
     text.set(p, lines);
     for (let i = 0; i + WINDOW <= lines.length; i++) {
       const w = lines.slice(i, i + WINDOW);

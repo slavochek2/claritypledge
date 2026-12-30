@@ -92,16 +92,21 @@ open_input() {
   esac || die_internal "cannot read $2"
 }
 
-# first_field_in FILE NAME — 0 if some line's first tab-separated field is NAME,
-# 1 if none is, 2 if FILE cannot be read. Callers must tell 1 from 2: reading
-# "cannot open" as "absent" put every skill out of --staged-only's scope and
-# passed a commit with staged drift. getline, not a file operand, so the error
-# is ours to report: gawk only warns on an unopenable operand and runs END.
-first_field_in() {
-  awk -v f="$1" -v n="$2" 'BEGIN {
-    while ((r = (getline line < f)) > 0) { split(line, a, "\t"); if (a[1] == n) exit 0 }
-    exit (r < 0 ? 2 : 1)
-  }'
+# load_names FILE — the first tab-separated field of every line, as one string
+# with a newline before and after each name, in REPLY; or exit 3. Read once and
+# searched in memory by has_name: an awk per lookup was two processes per skill.
+# An unreadable list must stop the run. Reading "cannot open" as "absent" once
+# put every skill out of --staged-only's scope and passed a commit with drift.
+load_names() {
+  REPLY="$(cut -f1 "$1")" || die_internal "cannot read $1"
+  REPLY=$'\n'"$REPLY"$'\n'
+}
+
+# has_name LIST NAME — 0 if NAME is one whole entry of a load_names list, else 1.
+has_name() {
+  [[ -n "$2" ]] || return 1
+  case "$1" in *$'\n'"$2"$'\n'*) return 0 ;; esac
+  return 1
 }
 
 SRC_DIR=".claude/commands/slava"
@@ -139,37 +144,11 @@ trap 'rm -rf "$WORK"' EXIT
 
 # ─── helpers ────────────────────────────────────────────────────────────────
 
-# has_description FILE — 0 iff the frontmatter block (between the first two
-# '---' lines) contains a description: field, 1 if it does not, and anything
-# else (awk's 2) when the file could not be read. Callers must tell 1 from the
-# rest: treating a read failure as "no description" silently dropped an
-# unreadable new skill from the scan and passed the check (P1472, Codex).
-has_description() {
-  [[ -r "$1" ]] || return 2
-  awk -v f="$1" 'BEGIN {
-    while ((r = (getline line < f)) > 0) {
-      if (line == "---") { if (++c == 2) break }
-      else if (c == 1 && line ~ /^description:/) found = 1
-    }
-    if (r < 0) exit 2
-    exit !found
-  }'
-}
-
 # is_alias FILE — heuristic for D4's alias-skip: description text names
 # itself an alias for another skill (the known instance: slava/note.md
 # vs slava/util/note.md). grep's own codes: 0 alias, 1 not, 2 unreadable.
 is_alias() {
   grep -qE '^description:.*[Aa]lias for /' "$1"
-}
-
-# name_field FILE — the frontmatter `name:` value, quotes stripped; returns 2
-# when FILE cannot be read (an empty value would score as a D8 mismatch).
-name_field() {
-  local line
-  line="$(grep -m1 '^name:' "$1")"
-  [[ $? -le 1 ]] || return 2
-  printf '%s\n' "$line" | sed -E 's/^name:[[:space:]]*//; s/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/'
 }
 
 # derive_name PATH — the projected directory name for a source path (D3).
@@ -205,19 +184,67 @@ find "$SRC_DIR" -name '*.md' -not -path '*/archive/*' > "$SOURCES" ||
   die_internal "cannot list sources under $SRC_DIR"
 sort -u -o "$SOURCES" "$SOURCES" || die_internal "cannot sort $SOURCES"
 
+# Byte by byte, whatever the caller's locale. In a UTF-8 locale macOS awk compares strings by
+# collation, which gives Cyrillic, CJK, emoji and invisible characters no weight, so a wrong
+# name: field equals the right one; and it stops at the first byte that is not UTF-8.
+cawk() { LC_ALL=C awk "$@"; }
+
+# One awk reads every source once, not several processes per source: the commit
+# hook runs --check on every commit and this scan was most of its time.
+# One line per source: STATUS US NAME_FIELD US PATH (US = byte 037, which `read`
+# does not collapse the way it collapses tabs around an empty field).
+#   STATUS  0 frontmatter has description:, 1 it does not, 2 could not be read
+#   NAME_FIELD  the first `name:` line's value, quotes stripped (D8)
+META="$WORK/meta.txt"
+# Asked first, so an unreadable source is named; awk stops at a directory without one.
 open_input 3 "$SOURCES"
 while IFS= read -r f <&3; do
   [[ -z "$f" ]] && continue
-  has_description "$f"
-  case $? in
-    0) ;;
-    1) continue ;;
-    *) die_internal "cannot read source ${f}" ;;
-  esac
-  printf '%s\t%s\n' "$(derive_name "$f")" "$f" >> "$CANDIDATES" ||
-    die_internal "cannot write $CANDIDATES"
+  [[ -r "$f" && ! -d "$f" ]] || die_internal "cannot read source ${f}"
 done
 exec 3<&-
+open_input 3 "$SOURCES"
+cawk '
+  $0 == "" { next }
+  {
+    f = $0; c = 0; found = 0; name = ""; have = 0
+    while ((r = (getline line < f)) > 0) {
+      if (line == "---") c++
+      else if (c == 1 && line ~ /^description:/) found = 1
+      if (!have && line ~ /^name:/) { have = 1; name = line }
+      if (c >= 2 && have) break
+    }
+    close(f)
+    sub(/^name:[ \t\r\f\v]*/, "", name)
+    if (name ~ /^".*"$/ && length(name) > 1) name = substr(name, 2, length(name) - 2)
+    if (name ~ /^\047.*\047$/ && length(name) > 1) name = substr(name, 2, length(name) - 2)
+    printf "%d\037%s\037%s\n", (r < 0 ? 2 : (found ? 0 : 1)), name, f
+  }' <&3 > "$META" || die_internal "cannot scan sources under $SRC_DIR"
+exec 3<&-
+
+NAME_FIELDS="$WORK/name-fields.txt"  # NAME_FIELD US PATH, for the D8 check
+: > "$NAME_FIELDS" || die_internal "cannot write $NAME_FIELDS"
+SEEN_N=0
+open_input 3 "$META"
+while IFS=$'\037' read -r status field f <&3; do
+  SEEN_N=$((SEEN_N + 1))
+  [[ "$status" != 2 ]] || die_internal "cannot read source ${f}"
+  [[ "$status" == 0 ]] || continue
+  # D3, without a subshell per source (derive_name does the same for one path).
+  derived="${f##*/}"
+  if [[ "$derived" == "SKILL.md" ]]; then
+    derived="${f%/*}"; derived="${derived##*/}"
+  else
+    derived="${derived%.md}"
+  fi
+  printf '%s\t%s\n' "$derived" "$f" >> "$CANDIDATES" || die_internal "cannot write $CANDIDATES"
+  printf '%s\037%s\n' "$field" "$f" >> "$NAME_FIELDS" || die_internal "cannot write $NAME_FIELDS"
+done
+exec 3<&-
+# Every listed source must have been answered for: a scan cut short is not "no more skills".
+SOURCES_N="$(count_lines "$SOURCES")" || exit 3
+[[ "$SEEN_N" -eq "$SOURCES_N" ]] ||
+  die_internal "scanned ${SEEN_N} of ${SOURCES_N} sources"
 
 UNSAFE_NAMES="$WORK/unsafe-names.txt"
 : > "$UNSAFE_NAMES" || die_internal "cannot write $UNSAFE_NAMES"
@@ -245,25 +272,28 @@ RESOLVED="$WORK/resolved.tsv"       # name<TAB>path — final canonical mapping
 # real skill name was affected (skill, flow, spec, blog, email, select, ...).
 # The `source-command-*` canaries could not catch this: no such name is a suffix
 # of a real skill, so the fixtures structurally could not emit the failing input.
-manifest_has() {   # 0 known, 1 not, 2 unreadable — see first_field_in
-  first_field_in "$RESOLVED" "$1"
+# Exact whole-name match, so has_name keeps a newline on both sides. MANIFEST is
+# loaded once $RESOLVED is final; load_names exits 3 if it cannot be read.
+MANIFEST=""
+manifest_has() {   # 0 known, 1 not
+  has_name "$MANIFEST" "$1"
 }
 COLLISIONS="$WORK/collisions.txt"
 : > "$RESOLVED" || die_internal "cannot write $RESOLVED"
 : > "$COLLISIONS" || die_internal "cannot write $COLLISIONS"
 
-cut -f1 "$CANDIDATES" > "$WORK/all_names.txt" || die_internal "cannot read $CANDIDATES"
-sort -u -o "$WORK/all_names.txt" "$WORK/all_names.txt" || die_internal "cannot sort skill names"
-open_input 3 "$WORK/all_names.txt"
+# A name only one source wants needs no resolving; one awk copies them all. The
+# loop below then sees only the names two or more sources want.
+cawk -F'\t' 'NR == FNR { n[$1]++; next } n[$1] == 1' "$CANDIDATES" "$CANDIDATES" > "$RESOLVED" ||
+  die_internal "cannot write $RESOLVED"
+cawk -F'\t' '{ n[$1]++ } END { for (k in n) if (n[k] > 1) print k }' "$CANDIDATES" > "$WORK/shared_names.txt" ||
+  die_internal "cannot read $CANDIDATES"
+sort -o "$WORK/shared_names.txt" "$WORK/shared_names.txt" || die_internal "cannot sort skill names"
+open_input 3 "$WORK/shared_names.txt"
 while IFS= read -r name <&3; do
   [[ -z "$name" ]] && continue
   MATCHES="$WORK/matches.tsv"
   awk -F'\t' -v n="$name" '$1 == n' "$CANDIDATES" > "$MATCHES" || die_internal "cannot write $MATCHES"
-  COUNT="$(count_lines "$MATCHES")" || exit 3
-  if [[ "$COUNT" -eq 1 ]]; then
-    cat "$MATCHES" >> "$RESOLVED" || die_internal "cannot write $RESOLVED"
-    continue
-  fi
   # more than one source wants this name — try alias resolution (D4)
   NON_ALIAS="$WORK/non_alias.tsv"
   : > "$NON_ALIAS" || die_internal "cannot write $NON_ALIAS"
@@ -299,16 +329,35 @@ fi
 
 MISMATCHES="$WORK/mismatches.txt"
 : > "$MISMATCHES" || die_internal "cannot write $MISMATCHES"
-open_input 3 "$RESOLVED"
-while IFS=$'\t' read -r name path <&3; do
-  [[ -z "$name" ]] && continue
-  actual_name="$(name_field "$path")" || die_internal "cannot read source ${path}"
-  if [[ "$actual_name" != "$name" ]]; then
-    echo "NAME_MISMATCH:${name}:name_field=${actual_name}:file=${path}" >> "$MISMATCHES" ||
+sort -o "$RESOLVED" "$RESOLVED" || die_internal "cannot sort $RESOLVED"
+# Joined by path in one awk. A resolved source the scan has no line for is an
+# error, never a pass.
+cawk -F'\037' '
+  FILENAME == ARGV[1] { field[$2] = $1; have[$2] = 1; next }
+  {
+    t = index($0, "\t"); name = substr($0, 1, t - 1); path = substr($0, t + 1)
+    if (name == "") next
+    if (!(path in have)) { bad = 1; exit }
+    if (field[path] != name) printf "NAME_MISMATCH:%s:name_field=%s:file=%s\n", name, field[path], path
+  }
+  END { if (bad) exit 1 }' "$NAME_FIELDS" "$RESOLVED" > "$MISMATCHES" ||
+  die_internal "cannot compare name: fields with projected names"
+
+# awk ends a line at a NUL byte, so `name: x<NUL>junk` reads as `x`. No skill holds one: count them
+# in all sources at once, and only when there are some, look for the file.
+tr '\n' '\000' < "$SOURCES" > "$WORK/sources.nul" || die_internal "cannot read $SOURCES"
+xargs -0 cat < "$WORK/sources.nul" > "$WORK/all-sources" || die_internal "cannot read the sources under $SRC_DIR"
+NULS="$(LC_ALL=C tr -cd '\000' < "$WORK/all-sources" | wc -c)"
+[[ "$NULS" =~ ^[[:space:]]*[0-9]+$ ]] || die_internal "cannot count NUL bytes in the sources"
+if [[ "$NULS" -ne 0 ]]; then
+  open_input 3 "$RESOLVED"
+  while IFS=$'\t' read -r name path <&3; do
+    NULS="$(LC_ALL=C tr -cd '\000' < "$path" | wc -c)" || die_internal "cannot read source ${path}"
+    [[ "$NULS" -eq 0 ]] || echo "NAME_MISMATCH:${name}:name_field=unreadable, the file holds a NUL byte:file=${path}" >> "$MISMATCHES" ||
       die_internal "cannot write $MISMATCHES"
-  fi
-done
-exec 3<&-
+  done
+  exec 3<&-
+fi
 
 if [[ -s "$MISMATCHES" ]]; then
   echo "sync-agent-skills: frontmatter name != projected directory name (D8) — hard fail:" >&2
@@ -317,7 +366,6 @@ if [[ -s "$MISMATCHES" ]]; then
   exit 1
 fi
 
-sort -o "$RESOLVED" "$RESOLVED" || die_internal "cannot sort $RESOLVED"
 TOTAL="$(count_lines "$RESOLVED")" || exit 3
 CANDIDATES_N="$(count_lines "$CANDIDATES")" || exit 3
 # Consistency, not a policy: every candidate name resolves to exactly one
@@ -326,6 +374,8 @@ CANDIDATES_N="$(count_lines "$CANDIDATES")" || exit 3
 if [[ "$TOTAL" -eq 0 && "$CANDIDATES_N" -gt 0 ]]; then
   die_internal "${CANDIDATES_N} qualifying source(s) but 0 resolved skills"
 fi
+
+load_names "$RESOLVED"; MANIFEST="$REPLY"
 
 # ─── step 4: --check mode — verify only, change nothing ───────────────────
 
@@ -426,11 +476,13 @@ if [[ "$CHECK_MODE" -eq 1 ]]; then
   fi
 
   # name_in_commit NAME — 0 when scoping is off or the commit touches this
-  # skill's source or its projection, 1 when it does not, 2 when the scope file
-  # cannot be read. Never `name_in_commit || continue`: that skips on 2.
+  # skill's source or its projection, 1 when it does not. The scope list is read
+  # once here, and load_names exits 3 if it cannot be.
+  SCOPE=""
+  if [[ "$SCOPED" -eq 1 ]]; then load_names "$STAGED_NAMES"; SCOPE="$REPLY"; fi
   name_in_commit() {
     [[ "$SCOPED" -eq 1 ]] || return 0
-    first_field_in "$STAGED_NAMES" "$1"
+    has_name "$SCOPE" "$1"
   }
 
   open_input 3 "$RESOLVED"
@@ -439,12 +491,7 @@ if [[ "$CHECK_MODE" -eq 1 ]]; then
     skill_file="${OUT_DIR}/${name}/SKILL.md"
     # Neither this skill's source nor its projection is in the commit: whatever
     # its state, this commit did not cause it and cannot be asked to fix it.
-    name_in_commit "$name"
-    case $? in
-      0) ;;
-      1) continue ;;
-      *) die_internal "cannot read $STAGED_NAMES" ;;
-    esac
+    name_in_commit "$name" || continue
     if [[ ! -d "${OUT_DIR}/${name}" || -L "${OUT_DIR}/${name}" ]]; then
       echo "DRIFT_MISSING_DIR:${name}" >> "$DRIFT" || die_internal "cannot write $DRIFT"
     elif [[ ! -f "$skill_file" || -L "$skill_file" ]]; then
@@ -482,19 +529,9 @@ if [[ "$CHECK_MODE" -eq 1 ]]; then
     open_input 3 "$TOPLEVEL"
     while IFS= read -r existing_path <&3; do
       [[ -z "$existing_path" ]] && continue
-      existing_name="$(basename "$existing_path")"
-      manifest_has "$existing_name"
-      case $? in
-        0) continue ;;
-        1) ;;
-        *) die_internal "cannot read $RESOLVED" ;;
-      esac
-      name_in_commit "$existing_name"
-      case $? in
-        0) ;;
-        1) continue ;;
-        *) die_internal "cannot read $STAGED_NAMES" ;;
-      esac
+      existing_name="${existing_path##*/}"
+      manifest_has "$existing_name" && continue
+      name_in_commit "$existing_name" || continue
       existing_type="$(path_type "$existing_path")"
       if [[ "$existing_type" == "directory" ]]; then
         echo "DRIFT_ORPHAN:${existing_name}" >> "$DRIFT" || die_internal "cannot write $DRIFT"
@@ -548,15 +585,10 @@ if [[ -d "$OUT_DIR" ]]; then
   open_input 3 "$TOPLEVEL"
   while IFS= read -r existing_path <&3; do
     [[ -z "$existing_path" ]] && continue
-    existing_name="$(basename "$existing_path")"
-    # A manifest that cannot be read must stop the prune, not mark every
-    # projection an orphan and delete it.
-    manifest_has "$existing_name"
-    case $? in
-      0) continue ;;
-      1) ;;
-      *) die_internal "cannot read $RESOLVED" ;;
-    esac
+    existing_name="${existing_path##*/}"
+    # A manifest that could not be read has already stopped the run (load_names),
+    # so it can never mark every projection an orphan and delete it.
+    manifest_has "$existing_name" && continue
     echo "sync-agent-skills: removing unexpected projection entry: ${existing_name}"
     rm -rf "$existing_path" || die_internal "cannot remove ${existing_path}"
     # rm -rf can report success on an entry that is still there; trust the disk.

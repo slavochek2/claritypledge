@@ -177,6 +177,25 @@ assert_out "case C (generate mode): also hard-fails, not just --check" "NAME_MIS
 rm -f "${WORK}/${SRC}/mismatched-skill.md"
 run_sync "regenerate to restore after case C" 0 --src-dir "$SRC" --out-dir "$OUT"
 
+# CASE C2 — the name is compared byte by byte, in a UTF-8 locale too. macOS awk gives non-Latin
+# letters, invisible characters and emoji no weight there, so each of these read as `good`.
+echo "--- case C2: a wrong name that looks right, and bytes that are not text ---"
+odd_source() { # odd_source DIR BYTES (a printf format): one skill called good, whose whole source is BYTES
+  mkdir -p "${WORK}/$1/src"
+  # shellcheck disable=SC2059  # the format is the fixture: it carries the escapes
+  printf -- "$2" > "${WORK}/$1/src/good.md"
+}
+odd_source c2-cyrillic '---\nname: good\320\272\320\276\320\264\ndescription: d\n---\n'
+odd_source c2-invisible '---\nname: good\342\200\213\ndescription: d\n---\n'
+odd_source c2-nul '---\nname: good\000junk\ndescription: d\n---\n'
+for d in c2-cyrillic c2-invisible c2-nul; do
+  LC_ALL=en_US.UTF-8 run_sync "generate refuses ${d}" 1 --src-dir "$d/src" --out-dir "$d/out"
+  assert_out "${d}: names the mismatch" "NAME_MISMATCH:good:"
+done
+odd_source c2-latin1 '---\nname: good\ndescription: d\n---\n'
+printf '# notes, not a skill\ncaf\351\n' > "${WORK}/c2-latin1/src/notes.md"
+LC_ALL=en_US.UTF-8 run_sync "a byte that is not UTF-8 in a file that is no skill stops nothing" 0 --src-dir c2-latin1/src --out-dir c2-latin1/out
+
 # ══════════════════════════════════════════════════════════════════════════
 # CASE D — D4 collision: two sources deriving the same name hard-fails
 # unless exactly one is a declared alias, in which case the alias is

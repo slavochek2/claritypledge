@@ -18,6 +18,7 @@
 const path = require('path');
 const ts = require('typescript');
 const { inScope } = require('./scope.cjs');
+const { oncePerFile } = require('./snapshot.cjs');
 
 const ROOT = '/repo';
 // The app's import graph: the shared scope under src/, plus the Deno code the app imports
@@ -128,6 +129,8 @@ function runtimeImports(path, content) {
   return specs;
 }
 
+const importsOf = oncePerFile(runtimeImports);
+
 // Specifiers that should resolve to a source file in the snapshot: relative paths and
 // the tsconfig aliases. Assets (css, ?raw markdown, images, json) never resolve to code.
 const LOCAL = /^(\.|@\/|@components\/|@lib\/)/;
@@ -145,7 +148,7 @@ function graph(files) {
   for (const [p, content] of files) {
     if (!inGraph(p)) continue;
     const out = new Set();
-    for (const spec of runtimeImports(p, content)) {
+    for (const spec of importsOf(p, content)) {
       const r = ts.resolveModuleName(spec, `${ROOT}/${p}`, options, h, cache).resolvedModule;
       // Count only imports whose target lies inside this graph: a relative import that
       // leaves it (src/ reaching into another folder) is expected not to resolve here.

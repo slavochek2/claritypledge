@@ -99,6 +99,17 @@ else
     echo "FATAL: scripts/lib/run-quiet.sh is missing — every check below runs through it." >&2
     exit 1
 fi
+# Seconds per step, to a log in the git common dir (scripts/lib/step-times.sh). It only watches: with
+# the file missing, the laps below are empty functions.
+STEP_TIMES_LIB="$(dirname "$RUN_QUIET_LIB")/step-times.sh"
+if [ -f "$STEP_TIMES_LIB" ]; then
+    # shellcheck source=scripts/lib/step-times.sh
+    . "$STEP_TIMES_LIB"
+    step_times_start commit-check
+else
+    step_times_lap() { :; }
+    step_times_total() { :; }
+fi
 # P1635: the Tests step (related tests vs the full suite). Same directory as run-quiet.sh, for the
 # same reason: the hook is a symlink to main's copy, so a worktree-root lookup would miss it.
 PRECOMMIT_TESTS_LIB="$(dirname "$RUN_QUIET_LIB")/precommit-tests.sh"
@@ -183,6 +194,7 @@ else
     echo -e ">>> TypeScript... ${GREEN}skipped (no build-affecting files staged)${NC}"
 fi
 
+step_times_lap "TypeScript"
 # Collect staged files for later checks
 STAGED_FILES=$(git diff --cached --name-only --diff-filter=d 2>/dev/null || echo "")
 
@@ -348,6 +360,7 @@ if [ -n "$BUILD_AFFECTING" ]; then
 else
     echo -e ">>> Tests... ${GREEN}skipped (no build-affecting files staged)${NC}"
 fi
+step_times_lap "Tests"
 
 # 4.1. Cross-feature canary guard (P818 incident prevention)
 # Blocks staging edits to src/tests/pN-*.test.* when pN's spec is in-progress
@@ -724,6 +737,14 @@ if [ -n "$INDEX_GUARD_STAGED" ] && [ -f "scripts/test-index-integrity-guard.sh" 
     fi
 else
     echo ">>> Index-integrity guard canary skipped (guard not staged)"
+fi
+
+# Step times test: runs when the record, its reader, its test or a file that writes to it is staged.
+if echo "$STAGED_FILES" | grep -qE '^scripts/(lib/step-times\.sh|step-times\.py|test-step-times\.sh|lib/run-quiet\.sh|git-ops\.sh|pre-commit-checks\.sh)$' \
+    && [ -f "scripts/test-step-times.sh" ]; then
+    if ! run_quiet "Step times test" bash scripts/test-step-times.sh; then
+        ERRORS=$((ERRORS + 1))
+    fi
 fi
 echo ""
 
@@ -1278,6 +1299,7 @@ echo ""
 # 5. Secrets scan — two layers: gitleaks (rules-based) + grep (pattern-based)
 # Both run when gitleaks is installed. Grep is not a fallback — it catches
 # patterns gitleaks misses (e.g., connection strings before custom rules exist).
+step_times_lap "before: secrets scan"
 echo ">>> Scanning for secrets..."
 
 # Layer 1: gitleaks (if installed). Cleared first: layer 2 trusts a clean result (P1738), so a value
@@ -1393,6 +1415,7 @@ else
 fi
 echo ""
 
+step_times_lap "Secrets scan"
 # 6. Opening download (P1975) — how much room this branch's build leaves under the build's limit
 #    (src/pwa/entry-size-budget.ts). Information and at most one warning; it never blocks a commit, since
 #    going over the limit is already a failed Build step. The logic is scripts/lib/opening-size-report.mjs,
@@ -1783,11 +1806,12 @@ echo ""
 
 # 13c. Duplicate spec check — detect features/p*.md that also exist in features/done/
 # Prevents the "Write instead of git mv" failure mode where closure copies but doesn't remove original.
+step_times_lap "before: duplicate specs"
 echo ">>> Checking for duplicate feature specs (original + done/ copy)..."
+# One find over done/, then a lookup in memory: a find per open spec took 4 to 6 seconds.
+DONE_PNUMS=$'\n'"$(find features/done -name 'p*.md' 2>/dev/null | sed -nE 's#^.*/(p[0-9]+)_[^/]*$#\1#p')"$'\n'
 DUPLICATE_SPECS=$(find features -maxdepth 1 -name 'p*.md' 2>/dev/null | while read -r orig; do
-    basename=$(basename "$orig")
-    pnum=$(echo "$basename" | grep -oE '^p[0-9]+')
-    if [ -n "$pnum" ] && find features/done -name "${pnum}_*.md" 2>/dev/null | grep -q .; then
+    if [[ "${orig##*/}" =~ ^p[0-9]+ ]] && [[ "$DONE_PNUMS" == *$'\n'"${BASH_REMATCH[0]}"$'\n'* ]]; then
         echo "$orig"
     fi
 done || true)
@@ -1802,6 +1826,7 @@ if [ -n "$DUPLICATE_SPECS" ]; then
 else
     echo -e "${GREEN}✓ No duplicate specs${NC}"
 fi
+step_times_lap "Duplicate specs"
 echo ""
 
 # 13d. Nav-route consistency — every nav link must have a matching Route in App.tsx
@@ -2360,6 +2385,7 @@ fi
 echo ""
 
 # 17. Privacy check — personal identifiers that must not appear in public files
+step_times_lap "before: privacy check"
 echo ">>> Privacy check (personal identifiers)..."
 STAGED_FILES_ALL=$(git diff --cached --name-only 2>/dev/null || echo "")
 AUDIT_SCRIPT="$(git rev-parse --show-toplevel)/scripts/audit-privacy.sh"
@@ -2417,6 +2443,7 @@ echo ""
 # identifier *content* (emails/phones) and cannot catch a *reference* leak — a real
 # miss on 2026-07-29, where three such paths passed a green privacy check.
 # Referencing the DIRECTORY is fine and is the fix the error message points to.
+step_times_lap "Privacy check"
 echo ">>> Checking for per-person .private/ paths in public files..."
 STAGED_PUBLIC_DOCS=$(echo "$STAGED_FILES_ALL" | grep -E '^(docs/|features/|content/|src/|README\.md|CLAUDE\.md)' || true)
 if [ -n "$STAGED_PUBLIC_DOCS" ]; then
@@ -2708,6 +2735,7 @@ fi
 echo ""
 
 # 19. Zombie Vite server check — detect dev servers from deleted worktrees
+step_times_lap "before: leaked processes"
 echo ">>> Checking for leaked vite/playwright processes..."
 # P1284: this check used to enumerate LISTENING node sockets and flag only a
 # vite whose cwd had been deleted. It reported CLEAN through a measured leak of
@@ -2739,6 +2767,7 @@ if [ "$ZOMBIE_COUNT" -gt 0 ]; then
 else
     echo -e "${GREEN}✓ No leaked vite/playwright processes${NC}"
 fi
+step_times_lap "Leaked processes"
 echo ""
 
 # 20. Binary files check — prevent committing images/PDFs to docs/ or project root
@@ -3043,6 +3072,7 @@ if [ -n "$STAGED_EDGE_FNS_DENO" ]; then
   fi
 fi
 
+step_times_lap "Deno type check"
 # P1886: every edge function folder carries the standard deno.json IN THE INDEX. The Deno check above
 # falls back to supabase/functions/deno.json; the server-side deploy bundler does not, and it builds
 # from the commit, so a missing or unstaged map passed here and failed only at the prod deploy. Runs on
@@ -3107,6 +3137,7 @@ fi
 # Summary
 CURRENT_BRANCH=$(git branch --show-current 2>/dev/null || echo "unknown")
 echo "=== SUMMARY === (branch: $CURRENT_BRANCH)"
+step_times_total
 if [ $ERRORS -gt 0 ]; then
     echo -e "${RED}✗ $ERRORS error(s) - commit blocked${NC}"
     echo -e "${YELLOW}  Branch: $CURRENT_BRANCH${NC}"

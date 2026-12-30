@@ -31,27 +31,53 @@ guard() {
         console.log('ALLOWED');
       } catch (e) {
         console.log(e.message.includes('REFUSED') ? 'REFUSED' : 'ERROR ' + e.message);
-      }" 2>"$T/guard.err"
+      }"
 }
+# start <flip-file> <url> <surface> <subcommand> [ENV=VALUE...]: runs one guard case in the background,
+# five at a time. Each starts node, and one after the other they were most of this test's time, on
+# every commit. said <n> prints what case n printed; its stderr is $T/guard.<n>.err.
+STARTED=0
+start() {
+  STARTED=$((STARTED+1))
+  guard "$@" > "$T/guard.$STARTED.out" 2> "$T/guard.$STARTED.err" &
+  if [ $((STARTED % 5)) -eq 0 ]; then wait; fi
+}
+said() { cat "$T/guard.$1.out"; }
 want() { # want <label> <expected> <actual>
   if [ "$3" = "$2" ]; then ok "$1"; else bad "$1 (got: $3)"; fi
 }
-want "known-bad: Playwright run aimed at hosted, self-hosted active" REFUSED "$(guard "$T/selfhosted" "$HOSTED_URL" playwright test)"
-want "known-bad: dev server aimed at hosted, self-hosted active" REFUSED "$(guard "$T/selfhosted" "$HOSTED_URL" dev-server x)"
-want "known-good: Playwright run on self-hosted" ALLOWED "$(guard "$T/selfhosted" "$SELF_URL" playwright test)"
-want "known-good: dev server on self-hosted" ALLOWED "$(guard "$T/selfhosted" "$SELF_URL" dev-server x)"
-want "the founder's decision on record lets a hosted run go" ALLOWED "$(guard "$T/selfhosted" "$HOSTED_URL" playwright test CP_HOSTED_TEST_REASON=decision)"
-want "a blank reason counts as none" REFUSED "$(guard "$T/selfhosted" "$HOSTED_URL" playwright test CP_HOSTED_TEST_REASON=' ')"
-want "hosted is the active server (rollback): allowed" ALLOWED "$(guard "$T/hosted" "$HOSTED_URL" playwright test)"
-want "flags before the subcommand are still guarded" REFUSED "$(guard "$T/selfhosted" "$HOSTED_URL" playwright --quiet)"
+# Numbered in order: case 1 is the first want below.
+start "$T/selfhosted" "$HOSTED_URL" playwright test
+start "$T/selfhosted" "$HOSTED_URL" dev-server x
+start "$T/selfhosted" "$SELF_URL" playwright test
+start "$T/selfhosted" "$SELF_URL" dev-server x
+start "$T/selfhosted" "$HOSTED_URL" playwright test CP_HOSTED_TEST_REASON=decision
+start "$T/selfhosted" "$HOSTED_URL" playwright test CP_HOSTED_TEST_REASON=' '
+start "$T/hosted" "$HOSTED_URL" playwright test
+start "$T/selfhosted" "$HOSTED_URL" playwright --quiet
+start "$T/selfhosted" "$HOSTED_URL" playwright test CP_EXTRA_ARGV=pdf
+start "$T/selfhosted" "$HOSTED_URL" playwright show-report
+start "$T/selfhosted" "$HOSTED_URL" playwright test CI=1
+start "$T/selfhosted" "$HOSTED_URL" dev-server x VITEST=1
+start "$T/selfhosted" "$HOSTED_URL" playwright test TEST_WORKER_INDEX=0
+start "$T/missing" "$HOSTED_URL" playwright test
+wait
+want "known-bad: Playwright run aimed at hosted, self-hosted active" REFUSED "$(said 1)"
+want "known-bad: dev server aimed at hosted, self-hosted active" REFUSED "$(said 2)"
+want "known-good: Playwright run on self-hosted" ALLOWED "$(said 3)"
+want "known-good: dev server on self-hosted" ALLOWED "$(said 4)"
+want "the founder's decision on record lets a hosted run go" ALLOWED "$(said 5)"
+want "a blank reason counts as none" REFUSED "$(said 6)"
+want "hosted is the active server (rollback): allowed" ALLOWED "$(said 7)"
+want "flags before the subcommand are still guarded" REFUSED "$(said 8)"
 # A spec filter named like a subcommand: argv is node, x, test, pdf.
-want "a run filtered by a word like pdf is still guarded" REFUSED "$(CP_EXTRA_ARGV=pdf guard "$T/selfhosted" "$HOSTED_URL" playwright test)"
-want "Playwright show-report is untouched" ALLOWED "$(guard "$T/selfhosted" "$HOSTED_URL" playwright show-report)"
-want "CI is untouched" ALLOWED "$(guard "$T/selfhosted" "$HOSTED_URL" playwright test CI=1)"
-want "vitest is untouched" ALLOWED "$(guard "$T/selfhosted" "$HOSTED_URL" dev-server x VITEST=1)"
-want "a test worker is untouched" ALLOWED "$(guard "$T/selfhosted" "$HOSTED_URL" playwright test TEST_WORKER_INDEX=0)"
-want "unresolved active server: continues" ALLOWED "$(guard "$T/missing" "$HOSTED_URL" playwright test)"
-grep -q 'could not tell which TEST server' "$T/guard.err" && ok "unresolved active server: says so" || bad "unresolved active server: no note"
+want "a run filtered by a word like pdf is still guarded" REFUSED "$(said 9)"
+want "Playwright show-report is untouched" ALLOWED "$(said 10)"
+want "CI is untouched" ALLOWED "$(said 11)"
+want "vitest is untouched" ALLOWED "$(said 12)"
+want "a test worker is untouched" ALLOWED "$(said 13)"
+want "unresolved active server: continues" ALLOWED "$(said 14)"
+grep -q 'could not tell which TEST server' "$T/guard.14.err" && ok "unresolved active server: says so" || bad "unresolved active server: no note"
 REFUSAL="$(node --input-type=module -e "import { REFUSAL } from './scripts/lib/hosted-test-guard.mjs'; console.log(REFUSAL)")"
 printf '%s' "$REFUSAL" | grep -q 'what only real Supabase can show' && printf '%s' "$REFUSAL" | grep -q 'Do not restore it yourself' \
   && ok "the refusal names the request form and forbids a self-restore" || bad "refusal text"

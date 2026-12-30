@@ -82,6 +82,9 @@ _is_default_index() {
 run_quiet() {
     local label="$1"
     shift
+    # Seconds per step (scripts/lib/step-times.sh), when the caller loaded it. Time since the last
+    # step that nothing claimed is kept under its own name, so no part of a run goes missing.
+    if declare -F step_times_lap >/dev/null; then step_times_lap "before: $label"; fi
     local tmpfile rc before after before_list after_list
     tmpfile=$(mktemp)
     before=$(_index_fingerprint)
@@ -149,5 +152,6 @@ run_quiet() {
         echo -e "${YELLOW}  INDEX_MUTATORS in scripts/lib/run-quiet.sh.${NC}"
         rc=1
     fi
+    if declare -F step_times_lap >/dev/null; then step_times_lap "$label"; fi
     return $rc
 }

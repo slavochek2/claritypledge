@@ -46,16 +46,18 @@ assert_jq() {
 
 event() {
   local event_name="$1" turn="$2" extra="$3"
-  local extra_json
-  extra_json="$(jq -cn "$extra")" || return 1
-  jq -cn --arg event "$event_name" --arg turn "$turn" --argjson extra "$extra_json" \
-    '{session_id:"fixture-session",turn_id:$turn,cwd:"/fixture",hook_event_name:$event,model:"gpt-fixture",permission_mode:"default"} + $extra'
+  jq -cn --arg event "$event_name" --arg turn "$turn" \
+    '{session_id:"fixture-session",turn_id:$turn,cwd:"/fixture",hook_event_name:$event,model:"gpt-fixture",permission_mode:"default"} + ('"$extra"')'
 }
 
 success_edit() {
   event PostToolUse "$1" '{tool_name:"apply_patch",tool_input:{command:"*** Begin Patch\n*** Update File: src/fixture.ts\n*** End Patch"},tool_response:"Exit code: 0\nOutput:\nSuccess. Updated src/fixture.ts"}'
 }
 
+# The cases run as groups side by side, because this file runs on every commit and one after the
+# other took 4 to 7 seconds. Each group has its own state directory, so a group sees only the state
+# its own events wrote.
+group_claims() {
 echo "=== Codex native lifecycle fixtures ==="
 
 run_json "stale-session Stop path uses native parser" "$STALE_STOP_COMPAT" "$(event Stop turn-stale-stop '{stop_hook_active:false,last_assistant_message:"Here is the Gate 1 selection."}')"
@@ -84,6 +86,9 @@ run_json "record curl with HTTP failure but zero exit" "$LIFECYCLE" "$(event Pos
 run_json "HTTP failure completion claim" "$LIFECYCLE" "$(event Stop turn-http-failed '{stop_hook_active:false,last_assistant_message:"Done."}')"
 assert_jq "HTTP failure still blocks" '.decision == "block"'
 
+}
+
+group_evidence() {
 run_json "record edit before browser error" "$LIFECYCLE" "$(success_edit turn-browser-failed)"
 run_json "record browser tool error" "$LIFECYCLE" "$(event PostToolUse turn-browser-failed '{tool_name:"mcp__chrome__screenshot",tool_input:{},tool_response:{isError:true,content:[{type:"text",text:"navigation failed"}]}}')"
 run_json "browser error completion claim" "$LIFECYCLE" "$(event Stop turn-browser-failed '{stop_hook_active:false,last_assistant_message:"Working now."}')"
@@ -115,6 +120,9 @@ run_json "record edit before repeated Stop" "$LIFECYCLE" "$(success_edit turn-re
 run_json "active Stop chain returns JSON" "$LIFECYCLE" "$(event Stop turn-repeat '{stop_hook_active:true,last_assistant_message:"Done."}')"
 assert_jq "stop_hook_active prevents a loop" '.decision == null'
 
+}
+
+group_ui() {
 run_json "record founder cannot see UI" "$LIFECYCLE" "$(event UserPromptSubmit turn-ui '{prompt:"I still do not see the UI change."}')"
 run_json "blind UI re-edit returns JSON" "$LIFECYCLE" "$(event PreToolUse turn-ui '{tool_name:"apply_patch",tool_input:{command:"*** Begin Patch\n*** Update File: src/Fixture.tsx\n*** End Patch"}}')"
 assert_jq "blind UI re-edit is denied" '.hookSpecificOutput.permissionDecision == "deny"'
@@ -122,6 +130,10 @@ run_json "record successful browser evidence" "$LIFECYCLE" "$(event PostToolUse 
 run_json "UI edit after evidence returns JSON" "$LIFECYCLE" "$(event PreToolUse turn-ui '{tool_name:"apply_patch",tool_input:{command:"*** Begin Patch\n*** Update File: src/Fixture.tsx\n*** End Patch"}}')"
 assert_jq "successful browser evidence allows UI edit" '.hookSpecificOutput.permissionDecision == null'
 
+}
+
+# The only group that touches /tmp/.codex-instruction-gate-ok, a path the gate fixes.
+group_gates() {
 echo "=== Codex instruction and deploy blocker fixtures ==="
 run_json "stale-session instruction path uses native gate" "$STALE_INSTRUCTION_COMPAT" "$(event PreToolUse turn-stale-gate '{tool_name:"apply_patch",tool_input:{command:"*** Begin Patch\n*** Update File: AGENTS.md\n*** End Patch"}}')"
 assert_jq "stale-session instruction path preserves denial" '.hookSpecificOutput.permissionDecision == "deny"'
@@ -141,6 +153,9 @@ else
   fail=$((fail + 1))
 fi
 
+}
+
+group_ports() {
 echo "=== Codex apply_patch PostToolUse ports ==="
 mkdir -p "$STATE_DIR/bin" "$STATE_DIR/project/src"
 printf '%s\n' '{"color":"#f59e0b"}' >"$STATE_DIR/design.excalidraw"
@@ -185,6 +200,9 @@ else
 fi
 
 
+}
+
+group_strings() {
 # --- P1157 review findings: the STRING response shape --------------------
 # Every browser fixture above uses a dict ({isError:true}). Real Codex sends
 # tool_response as a plain STRING even for failures -- a shape none of those
@@ -219,6 +237,33 @@ assert_jq "a null assistant message is handled, not crashed on" '.decision == nu
 
 run_json "SubagentStop is handled as a real Codex event" "$LIFECYCLE" "$(event SubagentStop turn-subagent '{stop_hook_active:false,last_assistant_message:"Done."}')"
 assert_jq "SubagentStop returns valid JSON" '. != null'
+
+}
+
+# Two sessions, each in order. Evidence that wrongly certified a later turn only shows when a success
+# comes before the failures in the same session: a good curl before the failed commands, a good
+# screenshot before the failed screenshots.
+group_commands() { group_claims; group_evidence; }
+group_browser() { group_ui; group_strings; }
+
+GROUPS_RUN=(commands browser gates ports)
+ROOT_STATE="$STATE_DIR"
+for g in "${GROUPS_RUN[@]}"; do
+  mkdir -p "$ROOT_STATE/$g"
+  # The last line is written only when the group ran to its end, with its own counts.
+  ( STATE_DIR="$ROOT_STATE/$g"; "group_$g"; echo "GROUP-END $pass $fail" ) > "$ROOT_STATE/$g.out" 2>&1 &
+done
+wait
+for g in "${GROUPS_RUN[@]}"; do
+  end="$(tail -1 "$ROOT_STATE/$g.out")"
+  sed '/^GROUP-END /d' "$ROOT_STATE/$g.out"
+  if [[ "$end" =~ ^GROUP-END\ ([0-9]+)\ ([0-9]+)$ && "${BASH_REMATCH[1]}" -gt 0 ]]; then
+    pass=$((pass + BASH_REMATCH[1])); fail=$((fail + BASH_REMATCH[2]))
+  else
+    echo "FAIL  group $g stopped before its end, or ran no case"
+    fail=$((fail + 1))
+  fi
+done
 
 echo "=== $pass passed, $fail failed ==="
 [[ "$fail" -eq 0 ]]
