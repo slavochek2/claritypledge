@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 severity: medium
 rank: 491
@@ -7,12 +7,12 @@ workstream: infrastructure
 created_date: '2026-12-30'
 tags: [review-gate, stop-hook, receipts]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-bug, fix]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: anomaly
+completed_at: 2026-12-30
 ---
 
 # P1984: A file reviewed in one work folder is asked for again in another
@@ -25,7 +25,7 @@ almost every message, although exactly that content had been reviewed the day be
 
 > Founder, verbatim (2026-12-30), to the question whether this may be fixed: *"yes do all rest"*
 
-The same fault was described the same day after P1973 ([decisions.md](../docs/decisions.md), 2026-12-30, "A file reviewed in a worktree
+The same fault was described the same day after P1973 ([decisions.md](../../../docs/decisions.md), 2026-12-30, "A file reviewed in a worktree
 is asked for a second review when it lands on main unchanged"), as a proposal.
 
 ## Root Cause
@@ -81,4 +81,4 @@ older reviews of the same path. "The newest record anywhere" is as strict about 
 
 ## Related
 
-- [P1505](done/2026-06-10/p1505_end_of_build_review_standard.md), [P1766](done/2026-06-10/p1766_review_rounds_stop_by_evidence.md): the gate and the rule that takes a receipt back
+- [P1505](p1505_end_of_build_review_standard.md), [P1766](p1766_review_rounds_stop_by_evidence.md): the gate and the rule that takes a receipt back
