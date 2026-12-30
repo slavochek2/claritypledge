@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 717
+**Next ID:** 726
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6761,6 +6761,28 @@ Measured 2026-12-30 by timing the commit checks line by line on a commit that ch
 
 ---
 
+## Keep a leftover p1607 fixture folder out of the unit test run
+
+**ID:** INBOX-714
+**Date:** 2026-12-30
+**Status:** proposed
+**due:** week
+
+src/tests/p1607-e2e-serverwide-plan.test.ts writes real *.spec.ts files into tmp/p1607-fixture-*/ and removes them afterwards. A run that is stopped halfway leaves them, git ignores the folder, and the next full unit run in that checkout collects them and fails ("Playwright Test did not expect test() to be called here"). On 2026-12-30 this refused a commit after a 50 minute run in which all 25,665 tests passed. Done when the unit test config leaves tmp/ out, or the test cleans up old fixtures first, seen failing with a planted folder.
+
+---
+
+## Check whether a quiet group call on a locked Android phone stops after a minute
+
+**ID:** INBOX-715
+**Date:** 2026-12-30
+**Status:** proposed
+**due:** week
+
+P1958 measured on a Samsung S22 that Android stops a hidden page one minute after its last sound: no timers, no requests. One-to-one calls now play an inaudible tone to prevent it (src/lib/calls/keep-page-running.ts). Group and meeting calls do not, so one where nobody speaks for a minute while the phone is locked may lose its connection. Not checked. Test it on a phone: group call, lock, two minutes of silence, then speak. If it drops, turn the tone on for every call; droppable if it holds.
+
+---
+
 ## Two small gaps in the leaked-process check: a tab in a command, and a test row that proves nothing
 
 **ID:** INBOX-716
@@ -6769,5 +6791,104 @@ Measured 2026-12-30 by timing the commit checks line by line on a commit that ch
 **due:** month
 
 From the end-of-build review of the faster commit checks, 2026-12-30. (1) UNTESTED: scripts/reap-e2e-zombies.sh turns tabs into spaces when it lists processes, but the check it makes just before killing reads the raw command line. A leaked process with a tab in its command would then be listed as reapable and never killed. It was like this before the change, it errs toward not killing, and no such process has been seen. Fixture mode never sends a signal, so the tests cannot reach it. (2) Verified: the row for pid 9108 in scripts/test-reap-e2e-zombies.sh (a command ending in a backslash) passes even when the scan's read loses its -r, because that row is spared either way. A reapable command ending in a backslash, followed by another row, would catch it. Drop both if the file is not touched again for another reason.
+
+---
+
+## Show a reader of a public letter what most readers said
+
+**ID:** INBOX-717
+**Date:** 2026-12-30
+**Status:** proposed
+**due:** month
+
+Slice C of P1379, deferred there with a design (at least 5 stored ratings, shown only to someone whose own rating is stored). It was to move to its own spec and never did. Filed when P1379 closed. Decide whether it is still wanted; if yes, write the spec from P1379 § Slice C.
+
+---
+
+## Mirror agent: trial on made-up chats, then search across a person's chats
+
+**ID:** INBOX-718
+**Date:** 2026-12-30
+**Status:** proposed
+**due:** month
+
+Steps 2 and 3 of P1615, which closed after step 1 shipped as P1619. Step 3 needs the privacy notice P1615 describes. The review findings in P1615 (follow-ups, search only when needed, never return the agent's own answers) apply.
+
+---
+
+## Watch one real /live session run under its own service identity
+
+**ID:** INBOX-719
+**Date:** 2026-12-30
+**Status:** proposed
+**due:** month
+
+Left over from P998: the live transcription consumer moved to a dedicated identity, but a full real session was never observed under it. One real session plus one log line naming the identity settles it.
+
+---
+
+## Writing skills: print how many third-party names a draft holds
+
+**ID:** INBOX-720
+**Date:** 2026-12-30
+**Status:** proposed
+**due:** month
+
+Left over from P1014, which said the skill edit needs its own spec and filed none. P1438's known-names check covers part of it; check what is still missing first.
+
+---
+
+## Topic list: read the remaining sources and mark one topic chosen
+
+**ID:** INBOX-721
+**Date:** 2026-12-30
+**Status:** proposed
+**due:** month
+
+Left over from P1166. Not done: the video history export, the group chats, and a topic marked chosen. Only worth doing if public nights resume (paused since 2026-10-07).
+
+---
+
+## Remove view_locked from /dev and mark P748's open criteria dropped
+
+**ID:** INBOX-722
+**Date:** 2026-12-30
+**Status:** proposed
+**due:** month
+
+Left over from P1119, closed because /view was archived (P1514). dev.md still handles the old view_locked field in three places, and P748's 11 open criteria were never marked dropped.
+
+---
+
+## Transcription room: check on real phones
+
+**ID:** INBOX-723
+**Date:** 2026-12-30
+**Status:** proposed
+**due:** month
+
+Left over from P1152. No record exists of: two people on two real phones, a dropped network that recovers, eight people at once. P1236 checked two devices with one person.
+
+---
+
+## Re-count how many sessions use history search, now that it is fast
+
+**ID:** INBOX-724
+**Date:** 2026-12-30
+**Status:** proposed
+**due:** month
+
+From P1985. On 2026-12-30, before the fast version was in use, 79 of the 615 ClarityPledge session transcripts changed in the previous 30 days had run hist. Count again after 2027-01-30 the same way: parse each transcript as JSON and count sessions with a Bash call whose command has bin/hist followed by a quote, a variable or a flag. Do not use a plain text pattern that stops at the first quote; it gave 56 for the same month. If the share did not rise, slowness was not the barrier: say so in P1985's Open Question 1 and do not build the faster index. Droppable if hist is replaced.
+
+---
+
+## Make the double-tap test of the meeting link independent of machine speed (P1955)
+
+**ID:** INBOX-725
+**Date:** 2026-12-30
+**Status:** proposed
+**due:** week
+
+`src/tests/p1955-one-screen.test.tsx`, "a double tap goes one step, there and back", failed once in a commit's test run on a very busy machine and blocked an unrelated commit; it passed three times alone. The screen ignores a second press for 350 ms after a step changed (SETTLE_MS in `use-door-step.ts`), and the test's second press came later than that. A 360 ms wait put in front of that press gives the same failure every time. Done when the test controls the clock itself instead of using real time. Drop it if the 350 ms rule goes away.
 
 ---
