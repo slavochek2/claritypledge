@@ -11,8 +11,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { supabaseAdmin } from './helpers/supabase-admin';
-import { createTestUser, setTestSession } from './helpers/test-user';
+import { createTestUser, deleteTestUser, setTestSession } from './helpers/test-user';
 import { createTestPoint, createTestPosition, deleteTestPoint } from './helpers/test-point';
 import { createTestStory, linkStoryToPoint, deleteTestStory } from './helpers/test-story';
 import type { TestUser } from './helpers/test-user';
@@ -27,21 +26,21 @@ let story: TestStory;
 
 test.beforeAll(async () => {
   user = await createTestUser({ name: 'P548 Embed Test' });
-  point = await createTestPoint(user.profileId, {
+  point = await createTestPoint(user.user.id, {
     statement: 'P548 test point for embed collapse',
   });
-  story = await createTestStory(user.profileId, {
+  story = await createTestStory(user.user.id, {
     title: 'P548 test story',
     content: 'Story about embed collapse behavior',
   });
   await linkStoryToPoint(story.id, point.id);
-  await createTestPosition(point.id, user.profileId, 'agree');
+  await createTestPosition(point.id, user.user.id, 'agree');
 });
 
 test.afterAll(async () => {
   if (story?.id) await deleteTestStory(story.id);
   if (point?.id) await deleteTestPoint(point.id);
-  if (user?.user?.id) await supabaseAdmin.auth.admin.deleteUser(user.user.id);
+  if (user?.user?.id) await deleteTestUser(user.user.id);
 });
 
 // ── Flow 1: Story embed — default collapsed ─────────────────────────────────
@@ -52,33 +51,22 @@ test.describe('Flow 1 — Story embed default collapsed', () => {
     await page.waitForLoadState('networkidle');
 
     // The chevron toggle should exist but points should NOT be expanded
-    const expandButton = page.getByRole('button', { name: /expand linked points/i });
-    // If toggle exists, aria-expanded should be false
-    if (await expandButton.count() > 0) {
-      await expect(expandButton).toHaveAttribute('aria-expanded', 'false');
-    }
+    await expect(page.getByRole('button', { name: 'Expand linked points', exact: true })).toHaveAttribute('aria-expanded', 'false', { timeout: 15_000 });
   });
 
   test('?embed=true&expanded=true → linked points section is expanded', async ({ page }) => {
     await page.goto(`/story/${story.id}?embed=true&expanded=true`);
     await page.waitForLoadState('networkidle');
 
-    const expandButton = page.getByRole('button', { name: /collapse linked points/i });
-    if (await expandButton.count() > 0) {
-      await expect(expandButton).toHaveAttribute('aria-expanded', 'true');
-    }
+    await expect(page.getByRole('button', { name: 'Collapse linked points', exact: true })).toHaveAttribute('aria-expanded', 'true', { timeout: 15_000 });
   });
 
   test('manual toggle works after collapsed default', async ({ page }) => {
     await page.goto(`/story/${story.id}?embed=true`);
     await page.waitForLoadState('networkidle');
 
-    const toggleButton = page.getByRole('button', { name: /linked points|expand|collapse/i }).first();
-    if (await toggleButton.count() > 0) {
-      await toggleButton.click();
-      // After click, should be expanded
-      await expect(toggleButton).toHaveAttribute('aria-expanded', 'true');
-    }
+    await page.getByRole('button', { name: 'Expand linked points', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Collapse linked points', exact: true })).toHaveAttribute('aria-expanded', 'true');
   });
 });
 
@@ -90,10 +78,7 @@ test.describe('Flow 2 — Point embed default collapsed', () => {
     await page.goto(`/point/${point.id}?embed=true`);
     await page.waitForLoadState('networkidle');
 
-    const expandButton = page.getByRole('button', { name: /expand linked stories/i });
-    if (await expandButton.count() > 0) {
-      await expect(expandButton).toHaveAttribute('aria-expanded', 'false');
-    }
+    await expect(page.getByRole('button', { name: 'Expand linked stories', exact: true })).toHaveAttribute('aria-expanded', 'false', { timeout: 15_000 });
   });
 
   test('?embed=true&expanded=true → linked stories expanded', async ({ page }) => {
@@ -101,10 +86,7 @@ test.describe('Flow 2 — Point embed default collapsed', () => {
     await page.goto(`/point/${point.id}?embed=true&expanded=true`);
     await page.waitForLoadState('networkidle');
 
-    const expandButton = page.getByRole('button', { name: /collapse linked stories/i });
-    if (await expandButton.count() > 0) {
-      await expect(expandButton).toHaveAttribute('aria-expanded', 'true');
-    }
+    await expect(page.getByRole('button', { name: 'Collapse linked stories', exact: true })).toHaveAttribute('aria-expanded', 'true', { timeout: 15_000 });
   });
 });
 
@@ -118,7 +100,7 @@ test.describe('Flow 3 — Guard: expanded without embed', () => {
     await page.waitForLoadState('networkidle');
 
     // Page should load normally as a full story detail page (not embed mode)
-    // The FocusHeader (back button) should be visible — embed hides it
-    await expect(page.locator('[data-testid="focus-header"], nav')).toBeVisible({ timeout: 10000 });
+    // The app's own navigation is there; an embed has none
+    await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible({ timeout: 10000 });
   });
 });

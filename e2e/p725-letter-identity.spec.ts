@@ -2,23 +2,20 @@
  * @file p725-letter-identity.spec.ts
  * @description P725: Other participant identity across letter surfaces
  *
- * Covers:
- * 1. Smoke: /letters loads without console errors
- * 2. Inbox tab: registered sender name is a link to /p/:slug
- * 3. Inbox tap contract: name link → profile; card body → letter
- * 4. Inbox anonymous: link_respondent shows "Someone" plain text (no link)
- * 5. Sent tab: recipient name links to /p/:slug when slug present
- * 6. Sent tab public link: shows "Public link letter" placeholder
- * 7. Letter-reading page: identity row shows sender name linked to profile
+ * Covers (lists rewritten for the Artifacts page, P1545; repaired in P1981):
+ * 1. Smoke: /letters leads to the Letters tab without console errors
+ * 2-3. Received: the row names the sender; pressing it anywhere opens the letter
+ * 4-6. Sent: the row says who the letter went to, or "Public link"
+ * 7. Letter-reading page: the sender's name, linked to their profile on the cover
  * 8. Results page: identity row renders above story walk
  * 9. Results role label: "Letter from [Name]" (recipient) / "Letter to [Name]" (author)
- * 10. Navigation: /letters default tab is Inbox; "New Draft" on all 3 tabs; Inbox→Sent→Drafts
+ * 10. Navigation: Drafts, Sent, Received in that order; "New letter" on each
  * Boundary:
  * 11. Null-slug user: name renders as plain text, no link
  * 12. Long name truncation: overflow ellipsis applied
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { supabaseAdmin } from './helpers/supabase-admin';
 import {
   createTestUser,
@@ -30,7 +27,6 @@ import { createTestStory, deleteTestStory } from './helpers/test-story';
 import {
   createFullTestLetter,
   createTestLetter,
-  createTestDelivery,
   completeTestDelivery,
   deleteTestLetter,
   sealTestLetter,
@@ -46,6 +42,10 @@ test.describe('P725: Letter identity surfaces', () => {
   let letterId: string;
   let deliveryId: string;
   let _invitationToken: string;
+  // A letter the receiver has not answered yet
+  let unreadLetterId: string;
+  let unreadDocId: string;
+  let unreadDeliveryId: string;
   // Null-slug letter
   let nullSlugSender: TestUser;
   let nullSlugLetterId: string;
@@ -54,13 +54,11 @@ test.describe('P725: Letter identity surfaces', () => {
   // Public link letter
   let publicLinkLetterId: string;
   let publicLinkDocId: string;
-  // Anonymous delivery (link_respondent simulation)
-  let anonDeliveryId: string;
 
   test.beforeAll(async () => {
     // Primary sender/receiver with slugs
     sender = await createTestUser({ name: 'P725 Sender User' });
-    receiver = await createTestUser({ name: 'P725 Receiver User' });
+    receiver = await createTestUser({ name: 'P725 Receiver With A Name Too Long For One Row On Any Screen' });
 
     // Create doc + story for primary letter
     const { data: doc } = await supabaseAdmin
@@ -114,13 +112,22 @@ test.describe('P725: Letter identity surfaces', () => {
     });
     await completeTestDelivery(deliveryId, 1);
 
-    // Anonymous delivery (no receiver_profile_id = link_respondent)
-    const anonDelivery = await createTestDelivery(letterId, {
-      receiverEmail: undefined,
-      receiverProfileId: undefined,
-      status: 'sent',
-    });
-    anonDeliveryId = anonDelivery.id;
+    const { data: unreadDoc } = await supabaseAdmin
+      .from('clarity_docs')
+      .insert({ owner_id: sender.user.id, title: 'P725 Unread Doc' })
+      .select('id')
+      .single();
+    if (!unreadDoc) throw new Error('Unread doc creation failed');
+    unreadDocId = unreadDoc.id;
+    const unread = await createFullTestLetter(
+      sender.user.id,
+      unreadDocId,
+      [{ storyId, versionId: version.id, prediction: 6, position: 0 }],
+      { email: receiver.email, profileId: receiver.user.id },
+      { seal: true }
+    );
+    unreadLetterId = unread.letter.id;
+    unreadDeliveryId = unread.delivery.id;
 
     // Null-slug sender — create user then set slug=null
     nullSlugSender = await createTestUser({ name: 'P725 NullSlug Sender' });
@@ -182,15 +189,14 @@ test.describe('P725: Letter identity surfaces', () => {
         .eq('story_id', storyId)
         .eq('source', 'letter');
     }
-    if (anonDeliveryId) {
-      await supabaseAdmin.from('letter_deliveries').delete().eq('id', anonDeliveryId);
-    }
     if (publicLinkLetterId) await deleteTestLetter(publicLinkLetterId);
     if (publicLinkDocId) await supabaseAdmin.from('clarity_docs').delete().eq('id', publicLinkDocId);
     if (nullSlugLetterId) await deleteTestLetter(nullSlugLetterId);
     if (nullSlugStoryId) await deleteTestStory(nullSlugStoryId);
     if (nullSlugDocId) await supabaseAdmin.from('clarity_docs').delete().eq('id', nullSlugDocId);
     if (nullSlugSender?.user?.id) await deleteTestUser(nullSlugSender.user.id);
+    if (unreadLetterId) await deleteTestLetter(unreadLetterId);
+    if (unreadDocId) await supabaseAdmin.from('clarity_docs').delete().eq('id', unreadDocId);
     if (letterId) await deleteTestLetter(letterId);
     if (storyId) await deleteTestStory(storyId);
     if (docId) await supabaseAdmin.from('clarity_docs').delete().eq('id', docId);
@@ -198,19 +204,29 @@ test.describe('P725: Letter identity surfaces', () => {
     if (sender?.user?.id) await deleteTestUser(sender.user.id);
   });
 
+  /** One list of the Letters tab (P1545: Drafts, Sent and Received are three lists of one tab). */
+  const openList = async (page: Page, who: TestUser, list: 'drafts' | 'sent' | 'received') => {
+    await setTestSession(page, who.email);
+    await page.goto(`/artifacts?tab=letters&list=${list}`);
+    const chosen = page.getByRole('group', { name: 'Letters lists' }).getByRole('button', { name: new RegExp(`^${list}`, 'i') });
+    await expect(chosen).toHaveAttribute('aria-pressed', 'true', { timeout: 20_000 });
+  };
+  const row = (page: Page, title: string) => page.getByTestId('artifact-row').filter({ hasText: title });
+
   // ── 1. Smoke ───────────────────────────────────────────────────────────────
 
-  test('smoke: /letters loads without console errors', async ({ page }) => {
+  test('smoke: /letters leads to the Letters tab without console errors', async ({ page }) => {
     const consoleErrors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
 
     await setTestSession(page, sender.email);
-    await page.goto('/artifacts');
-    await page.waitForLoadState('networkidle');
+    await page.goto('/letters');
 
-    await expect(page).toHaveURL(/\/letters/);
+    await expect(page).toHaveURL(/\/artifacts\?tab=letters/);
+    await expect(page.getByRole('tab', { name: /^Letters/ })).toHaveAttribute('aria-selected', 'true');
+    await page.waitForLoadState('networkidle'); // the lists have loaded, or said why not
 
     const realErrors = consoleErrors.filter(
       (e) => !e.includes('ResizeObserver') && !e.includes('favicon')
@@ -218,148 +234,31 @@ test.describe('P725: Letter identity surfaces', () => {
     expect(realErrors, `Console errors: ${realErrors.join('\n')}`).toHaveLength(0);
   });
 
-  // ── 2. Inbox tab: registered sender name links to /p/:slug ────────────────
+  // ── 2-3. Received: the row names the sender and opens the letter ──────────
+  // P1545: the whole row is one link to the letter; the names on it are text, no longer links to a profile.
 
-  test('inbox tab: sender name is a link to /p/:slug', async ({ page }) => {
-    await setTestSession(page, receiver.email);
-    await page.goto('/artifacts');
-    await page.waitForLoadState('networkidle');
-
-    const inboxTab = page.getByRole('tab', { name: /inbox/i });
-    if (await inboxTab.isVisible({ timeout: 5_000 }).catch(() => false)) {
-      await inboxTab.click();
-      await page.waitForLoadState('networkidle');
-    }
-
-    const nameLink = page.locator(`a[href*="/p/${sender.slug}"]`).first();
-    await expect(nameLink, `No link to /p/${sender.slug} found in inbox`).toBeVisible({
-      timeout: 10_000,
-    });
-
-    const linkText = await nameLink.textContent();
-    expect(linkText?.trim()).toBeTruthy();
+  test('received: the row names the sender', async ({ page }) => {
+    await openList(page, receiver, 'received');
+    await expect(row(page, 'P725 Unread Doc').getByTestId('artifact-meta')).toContainText(`From ${sender.name}`, { timeout: 20_000 });
   });
 
-  // ── 3. Inbox tap contract: stopPropagation ────────────────────────────────
-
-  test('inbox tap contract: name link navigates to profile, not letter', async ({ page }) => {
-    await setTestSession(page, receiver.email);
-    await page.goto('/artifacts');
-    await page.waitForLoadState('networkidle');
-
-    const inboxTab = page.getByRole('tab', { name: /inbox/i });
-    if (await inboxTab.isVisible({ timeout: 5_000 }).catch(() => false)) {
-      await inboxTab.click();
-      await page.waitForLoadState('networkidle');
-    }
-
-    const nameLink = page.locator(`a[href*="/p/${sender.slug}"]`).first();
-    await expect(nameLink).toBeVisible({ timeout: 10_000 });
-    await nameLink.click();
-    await page.waitForLoadState('networkidle');
-
-    await expect(page).toHaveURL(new RegExp(`/p/${sender.slug}`), { timeout: 10_000 });
-    expect(page.url()).not.toMatch(/\/letter\//);
+  test('received: pressing the row, also on the name, opens the letter and not a profile', async ({ page }) => {
+    await openList(page, receiver, 'received');
+    const unread = row(page, 'P725 Unread Doc');
+    await expect(unread).toBeVisible({ timeout: 20_000 });
+    await expect(unread.getByRole('link')).toHaveCount(1);
+    const name = (await unread.getByTestId('artifact-meta').boundingBox())!;
+    await page.mouse.click(name.x + 60, name.y + name.height / 2);
+    await expect(page).toHaveURL(new RegExp(`/letter/${unreadDeliveryId}`), { timeout: 10_000 });
   });
 
-  test('inbox tap contract: clicking card body navigates to letter (not profile)', async ({ page }) => {
-    await setTestSession(page, receiver.email);
-    await page.goto('/artifacts');
-    await page.waitForLoadState('networkidle');
+  // ── 4-6. Sent: who a letter went to ───────────────────────────────────────
 
-    const inboxTab = page.getByRole('tab', { name: /inbox/i });
-    if (await inboxTab.isVisible({ timeout: 5_000 }).catch(() => false)) {
-      await inboxTab.click();
-      await page.waitForLoadState('networkidle');
-    }
-
-    // Find a card containing the sender link and click outside the link
-    const cards = page.locator('li, [role="listitem"]').filter({ has: page.locator(`a[href*="/p/${sender.slug}"]`) });
-    const card = cards.first();
-    if (await card.isVisible({ timeout: 5_000 }).catch(() => false)) {
-      const cardBox = await card.boundingBox();
-      const linkBox = await page.locator(`a[href*="/p/${sender.slug}"]`).first().boundingBox();
-      if (cardBox && linkBox) {
-        const clickX = cardBox.x + cardBox.width * 0.8;
-        const clickY = cardBox.y + cardBox.height / 2;
-        await page.mouse.click(clickX, clickY);
-        await page.waitForLoadState('networkidle');
-        expect(page.url()).not.toMatch(new RegExp(`/p/${sender.slug}`));
-      }
-    }
-  });
-
-  // ── 4. Inbox anonymous sender shows "Someone" plain text ──────────────────
-
-  test('inbox anonymous delivery: actor_slug null renders "Someone" without link', async ({ page }) => {
-    await setTestSession(page, sender.email);
-    await page.goto('/artifacts');
-    await page.waitForLoadState('networkidle');
-
-    const someoneText = page.getByText('Someone').first();
-    if (await someoneText.isVisible({ timeout: 8_000 }).catch(() => false)) {
-      const isInsideLink = await someoneText.evaluate((el) => {
-        let node: Element | null = el;
-        while (node) {
-          if (node.tagName === 'A') return true;
-          node = node.parentElement;
-        }
-        return false;
-      });
-      expect(isInsideLink, '"Someone" text should not be inside a link element').toBe(false);
-    }
-  });
-
-  // ── 5. Sent tab: recipient name links to /p/:slug ────────────────────────
-
-  test('sent tab: recipient name links to /p/:slug when slug present', async ({ page }) => {
-    await setTestSession(page, sender.email);
-    await page.goto('/artifacts');
-    await page.waitForLoadState('networkidle');
-
-    const sentTab = page.getByRole('tab', { name: /sent/i });
-    await expect(sentTab).toBeVisible({ timeout: 10_000 });
-    await sentTab.click();
-    await page.waitForLoadState('networkidle');
-
-    const nameLink = page.locator(`a[href*="/p/${receiver.slug}"]`).first();
-    await expect(nameLink, `No link to /p/${receiver.slug} found in sent tab`).toBeVisible({
-      timeout: 10_000,
-    });
-  });
-
-  test('sent tab tap contract: name link navigates to recipient profile', async ({ page }) => {
-    await setTestSession(page, sender.email);
-    await page.goto('/artifacts');
-    await page.waitForLoadState('networkidle');
-
-    const sentTab = page.getByRole('tab', { name: /sent/i });
-    await expect(sentTab).toBeVisible({ timeout: 10_000 });
-    await sentTab.click();
-    await page.waitForLoadState('networkidle');
-
-    const nameLink = page.locator(`a[href*="/p/${receiver.slug}"]`).first();
-    await expect(nameLink).toBeVisible({ timeout: 10_000 });
-    await nameLink.click();
-    await page.waitForLoadState('networkidle');
-
-    await expect(page).toHaveURL(new RegExp(`/p/${receiver.slug}`), { timeout: 10_000 });
-  });
-
-  // ── 6. Sent tab public link letter ───────────────────────────────────────
-
-  test('sent tab public link letter shows "Public link letter" placeholder', async ({ page }) => {
-    await setTestSession(page, sender.email);
-    await page.goto('/artifacts');
-    await page.waitForLoadState('networkidle');
-
-    const sentTab = page.getByRole('tab', { name: /sent/i });
-    await expect(sentTab).toBeVisible({ timeout: 10_000 });
-    await sentTab.click();
-    await page.waitForLoadState('networkidle');
-
-    const placeholder = page.getByText(/public link letter/i).first();
-    await expect(placeholder).toBeVisible({ timeout: 10_000 });
+  test('sent: the row says who the letter went to; a letter with no person says "Public link"', async ({ page }) => {
+    await openList(page, sender, 'sent');
+    // The letter was written to an email address, with no name given.
+    await expect(row(page, 'P725 Unread Doc').getByTestId('artifact-meta')).toContainText(`To ${receiver.email}`, { timeout: 20_000 });
+    await expect(row(page, 'P725 Public Link Doc').getByTestId('artifact-meta')).toContainText('Public link');
   });
 
   // ── 7. Letter-reading page: identity row shows sender ────────────────────
@@ -377,7 +276,8 @@ test.describe('P725: Letter identity surfaces', () => {
 
   test('letter-reading page: sender name is linked to /p/:slug', async ({ page }) => {
     await setTestSession(page, receiver.email);
-    await page.goto(`/letter/${deliveryId}`);
+    // The cover of a letter not answered yet; an answered one shows its thank-you, where the name is text.
+    await page.goto(`/letter/${unreadDeliveryId}`);
     await page.waitForLoadState('networkidle');
 
     const senderLink = page.locator(`a[href*="/p/${sender.slug}"]`).first();
@@ -447,100 +347,20 @@ test.describe('P725: Letter identity surfaces', () => {
 
   // ── 10. Navigation ─────────────────────────────────────────────────────────
 
-  test('navigation: /letters default landing tab is Inbox', async ({ page }) => {
+  test('navigation: the Letters tab opens on Drafts, and its lists are Drafts, Sent, Received', async ({ page }) => {
     await setTestSession(page, sender.email);
-    await page.goto('/artifacts');
-    await page.waitForLoadState('networkidle');
+    await page.goto('/artifacts?tab=letters');
+    const lists = page.getByRole('group', { name: 'Letters lists' }).getByRole('button');
+    await expect(lists).toHaveText(['Drafts', 'Sent', 'Received'], { timeout: 20_000 });
+    await expect(lists.first()).toHaveAttribute('aria-pressed', 'true');
+  });
 
-    const inboxTab = page.getByRole('tab', { name: /inbox/i });
-    await expect(inboxTab).toBeVisible({ timeout: 10_000 });
-
-    const isActive = await inboxTab.evaluate((el) => {
-      return (
-        el.getAttribute('aria-selected') === 'true' ||
-        el.getAttribute('data-state') === 'active' ||
-        el.classList.contains('active')
-      );
+  for (const list of ['drafts', 'sent', 'received'] as const) {
+    test(`navigation: "New letter" is there on ${list}`, async ({ page }) => {
+      await openList(page, sender, list);
+      await expect(page.getByRole('button', { name: 'New letter' })).toBeVisible();
     });
-    expect(isActive, 'Inbox tab is not the default active tab on /letters').toBe(true);
-  });
-
-  test('navigation: "New Draft" button visible on Inbox tab', async ({ page }) => {
-    await setTestSession(page, sender.email);
-    await page.goto('/artifacts');
-    await page.waitForLoadState('networkidle');
-
-    const inboxTab = page.getByRole('tab', { name: /inbox/i });
-    if (await inboxTab.isVisible({ timeout: 5_000 }).catch(() => false)) {
-      await inboxTab.click();
-    }
-
-    // P1512: the label is icon-only on phones; the button keeps its accessible name.
-    const newDraftBtn = page.getByRole('button', { name: /new draft/i });
-    await expect(newDraftBtn, '"New Draft" button not visible on Inbox tab').toBeVisible({
-      timeout: 10_000,
-    });
-  });
-
-  test('navigation: "New Draft" button visible on Sent tab', async ({ page }) => {
-    await setTestSession(page, sender.email);
-    await page.goto('/artifacts');
-    await page.waitForLoadState('networkidle');
-
-    const sentTab = page.getByRole('tab', { name: /sent/i });
-    await expect(sentTab).toBeVisible({ timeout: 10_000 });
-    await sentTab.click();
-    await page.waitForLoadState('networkidle');
-
-    // P1512: the label is icon-only on phones; the button keeps its accessible name.
-    const newDraftBtn = page.getByRole('button', { name: /new draft/i });
-    await expect(newDraftBtn, '"New Draft" button not visible on Sent tab').toBeVisible({
-      timeout: 10_000,
-    });
-  });
-
-  test('navigation: "New Draft" button visible on Drafts tab', async ({ page }) => {
-    await setTestSession(page, sender.email);
-    await page.goto('/artifacts');
-    await page.waitForLoadState('networkidle');
-
-    const draftsTab = page.getByRole('tab', { name: /drafts/i });
-    await expect(draftsTab).toBeVisible({ timeout: 10_000 });
-    await draftsTab.click();
-    await page.waitForLoadState('networkidle');
-
-    // P1512: the label is icon-only on phones; the button keeps its accessible name.
-    const newDraftBtn = page.getByRole('button', { name: /new draft/i });
-    await expect(newDraftBtn, '"New Draft" button not visible on Drafts tab').toBeVisible({
-      timeout: 10_000,
-    });
-  });
-
-  test('navigation: tab order is Inbox → Sent → Drafts', async ({ page }) => {
-    await setTestSession(page, sender.email);
-    await page.goto('/artifacts');
-    await page.waitForLoadState('networkidle');
-
-    const tabs = page.getByRole('tab');
-    const tabCount = await tabs.count();
-    expect(tabCount).toBeGreaterThanOrEqual(3);
-
-    const tabTexts: string[] = [];
-    for (let i = 0; i < Math.min(tabCount, 5); i++) {
-      const text = await tabs.nth(i).textContent();
-      tabTexts.push(text?.trim().toLowerCase() ?? '');
-    }
-
-    const inboxIdx = tabTexts.findIndex((t) => t.includes('inbox'));
-    const sentIdx = tabTexts.findIndex((t) => t.includes('sent'));
-    const draftsIdx = tabTexts.findIndex((t) => t.includes('draft'));
-
-    expect(inboxIdx, 'Inbox tab not found').toBeGreaterThanOrEqual(0);
-    expect(sentIdx, 'Sent tab not found').toBeGreaterThanOrEqual(0);
-    expect(draftsIdx, 'Drafts tab not found').toBeGreaterThanOrEqual(0);
-    expect(inboxIdx, 'Inbox should come before Sent').toBeLessThan(sentIdx);
-    expect(sentIdx, 'Sent should come before Drafts').toBeLessThan(draftsIdx);
-  });
+  }
 
   // ── 11. Boundary: null-slug sender renders plain text, no link ────────────
 
@@ -585,30 +405,11 @@ test.describe('P725: Letter identity surfaces', () => {
     await page.goto(`/letter/${letterId}/results?delivery=${deliveryId}`);
     await page.waitForLoadState('networkidle');
 
-    const nameLinkOrSpan = page
-      .locator(`a[href*="/p/${receiver.slug}"], span`)
-      .filter({ hasText: receiver.name })
-      .first();
-
-    if (await nameLinkOrSpan.isVisible({ timeout: 8_000 }).catch(() => false)) {
-      const overflow = await nameLinkOrSpan.evaluate((el) => {
-        const style = window.getComputedStyle(el);
-        return {
-          overflow: style.overflow,
-          textOverflow: style.textOverflow,
-          whiteSpace: style.whiteSpace,
-          maxWidth: style.maxWidth,
-        };
-      });
-      const hasTruncation =
-        overflow.textOverflow === 'ellipsis' ||
-        overflow.overflow === 'hidden' ||
-        overflow.maxWidth !== 'none';
-      expect(
-        hasTruncation,
-        `Identity row name has no truncation CSS. overflow=${overflow.overflow}, text-overflow=${overflow.textOverflow}, max-width=${overflow.maxWidth}`
-      ).toBe(true);
-    }
+    const name = page.getByRole('main').getByText(receiver.name, { exact: true }).first();
+    await expect(name).toBeVisible({ timeout: 15_000 });
+    expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth), 'the name is longer than its place').toBe(true);
+    await expect(name).toHaveCSS('text-overflow', 'ellipsis');
+    // The dots are drawn on a block only: on a flex box the browser cuts the name in the middle of a letter.
+    await expect(name).toHaveCSS('display', 'block');
   });
 });
-

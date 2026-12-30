@@ -29,7 +29,6 @@ import {
   createTwoPartySessionRealistic,
   createTestSessionInDB,
 } from './helpers/test-session';
-import { getTestAuthContext } from './helpers/auth-context';
 
 // ─── Error collector helper ───────────────────────────────────────────────────
 
@@ -301,8 +300,11 @@ test.describe('P769: Partner lands on /live after session ended → ended screen
         p_session_id: dbSession.sessionId,
       });
 
-      const partnerAuth = await getTestAuthContext('host', browser, { name: partnerUser.name });
-      const partnerPage = await partnerAuth.context.newPage();
+      // The partner of THIS session. A new account of the same name is a stranger to it, and a stranger is told
+      // that the session was not found or is already full.
+      const partnerContext = await browser.newContext();
+      const partnerPage = await partnerContext.newPage();
+      await setTestSession(partnerPage, partnerUser.email);
       await mockMicPermission(partnerPage);
 
       try {
@@ -325,8 +327,7 @@ test.describe('P769: Partner lands on /live after session ended → ended screen
         const artifactsCta = partnerPage.getByRole('link', { name: /go to artifacts/i });
         await expect(artifactsCta).toBeVisible({ timeout: 5_000 });
       } finally {
-        await partnerPage.close();
-        await partnerAuth.cleanup();
+        await partnerContext.close();
       }
     } finally {
       await dbSession.cleanup();

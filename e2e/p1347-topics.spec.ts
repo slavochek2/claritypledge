@@ -5,18 +5,35 @@
  */
 import { test, expect } from '@playwright/test';
 import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
+import { supabaseAdmin } from './helpers/supabase-admin';
 
 test.describe('P1347 /topics', () => {
   let voter: TestUser;
+  let other: TestUser;
+  // This file's own topics: which topics TEST holds is not this test's business. They go to the end of the list, because
+  // the evening-close test rates the first five by position, maybe at this moment.
+  const tag = `P1347 ${Math.random().toString(36).slice(2, 8)}`;
+  const TOPICS = [`${tag} every vote`, `${tag} what is true`];
+  let topicIds: string[] = [];
 
   test.beforeAll(async () => {
     voter = await createTestUser({ name: 'P1347 E2E Voter' });
+    other = await createTestUser({ name: 'P1347 Second Voter' });
     // Pledger, so the ring is checkable.
-    const { supabaseAdmin } = await import('./helpers/supabase-admin');
     await supabaseAdmin.from('profiles').update({ has_pledged: true, is_verified: true }).eq('id', voter.user.id);
+    const { data, error } = await supabaseAdmin.from('topic_candidates')
+      .insert(TOPICS.map((title, i) => ({ title, why: 'Test.', is_published: true, sort_order: 90000 + i }))).select('id');
+    expect(error).toBeNull();
+    topicIds = data!.map((t) => t.id);
+    // A second face for the pile.
+    expect((await supabaseAdmin.from('topic_ratings').insert({ topic_id: topicIds[0], user_id: other.user.id, voter_token: crypto.randomUUID(), rating: 5, is_public: true })).error).toBeNull();
   });
   test.afterAll(async () => {
-    await deleteTestUser(voter.user.id);
+    if (topicIds.length) {
+      await supabaseAdmin.from('topic_ratings').delete().in('topic_id', topicIds);
+      await supabaseAdmin.from('topic_candidates').delete().in('id', topicIds);
+    }
+    for (const u of [voter, other]) if (u) await deleteTestUser(u.user.id);
   });
 
   test('smoke: page loads and has no console errors', async ({ page }) => {
@@ -37,8 +54,8 @@ test.describe('P1347 /topics', () => {
     await page.goto('/topics');
     const rows = page.getByTestId('topic-row');
     await expect(rows.first().getByRole('radio', { name: '4 stars' })).toBeVisible();
-    const target = rows.nth(1);
-    const title = (await target.getByTestId('topic-title').innerText()).replace(/\s*Online$/, '');
+    const title = TOPICS[1];
+    const target = rows.filter({ hasText: title });
 
     await target.getByRole('radio', { name: '4 stars' }).click();
     await expect(target.getByTestId('topic-average')).toBeVisible();
@@ -58,7 +75,7 @@ test.describe('P1347 /topics', () => {
     await again.screenshot({ path: 'test-results/p1347-voter-face.png' });
 
     // Read more: tapping a topic expands its short line.
-    const first = page.getByTestId('topic-row').filter({ hasText: "How do you know what's true?" });
+    const first = page.getByTestId('topic-row').filter({ hasText: TOPICS[0] });
     await first.getByRole('button', { expanded: false }).first().click();
     await expect(first.getByTestId('topic-why')).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
@@ -72,22 +89,20 @@ test.describe('P1347 /topics', () => {
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: 'test-results/p1347-desktop.png', fullPage: true });
 
-    // Real TEST votes from seeded test accounts: rate the top four, then look.
+    // Rate both of this file's topics, then look.
     await page.setViewportSize({ width: 1280, height: 900 });
-    for (const [title, stars] of [['Should every vote count the same?', 5], ["How do you know what's true?", 4], ['AI, thinking and understanding', 3], ['AI and psychology / AI therapists', 4]] as const) {
+    for (const [title, stars] of [[TOPICS[0], 5], [TOPICS[1], 4]] as const) {
       const r = page.getByTestId('topic-row').filter({ hasText: title });
-      if (await r.count()) {
-        const star = r.getByRole('radio', { name: `${stars} stars` });
-        if ((await star.getAttribute('aria-checked')) !== 'true') await star.click();
-        await expect(r.getByTestId('topic-result')).toBeVisible();
-      }
+      const star = r.getByRole('radio', { name: `${stars} stars` });
+      if ((await star.getAttribute('aria-checked')) !== 'true') await star.click();
+      await expect(r.getByTestId('topic-result')).toBeVisible();
     }
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: 'test-results/p1347-seeded-desktop.png', fullPage: true });
     await page.setViewportSize({ width: 375, height: 812 });
     await page.screenshot({ path: 'test-results/p1347-seeded-375.png' });
     // Faces in a pile sit on one line (a photo face once sat higher than initials faces).
-    const pile = page.getByTestId('topic-row').filter({ hasText: 'Should every vote count the same?' }).getByTestId('topic-voters');
+    const pile = page.getByTestId('topic-row').filter({ hasText: TOPICS[0] }).getByTestId('topic-voters');
     await pile.screenshot({ path: 'test-results/p1347-faces-375.png' });
     const tops = await pile.getByTestId('gravatar-avatar').evaluateAll((els) =>
       els.filter((el) => (el as HTMLElement).offsetParent !== null).map((el) => Math.round(el.getBoundingClientRect().top)),

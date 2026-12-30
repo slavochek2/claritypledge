@@ -70,10 +70,11 @@ export function LetterParticipantRow({
         <Link
           to={profilePath(slug)}
           onClick={(e) => e.stopPropagation()}
-          className={`${nameClass} min-h-10 inline-flex items-center hover:underline`}
+          className="inline-flex min-h-10 min-w-0 items-center text-foreground hover:underline"
           title={displayName}
         >
-          {displayName}
+          {/* The dots of a cut name need a box of their own: a flex box does not draw them (P1981). */}
+          <span className={nameClass}>{displayName}</span>
         </Link>
       ) : (
         <span className={nameClass} title={displayName}>

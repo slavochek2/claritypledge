@@ -11,8 +11,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { supabaseAdmin } from './helpers/supabase-admin';
-import { createTestUser, setTestSession } from './helpers/test-user';
+import { createTestUser, deleteTestUser, setTestSession } from './helpers/test-user';
 import { createTestPoint, deleteTestPoint } from './helpers/test-point';
 import type { TestUser } from './helpers/test-user';
 import type { TestPoint } from './helpers/test-point';
@@ -22,14 +21,14 @@ let point: TestPoint;
 
 test.beforeAll(async () => {
   user = await createTestUser({ name: 'P548 ShareDialog Test' });
-  point = await createTestPoint(user.profileId, {
+  point = await createTestPoint(user.user.id, {
     statement: 'P548 share dialog test point',
   });
 });
 
 test.afterAll(async () => {
   if (point?.id) await deleteTestPoint(point.id);
-  if (user?.user?.id) await supabaseAdmin.auth.admin.deleteUser(user.user.id);
+  if (user?.user?.id) await deleteTestUser(user.user.id);
 });
 
 // ── Flow 1: Stacked layout — both sections visible ──────────────────────────
@@ -80,11 +79,8 @@ test.describe('Flow 2 — Collapsed/Expanded preset', () => {
     const codeBlock = dialog.locator('pre');
     // Find the embed code block (contains iframe)
     const embedCode = codeBlock.filter({ hasText: 'iframe' });
-    if (await embedCode.count() > 0) {
-      const text = await embedCode.textContent();
-      expect(text).not.toContain('expanded=true');
-      expect(text).toContain('embed=true');
-    }
+    await expect(embedCode).toContainText('embed=true');
+    await expect(embedCode).not.toContainText('expanded=true');
   });
 
   test('clicking Expanded adds expanded=true to embed code', async ({ page }) => {
@@ -102,10 +98,7 @@ test.describe('Flow 2 — Collapsed/Expanded preset', () => {
 
     // Embed code should now contain expanded=true
     const embedCode = dialog.locator('pre').filter({ hasText: 'iframe' });
-    if (await embedCode.count() > 0) {
-      const text = await embedCode.textContent();
-      expect(text).toContain('expanded=true');
-    }
+    await expect(embedCode).toContainText('expanded=true');
   });
 
   test('switching back to Collapsed removes expanded=true', async ({ page }) => {
@@ -123,9 +116,7 @@ test.describe('Flow 2 — Collapsed/Expanded preset', () => {
 
     // Embed code should NOT contain expanded=true
     const embedCode = dialog.locator('pre').filter({ hasText: 'iframe' });
-    if (await embedCode.count() > 0) {
-      const text = await embedCode.textContent();
-      expect(text).not.toContain('expanded=true');
-    }
+    await expect(embedCode).toContainText('embed=true');
+    await expect(embedCode).not.toContainText('expanded=true');
   });
 });

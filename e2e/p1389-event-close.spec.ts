@@ -476,7 +476,7 @@ test.describe('P1389 evening close', () => {
     expect(data).toEqual({ liked: 'The honest pairs.', quote_ok: false });
   });
 
-  test('"Continue without sharing" after going Back removes words already saved, and their quote permission', async ({ page }) => {
+  test('"Continue without sharing" after going Back removes words already saved; only the box changes the quote permission', async ({ page }) => {
     const u = await attendee('P1389 Changed mind');
     await setTestSession(page, u.email);
     await page.goto(`/events/${tonight.slug}/close`);
@@ -493,7 +493,8 @@ test.describe('P1389 evening close', () => {
     await page.getByRole('button', { name: 'Continue without sharing' }).click();
     await expect(page.getByTestId('ask-community')).toBeVisible();
     const { data } = await supabaseAdmin.from('event_feedback').select('liked, quote_ok').eq('event_id', tonight.id).eq('user_id', u.user.id).single();
-    expect(data).toEqual({ liked: null, quote_ok: false });
+    // P1542: at an evening with the box, the permission is the box's alone. The box stayed ticked, and with no words there is nothing to quote.
+    expect(data).toEqual({ liked: null, quote_ok: true });
   });
 
   test('AC5: someone who left early completes the same close from the link', async ({ page }) => {
