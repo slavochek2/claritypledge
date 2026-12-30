@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 80
 severity: high
@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: medium
 tags: [letters, results, calibration]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
+completed_at: 2026-12-30
 ---
 
 # P1982: A private letter's results page says "more" where it should say "less", and the demo swaps the two people's numbers
