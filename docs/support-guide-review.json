@@ -854,6 +854,16 @@
       "at": "560e96f6afe5",
       "guide": "changed",
       "why": "The Archived line now says a call brings the chat back and the members list shows who left."
+    },
+    "2026-12-30 [product]: \"Call me back\" emails open the call page, and pressing \"Call now\" is the sign-in (P1946)": {
+      "at": "37f23889bd48",
+      "guide": "changed",
+      "why": "Calls now says \"Request a call back\" in a one-on-one chat gives the other person a Call button and an email; the email page detail is too fine for the guide."
+    },
+    "P1946": {
+      "at": "f5ab3513e37e",
+      "guide": "changed",
+      "why": "Calls now describes \"Request a call back\" and the email for a missed call."
     }
   }
 }
