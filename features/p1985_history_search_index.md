@@ -10,7 +10,7 @@ delivery_stage: create-spec
 pipeline_ran: [create-spec]
 exec_model: opus
 exec_effort: high
-spec_review_hash: 6e8c98d63259b19b5e6f02416e21586b0fe67dd19fc88eb6311097f1caba97d6
+spec_review_hash: b4ebfd28cd4c3cb00332873b62abcf608d0b3c95322f7ab407c7b5d3126fa557
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -30,8 +30,9 @@ same query takes **34 to 38 seconds**. The transcripts it reads total 25 GB (`hi
 
 1. The stores grow by hundreds of sessions a month, and the default cutoff for a shell command
    in the agent harness is 120 seconds. The search is one growth step from being cut off
-   mid-run. In the last 30 days 56 of 609 ClarityPledge session transcripts ran it, against 401
-   that read the decision log, which is searched in milliseconds. Whether the low use is
+   mid-run. In the last 30 days 79 of 615 ClarityPledge session transcripts ran it (first
+   counted as 56 of 609, by a pattern that stopped at the first quote mark in a command), against
+   401 that read the decision log, which is searched in milliseconds. Whether the low use is
    because the search is slow or because it is rarely needed is not known.
 2. **The search reported nothing for things that were there. Fixed 2026-12-30, before this
    build** (`~/.agents` commit `fc2a3ee`). To save time it first tested the pattern against each
@@ -122,8 +123,9 @@ query. That is where the time goes.
    not build. Both are in the help text. The summary line on stderr keeps its shape and still
    counts the transcripts present in the searched stores. The kanban caller reads standard output
    only, so the one extra stderr line on fallback does not reach it.
-8. **Private by placement.** The cache is a second copy of private conversation text. It
-   gets its own directory under `~/.agents/state/`, which that repository already ignores.
+8. **Private by placement.** The cache is a second copy of private conversation text. It gets its own directory, `~/Library/Caches/hist/`: the off-machine backup copies the
+   whole home folder and skips `~/Library/Caches`. (First built under `~/.agents/state/`, which
+   that backup does copy; moved the same day.)
    The directory and every file SQLite creates in it are readable by the owner only.
 
 The code lives in the `~/.agents` repository, not in this one. This repository holds the spec
@@ -197,7 +199,7 @@ available without a revert.
 |---|---|---|
 | The cache lacks a message the transcripts hold, so a search reports nothing for something that is there | MITIGATE | Row-for-row comparison of the cache against a fresh full read of every store, plus fail-open |
 | Resumed reading files appended messages under the wrong or an empty project | MITIGATE | The reader's carried state is stored with the position; test with `--here` after an append |
-| A line-per-record transcript is rewritten in place, grows, and still has the last cached line at the same position | ACCEPT | Needs a writer that edits earlier bytes and leaves that line where it was. The three stores are believed to append only; that is unverified (Open Question 3). The rebuild flag clears it |
+| A line-per-record transcript is rewritten in place, grows, and still has the last cached line at the same position | ACCEPT | Needs a writer that edits earlier bytes and leaves that line where it was. The three stores were only seen to append (Open Question 3). This includes a transcript that grew while it was being read. The rebuild flag clears it |
 | A transcript is rewritten with the same size and the same modification time | MITIGATE | The file's status-change time is compared too, and a rewrite moves it |
 | A transcript still being written has a half-written last line | MITIGATE | Unterminated lines are served and never stored; test by appending in two steps |
 | A build or refresh is interrupted | MITIGATE | Written aside and swapped in whole; refresh commits a transcript and its position together; test by killing it midway |
@@ -206,6 +208,9 @@ available without a revert.
 | Two sessions query while one refreshes | MITIGATE | Solution item 6; tested with a slowed refresh |
 | A caller's match-everything query gets slower or changes | MITIGATE | The kanban day reflection runs `hist --role user --jsonl --since <day> '\S'`; that exact call is in Done-When |
 | A temporary read failure is stored as "this transcript is empty" and hides it from then on | MITIGATE | Failed reads are never stored; tested with a DSH transcript that does not decompress |
+| A transcript is rewritten while it is being read, and a mixture of both versions is cached | MITIGATE | Reading stops at the size seen at the start; if the file changed meanwhile the bytes read are compared again, and on a difference the next query reads it whole |
+| The text of a deleted transcript, or of a killed build, stays on disk | MITIGATE | Deleted rows are overwritten, not just freed; the next query clears a killed build's file |
+| A character inside the cached text is altered on disk | ACCEPT | SQLite has no page checksums; damage to its structure or to the message count is noticed. The rebuild flag clears it |
 | The cache grows with the stores | ACCEPT | 0.71 GB today, on the same disk as 25 GB of transcripts |
 
 **Non-Goals**
@@ -233,60 +238,72 @@ available without a revert.
 
 ## Done-When
 
-- [ ] For every transcript in all five stores that has not changed in the last hour, the
+- [x] For every transcript in all five stores that has not changed in the last hour, the
       cache's rows (time, project path, role, text, in order) equal the messages with text that
       the readers yield from a fresh full read, compared per transcript. The number of transcripts compared in
       each store is pasted, and the check fails if any store compares none.
-- [ ] On frozen fixtures, at least 20 patterns give identical `--jsonl` output (every field,
+      Evidence 2026-12-30, `~/.agents/bin/hist.real.test.py`: `equal`. Idle over an hour: Claude 9,290, Codex 481, DSH 132, OMP 35, Gemini 11 transcripts, plus 17 active ones; 398,769 messages. Also equal after the positions of 50 transcripts were set back a day and one query caught up.
+- [x] On frozen fixtures, at least 20 patterns give identical `--jsonl` output (every field,
       project path and session included) from the cached path and the forced scan, in the same
       order, with nothing sorted by the test. The list covers: plain literals, alternations, `^` and `$`
       anchors, a pattern crossing a line break, a one-character pattern, a pattern containing
       a quote or backslash, Cyrillic text, and mixed case.
-- [ ] An anchored pattern and a line-crossing pattern that the old default skipped are found
+      Evidence: `hist.cache.test.py` C2, C3: 29 patterns, output byte for byte equal to the tool as committed before the cache (`fc2a3ee`), nothing sorted.
+- [x] An anchored pattern and a line-crossing pattern that the old default skipped are found
       by the new default and by the forced scan. The old default's miss is shown on the tool
       before `fc2a3ee` (its parent: `git show fba0617:bin/hist`, cases 7 and 8 fail).
-- [ ] The fixtures hold at least one known hit in each of the five stores, and the test fails
+      Evidence: `hist.test.sh` 7, 8 and C4 pass; on `fba0617:bin/hist` cases 7 and 8 fail with `rc=1 lines=0`.
+- [x] The fixtures hold at least one known hit in each of the five stores, and the test fails
       if any store's reader returns nothing.
-- [ ] Refresh, on fixtures: an appended message is found by the next query and keeps its
+      Evidence: `hist.test.sh` 1-5 and C1.
+- [x] Refresh, on fixtures: an appended message is found by the next query and keeps its
       project (`--here` finds it) in each line-per-record store; a last line written in two
       steps is found once complete and never stored half; a complete last line with no line
       ending is found at once; a transcript whose earlier line is made longer to
       add a unique hit while the file grows returns that hit (the accepted case in the risk table
       is the one where the later lines do not move); a truncated transcript and a deleted one lose
       their old hits; a changed Gemini and a changed DSH transcript return their new hits.
-- [ ] Failure paths, each with output pasted: cache removed (rebuilt, answer equals the scan,
+      Evidence: R1 to R24 pass, including a transcript rewritten during its own read (R19). Copies of the tool with one property broken fail the case that guards it (18 broken copies tried).
+- [x] Failure paths, each with output pasted: cache removed (rebuilt, answer equals the scan,
       no fallback line); cache corrupted; cache of an unknown layout; a build whose worker
       process is killed midway; a lock held longer than the wait. Each of the last four returns
       the scan's hits, prints exactly one fallback line, and exits with the scan's code. When
       the whole tool is killed mid-build, its partial file is never read and the next query
       rebuilds and equals the scan. After a corrupt or unknown-layout cache the next query
       rebuilds without a fallback line. A bad regex exits 2 in every one of these states.
-- [ ] Concurrency: with the refresh artificially slowed, a second query waits and returns the
+      Evidence: F1 to F10 pass. The line reads `hist: text cache not used (DatabaseError: file is not a database); reading every transcript instead`.
+- [x] Concurrency: with the refresh artificially slowed, a second query waits and returns the
       refreshed hits with no fallback line; slowed past the limit, it returns the scan's hits
       with one fallback line. Afterwards the cache holds no duplicate rows.
+      Evidence: T1 to T4 and T6 pass (six first queries at once, four queries per append, queries racing a rebuild).
 - [ ] Speed on the real stores, numbers pasted next to today's 34 to 38 seconds: a literal query
       under 4 seconds including the change check, three runs; one query after a gap of at
       least a day under 15 seconds, with the changed files and bytes; and the time from no
       cache to a first answer, under 60 seconds.
-- [ ] Every existing flag in the help text (`--here`, `--project`, `--harness`, `--role`,
+- [x] Every existing flag in the help text (`--here`, `--project`, `--harness`, `--role`,
       `--since`, `--full`, `--files`, `--jsonl`, `--stores`) gives the same standard output as
       before on a fixture, the two new flags are in the help text, and the kanban
       day-reflection tests that consume `--jsonl` pass.
-- [ ] The kanban day reflection's two real calls (`--role user --jsonl --since <day>` with the
+      Evidence: C5 to C9: 15 flag combinations with two patterns each, `--here` and `--stores`, equal to the tool before the cache. Kanban day-reflection tests: 51 passed.
+- [x] The kanban day reflection's two real calls (`--role user --jsonl --since <day>` with the
       pattern `\S`, and with a term alternation) return the forced scan's output on the real
       stores for messages older than the start of the test; the same call with a `--since`
       date in the future exits 1.
-- [ ] The cache directory and every file in it are owner-only, checked while a query is
+      Evidence: both `EQUAL` on the real stores, 1,794 hits (2.0 s against 29.2 s) and 1,091 hits (3.2 s against 33.6 s); `--since 2099-01-01` exits 1.
+- [x] The cache directory and every file in it are owner-only, checked while a query is
       running, and `git status` in `~/.agents` shows nothing new from it.
-- [ ] `~/.agents/history-stores.md` says the cache exists, where it is, how to rebuild it and
+      Evidence: T5, read while a query was writing: directory 0700, database, journal and locks 0600. `git status` in `~/.agents` shows nothing from it.
+- [x] `~/.agents/history-stores.md` says the cache exists, where it is, how to rebuild it and
       how to force the scan, names the fixed miss, and has corrected store sizes.
+      Evidence: section "The text cache" in that file.
 
 ## Open Questions
 
-1. Is the low use of history search (56 of 609 sessions) caused by its slowness? Re-count 30
-   days after this ships; if use does not rise, the speed was not the barrier.
-2. Does any off-machine backup cover `~/.agents/state/`? Not checked.
-3. Do Claude Code, Codex and OMP only ever append to a transcript? Believed so, not verified.
+1. Is the low use of history search (79 of 615 sessions, counted as sessions with a Bash call whose command has `bin/hist` followed by a quote, a variable or a flag) caused by its slowness? Re-count 30 days after this ships (task inbox, INBOX-724); if use does not rise, the speed was not the barrier.
+2. Does any off-machine backup cover `~/.agents/state/`? **Yes**, so the cache was moved out of it (Solution 8).
+3. Do Claude Code, Codex and OMP only ever append to a transcript? No rewrite seen: 55 transcripts
+   active in one day were hashed and checked again an hour later, 7 of them (all Claude Code) had
+   grown, and all 55 still held their earlier bytes. One hour does not prove it for good.
    A store found to rewrite in place is always read whole when changed.
 
 ## Related
