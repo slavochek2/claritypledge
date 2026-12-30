@@ -370,6 +370,7 @@ Last updated: 2026-12-30
 - **P1903** (Dec 23) "Get the app" in the public menu — check each menu: logged out, signed in, phone, computer
 
 ## UI / Design System
+- **P1983** (Dec 30) The two-person demo: words can be typed, and a 10 has a way on — the scale had changed in the card, not in the page around it
 - **P1980** (Dec 30) The dark loading screen reaches the right edge — a selector list with one unknown selector drops the whole rule, so `:has()` stands alone
 - **P1971** (Dec 30) Small display faults found by looking at every main page
 - **P1938** (Dec 27) Long name/handle cut off by the profile card on phones — a flex row needs `min-w-0`; only `overflow-wrap:anywhere` (not `break-words`) lets a flex item shrink below its longest word
@@ -594,6 +595,7 @@ Last updated: 2026-12-30
 - **P160** (Feb 5) Private Session Mode — new session mode; DB columns + RLS policy isolation
 
 ## Infrastructure / Process
+- **P1981** (Dec 30) Browser tests that failed on main check today's screens again — a check inside "if it is visible" passes on nothing; one real one found a name cut without dots
 
 - **P1975** (Dec 30) The commit check shows the opening's room under the build limit — hand the build a private temp path; a fixed file in the build folder can show another session's number.
 - **P1973** (Dec 30) Link preview gave its picture as a site-relative address — fix where the tags are written, one shared rule; the guard must follow imports, the preview function is not bundled.

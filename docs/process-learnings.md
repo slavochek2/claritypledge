@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 703
+**Next ID:** 705
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6527,16 +6527,7 @@ story-walk-gap-line.tsx, the three sentences for an author whose reader has a na
 
 ---
 
-## The two-person demo: "Try Again" does nothing
-
-**ID:** INBOX-691
-**Date:** 2026-12-29
-**Status:** proposed
-**due:** month
-
-rating-card.tsx resets only its own state, while both ratings come from the session, so the press changes nothing. A working "Let them try again" button sits right below it (demo-level-view.tsx, handleRetry). Also there: the check for a perfect score compares with 100, but the scale ends at 10, so the automatic step never fires and "Let them try again" also shows at 10. Found in P1982. Done when one button is left and 10 moves on; droppable if /demo is removed.
-
----
+<!-- Resolved 2026-12-30: "The two-person demo: Try Again does nothing": fixed in P1983, with the missing way on after a 10 and the missing way to type -->
 
 ## Integration tests p1631-publish (a) and (d) are stale
 
@@ -6646,5 +6637,27 @@ e2e/p1429-follow-up.spec.ts inserts topics at sort_order -5000, and p1389-event-
 **due:** month
 
 story-card-with-links.tsx and point-card-with-links.tsx render the whole card as role=button and put "Expand linked points" inside it (seen in P1981). Screen readers can miss the inner one. The Artifacts row solves this with one stretched link and the controls above it.
+
+---
+
+## The two-person demo: two people with the same name both become the speaker
+
+**ID:** INBOX-703
+**Date:** 2026-12-30
+**Status:** proposed
+**due:** month
+
+demo-level-view.tsx finds the speaker by comparing display names, and both people type their name themselves. Compare isCreator with the level's role instead. Seen while reviewing P1983. No page in the app links to /demo; droppable if it is removed. Also there: with no speech recognition the card still says "then record it here".
+
+---
+
+## Founder: keep or remove "Back to Home" at the bottom of the terms and privacy pages (P1932)
+
+**ID:** INBOX-704
+**Date:** 2026-12-30
+**Status:** proposed
+**due:** month
+
+Since P1932 both pages have Back at the top. The link at the bottom of the long text still always goes home. Nothing is broken; one of them is enough. [FOUNDER DECISION]
 
 ---
