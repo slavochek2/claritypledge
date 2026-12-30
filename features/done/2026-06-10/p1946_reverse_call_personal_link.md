@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 467
 workstream: clarity-chat
 created_date: '2026-12-28'
 tags: [calls, chat, email]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 74e3e0a2502a13431a3ddaf1d85d96ce7e2e382decf3e8d275d5b26a9b1c1222
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-30
 ---
 
 # P1946: Request a call: ask someone in a chat to ring me
