@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 726
+**Next ID:** 727
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -3138,7 +3138,7 @@ On 2026-11-10 src/tests/p1607-e2e-slot-lock.test.ts ("two racing runs never exce
 **Status:** proposed
 **due:** week
 
-Both commands hold main.lock through the staging push, the CI poll (up to 2400s), the unit-report wait and the y/N prompt, which stalled every commit-to-main on the shared checkout for 20-25 minutes twice (the p1209 incident and the 2026-11-10/11 overnight batch). The P1290 decision already calls releasing the lock across the CI poll the obvious next change, and nothing tracks it. Done when a spec either releases the lock across the poll with proof that commits made meanwhile cannot change the pinned SHA that gets promoted, or records why the hold must stay; recording phase and command in the lockfile for waiters is the small independent half. Droppable if push-docs and ship-to-prod stop being run by hand on the shared checkout.
+Both commands hold main.lock through the staging push, the CI poll (up to 2400s), the unit-report wait and the y/N prompt, which stalled every commit-to-main on the shared checkout for 20-25 minutes twice (the p1209 incident and the 2026-11-10/11 overnight batch). The P1290 decision already calls releasing the lock across the CI poll the obvious next change, and nothing tracks it. Done when a spec either releases the lock across the poll with proof that commits made meanwhile cannot change the pinned SHA that gets promoted, or records why the hold must stay; recording phase and command in the lockfile for waiters is the small independent half. Droppable if push-docs and ship-to-prod stop being run by hand on the shared checkout. Again on 2026-12-29: a push held the lock for about 30 minutes and a spec commit timed out behind it three times.
 
 ---
 
@@ -6415,16 +6415,7 @@ Both people drop out of a one-to-one call, one is back first and alone, and clos
 
 ---
 
-## When P1963 ships, correct the support guide and P1958's hang-up rule
-
-**ID:** INBOX-680
-**Date:** 2026-12-29
-**Status:** proposed
-**due:** week
-
-The 2026-12-29 decision "A hang-up from Android or a headset only takes that person out of a one-on-one call" reverses part of P1949, and is built in P1963. Two places state the old rule and stay true until P1963 ships: docs/support-guide.md line ~101 ("A headset or Android hang-up ends a one-on-one for both too") and features/p1958_a_dropped_one_to_one_call_comes_back_by_itself.md line ~207 ("red button and headset end the call for both"). Whoever ships P1963 corrects both in the same change. Worktree copies of P1958 (w15, w16, w17, w19) are that spec's own branches.
-
----
+<!-- Resolved 2026-12-30: "When P1963 ships, correct the support guide and P1958's hang-up rule" — the guide changed with P1963 (2963f9ebf); P1958's own branch carries the new rule -->
 
 ## commit-to-main leaves its own staged files in the shared index when it refuses
 
@@ -6890,5 +6881,16 @@ From P1985. On 2026-12-30, before the fast version was in use, 79 of the 615 Cla
 **due:** week
 
 `src/tests/p1955-one-screen.test.tsx`, "a double tap goes one step, there and back", failed once in a commit's test run on a very busy machine and blocked an unrelated commit; it passed three times alone. The screen ignores a second press for 350 ms after a step changed (SETTLE_MS in `use-door-step.ts`), and the test's second press came later than that. A 360 ms wait put in front of that press gives the same failure every time. Done when the test controls the clock itself instead of using real time. Drop it if the 350 ms rule goes away.
+
+---
+
+## The commit check runs hundreds of extra tests when a browser test or script is staged
+
+**ID:** INBOX-726
+**Date:** 2026-12-30
+**Status:** proposed
+**due:** week
+
+scripts/lib/precommit-tests.sh (pct_query_referencers) adds every file that uses import.meta.glob to the test selection whenever a staged file is under e2e/, scripts/, public/ or another narrowable folder, whatever the glob names. Since 2026-12-29 (P1954) src/i18n/language-store.ts:77 is such a file, and most screens import it, so a commit with one browser test ran 1,315 test files; a static estimate is that this one file adds several hundred of them (not measured). Long runs under load then fail on unrelated timeouts and block the commit. Fix: add a glob user only when its pattern can match the staged path, and keep adding it when the pattern cannot be worked out. Check in the same change whether PCT_DISK_PATTERN also matches a variable named fs in src/app/data/clarify-invoke.ts:43. Done when a new case in scripts/test-p1635-precommit-tests.sh fails first and then passes, and the number of files run is measured before and after. Never fix this by re-running failed tests until they pass.
 
 ---

@@ -6,6 +6,8 @@ Last updated: 2026-12-30
 ---
 
 ## Live Session / Real-time
+- **P1963** (Dec 30) A headset's or Android's hang-up only takes you out of a one-to-one call — remember which call took you out until you are back in that same one, or a call in between hides it
+- **P1960** (Dec 30) The Android app no longer crashes when the call's microphone changes — read a live device once into a local; the second read can answer null
 - **P1477** (Dec 30) A reloaded recorded /live session asks for the microphone again and goes on recording — keep one derived "may record now" value, or the stop and the auto-start undo each other
 - **P1741** (Dec 30) Hidden tabs send no connection checks and no re-reads after a reconnect; they catch up when shown
 - **P1965** (Dec 30) "Are you still there?" reaches a host who is not at the call: two minutes, sound, notification, Stay in the pop-out — a dialog's page styles get copied into the pop-out, press it for real
@@ -19,7 +21,7 @@ Last updated: 2026-12-30
 - **P1950** (Dec 29) The round slider keeps your number on a weak connection — show the unsaved value until the server confirms it; never let a timer decide
 - **P1908** (Dec 29) Breakout rooms in calls, each room a chat thread — a press and a timer need different leaves; only the press may tell the server from a hidden tab
 - **P1943** (Dec 28) The Android locked-phone call screen matches the app's — two copies of one screen need a test that reads both sides' real files
-- **P1949** (Dec 28) A headset's hang-up ends a one-to-one call for both — end a call through the provider's leave, never the engine's alone
+- **P1949** (Dec 28) A headset's hang-up ends a one-to-one call for both (since P1963 it only takes that person out) — end a call through the provider's leave, never the engine's alone
 - **P1942** (Dec 28) Android app: choose where call sound plays, separately from the microphone — works only outside Telecom, with the old microphone fully released first
 - **P1941** (Dec 27) The Android floating window opens in voice calls too — a debugger attached to the app keeps the screen on; measure screen-awake detached
 - **P1920** (Dec 26) The red button ends a one-to-one call for both — one hang-up per press, retried only when shown; page close still just leaves
