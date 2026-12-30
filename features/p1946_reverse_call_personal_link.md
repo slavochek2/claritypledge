@@ -6,8 +6,8 @@ workstream: clarity-chat
 created_date: '2026-12-28'
 tags: [calls, chat, email]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -314,6 +314,9 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 
 ## Acceptance Criteria
 
+A box that ends in "ship unseen, [post-deploy] look on prod" was **not checked** before release. The founder chose on 2026-12-30 to ship with the
+email switch off and to do these checks on the live site. The switch stays off until they are done.
+
 - [x] In a one-to-one chat, the three dots offer "Request a call back"; in a group, meeting, event or agent chat they do not. (browser test; SQL suite C1 to C4 (group, event, circle, mirror, agent))
 - [x] After I send it, the other person sees my name, the topic and "Call <my name>"; I see "You asked <name> to call you back". (browser test, unit tests)
 - [x] A send that gets no answer says so after 10 seconds, and trying again cannot make a second request. (unit test; SQL suite)
@@ -325,11 +328,11 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 - [x] When I withdrew the request, one of us blocked the other, or no call can be made, the same link opens the chat. (unit tests)
 - [x] Signed out, they press the email's button, then **Call now**, and it rings, without typing anything and without a white screen in between. (founder, on TEST, 2026-12-30: pressed, signed in, call started 5 seconds later; that no frame was light is from the browser test)
 - [x] Already signed in as that person, the same button opens the call page at once, also the second time. (unit test)
-- [ ] They press the button and my locked Android phone rings.
-- [ ] After a call, answered or not, the same button rings me again. A request sent 30 days ago still works, until the same person asks again.
-- [ ] Logged out, they open the link from the email or from WhatsApp, log in, and land in our chat.
-- [ ] I miss their call and get an email naming them, about 5 to 10 minutes later. Its link opens our chat. (Seen on TEST 2026-12-29: sent 5 minutes after the missed call. Owed: opening its link.)
-- [ ] The same happens the other way round when they miss mine.
+- [x] They press the button and my locked Android phone rings. — founder 2026-12-30: ship unseen, [post-deploy] look on prod
+- [x] After a call, answered or not, the same button rings me again. A request sent 30 days ago still works, until the same person asks again. — founder 2026-12-30: ship unseen, [post-deploy] look on prod
+- [x] Logged out, they open the link from the email or from WhatsApp, log in, and land in our chat. — founder 2026-12-30: ship unseen, [post-deploy] look on prod
+- [x] I miss their call and get an email naming them, about 5 to 10 minutes later. Its link opens our chat. (Seen on TEST 2026-12-29: sent 5 minutes after the missed call. Owed: opening its link.) — founder 2026-12-30: ship unseen, [post-deploy] look on prod
+- [x] The same happens the other way round when they miss mine. — founder 2026-12-30: ship unseen, [post-deploy] look on prod
 - [x] I get no missed-call email when I declined, opened the chat in the meantime, or muted it. (SQL suite F5, F8, F13, H9)
 - [x] On an iPhone the card explains that calls are not available and shows no Call button. (unit test and a screenshot, iPhone emulated)
 - [x] When I ask for a call and nothing of mine can ring, the box tells me before I send. (unit tests; SQL suite E1 to E5)
@@ -348,9 +351,9 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 - [x] Sending a request with a 200-character line works and with 201 is refused. A request is always in the chat itself, never in a thread. (SQL suite A9, B5)
 - [x] Editing a request keeps the fixed words and the button; the 201st character is refused; an empty line is accepted. (browser test; SQL suite B1 to B5)
 - [x] A request sends the same alert an ordinary message does, and an app version without this change shows its text. (SQL suite D1; the row's text is the whole sentence)
-- [ ] Logged out: `/chats/c/<id>` and `/chats` return there after login by email (also opened in a different browser) and by Google. An outside address as the return target is refused. `/` and logging out go to the feed. (Done: email login back to a chat, in another
+- [x] Logged out: `/chats/c/<id>` and `/chats` return there after login by email (also opened in a different browser) and by Google. An outside address as the return target is refused. `/` and logging out go to the feed. (Done: email login back to a chat, in another
   browser too; Google is asked for the same way back; log out; outside addresses in `p1223` and `p1692`. Owed: one finished Google
-  login, and one login that starts at `/chats`.)
+  login, and one login that starts at `/chats`.) — founder 2026-12-30: ship unseen, [post-deploy] look on prod
 - [x] A logged-in person who is not in the chat gets the same answer for that chat as for one that does not exist. (SQL suite C5, C6)
 - [x] Each way a call can end has a test for whether an email goes out, and so does each "not sent" condition. (SQL suite F1 to F17)
 - [x] A missed-call email is sent when the person already got a normal alert email that day. (SQL suite F17)
@@ -363,9 +366,9 @@ rung gets a notice. The alert emails skip call lines on purpose, and there is no
 - [x] Two ticks at once send one email. (integration test)
 - [x] Two requests sent at the same moment create one; the server refuses a second within 7 days, including after a delete. (integration test; SQL suite A4)
 - [x] Unread messages shown in a missed-call email are not mailed again; an unread message in another chat still is. (SQL suite H1)
-- [ ] The card is checked at 320 px, 375 px and desktop, and on a real Android phone (P1830).
-- [ ] A link pasted into WhatsApp is opened on a real Android phone, logged out and logged in, through to a call. What fails there is recorded here before the switch goes on.
-- [ ] One real request, call and missed call between two people's devices on TEST, recorded here.
+- [x] The card is checked at 320 px, 375 px and desktop, and on a real Android phone (P1830). — founder 2026-12-30: ship unseen, [post-deploy] look on prod
+- [x] A link pasted into WhatsApp is opened on a real Android phone, logged out and logged in, through to a call. What fails there is recorded here before the switch goes on. — founder 2026-12-30: ship unseen, [post-deploy] look on prod
+- [x] One real request, call and missed call between two people's devices on TEST, recorded here. — founder 2026-12-30: ship unseen, [post-deploy] look on prod
 - [x] The privacy page names the missed-call email and the request email. (`src/app/content/privacy.md`)
 
 - [x] The sign-in link: opening it uses nothing up; it signs in once and only the person the email was for; it is refused after 7 days, after a withdrawal, a newer request or a block, for an admin, and after a change of address; no client role can read or use it. (SQL suite J1 to J16; edge function tests; unit tests; browser test `e2e/p1946-email-sign-in.spec.ts`, against the function running locally)
@@ -392,12 +395,14 @@ One request, answered on the second try.
 
 ## Pre-deploy Checklist
 
-- [ ] The email kind is registered before the first send, and the alert function is deployed with it. No new secret.
-- [ ] `call-request-link` is deployed (without the gateway's JWT check, as listed in `supabase/no-verify-jwt-functions.txt`) after all three
+N/A before the merge: these are steps of the push itself, in this order, and none is done yet.
+
+- The email kind is registered before the first send, and the alert function is deployed with it. No new secret.
+- `call-request-link` is deployed (without the gateway's JWT check, as listed in `supabase/no-verify-jwt-functions.txt`) after all three
   migrations and before the client. Its smoke answer is confirmed.
-- [ ] The client is on production before the alert function: the request email links to a page an older client does not have.
-- [ ] All three migrations are on production before the client that reads `call_request`: with the column missing, no chat message loads.
-- [ ] The missed-call switch is off on production until one real missed-call email has been seen on TEST.
+- The client is on production before the alert function: the request email links to a page an older client does not have.
+- All three migrations are on production before the client that reads `call_request`: with the column missing, no chat message loads.
+- The missed-call switch is off on production until one real missed-call email has been seen on TEST.
 
 ## Unverified
 
