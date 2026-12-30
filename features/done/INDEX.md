@@ -114,6 +114,7 @@ Last updated: 2026-12-30
 - **P1868** (Dec 26) Live-text joint repeats removed — measured window (6), any script, 2-word-anchored edge skip; switch decision postponed
 
 ## Clarity Chat
+- **P1946** (Dec 30) Request a call back from a chat, by email too — a link may open a page but never ring or sign in by itself; its emails wait for five live checks
 - **P1874** (Dec 30) A typed reply after a refused Clarify press gets its story offer; a used offer stays used, recorded on the press
 - **P1964** (Dec 29) After a call the meeting's chat is in the Inbox and shows who was there — tell once per join; a reconnect is not a join
 - **P1952** (Dec 29) Tap a group's name to see who is in it — a join by link writes no chat line, so open chats don't update their member count
