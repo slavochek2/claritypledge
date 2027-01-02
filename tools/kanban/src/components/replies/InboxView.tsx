@@ -187,7 +187,7 @@ export function InboxView(p: InboxViewProps) {
   const sort = p.sort ?? 'board'
   const leads = p.mode === 'list' ? sortLeads(shownLeads(p.view, p.filter), sort) : shownLeads(p.view, p.filter)
   const stale = notChecked(campaigns)
-  const checked = checkedLine(campaigns)
+  const checked = checkedLine(campaigns, p.view.sources)
   const shorts = new Map(p.view.campaigns.map((c) => [c.campaign, c.meta.short]))
   const selected = leads.find((l) => leadKey(l) === p.selectedKey) ?? STATUSES.flatMap((s) => leads.filter((l) => l.status === s))[0] ?? null
   // on a phone, "a person is open" only where the chat (and its back button) is actually shown
@@ -243,7 +243,7 @@ export function InboxView(p: InboxViewProps) {
       ) : (
         <div className="rp-body">
           <LeadList leads={leads} sort={sort} shorts={shorts} asks={p.asks} selectedKey={selected ? leadKey(selected) : null} onSelect={p.onSelect} />
-          {selected && <LeadPanel key={leadKey(selected)} lead={selected} canSend={p.view.capabilities.send} unconfirmed={p.unconfirmed.has(leadKey(selected))} phase={p.sends?.get(leadKey(selected))} ask={p.asks?.get(leadKey(selected))} typed={p.typed?.get(leadKey(selected))} firstSend={firstSend} open={detail} actions={p.actions} onBack={p.onBack} focusStatus={focusStatus} />}
+          {selected && <LeadPanel key={leadKey(selected)} lead={selected} canSend={p.view.capabilities.send} beeper={p.view.sources.beeper} unconfirmed={p.unconfirmed.has(leadKey(selected))} phase={p.sends?.get(leadKey(selected))} ask={p.asks?.get(leadKey(selected))} typed={p.typed?.get(leadKey(selected))} firstSend={firstSend} open={detail} actions={p.actions} onBack={p.onBack} focusStatus={focusStatus} />}
         </div>
       )}
     </div>

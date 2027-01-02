@@ -20,7 +20,7 @@ import { spawn } from 'child_process'
 import { accessSync, constants, statSync } from 'fs'
 import { isAbsolute } from 'path'
 import { KANBAN_CONFIG } from '../config'
-import { CAMPAIGN_ID, LEAD_ID, MAX_TEXT, OUTCOMES, REPLY_VERSION, STAGES, STATUSES, TYPES, parseEntries, parseView } from '../src/lib/replies'
+import { CAMPAIGN_ID, LEAD_ID, MAX_TEXT, OUTCOMES, REPLY_VERSION, STAGES, STATUSES, TYPES, beeperState, parseEntries, parseView } from '../src/lib/replies'
 
 const MAX_OUTPUT = 16 * 1024 * 1024
 const TIMEOUT_MS: Record<string, number> = { fetch: 240_000, send: 120_000 }
@@ -168,6 +168,7 @@ function bodyText(req: Request, res: Response, allowEmpty: boolean): string | nu
 }
 
 let fetchRunning = false
+let beeperRunning = false
 const sending = new Set<string>()
 
 export function registerRepliesRoutes(app: Express) {
@@ -195,6 +196,23 @@ export function registerRepliesRoutes(app: Express) {
       res.json({ ok: true, ...view })
     } finally {
       fetchRunning = false
+    }
+  })
+
+  // P1992: is Beeper ready again? The page asks this by itself while it is not. It reads and never sends.
+  app.post('/api/replies/beeper-check', async (req, res) => {
+    const cmd = guard(req, res)
+    if (!cmd) return
+    if (fetchRunning || beeperRunning) return res.status(409).json({ error: 'Already checking', code: 'busy' })
+    beeperRunning = true
+    try {
+      const r = await run(cmd, 'beeper-check', [], null)
+      if (r.kind !== 'ok') return sendFailure(res, r)
+      const state = beeperState((r.json as { state?: unknown } | null)?.state)
+      if (!state) return res.status(502).json(SHAPE)
+      res.json({ state })
+    } finally {
+      beeperRunning = false
     }
   })
 

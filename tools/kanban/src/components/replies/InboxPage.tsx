@@ -7,9 +7,11 @@ import { readPref, STORAGE_KEYS, writePref } from '../../lib/kanbanStorage'
 import * as api from './api'
 import { InboxView, type InboxMode } from './InboxView'
 import type { LeadActions } from './LeadPanel'
-import { afterRead, afterSend, ALREADY_CHECKING, askSeen, CHECK_FAILED, COULD_NOT_READ, giveBack, leadKey, SAVE_FAILED, settleAsks, takeBack, type ListSort, withAnswer, withAsk, withDraft, without, withSend, type Asks, type Sends } from './util'
+import { afterRead, beeperAway, afterSend, ALREADY_CHECKING, askSeen, CHECK_FAILED, COULD_NOT_READ, giveBack, leadKey, SAVE_FAILED, settleAsks, takeBack, type ListSort, withAnswer, withAsk, withDraft, without, withSend, type Asks, type Sends } from './util'
 
 const MODE_PREF = STORAGE_KEYS.repliesView
+/** P1992: between two looks at Beeper while it is away */
+const BEEPER_LOOK_MS = 5000
 const SORT_PREF = STORAGE_KEYS.repliesSort
 
 export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampaign: (c: string) => void }) {
@@ -72,6 +74,36 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
       alive.current = false
     }
   }, [reload])
+
+  // P1992: while Beeper is away the page looks for it by itself, so Send comes back without a Check now. It only reads.
+  // It rests while a check or a send of this page runs, and while nobody can see the page.
+  const away = beeperAway(view?.sources)
+  const busy = checking || [...sends.values()].includes('running')
+  useEffect(() => {
+    if (!away || busy) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let over = false
+    let looking = false
+    const look = async () => {
+      clearTimeout(timer)
+      if (over || looking || document.hidden) return
+      looking = true
+      const beeper = await api.beeperCheck()
+      // what it says now is worth showing even when a send has started meanwhile
+      if (beeper === 'ok') await reload()
+      else if (beeper && alive.current) setView((v) => (v ? { ...v, sources: { ...v.sources, beeper } } : v))
+      looking = false
+      if (!over) timer = setTimeout(() => void look(), BEEPER_LOOK_MS)
+    }
+    const shown = () => void look()
+    void look()
+    document.addEventListener('visibilitychange', shown)
+    return () => {
+      over = true
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', shown)
+    }
+  }, [away, busy, reload])
 
   // a change that did not save says so; the re-read view puts the menu or card back where it was
   const saved = useCallback(

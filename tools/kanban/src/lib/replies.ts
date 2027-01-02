@@ -155,9 +155,21 @@ export interface BoardEntry {
   copy_doc_url: string | null
 }
 
+/** P1992: how the last read of a source went. */
+export const BEEPER_STATES = ['ok', 'not-open', 'connecting', 'failed'] as const
+export type BeeperState = (typeof BEEPER_STATES)[number]
+export const LINKED_HELPER_STATES = ['ok', 'no-answer', 'failed'] as const
+export interface Sources {
+  /** null: the command does not say */
+  beeper: BeeperState | null
+  linked_helper: (typeof LINKED_HELPER_STATES)[number] | null
+}
+
 export interface RepliesView {
   version: 1
   capabilities: { send: boolean }
+  /** P1992, optional */
+  sources: Sources
   /** P1883, optional: the very first answer waits for the founder to see it in LinkedIn */
   first_send: { campaign: string; lead: string } | null
   campaigns: Campaign[]
@@ -205,6 +217,9 @@ function holdCode(l: Record<string, unknown>): string | null {
   // a version that cannot be passed on would switch the "they wrote again" check off without a word
   return given(l.reply_version) && !replyVersion(l.reply_version) ? UNREADABLE_HOLD : null
 }
+
+/** P1992: also what `beeper-check` answers with. */
+export const beeperState = (v: unknown): BeeperState | null => softOneOf(BEEPER_STATES, v)
 
 /** An assistant entry that proposes a message: the only kind with a label, "Put in draft" or "Copy". */
 export const isProposal = (e: Pick<AssistantEntry, 'who' | 'draft'>): boolean => e.who === 'ai' && !!e.draft?.trim()
@@ -325,9 +340,11 @@ export function parseView(v: unknown): RepliesView | null {
     if (o.version !== VIEW_VERSION || o.ok !== true) return null
     const caps = obj(o.capabilities, 'capabilities')
     const first = softObj(o.first_send)
+    const sources = softObj(o.sources)
     return {
       version: 1,
       capabilities: { send: caps.send === true },
+      sources: { beeper: beeperState(sources.beeper), linked_helper: softOneOf(LINKED_HELPER_STATES, sources.linked_helper) },
       first_send: typeof first.campaign === 'string' && typeof first.lead === 'string' ? { campaign: first.campaign, lead: first.lead } : null,
       campaigns: arr(o.campaigns, 'campaigns').map(parseCampaign),
       board: parseBoard(o.board),

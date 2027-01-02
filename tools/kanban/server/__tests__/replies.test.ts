@@ -64,7 +64,7 @@ beforeEach(async () => {
 afterEach(async () => {
   spies.splice(0).forEach((s) => s.mockRestore())
   repliesTiming.timeoutMs = realTimeout
-  for (const k of ['KANBAN_CAMPAIGNS_CMD', 'FAKE_CMD_LOG', 'FAKE_CMD_MODE', 'FAKE_CMD_SEND', 'FAKE_CMD_PIDFILE', 'FAKE_CMD_LEADS', 'FAKE_CMD_LONG', 'FAKE_CMD_CHANGED']) Reflect.deleteProperty(process.env, k)
+  for (const k of ['KANBAN_CAMPAIGNS_CMD', 'FAKE_CMD_LOG', 'FAKE_CMD_MODE', 'FAKE_CMD_SEND', 'FAKE_CMD_PIDFILE', 'FAKE_CMD_LEADS', 'FAKE_CMD_LONG', 'FAKE_CMD_CHANGED', 'FAKE_CMD_BEEPER']) Reflect.deleteProperty(process.env, k)
   await rm(dir, { recursive: true, force: true })
 })
 
@@ -282,6 +282,32 @@ describe('single flight and sending', () => {
     expect((await second.json()).code).toBe('busy')
     expect((await first).status).toBe(200)
     expect((await runs()).filter((r) => r.verb === 'fetch')).toHaveLength(1)
+  })
+
+  it('beeper-check passes on a known state only, with no arguments, and only for this page (P1992)', async () => {
+    for (const state of ['ok', 'not-open', 'connecting', 'failed']) {
+      process.env.FAKE_CMD_BEEPER = state
+      expect(await (await post('/api/replies/beeper-check', {})).json()).toEqual({ state })
+    }
+    process.env.FAKE_CMD_BEEPER = 'Ada Example wrote something'
+    const odd = await post('/api/replies/beeper-check', {})
+    expect(odd.status).toBe(502)
+    expect(await odd.text()).not.toContain('Ada')
+    expect(new Set((await runs()).map((r) => JSON.stringify(r)))).toEqual(new Set([JSON.stringify({ verb: 'beeper-check', args: [], stdin: '' })]))
+    expect((await post('/api/replies/beeper-check', {}, { 'Content-Type': 'application/json', Origin: 'http://evil.example' })).status).toBe(403)
+  })
+
+  it('beeper-check never runs twice at once nor beside a Check now (P1992)', async () => {
+    process.env.FAKE_CMD_MODE = 'slow'
+    const first = post('/api/replies/beeper-check', {})
+    await startedRun('beeper-check')
+    expect((await post('/api/replies/beeper-check', {})).status).toBe(409)
+    expect((await first).status).toBe(200)
+    const check = post('/api/replies/check', {})
+    await startedRun('fetch')
+    expect((await post('/api/replies/beeper-check', {})).status).toBe(409)
+    expect((await check).status).toBe(200)
+    expect((await runs()).map((r) => r.verb)).toEqual(['beeper-check', 'fetch'])
   })
 
   it('a send that times out is "not-confirmed" and is never retried', { timeout: 20000 }, async () => {

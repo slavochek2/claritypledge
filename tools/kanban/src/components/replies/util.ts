@@ -1,6 +1,6 @@
 // P1873: small pure helpers shared by the Inbox and Campaigns pages.
 
-import type { AssistantEntry, Campaign, Delivery, Lead, RepliesView, Stage } from '../../lib/replies'
+import type { AssistantEntry, BeeperState, Campaign, Delivery, Lead, RepliesView, Sources, Stage } from '../../lib/replies'
 import { safeLink, STAGES } from '../../lib/replies'
 
 export const leadKey = (l: { campaign: string; id: string }) => `${l.campaign}/${l.id}`
@@ -68,15 +68,23 @@ export function sortLeads(leads: Lead[], sort: ListSort): Lead[] {
   return [...leads].sort((a, b) => (sort === 'positive' ? type(a) - type(b) : 0) || since(a) - since(b) || newest(a) - newest(b) || leadKey(a).localeCompare(leadKey(b)))
 }
 
+/** P1992: the parts that failed, in words, Beeper first. Empty when none did or the command does not say. */
+function failedParts(s: Sources | undefined): string {
+  const beeper = { 'not-open': 'Beeper is not open.', connecting: 'Beeper is still connecting.', failed: 'Beeper could not be read.' }
+  const helper = { 'no-answer': 'Linked Helper did not answer.', failed: 'Linked Helper could not be read.' }
+  return [s?.beeper && s.beeper !== 'ok' && beeper[s.beeper], s?.linked_helper && s.linked_helper !== 'ok' && helper[s.linked_helper]].filter(Boolean).join(' ')
+}
+
 /** One line on how fresh the list is. `warn`: something may be missing. */
-export function checkedLine(campaigns: Campaign[]): { text: string; warn: boolean } {
+export function checkedLine(campaigns: Campaign[], sources?: Sources): { text: string; warn: boolean } {
   const at = checkedAt(campaigns)
   const when = at ? `Checked ${formatTime(at)}` : 'Not checked yet'
   if (!notChecked(campaigns)) return { text: when, warn: false }
   const failed = campaigns.some((c) => c.failure !== null)
+  const parts = failedParts(sources)
   const old = campaigns.reduce((n, c) => n + c.unchecked, 0)
   const more = old ? `, ${old} ${old === 1 ? 'chat' : 'chats'} not refreshed` : at && !failed ? ', may be out of date' : ''
-  return { text: `${failed ? 'Last check failed. ' : ''}${when}${more}`, warn: true }
+  return { text: `${failed ? `Last check failed${parts ? `: ${parts}` : '.'} ` : ''}${when}${more}`, warn: true }
 }
 
 /** The oldest check among the shown campaigns, or null when any was never checked. */
@@ -233,6 +241,17 @@ export function sendHeld(lead: Lead): boolean {
 // P1883: why Send is held, in words. The founder approved these on 2026-12-18 (they-wrote-again came with the review).
 export const SEND_GENERAL = 'Sending is not possible right now. Copy the answer and send it in LinkedIn.'
 const ONLY_IN_LINKEDIN = 'This chat can only be answered in LinkedIn.'
+// P1992: which part is not working, and what to do. The refusals of a send use the same words.
+const BEEPER_REASON: Record<Exclude<BeeperState, 'ok'>, string> = {
+  'not-open': 'Beeper is not open. Open it, and sending comes back by itself.',
+  connecting: 'Beeper is still connecting. Sending comes back by itself when it is ready.',
+  failed: 'Beeper could not be read. Copy the answer and send it in LinkedIn.',
+}
+/** Why nothing can be sent to anybody. */
+export const offReason = (beeper: BeeperState | null | undefined): string => (beeper && beeper !== 'ok' ? BEEPER_REASON[beeper] : SEND_GENERAL)
+/** Beeper was not ready at the last look: the page looks again by itself. Unknown is not "not ready". */
+export const beeperAway = (s: Sources | undefined): boolean => !!s?.beeper && s.beeper !== 'ok'
+
 export const SEND_REASON: ReadonlyMap<string, string> = new Map([
   ['already-answered', 'You have answered. Move the person back to To answer to write again.'],
   ['check-the-first-answer-first', 'Check your first answer in LinkedIn first.'],
@@ -242,6 +261,11 @@ export const SEND_REASON: ReadonlyMap<string, string> = new Map([
   ['two-chats-in-beeper', ONLY_IN_LINKEDIN],
   ['chat-is-read-only', ONLY_IN_LINKEDIN],
   ['reply-not-in-beeper', ONLY_IN_LINKEDIN],
+  ['beeper-not-open', BEEPER_REASON['not-open']],
+  ['beeper-connecting', BEEPER_REASON.connecting],
+  ['beeper-not-read', BEEPER_REASON.failed],
+  ['linked-helper-no-answer', 'Linked Helper did not answer. Nothing was sent. Try again in a minute.'],
+  ['linked-helper-not-read', 'Linked Helper could not be read. Nothing was sent.'],
   ['they-wrote-again', 'They wrote again. Read the new message first.'],
 ])
 /** A code from the command is never shown as it is, known or not. */
@@ -259,7 +283,7 @@ export interface Hold {
  * The unconfirmed answer comes first: "copy it and send it in LinkedIn" over an answer that may have arrived would
  * double it, and a first answer that never arrived must have a "not in the chat" to press.
  */
-export function holdOf(lead: Lead, o: { canSend: boolean; firstSend: boolean; unconfirmed: boolean; unseen: boolean }): Hold | null {
+export function holdOf(lead: Lead, o: { canSend: boolean; beeper?: BeeperState | null; firstSend: boolean; unconfirmed: boolean; unseen: boolean }): Hold | null {
   if (o.unconfirmed || o.unseen || sendHeld(lead) || lead.send_hold === 'earlier-answer-not-confirmed') {
     const onItsWay = lead.thread.some((m) => m.delivery === 'sending')
     const stuck = o.unconfirmed || lead.send_state === 'not-confirmed' || lead.thread.some((m) => m.delivery === 'not-confirmed')
@@ -267,7 +291,7 @@ export function holdOf(lead: Lead, o: { canSend: boolean; firstSend: boolean; un
   }
   // told to "copy the answer and send it in LinkedIn", someone already answered would get a second one
   if (lead.send_hold === 'already-answered') return { reason: sendReason(lead.send_hold), control: null }
-  if (!o.canSend) return { reason: SEND_GENERAL, control: null }
+  if (!o.canSend) return { reason: offReason(o.beeper), control: null }
   if (o.firstSend || lead.send_hold === 'check-the-first-answer-first') return { reason: sendReason('check-the-first-answer-first'), control: 'first' }
   return lead.send_hold ? { reason: sendReason(lead.send_hold), control: null } : null
 }

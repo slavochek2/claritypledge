@@ -1,6 +1,6 @@
 // P1873: fetch helpers for the Inbox and Campaigns pages. Nothing received is logged or stored.
 
-import { parseEntries, parseView, type AssistantEntry, type LeadStatus, type LeadType, type Outcome, type RepliesView, type Stage } from '../../lib/replies'
+import { beeperState, parseEntries, parseView, type AssistantEntry, type BeeperState, type LeadStatus, type LeadType, type Outcome, type RepliesView, type Stage } from '../../lib/replies'
 
 export type ViewResult = { kind: 'ok'; view: RepliesView } | { kind: 'unreadable' } | { kind: 'busy' } | { kind: 'error' }
 
@@ -41,6 +41,16 @@ export async function checkNow(): Promise<ViewResult> {
     return asView(body)
   } catch {
     return { kind: 'error' }
+  }
+}
+
+/** P1992: whether Beeper is ready; null when that could not be learned now. */
+export async function beeperCheck(): Promise<BeeperState | null> {
+  try {
+    const res = await fetch('/api/replies/beeper-check', { method: 'POST', headers: JSON_HEADERS, body: '{}' })
+    return res.ok ? beeperState(((await readJson(res)) as { state?: unknown } | null)?.state) : null
+  } catch {
+    return null
   }
 }
 

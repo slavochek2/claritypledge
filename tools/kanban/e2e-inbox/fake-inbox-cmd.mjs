@@ -18,6 +18,17 @@ process.stdin.on('end', () => {
   const save = () => writeFileSync(VIEW, JSON.stringify(view))
   const print = (v) => process.stdout.write(JSON.stringify(v))
   if (verb === 'view' || verb === 'fetch') return print(view)
+  if (verb === 'beeper-check') {
+    // P1992: a test writes what Beeper is doing into the file "beeper"; without it Beeper is ready
+    const file = join(dir, 'beeper')
+    const state = existsSync(file) ? readFileSync(file, 'utf8') : 'ok'
+    if (state !== 'ok') return print({ ok: true, state })
+    view.capabilities.send = true
+    view.sources = { ...view.sources, beeper: 'ok' }
+    if (view.sources.linked_helper !== 'no-answer') for (const c of view.campaigns) c.failure = null
+    save()
+    return print({ ok: true, state })
+  }
   if (verb === 'ask') {
     // P1991: a test holds one person's answer with a file hold-ask-<id>, and makes it fail with fail-ask-<id>
     const flag = (name) => existsSync(join(dir, `${name}-ask-${args[1]}`))

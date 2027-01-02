@@ -6,7 +6,7 @@
 // Remount this component per lead (key) so one lead's draft never reaches another.
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import type { Lead, LeadStatus, LeadType, Outcome } from '../../lib/replies'
+import type { BeeperState, Lead, LeadStatus, LeadType, Outcome } from '../../lib/replies'
 import { ChatPane } from './ChatPane'
 import { Assistant, PersonCard } from './Side'
 import { copyText, holdOf, sendReason, unconfirmedText, type Ask, type SendPhase } from './util'
@@ -35,6 +35,8 @@ export interface LeadActions {
 export interface LeadPanelProps {
   lead: Lead
   canSend: boolean
+  /** how the last look at Beeper went, for the words beside Send */
+  beeper?: BeeperState | null
   /** this page could not confirm a send to this lead: Send stays off */
   unconfirmed: boolean
   /** where this page's own send to this lead is; it outlives this panel */
@@ -55,7 +57,7 @@ export interface LeadPanelProps {
 
 const SAVE_DELAY_MS = 1000
 
-export function LeadPanel({ lead, canSend, unconfirmed, phase, ask, typed, firstSend, open, actions, onBack, focusStatus }: LeadPanelProps) {
+export function LeadPanel({ lead, canSend, beeper, unconfirmed, phase, ask, typed, firstSend, open, actions, onBack, focusStatus }: LeadPanelProps) {
   const [draft, setDraft] = useState(lead.draft ?? '')
   const [sending, setSending] = useState(false)
   const [copyNote, setCopyNote] = useState<string | null>(null)
@@ -191,7 +193,7 @@ export function LeadPanel({ lead, canSend, unconfirmed, phase, ask, typed, first
         lead={lead}
         draft={draft}
         sending={sending || phase === 'running'}
-        hold={holdOf(lead, { canSend, firstSend: firstSend !== undefined, unconfirmed, unseen: phase === 'unseen' })}
+        hold={holdOf(lead, { canSend, beeper, firstSend: firstSend !== undefined, unconfirmed, unseen: phase === 'unseen' })}
         firstSend={firstSend ?? null}
         settling={settling}
         onSettle={onSettle}
