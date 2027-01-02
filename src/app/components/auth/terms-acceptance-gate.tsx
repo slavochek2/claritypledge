@@ -16,12 +16,14 @@ import { CURRENT_TERMS_VERSION } from '@/lib/constants';
 import { isTermsBehind } from '@/lib/terms-version';
 import type { TermsPrompt } from '@/app/content/terms-prompt';
 import { analytics } from '@/lib/mixpanel';
-import { loadTermsPromptModule } from '@/app/data/load-on-demand';
+import { loadTermsDialogModule, loadTermsNoticeModule, loadTermsPromptModule } from '@/app/data/load-on-demand';
 
 // P1987: the notice and the dialog carry every terms change's text, and they show only once termsPrompt (itself loaded
-// on demand) says this person is behind. Kept out of the file every opening downloads (P1587).
-const TermsUpdateDialog = lazy(() => import('@/app/components/live-meeting/terms-update-dialog').then((m) => ({ default: m.TermsUpdateDialog })));
-const TermsNoticeBanner = lazy(() => import('@/app/components/legal/terms-notice-banner').then((m) => ({ default: m.TermsNoticeBanner })));
+// on demand) says this person is behind. Kept out of the file every opening downloads (P1587). The effect below
+// finishes the download before it shows anything, so a failed download lands in its catch (nothing shown, asked again
+// next load) and never reaches render, and the block dialog appears at once instead of after a second wait.
+const TermsUpdateDialog = lazy(() => loadTermsDialogModule().then((m) => ({ default: m.TermsUpdateDialog })));
+const TermsNoticeBanner = lazy(() => loadTermsNoticeModule().then((m) => ({ default: m.TermsNoticeBanner })));
 
 interface TermsAcceptanceGateProps {
   children: ReactNode;
@@ -93,6 +95,7 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
       if (!isTermsBehind(accepted)) return; // accepted between the two reads
       // P1587: the terms history loads when a prompt is worked out, keeping it out of the file every opening downloads.
       const next = (await loadTermsPromptModule()).termsPrompt(accepted);
+      await (next.mode === 'block' ? loadTermsDialogModule() : loadTermsNoticeModule());
       // Guard against user-switch races: if the user changed while the query
       // was in flight, discard the result rather than apply it to the wrong user.
       if (!cancelled && !answeredRef.current && user.id === userId) {
