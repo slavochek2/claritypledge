@@ -162,8 +162,8 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
   }, [showDialog, userId]);
 
   const trackShown = () => {
-    if (!user || gateShownTrackedRef.current === user.id) return;
-    gateShownTrackedRef.current = user.id;
+    if (gateShownTrackedRef.current === prompt.askedOf) return;
+    gateShownTrackedRef.current = prompt.askedOf;
     analytics.track('tos_gate_shown', { terms_version: CURRENT_TERMS_VERSION, mode: prompt.mode });
   };
 
@@ -211,8 +211,9 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
     await signOut();
   };
 
-  // Auth can lose `user` for a moment while it re-checks the session; the question stays up for that.
-  const due = showDialog && !isExemptPath && (!user || prompt.askedOf === user.id);
+  // The session, not `user`: the profile is away for a moment while the session is re-checked (the question stays up) and
+  // while the next account's profile loads (the previous person's question must already be gone).
+  const due = showDialog && !isExemptPath && prompt.askedOf === (session?.user?.id ?? user?.id);
 
   return (
     <>
@@ -224,7 +225,6 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
       )}
       {prompt.mode === 'block' && due && (
         <DueTermsDialog
-         
           onShown={trackShown}
           open
           missed={prompt.missed}

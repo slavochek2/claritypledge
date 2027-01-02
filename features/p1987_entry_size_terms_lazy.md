@@ -44,6 +44,6 @@ itself. Both are in `FRAME_PART_MODULES`, so the installed app keeps them. The l
 
 - [x] The opening download is under the limit with room: 475.7 KB on main of 2027-01-02, 479.3 KB before (local builds).
 - [x] `./scripts/typecheck-gate.sh` exit 0.
-- [x] Every terms test passes, with the installed app's file list: 10 files, 150 tests (2027-01-02), 13 of them new (`p1987-terms-popup-download`).
+- [x] Every terms test passes, with the installed app's file list: 10 files, 152 tests (2027-01-02), 15 of them new (`p1987-terms-popup-download`).
 - [x] The built `sw.js` keeps both screens and their shared text (read in the build of 2027-01-02).
 - [x] `npx eslint` on the changed file is clean.
