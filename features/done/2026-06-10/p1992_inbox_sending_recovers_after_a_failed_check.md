@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 493
 workstream: infrastructure
 created_date: '2027-01-02'
 tags: [kanban, inbox, outreach]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -15,6 +14,7 @@ driver: anomaly
 related: [p1873, p1880, p1883, p1991]
 spec_review_hash: f4db3368bb230c5023075094e074f3e97e54942042703f396721cfa0db8aae2a
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2027-01-02
 ---
 
 # P1992: The Inbox says which part failed, and sending comes back by itself when Beeper does
