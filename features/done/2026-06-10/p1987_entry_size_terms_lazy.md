@@ -1,5 +1,5 @@
 ---
-status: ready-for-qa
+status: all-done
 type: task
 rank: 1
 workstream: infra
@@ -12,6 +12,7 @@ exec_effort: medium
 tags: [performance, pwa, build]
 disclosure: public
 pipeline_ran: [create-spec, fix, ship]
+completed_at: 2027-01-02
 ---
 
 # P1987: The opening download is over its size limit, so production cannot build
