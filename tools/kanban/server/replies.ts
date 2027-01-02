@@ -23,7 +23,7 @@ import { KANBAN_CONFIG } from '../config'
 import { CAMPAIGN_ID, LEAD_ID, MAX_TEXT, OUTCOMES, REPLY_VERSION, STAGES, STATUSES, TYPES, beeperState, parseEntries, parseView } from '../src/lib/replies'
 
 const MAX_OUTPUT = 16 * 1024 * 1024
-const TIMEOUT_MS: Record<string, number> = { fetch: 240_000, send: 120_000 }
+const TIMEOUT_MS: Record<string, number> = { fetch: 240_000, send: 120_000, 'beeper-check': 30_000 }
 const DEFAULT_TIMEOUT_MS = 60_000
 
 /** Read at request time, so tests can flip it. */
@@ -168,7 +168,7 @@ function bodyText(req: Request, res: Response, allowEmpty: boolean): string | nu
 }
 
 let fetchRunning = false
-let beeperRunning = false
+let beeperRunning: Promise<unknown> | null = null
 const sending = new Set<string>()
 
 export function registerRepliesRoutes(app: Express) {
@@ -189,6 +189,8 @@ export function registerRepliesRoutes(app: Express) {
     if (fetchRunning) return res.status(409).json({ error: 'Already checking', code: 'busy' })
     fetchRunning = true
     try {
+      // P1992: both write what Beeper said. The founder pressed this one, so it waits instead of being refused
+      await beeperRunning
       const r = await run(cmd, 'fetch', [], null)
       if (r.kind !== 'ok') return sendFailure(res, r)
       const view = parseView(r.json)
@@ -203,16 +205,17 @@ export function registerRepliesRoutes(app: Express) {
   app.post('/api/replies/beeper-check', async (req, res) => {
     const cmd = guard(req, res)
     if (!cmd) return
-    if (fetchRunning || beeperRunning) return res.status(409).json({ error: 'Already checking', code: 'busy' })
-    beeperRunning = true
+    if (fetchRunning || beeperRunning || sending.size > 0) return res.status(409).json({ error: 'Already checking', code: 'busy' })
     try {
-      const r = await run(cmd, 'beeper-check', [], null)
+      const running = run(cmd, 'beeper-check', [], null)
+      beeperRunning = running
+      const r = await running
       if (r.kind !== 'ok') return sendFailure(res, r)
       const state = beeperState((r.json as { state?: unknown } | null)?.state)
       if (!state) return res.status(502).json(SHAPE)
       res.json({ state })
     } finally {
-      beeperRunning = false
+      beeperRunning = null
     }
   })
 

@@ -79,7 +79,8 @@ This never sends anything and never touches a draft. It rests while Check now or
 a send 30 s and then 15 s, together the 45 s of today, far from the 120 s after which the board ends a send. In a check
 80 s and then 40 s, where one try had 150 s. Each try, and each read of Beeper, is
 written to a log beside the stored data: time, source, try, seconds, result, and the step that did not finish (sign-in
-with Google, tunnel, server, reading the data). No names, no text.
+with Google, tunnel, server, reading the data). No names, no text. The look every 5 s is no such
+read and is not logged: it would bury the rest.
 
 ## Invariants
 

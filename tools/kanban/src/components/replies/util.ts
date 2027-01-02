@@ -249,6 +249,7 @@ const BEEPER_REASON: Record<Exclude<BeeperState, 'ok'>, string> = {
 }
 /** Why nothing can be sent to anybody. */
 export const offReason = (beeper: BeeperState | null | undefined): string => (beeper && beeper !== 'ok' ? BEEPER_REASON[beeper] : SEND_GENERAL)
+export const isBeeperReason = (text: string | null): boolean => text === BEEPER_REASON['not-open'] || text === BEEPER_REASON.connecting || text === BEEPER_REASON.failed
 /** Beeper was not ready at the last look: the page looks again by itself. Unknown is not "not ready". */
 export const beeperAway = (s: Sources | undefined): boolean => !!s?.beeper && s.beeper !== 'ok'
 

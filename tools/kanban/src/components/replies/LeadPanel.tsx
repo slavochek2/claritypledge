@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { BeeperState, Lead, LeadStatus, LeadType, Outcome } from '../../lib/replies'
 import { ChatPane } from './ChatPane'
 import { Assistant, PersonCard } from './Side'
-import { copyText, holdOf, sendReason, unconfirmedText, type Ask, type SendPhase } from './util'
+import { copyText, holdOf, isBeeperReason, sendReason, unconfirmedText, type Ask, type SendPhase } from './util'
 
 export interface LeadActions {
   saveDraft: (lead: Lead, text: string) => Promise<boolean>
@@ -63,6 +63,11 @@ export function LeadPanel({ lead, canSend, beeper, unconfirmed, phase, ask, type
   const [copyNote, setCopyNote] = useState<string | null>(null)
   const [draftFailed, setDraftFailed] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
+
+  // P1992: Beeper is back, so "Beeper is not open" from a refused send is no longer true
+  useEffect(() => {
+    if (beeper === 'ok') setRefusal((r) => (isBeeperReason(r) ? null : r))
+  }, [beeper])
 
   const latest = useRef(draft)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)

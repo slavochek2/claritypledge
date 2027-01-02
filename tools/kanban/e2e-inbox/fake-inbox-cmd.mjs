@@ -25,7 +25,7 @@ process.stdin.on('end', () => {
     if (state !== 'ok') return print({ ok: true, state })
     view.capabilities.send = true
     view.sources = { ...view.sources, beeper: 'ok' }
-    if (view.sources.linked_helper !== 'no-answer') for (const c of view.campaigns) c.failure = null
+    if (!['no-answer', 'failed'].includes(view.sources.linked_helper)) for (const c of view.campaigns) c.failure = null
     save()
     return print({ ok: true, state })
   }
@@ -79,7 +79,14 @@ process.stdin.on('end', () => {
     save()
     return print({ ok: true, state: 'refused', reason: 'they-wrote-again' })
   }
-  if (verb === 'send' && lead.refuse) return print({ ok: true, state: 'refused', reason: lead.refuse })
+  if (verb === 'send' && lead.refuse) {
+    // P1992: the real command stores that it could not read Beeper, so the view says so afterwards
+    if (lead.refuse === 'beeper-not-open') {
+      Object.assign(view, { capabilities: { send: false }, sources: { ...view.sources, beeper: 'not-open' } })
+      save()
+    }
+    return print({ ok: true, state: 'refused', reason: lead.refuse })
+  }
   if (verb === 'send') {
     // long enough for a second click and for a look at the page while it runs
     return setTimeout(() => {

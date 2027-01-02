@@ -2,7 +2,7 @@
 // At >=1200 px the page container is height-bounded and never scrolls; only the people list, the
 // thread and the assistant log scroll (replies.css).
 
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { STATUSES, STATUS_LABEL, TYPE_LABEL, type Lead, type LeadStatus, type LeadType, type RepliesView } from '../../lib/replies'
 import { LeadPanel, type LeadActions } from './LeadPanel'
 import { askMark, checkedLine, formatTime, initials, leadKey, notChecked, shownCampaigns, shownLeads, sortLeads, waitingSince, placeBetween, LIST_SORTS, PAGE_BOUND_STYLE, type Ask, type Asks, type ListSort, type Sends } from './util'
@@ -22,6 +22,8 @@ export interface InboxViewProps {
   onSort?: (s: ListSort) => void
   selectedKey: string | null
   onSelect: (key: string) => void
+  /** P1992: this person is open without having been chosen. The page keeps them open when the order changes by itself. */
+  onShown?: (key: string) => void
   detailOpen: boolean
   onBack: () => void
   checking: boolean
@@ -190,6 +192,11 @@ export function InboxView(p: InboxViewProps) {
   const checked = checkedLine(campaigns, p.view.sources)
   const shorts = new Map(p.view.campaigns.map((c) => [c.campaign, c.meta.short]))
   const selected = leads.find((l) => leadKey(l) === p.selectedKey) ?? STATUSES.flatMap((s) => leads.filter((l) => l.status === s))[0] ?? null
+  const shownKey = p.mode === 'list' && selected ? leadKey(selected) : null
+  const { onShown, selectedKey } = p
+  useEffect(() => {
+    if (shownKey !== null && shownKey !== selectedKey) onShown?.(shownKey)
+  }, [shownKey, selectedKey, onShown])
   // on a phone, "a person is open" only where the chat (and its back button) is actually shown
   const detail = p.detailOpen && p.mode === 'list' && selected !== null
   // who got the very first answer: looked up in every campaign, whatever the filter; undefined when nothing waits

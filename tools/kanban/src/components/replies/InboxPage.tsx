@@ -89,9 +89,10 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
       if (over || looking || document.hidden) return
       looking = true
       const beeper = await api.beeperCheck()
-      // what it says now is worth showing even when a send has started meanwhile
+      // a check or a send has begun meanwhile, or the Inbox was left: what they bring is newer than this
+      if (over) return
       if (beeper === 'ok') await reload()
-      else if (beeper && alive.current) setView((v) => (v ? { ...v, sources: { ...v.sources, beeper } } : v))
+      else if (beeper) setView((v) => (v ? { ...v, sources: { ...v.sources, beeper } } : v))
       looking = false
       if (!over) timer = setTimeout(() => void look(), BEEPER_LOOK_MS)
     }
@@ -235,6 +236,7 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
         writePref(SORT_PREF, s)
       }}
       selectedKey={selectedKey}
+      onShown={setSelectedKey}
       onSelect={(k) => {
         setSelectedKey(k)
         setFromBoard(false)

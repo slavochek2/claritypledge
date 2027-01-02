@@ -33,6 +33,7 @@ const failed = (raw: Raw) => Object.assign(raw.campaigns[0], { failure: 'Beeper:
 test.afterEach(() => rmSync(join(INBOX_E2E_DIR, 'beeper'), { force: true }))
 
 test('Beeper closed, then connecting, then ready: the words follow and Send comes back without a click', async ({ page }) => {
+  test.setTimeout(45_000) // three looks, 5 s apart, and then a wait to see that no more follow
   mkdirSync(INBOX_E2E_DIR, { recursive: true })
   beeper('not-open')
   await openInbox(page, { beeper: 'not-open', linked_helper: 'ok' }, failed)
@@ -102,6 +103,66 @@ test('a send refused because Linked Helper did not answer says so, keeps the tex
   await expect(send(page)).toBeEnabled()
   await page.waitForTimeout(1500)
   expect(verbs('send')).toHaveLength(1)
+})
+
+test('what Beeper brings by itself does not change who is open while the founder types', async ({ page }) => {
+  mkdirSync(INBOX_E2E_DIR, { recursive: true })
+  beeper('not-open')
+  await openInbox(page, { beeper: 'not-open', linked_helper: 'no-answer' }, failed)
+  await expect(chat(page)).toContainText('Ada Example')
+  await draft(page).pressSequentially('For Ada')
+  // someone else writes and now stands above Ada, whom nobody has clicked
+  const file = join(INBOX_E2E_DIR, 'view.json')
+  const raw = JSON.parse(readFileSync(file, 'utf8'))
+  Object.assign(raw.campaigns[0].leads[1], { status: 'answer', at: '2026-12-02T09:00:00.000Z' })
+  writeFileSync(file, JSON.stringify(raw))
+  beeper('ok')
+  await expect(page.getByRole('navigation', { name: 'People' })).toContainText('To answer · 2', { timeout: 15_000 })
+  await expect(page.getByRole('navigation', { name: 'People' }).getByRole('button').first()).toContainText('Bo Example')
+  await expect(chat(page)).toContainText('Ada Example')
+  await expect(draft(page)).toHaveValue('For Ada')
+  // Beeper is back; the other part is still named
+  await expect(page.locator('.rp-head')).toContainText('Last check failed: Linked Helper did not answer.')
+  await expect(page.locator('.rp-head')).not.toContainText('Beeper')
+})
+
+test('a send refused because Beeper was closed: once it is back the words go, and only a click sends', async ({ page }) => {
+  mkdirSync(INBOX_E2E_DIR, { recursive: true })
+  beeper('not-open')
+  await openInbox(page, { beeper: 'ok', linked_helper: 'ok' }, (raw) => Object.assign(raw.campaigns[0].leads[0], { draft: 'Hi', refuse: 'beeper-not-open' }))
+  await send(page).click()
+  await expect(chat(page)).toContainText('Beeper is not open.')
+  await expect(send(page)).toBeDisabled()
+  beeper('ok')
+  await expect(send(page)).toBeEnabled({ timeout: 15_000 })
+  await expect(chat(page)).not.toContainText('Beeper is not open')
+  await expect(draft(page)).toHaveValue('Hi')
+  expect(verbs('send')).toHaveLength(1)
+})
+
+test('a late answer about Beeper does not undo what a check has found since', async ({ page }) => {
+  let late = () => {}
+  const wait = new Promise<void>((r) => (late = r))
+  let asked = 0
+  await page.route('**/api/replies/beeper-check', async (route) => {
+    asked++
+    await wait
+    await route.fulfill({ json: { state: 'connecting' } })
+  })
+  await page.route('**/api/replies/check', async (route) => {
+    const raw = { ...fakeView(true), sources: { beeper: 'ok', linked_helper: 'ok' } }
+    await route.fulfill({ json: raw })
+  })
+  await openInbox(page, { beeper: 'not-open', linked_helper: 'ok' }, failed)
+  await expect.poll(() => asked).toBe(1)
+  await page.getByRole('button', { name: 'Check now' }).click()
+  await draft(page).fill('Hi')
+  await expect(send(page)).toBeEnabled()
+  late()
+  await page.waitForTimeout(800)
+  await expect(send(page)).toBeEnabled()
+  await expect(chat(page)).not.toContainText('Beeper')
+  expect(asked).toBe(1)
 })
 
 for (const width of [1440, 768, 375, 320]) {

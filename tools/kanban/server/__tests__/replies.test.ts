@@ -297,17 +297,24 @@ describe('single flight and sending', () => {
     expect((await post('/api/replies/beeper-check', {}, { 'Content-Type': 'application/json', Origin: 'http://evil.example' })).status).toBe(403)
   })
 
-  it('beeper-check never runs twice at once nor beside a Check now (P1992)', async () => {
+  it('beeper-check never runs twice at once nor beside a Check now or a send (P1992)', { timeout: 20000 }, async () => {
     process.env.FAKE_CMD_MODE = 'slow'
     const first = post('/api/replies/beeper-check', {})
     await startedRun('beeper-check')
     expect((await post('/api/replies/beeper-check', {})).status).toBe(409)
-    expect((await first).status).toBe(200)
+    // the founder's own check is not refused: it waits for the look to end
     const check = post('/api/replies/check', {})
+    await new Promise((res) => setTimeout(res, 300))
+    expect((await runs()).map((r) => r.verb)).toEqual(['beeper-check'])
+    expect((await first).status).toBe(200)
     await startedRun('fetch')
     expect((await post('/api/replies/beeper-check', {})).status).toBe(409)
     expect((await check).status).toBe(200)
     expect((await runs()).map((r) => r.verb)).toEqual(['beeper-check', 'fetch'])
+    const sent = post('/api/replies/test-campaign/1000/send', { text: 'Hi' })
+    await startedRun('send')
+    expect((await post('/api/replies/beeper-check', {})).status).toBe(409)
+    expect(await (await sent).json()).toEqual({ state: 'sent' })
   })
 
   it('a send that times out is "not-confirmed" and is never retried', { timeout: 20000 }, async () => {
