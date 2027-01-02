@@ -1,24 +1,24 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 492
 workstream: product
 created_date: '2027-01-02'
 tags: [localization, i18n]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: low
 driver: heuristic
+completed_at: 2027-01-02
 ---
 
 # P1989: The texts added since the translations landed, in every language
 
 ## Problem
 
-Since the app's texts landed in 21 languages ([P1945](p1945_app_in_many_languages.md)), other work added 29 English texts, most of them for
+Since the app's texts landed in 21 languages ([P1945](../../p1945_app_in_many_languages.md)), other work added 29 English texts, most of them for
 "ask someone to call you back". Without a translation they show in English inside a translated screen.
 
 > Founder, verbatim (2026-12-30), before testing the languages: *"yes do all rest and then i test or what exactly? btw. how can we close it if i never tested?"*
