@@ -5,6 +5,11 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-15",
   "compatibility_flags": ["nodejs_compat"],
+  // The real domain. Its DNS records are created and owned by this entry.
+  "routes": [
+    { "pattern": "claritypledge.com", "custom_domain": true },
+    { "pattern": "www.claritypledge.com", "custom_domain": true }
+  ],
   "workers_dev": true,
   "preview_urls": true,
   // Values set in the dashboard or as secrets survive a deploy.
