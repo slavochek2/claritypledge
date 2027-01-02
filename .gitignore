@@ -50,6 +50,9 @@ playwright-report/
 
 
 .vercel
+# P1990: Cloudflare local state and local Worker variables
+.wrangler/
+.dev.vars*
 .cloud-agent.local.md
 
 # Temporary commit message drafts

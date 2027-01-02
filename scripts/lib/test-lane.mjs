@@ -29,7 +29,7 @@ export const REFUSED_ENV = 'CP_TEST_LANE_REFUSED';
  * `run` is a seam for tests (same shape as child_process.spawnSync).
  */
 export function testLaneOverrides(repoRoot, env = process.env, run = spawnSync) {
-  if (env.VERCEL) return {};
+  if (env.VERCEL || env.WORKERS_CI) return {}; // a host's own build (Vercel, Cloudflare): no TEST lane there
   if (!existsSync(path.join(repoRoot, '.git'))) return {};
   const r = run('python3', [path.join(repoRoot, 'scripts/selfhosted/lane.py'), 'resolve', '--format', 'vite-env', '--worktree', repoRoot],
     { encoding: 'utf8' });

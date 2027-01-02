@@ -2,16 +2,6 @@
   "installCommand": "npm ci --ignore-scripts --include=optional",
   "redirects": [
     {
-      "source": "/basket",
-      "destination": "/api/join-redirect?group=basketball",
-      "permanent": false
-    },
-    {
-      "source": "/basketball",
-      "destination": "/api/join-redirect?group=basketball",
-      "permanent": false
-    },
-    {
       "source": "/hospital",
       "destination": "/hospitals",
       "permanent": false

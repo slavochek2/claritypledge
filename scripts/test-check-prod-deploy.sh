@@ -1,10 +1,9 @@
 #!/bin/bash
 # scripts/test-check-prod-deploy.sh — hermetic canary for scripts/check-prod-deploy.sh (P1211).
 #
-# A local fake of GitHub's deployments API (python, 127.0.0.1) serves one scenario per
-# SHA. Proves the helper accepts ONLY: environment Production, creator vercel[bot],
-# exact sha, created at/after --since, latest status success — and that "not found",
-# "pending" and "API down" all exit 2 (not live), never 0 and never 1.
+# A local fake (python, 127.0.0.1) plays both GitHub's check-runs API and the production page. Proves the helper
+# says "live" ONLY when the page itself names the sha, "failed" ONLY for Cloudflare's own production build of it,
+# and that everything else (branch build green, other app, pending, unreadable, 402) exits 2, never 0 and never 1.
 
 # A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
 . "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
@@ -20,42 +19,35 @@ sha() { printf '%040d' "$1"; }   # deterministic 40-char "shas"
 cat > "$TMPROOT/server.py" <<'PY'
 import json, sys, http.server, urllib.parse
 def S(n): return "%040d" % n
-V = {"login": "vercel[bot]"}
-DEPLOYS = {
-  S(1): [dict(id=11, sha=S(1), environment="Production", creator=V, created_at="2026-09-18T08:41:25Z")],
-  S(2): [dict(id=21, sha=S(2), environment="Production", creator=V, created_at="2026-09-18T08:41:25Z")],
-  S(3): [dict(id=31, sha=S(3), environment="Preview", creator=V, created_at="2026-09-18T08:41:25Z")],
-  S(4): [dict(id=41, sha=S(4), environment="Production", creator={"login": "someone"}, created_at="2026-09-18T08:41:25Z")],
-  S(5): [dict(id=51, sha=S(5), environment="Production", creator=V, created_at="2026-09-18T08:41:25Z")],
-  S(6): [dict(id=61, sha=S(6), environment="Production", creator=V, created_at="2026-09-18T08:00:00Z"),
-         dict(id=62, sha=S(6), environment="Production", creator=V, created_at="2026-09-18T09:00:00Z")],
+NAME = "Workers Builds: claritypledge"
+def R(id, state, at="2026-09-18T08:41:25Z", preview=False, slug="cloudflare-workers-and-pages", name=NAME):
+    where = "production/previews/staging/builds" if preview else "production/builds"
+    return dict(id=id, name=name, app={"slug": slug}, started_at=at, details_url=f"https://dash.cloudflare.com/a/workers/services/view/claritypledge/{where}/{id}",
+                status="in_progress" if state is None else "completed", conclusion=state)
+RUNS = {
+  S(2): [R(1, "failure")],
+  S(3): [R(1, "success", preview=True)],
+  S(4): [R(1, "failure", preview=True)],
+  S(5): [R(1, None)],
+  S(6): [R(1, "success", "2026-09-18T08:00:00Z"), R(2, "failure", "2026-09-18T09:00:00Z")],
+  S(7): [R(1, "failure", "2026-09-18T08:00:00Z"), R(2, None, "2026-09-18T09:00:00Z")],
+  S(8): [R(1, "failure", slug="github-actions")],
+  S(9): [R(1, "success")],
+  S(10): [R(1, "failure", name="Workers Builds: other-site")],
 }
-STATUSES = {
-  11: [dict(id=1, state="success", created_at="2026-09-18T08:41:26Z")],
-  21: [dict(id=1, state="success", created_at="2026-09-18T08:41:26Z"), dict(id=2, state="failure", created_at="2026-09-18T08:42:00Z")],
-  31: [dict(id=1, state="success", created_at="2026-09-18T08:41:26Z")],
-  41: [dict(id=1, state="success", created_at="2026-09-18T08:41:26Z")],
-  51: [dict(id=1, state="in_progress", created_at="2026-09-18T08:41:26Z")],
-  61: [dict(id=1, state="success", created_at="2026-09-18T08:01:00Z")],
-  62: [dict(id=1, state="error", created_at="2026-09-18T09:01:00Z")],
-}
+meta = lambda s: f'<html><head><meta name="sentry-release" content="{s}"></head></html>'
+PAGES = {"live": (200, meta(S(1))), "none": (200, "<html><head></head></html>"), "paused": (402, meta(S(1))),
+         "text": (200, f"<html><body>sentry-release {S(1)}</body></html>"), "two": (200, meta(S(1)) + meta(S(1)))}
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
-        u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query)
-        parts = u.path.strip("/").split("/")
-        if q.get("sha", [""])[0] == S(99):
+        parts = urllib.parse.urlparse(self.path).path.strip("/").split("/")
+        if parts[0] == "site":
+            code, page = PAGES[parts[1]]
+            self.send_response(code); self.end_headers(); self.wfile.write(page.encode()); return
+        if parts[-1] != "check-runs" or parts[-2] == S(99):
             self.send_response(500); self.end_headers(); self.wfile.write(b"{}"); return
-        if parts[-1] == "deployments":
-            body = [d for d in DEPLOYS.get(q.get("sha", [""])[0], []) if d["environment"] == q.get("environment", [""])[0]]
-            # The real API already filters by environment; return Preview rows too for S(3)
-            # so the helper's OWN filter is what is under test.
-            if q.get("sha", [""])[0] == S(3): body = DEPLOYS[S(3)]
-        elif parts[-1] == "statuses":
-            body = STATUSES.get(int(parts[-2]), [])
-        else:
-            self.send_response(404); self.end_headers(); return
-        self.send_response(200); self.end_headers(); self.wfile.write(json.dumps(body).encode())
+        self.send_response(200); self.end_headers(); self.wfile.write(json.dumps({"check_runs": RUNS.get(parts[-2], [])}).encode())
 srv = http.server.HTTPServer(("127.0.0.1", 0), H)
 open(sys.argv[1], "w").write(str(srv.server_address[1]))
 srv.serve_forever()
@@ -70,24 +62,40 @@ mkdir -p "$TMPROOT/stubs" "$TMPROOT/repo"
 printf '#!/bin/bash\nexit 1\n' > "$TMPROOT/stubs/gh"; chmod +x "$TMPROOT/stubs/gh"
 git -C "$TMPROOT/repo" init -q && git -C "$TMPROOT/repo" remote add origin https://github.com/o/r.git
 
+PAGE=live; CANARY=--canary
 run() { (cd "$TMPROOT/repo" && PATH="$TMPROOT/stubs:$PATH" CHECK_PROD_DEPLOY_API="http://127.0.0.1:$PORT" \
-          bash "$REPO_ROOT/scripts/check-prod-deploy.sh" "$@" >/dev/null 2>&1); RC=$?; }
+          CHECK_PROD_DEPLOY_SITE="http://127.0.0.1:$PORT/site/$PAGE" \
+          bash "$REPO_ROOT/scripts/check-prod-deploy.sh" $CANARY "$@" >/dev/null 2>&1); RC=$?; }
 expect() { [ "$RC" -eq "$2" ] && ok "$1 (exit $RC)" || bad "$1 — expected $2, got $RC"; }
 
-AFTER_DEPLOY=$(python3 -c 'import datetime;print(int(datetime.datetime(2026,9,18,8,45,tzinfo=datetime.timezone.utc).timestamp()))')
-run --sha "$(sha 1)";                         expect "Production, vercel[bot], success"            0
-run --sha "$(sha 1)" --since "$AFTER_DEPLOY"; expect "control: same deploy but before --since"    2
-run --sha "$(sha 2)";                         expect "latest status failure (after a success)"     1
-run --sha "$(sha 3)";                         expect "Preview environment only"                    2
-run --sha "$(sha 4)";                         expect "creator is not vercel[bot]"                  2
-run --sha "$(sha 5)";                         expect "in_progress, no wait"                        2
-run --sha "$(sha 6)";                         expect "newest deployment errored, older succeeded"  1
-run --sha "$(sha 7)";                         expect "no deployment at all"                        2
-run --sha "$(sha 99)";                        expect "API HTTP 500 is not-live, not failed"        2
-run --sha "abc";                              expect "malformed sha"                               2
-(cd "$TMPROOT/repo" && PATH="$TMPROOT/stubs:$PATH" CHECK_PROD_DEPLOY_API="https://evil.example" \
-  bash "$REPO_ROOT/scripts/check-prod-deploy.sh" --sha "$(sha 1)" >/dev/null 2>&1); RC=$?
-expect "API override to a non-local host is refused"                                                 2
+AFTER=$(python3 -c 'import datetime;print(int(datetime.datetime(2026,9,18,8,45,tzinfo=datetime.timezone.utc).timestamp()))')
+run --sha "$(sha 1)";                  expect "the page names the sha"                                   0
+run --sha "$(sha 1)" --since "$AFTER"; expect "the page names the sha, --since does not matter"          0
+PAGE=paused; run --sha "$(sha 1)";     expect "the page names the sha but answers 402"                   2
+PAGE=text;   run --sha "$(sha 1)";     expect "the sha appears in the page text, not in the tag"         2
+PAGE=two;    run --sha "$(sha 1)";     expect "two release tags is not an answer"                        2
+PAGE=none;   run --sha "$(sha 1)";     expect "a page with no release tag"                               2
+PAGE=live
+run --sha "$(sha 2)";                  expect "production build failed"                                  1
+run --sha "$(sha 2)" --since "$AFTER"; expect "control: the same failure, but from before --since"      2
+run --sha "$(sha 3)";                  expect "branch build green, production not built"                 2
+run --sha "$(sha 4)";                  expect "branch build failed is not a production failure"          2
+run --sha "$(sha 5)";                  expect "production build running"                                 2
+run --sha "$(sha 6)";                  expect "newest production build failed, older one succeeded"      1
+run --sha "$(sha 7)";                  expect "newest production build running, older one failed"        2
+run --sha "$(sha 8)";                  expect "a failure posted by another app"                          2
+run --sha "$(sha 9)";                  expect "production built, page still serves another commit"       2
+run --sha "$(sha 10)";                 expect "another project's failed build"                           2
+run --sha "$(sha 11)";                 expect "no build at all"                                          2
+run --sha "$(sha 99)";                 expect "API HTTP 500 is not-live, not failed"                     2
+CANARY=""; run --sha "$(sha 1)";       expect "leftover test settings without --canary never say live"     2; CANARY=--canary
+run --sha "abc";                       expect "malformed sha"                                            2
+for v in CHECK_PROD_DEPLOY_API CHECK_PROD_DEPLOY_SITE; do
+  OUT=$(cd "$TMPROOT/repo" && PATH="$TMPROOT/stubs:$PATH" env "$v=https://evil.example" \
+    bash "$REPO_ROOT/scripts/check-prod-deploy.sh" --canary --sha "$(sha 1)" 2>&1); RC=$?
+  case "$OUT" in *"$v may only point at localhost"*) ;; *) RC=99 ;; esac
+  expect "$v to a non-local host is refused"                                                             2
+done
 
 echo ""
 echo "test-check-prod-deploy: $PASS passed, $FAIL failed"

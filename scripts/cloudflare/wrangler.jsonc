@@ -1,0 +1,22 @@
+{
+  // P1990: claritypledge.com on Cloudflare Workers. Every wrangler command needs `-c scripts/cloudflare/wrangler.jsonc`. Host rules live in vercel.json; see worker/index.ts.
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "claritypledge",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": true,
+  // Values set in the dashboard or as secrets survive a deploy.
+  "keep_vars": true,
+  "assets": {
+    "directory": "../../dist",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    // Everything runs the Worker except plain-file folders (worker/direct-paths.ts), which are free and unlimited.
+    "run_worker_first": ["/*", "!/assets/*", "!/audio/*", "!/banners/*", "!/fonts/*", "!/icons/*", "!/sounds/*", "!/support-videos/*"]
+  },
+  // Keep our own log lines and errors, not one record per request: those count against the free daily log limit.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }
+}

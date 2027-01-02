@@ -59,9 +59,9 @@
 # represent one and callers splitting on spaces would wait forever for a context that
 # does not exist. One format, one splitting rule, both paths.
 if [[ -z "${REQUIRED_CHECKS_FALLBACK+x}" ]]; then
-  # P1885: synced to the live ruleset (main-privacy-gate) plus `Vercel`.
+  # P1885: synced to the live ruleset (main-privacy-gate). P1990: Cloudflare's build check replaced `Vercel`.
   # scripts/test-p1885-fallback-matches-ruleset.sh compares the two.
-  REQUIRED_CHECKS_FALLBACK=$'audit-privacy\ndisclosure\nschema-ready\nquality-ratchet\ngitleaks\nui-gate\nclosure-gate\ngoal-gate\ntest\nVercel'
+  REQUIRED_CHECKS_FALLBACK=$'audit-privacy\ndisclosure\nschema-ready\nquality-ratchet\ngitleaks\nui-gate\nclosure-gate\ngoal-gate\ntest\nWorkers Builds: claritypledge'
 fi
 
 # derive_required_contexts [branch] — echo one required status-check context per line.
