@@ -114,7 +114,7 @@ Each record of the exported zone is queried at Cloudflare's nameservers before t
 - [x] Build variables set by name, `SKIP_DEPENDENCY_INSTALL=1`, Node pinned to 22; the Sentry upload token is on the production build only. Cloudflare refuses a `staging/*` filter on branch builds (2027-01-02), so every pushed branch builds; only `staging/` branches are pushed here
 - [x] Ruleset saved, then swapped with the founder's approval (2027-01-02: one check replaced, the other nine and every other setting unchanged)
 - [x] DNS comparison clean (2027-01-02: 18 name and type pairs asked at both nameservers, 17 the same, and the apex differs as intended)
-- [ ] The host used by the Android test build (`app-test`) has a decision: moved, or a named record. It still points at the old host and answers 402
+- [x] The host used by the Android test build (`app-test`) has a decision (founder, 2027-01-02): it moves to Cloudflare when Android testing next needs it. Until then it still points at the old host and answers 402; no member uses it
 
 ## Done-When
 
