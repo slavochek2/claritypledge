@@ -6732,8 +6732,8 @@ schema_gate_pre() {
 }
 
 # After a successful promote. Returns 0 (nothing due), 3 (coupled migrations are now
-# due — the caller exits 3 so /push step 6 applies them after Vercel reports the
-# deploy), or 4 (promoted, but the post-check could not confirm the tree; loud).
+# due — the caller exits 3 so /push step 6 applies them once the live page names
+# the commit), or 4 (promoted, but the post-check could not confirm the tree; loud).
 schema_gate_post() {
   local label="$1" sha="$2" out rc=0
   out="$(cd "$REPO_ROOT" && ./scripts/check-schema-ready.sh --post --sha "$sha" 2>&1)" || rc=$?
@@ -6743,7 +6743,7 @@ schema_gate_post() {
       echo "" >&2
       echo "  ⏳ ${label}: coupled migration(s) are now DUE — their frontend just landed:" >&2
       printf '%s\n' "$out" | sed 's/^/     /' >&2
-      echo "  Apply them once Vercel reports ${sha:0:9}'s Production deployment (/push step 6)." >&2
+      echo "  Apply them once claritypledge.com itself serves ${sha:0:9} (/push step 6)." >&2
       return 3 ;;
     *)
       echo "" >&2
@@ -7022,7 +7022,7 @@ cmd_ship_to_prod() {
   echo "ship-to-prod [5/6]: CI verified. Ready to push to main." >&2
   echo "" >&2
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-  echo "  Push verified commits to main -> Vercel deploys claritypledge.com" >&2
+  echo "  Push verified commits to main -> Cloudflare deploys claritypledge.com" >&2
   echo "  Staging: ${staging_branch} (CI green on SHA ${local_sha:0:8})" >&2
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
   echo "" >&2
@@ -7164,7 +7164,7 @@ remote_heads() {
 #
 # Exit codes (P1211): 0 pushed, nothing due · 1 refused/failed (incl. the schema gate,
 #   before anything reaches origin) · 3 PUSHED, and coupled migrations are now due —
-#   /push step 6 applies them after Vercel reports the deploy · 4 PUSHED, but the
+#   /push step 6 applies them once the live page names the commit · 4 PUSHED, but the
 #   post-promote schema check could not confirm the tree. ship-to-prod uses the same.
 #
 # --resume: a previous run already pushed the staging branch and then aborted
