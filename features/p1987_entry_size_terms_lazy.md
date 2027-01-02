@@ -27,18 +27,21 @@ eager on purpose (an inbox entry point must not wait on a lazy chunk, `App.tsx`)
 
 The terms notice banner and the terms dialog, with every terms change's text (`terms-changes.ts`, 7.9 KB minified),
 were imported by `TermsAcceptanceGate` and so downloaded by every opening. They render only after `termsPrompt`,
-itself loaded on demand (`load-on-demand.ts`), says this person is behind on the terms. They are now `React.lazy`
-imports, rendered inside `Suspense` only when a notice or a block is due. The limit is not raised.
+itself loaded on demand (`load-on-demand.ts`), says this person is behind on the terms. They now load through the app's
+own `deferredPart` (P1917) when a notice or a block is due: a failed download draws nothing and is tried again by
+itself. Both are in `FRAME_PART_MODULES`, so the installed app keeps them. The limit is not raised.
 
 ## Risks / Non-Goals
 
-- The dialog or banner now appears after one more small download. A failed download leaves the prompt unshown,
-  the same as a failed download of `termsPrompt` already does.
+- The dialog or banner now appears after one more small download. While that fails, the person uses the app unasked and
+  nothing is recorded; it is tried again after 2, 10 and 30 seconds, on reconnect and when the tab is shown.
+- A popup left open across a direct account switch is P1931, unchanged here.
 - `EventLinkPage` stays eager.
 
 ## Done-When
 
-- [x] The opening download is under the limit with room: 474.9 KB locally after, 478.8 KB before, same tree and env.
+- [x] The opening download is under the limit with room: 475.7 KB on main of 2027-01-02, 479.3 KB before (local builds).
 - [x] `./scripts/typecheck-gate.sh` exit 0.
-- [x] Every terms test passes: 11 files, 146 tests (p1177, p1300, p1768, p1893, p1926, p832, terms-notice-banner, p1587, and the 7 files `vitest related` finds).
+- [x] Every terms test passes, with the installed app's file list: 10 files, 144 tests (2027-01-02), 7 of them new (`p1987-terms-popup-download`).
+- [x] The built `sw.js` keeps both screens and their shared text (read in the build of 2027-01-02).
 - [x] `npx eslint` on the changed file is clean.

@@ -11,7 +11,7 @@
  *    from the bundle by `createShellPrecache`. A service worker version therefore always has a
  *    shell and that shell's own chunks, from the same build, installed atomically. P1587 adds the
  *    frame parts that load just after opening (FRAME_PART_MODULES: call controls, Tools sheet,
- *    install steps, terms prompt), since they are part of every page, not of one route. Lazy route
+ *    install steps, terms prompt and its two screens), since they are part of every page, not of one route. Lazy route
  *    chunks are NOT precached (nothing is pre-downloaded); they are cached as they are used.
  *    A route whose chunk was never fetched shows "needs a connection" offline (App.tsx
  *    ChunkErrorFallback), never the "Refresh" chunk error, which would loop.
@@ -278,6 +278,8 @@ export const FRAME_PART_MODULES = [
   'src/app/components/layout/event-links-sheet.tsx',
   'src/app/components/pwa/ios-install-drawer.tsx',
   'src/app/content/terms-prompt.ts',
+  'src/app/components/live-meeting/terms-update-dialog.tsx',
+  'src/app/components/legal/terms-notice-banner.tsx',
   'src/app/components/session/room-capture-bar.tsx',
   'src/app/components/session/capture-notices.tsx',
 ] as const;

@@ -1,6 +1,6 @@
 import { useLanguage } from '@/i18n/use-language';
 import { t } from '@lingui/core/macro';
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { reportUnlessBlip } from '@/lib/report-unless-blip';
 import { useAuth } from '@/auth/AuthContext';
@@ -17,13 +17,36 @@ import { isTermsBehind } from '@/lib/terms-version';
 import type { TermsPrompt } from '@/app/content/terms-prompt';
 import { analytics } from '@/lib/mixpanel';
 import { loadTermsDialogModule, loadTermsNoticeModule, loadTermsPromptModule } from '@/app/data/load-on-demand';
+import { deferredPart, useDeferredPart } from '@/app/hooks/use-deferred-component';
 
-// P1987: the notice and the dialog carry every terms change's text, and they show only once termsPrompt (itself loaded
-// on demand) says this person is behind. Kept out of the file every opening downloads (P1587). The effect below
-// finishes the download before it shows anything, so a failed download lands in its catch (nothing shown, asked again
-// next load) and never reaches render, and the block dialog appears at once instead of after a second wait.
-const TermsUpdateDialog = lazy(() => loadTermsDialogModule().then((m) => ({ default: m.TermsUpdateDialog })));
-const TermsNoticeBanner = lazy(() => loadTermsNoticeModule().then((m) => ({ default: m.TermsNoticeBanner })));
+// P1987: the notice and the popup carry every terms change's text and show only to somebody who is behind, so they stay
+// out of the file every opening downloads (P1587) and download once they are due. A failed download draws nothing and
+// is tried again by itself, so the question comes late, never not at all. The installed app keeps both files
+// (FRAME_PART_MODULES in src/pwa/workbox-config.ts).
+const dialogPart = deferredPart(() => loadTermsDialogModule().then((m) => ({ default: m.TermsUpdateDialog })));
+const noticePart = deferredPart(() => loadTermsNoticeModule().then((m) => ({ default: m.TermsNoticeBanner })));
+
+type Shown = { onShown: () => void };
+
+function DueTermsDialog({ onShown, ...props }: Shown & ComponentProps<NonNullable<typeof dialogPart.loaded>>) {
+  const Dialog = useDeferredPart(dialogPart, { now: true });
+  useTellWhenShown(Dialog !== null, onShown);
+  return Dialog && <Dialog {...props} />;
+}
+
+function DueTermsNotice({ onShown, ...props }: Shown & ComponentProps<NonNullable<typeof noticePart.loaded>>) {
+  const Notice = useDeferredPart(noticePart, { now: true });
+  useTellWhenShown(Notice !== null, onShown);
+  return Notice && <Notice {...props} />;
+}
+
+function useTellWhenShown(shown: boolean, tell: () => void) {
+  useEffect(() => {
+    if (shown) tell();
+    // once, when it is drawn
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown]);
+}
 
 interface TermsAcceptanceGateProps {
   children: ReactNode;
@@ -95,16 +118,11 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
       if (!isTermsBehind(accepted)) return; // accepted between the two reads
       // P1587: the terms history loads when a prompt is worked out, keeping it out of the file every opening downloads.
       const next = (await loadTermsPromptModule()).termsPrompt(accepted);
-      await (next.mode === 'block' ? loadTermsDialogModule() : loadTermsNoticeModule());
       // Guard against user-switch races: if the user changed while the query
       // was in flight, discard the result rather than apply it to the wrong user.
       if (!cancelled && !answeredRef.current && user.id === userId) {
         setPrompt(next);
         setShowDialog(true);
-        if (gateShownTrackedRef.current !== userId) {
-          gateShownTrackedRef.current = userId;
-          analytics.track('tos_gate_shown', { terms_version: CURRENT_TERMS_VERSION, mode: next.mode });
-        }
       }
     }).catch(reportAcceptFailure); // nothing shown on this load; the next load asks again
     return () => {
@@ -141,6 +159,12 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
       window.removeEventListener('focus', recheck);
     };
   }, [showDialog, userId]);
+
+  const trackShown = () => {
+    if (!user || gateShownTrackedRef.current === user.id) return;
+    gateShownTrackedRef.current = user.id;
+    analytics.track('tos_gate_shown', { terms_version: CURRENT_TERMS_VERSION, mode: prompt.mode });
+  };
 
   const handleAccept = async () => {
     if (!user) return;
@@ -192,21 +216,20 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
       <HeldSessionGate>{children}</HeldSessionGate>
       {/* The banner is fixed, so an in-app link to a legal page would otherwise carry it along. */}
       {prompt.mode === 'notice' && showDialog && !isExemptPath && (
-        <Suspense fallback={null}><TermsNoticeBanner onDismiss={handleDismissNotice} isLoading={isAccepting} /></Suspense>
+        <DueTermsNotice onShown={trackShown} onDismiss={handleDismissNotice} isLoading={isAccepting} />
       )}
       {prompt.mode === 'block' && showDialog && !isExemptPath && (
-        <Suspense fallback={null}>
-          <TermsUpdateDialog
-            open
-            missed={prompt.missed}
-            onAccept={handleAccept}
-            onCancel={handleCancel}
-            isLoading={isAccepting}
-            dismissible={false}
-            errorMessage={acceptError}
-            cancelLabel={t`Decline and log out`}
-          />
-        </Suspense>
+        <DueTermsDialog
+          onShown={trackShown}
+          open
+          missed={prompt.missed}
+          onAccept={handleAccept}
+          onCancel={handleCancel}
+          isLoading={isAccepting}
+          dismissible={false}
+          errorMessage={acceptError}
+          cancelLabel={t`Decline and log out`}
+        />
       )}
     </>
   );
