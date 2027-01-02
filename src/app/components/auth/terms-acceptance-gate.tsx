@@ -1,6 +1,6 @@
 import { useLanguage } from '@/i18n/use-language';
 import { t } from '@lingui/core/macro';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { reportUnlessBlip } from '@/lib/report-unless-blip';
 import { useAuth } from '@/auth/AuthContext';
@@ -12,13 +12,16 @@ import { useOnTermsAccepted } from '@/app/data/terms-accepted-event';
 import { forgetSignupTick } from '@/app/data/signup-tick';
 import { answerTerms, saveAnswerGivenHere } from '@/app/data/terms-answer-given-here';
 import { forgetEveryTermsAnswer, forgetTermsAnswer } from '@/app/data/terms-answer-pending';
-import { TermsUpdateDialog } from '@/app/components/live-meeting/terms-update-dialog';
-import { TermsNoticeBanner } from '@/app/components/legal/terms-notice-banner';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
 import { isTermsBehind } from '@/lib/terms-version';
 import type { TermsPrompt } from '@/app/content/terms-prompt';
 import { analytics } from '@/lib/mixpanel';
 import { loadTermsPromptModule } from '@/app/data/load-on-demand';
+
+// P1987: the notice and the dialog carry every terms change's text, and they show only once termsPrompt (itself loaded
+// on demand) says this person is behind. Kept out of the file every opening downloads (P1587).
+const TermsUpdateDialog = lazy(() => import('@/app/components/live-meeting/terms-update-dialog').then((m) => ({ default: m.TermsUpdateDialog })));
+const TermsNoticeBanner = lazy(() => import('@/app/components/legal/terms-notice-banner').then((m) => ({ default: m.TermsNoticeBanner })));
 
 interface TermsAcceptanceGateProps {
   children: ReactNode;
@@ -186,18 +189,22 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
       <HeldSessionGate>{children}</HeldSessionGate>
       {/* The banner is fixed, so an in-app link to a legal page would otherwise carry it along. */}
       {prompt.mode === 'notice' && showDialog && !isExemptPath && (
-        <TermsNoticeBanner onDismiss={handleDismissNotice} isLoading={isAccepting} />
+        <Suspense fallback={null}><TermsNoticeBanner onDismiss={handleDismissNotice} isLoading={isAccepting} /></Suspense>
       )}
-      <TermsUpdateDialog
-        open={prompt.mode === 'block' && showDialog && !isExemptPath}
-        missed={prompt.missed}
-        onAccept={handleAccept}
-        onCancel={handleCancel}
-        isLoading={isAccepting}
-        dismissible={false}
-        errorMessage={acceptError}
-        cancelLabel={t`Decline and log out`}
-      />
+      {prompt.mode === 'block' && showDialog && !isExemptPath && (
+        <Suspense fallback={null}>
+          <TermsUpdateDialog
+            open
+            missed={prompt.missed}
+            onAccept={handleAccept}
+            onCancel={handleCancel}
+            isLoading={isAccepting}
+            dismissible={false}
+            errorMessage={acceptError}
+            cancelLabel={t`Decline and log out`}
+          />
+        </Suspense>
+      )}
     </>
   );
 }
