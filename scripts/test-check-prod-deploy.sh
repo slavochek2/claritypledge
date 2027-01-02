@@ -33,6 +33,7 @@ RUNS = {
   S(8): [R(1, "failure", slug="github-actions")],
   S(9): [R(1, "success")],
   S(10): [R(1, "failure", name="Workers Builds: other-site")],
+  S(13): [R(1, "failure", "2026-09-18T08:00:00Z"), R(2, "cancelled", "2026-09-18T09:00:00Z")],
   S(12): [R(1, "failure", "2026-09-18T08:00:00Z"), R(2, None, None)],
 }
 meta = lambda s: f'<html><head><meta name="sentry-release" content="{s}"></head></html>'
@@ -65,7 +66,7 @@ git -C "$TMPROOT/repo" init -q && git -C "$TMPROOT/repo" remote add origin https
 PAGE=live; CANARY=--canary
 run() { (cd "$TMPROOT/repo" && PATH="$TMPROOT/stubs:$PATH" CHECK_PROD_DEPLOY_API="http://127.0.0.1:$PORT" \
           CHECK_PROD_DEPLOY_SITE="http://127.0.0.1:$PORT/site/$PAGE" \
-          bash "$REPO_ROOT/scripts/check-prod-deploy.sh" $CANARY "$@" >/dev/null 2>&1); RC=$?; }
+          bash "$REPO_ROOT/scripts/check-prod-deploy.sh" $CANARY "$@" > "$TMPROOT/out" 2>&1); RC=$?; }
 expect() { [ "$RC" -eq "$2" ] && ok "$1 (exit $RC)" || bad "$1 — expected $2, got $RC"; }
 
 AFTER=$(python3 -c 'import datetime;print(int(datetime.datetime(2026,9,18,8,45,tzinfo=datetime.timezone.utc).timestamp()))')
@@ -88,6 +89,8 @@ run --sha "$(sha 9)";                  expect "production built, page still serv
 run --sha "$(sha 10)";                 expect "another project's failed build"                           2
 run --sha "$(sha 11)";                 expect "no build at all"                                          2
 run --sha "$(sha 12)";                 expect "a newer build is queued and has no start time yet"        2
+run --sha "$(sha 13)"; grep -q "(cancelled).*/builds/2$" "$TMPROOT/out" || RC=99
+                                       expect "a cancelled build is named so, with its own address"      1
 run --sha "$(sha 99)";                 expect "API HTTP 500 is not-live, not failed"                     2
 CANARY=""; run --sha "$(sha 1)";       expect "leftover test settings without --canary never say live"     2; CANARY=--canary
 run --sha "abc";                       expect "malformed sha"                                            2

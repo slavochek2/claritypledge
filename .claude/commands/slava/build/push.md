@@ -2,7 +2,7 @@
 name: push
 description: "Commit this session's work, write the privacy stamp, and drive the staging hop to origin/main. Completes the push autonomously when ~/.push-enabled is set; otherwise stops and asks the user to run push-on."
 when_to_use: "When you're on main with uncommitted changes and/or commits ahead of origin and you just want them pushed. Triggered by /push, 'push', 'commit and push', 'push it'. NOT for feature branches (use /ship). Ends by deploying any prod edge function that is stale at the pushed tip (step 7, P1732) and saying whether production really updated (P1859). Also builds an owed Android app version, puts it in internal testing and asks once before it goes to everyone (step 7.5, P1925)."
-version: 7.7.1
+version: 7.7.2
 ---
 
 # /push
@@ -501,7 +501,7 @@ commit failed on the staging branch: the promote was refused and nothing landed.
 likely fail the same way, though a staging-only cause is possible (the two builds have separate variables;
 only production holds the Sentry token). Main's ruleset lists this check, pinned to Cloudflare's app, so the
 waiter waits on it like any other. The build's own error is in Cloudflare's log. Get its address with
-`gh api "repos/:owner/:repo/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20claritypledge&filter=all&per_page=100" --jq '[.check_runs[] | select(.app.slug=="cloudflare-workers-and-pages")] | max_by(.started_at) | .details_url // "no build address found"'`
+`gh api "repos/:owner/:repo/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20claritypledge&filter=all&per_page=100" --jq '[.check_runs[] | select(.app.slug=="cloudflare-workers-and-pages" and .conclusion=="failure")] | max_by(.started_at) | .details_url // "no build address found"'`
 and open it in the founder's Chrome; it needs the Cloudflare login. Without the log, run
 `SENTRY_INJECT_ONLY=1 npx vite build && npx tsx scripts/cloudflare/prepare-assets.ts` on the same commit. That
 repeats the two middle steps only: a clean run leaves the install (`npm ci`) and the upload of the Worker
@@ -633,15 +633,8 @@ task's reported exit code, which is the `echo`'s. No `rc=` line means the result
 **0** live: the production page itself names exactly that commit · **1** Cloudflare's newest build of it since
 the push started failed · **2** not live yet, or unknown. A green build alone is never "live".
 
-**On 1, give the build's address**, and read the error there in the founder's Chrome (it needs the
-Cloudflare login):
-
-```bash
-SHA="<the checked sha>"
-SLUG=$(git remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
-gh api "repos/$SLUG/commits/$SHA/check-runs?check_name=Workers%20Builds%3A%20claritypledge&filter=all&per_page=100" \
-  --jq '[.check_runs[] | select(.app.slug=="cloudflare-workers-and-pages")] | max_by(.started_at) | .details_url // "no build address found"'
-```
+**On 1, the last line says how the build ended and gives its address.** Read the error there in the founder's
+Chrome (it needs the Cloudflare login). `cancelled` means somebody or a newer build stopped it: there is no error to find.
 
 If the log cannot be opened (no browser, no login), give the address and say the error was not read; never guess it.
 

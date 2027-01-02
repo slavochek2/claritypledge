@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# P1990: the build command on Cloudflare (Workers Builds), also used for a build published by hand.
+# P1990: the build command on Cloudflare (Workers Builds), and only there.
 # Dashboard settings it needs: build command `bash scripts/cloudflare/build.sh`, deploy command
 # `npx --no-install wrangler deploy -c scripts/cloudflare/wrangler.jsonc`, SKIP_DEPENDENCY_INSTALL=1, NODE_VERSION.
 #
@@ -11,22 +11,20 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-if [[ "${WORKERS_CI:-}" == 1 ]]; then
-  : "${WORKERS_CI_COMMIT_SHA:?Cloudflare did not say which commit this is}"
-  : "${WORKERS_CI_BRANCH:?Cloudflare did not say which branch this is}"
-  export SENTRY_RELEASE="$WORKERS_CI_COMMIT_SHA"
-  if [[ "$WORKERS_CI_BRANCH" != main ]]; then
-    unset SENTRY_AUTH_TOKEN
-    export SENTRY_INJECT_ONLY=1
-  fi
-  npm ci --ignore-scripts --include=optional
-else
-  # By hand: the page will name HEAD as its release, and /push trusts that name before it changes the database.
-  # New files count too (vite copies public/ whole); .lock and node_modules are what a worktree always has. A git error stops here.
-  CHANGED="$(git status --porcelain --untracked-files=all -- . ':(exclude).lock' ':(exclude)node_modules')"
-  [[ -z "$CHANGED" ]] || { printf 'build.sh: commit or remove these first; this build would be published under the name of HEAD:\n%s\n' "$CHANGED" >&2; exit 1; }
-  SENTRY_RELEASE="$(git rev-parse HEAD)"; export SENTRY_RELEASE
+# A build made elsewhere reads that machine's .env.local (the test database) and would still carry a commit's name, which
+# /push trusts before it changes the production database. To see a build locally: .claude/commands/slava/build/push.md.
+if [[ "${WORKERS_CI:-}" != 1 ]]; then
+  echo "build.sh: this runs on Cloudflare only" >&2
+  exit 1
 fi
+: "${WORKERS_CI_COMMIT_SHA:?Cloudflare did not say which commit this is}"
+: "${WORKERS_CI_BRANCH:?Cloudflare did not say which branch this is}"
+export SENTRY_RELEASE="$WORKERS_CI_COMMIT_SHA"
+if [[ "$WORKERS_CI_BRANCH" != main ]]; then
+  unset SENTRY_AUTH_TOKEN
+  export SENTRY_INJECT_ONLY=1
+fi
+npm ci --ignore-scripts --include=optional
 
 npx --no-install vite build
 npx --no-install tsx scripts/cloudflare/prepare-assets.ts

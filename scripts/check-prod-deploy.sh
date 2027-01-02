@@ -88,7 +88,7 @@ get() { # get <path> — body on stdout, non-zero on transport/HTTP failure
   printf '%s\n' "$out" | sed '$d'
 }
 
-build_state() { # failed | built | pending | none ; non-zero = API unreadable
+build_state() { # "failed <how it ended> <address>" | built | pending | none ; non-zero = API unreadable
   local runs
   runs=$(get "/repos/$SLUG/commits/$SHA/check-runs?check_name=Workers%20Builds%3A%20claritypledge&filter=all&per_page=100") || return 1
   python3 -c '
@@ -110,7 +110,7 @@ elif best is None:
 elif best.get("status") != "completed":
     print("pending")
 else:
-    print("built" if best.get("conclusion") == "success" else "failed")
+    print("built" if best.get("conclusion") == "success" else "failed %s %s" % (best.get("conclusion"), best.get("details_url") or "no-address"))
 ' "$SINCE" <<< "$runs"
 }
 
@@ -119,9 +119,10 @@ while :; do
   SERVED=$(served_sha)
   if [ "$SERVED" = "$SHA" ]; then echo "check-prod-deploy: ${SHA:0:12} is live on Production."; exit 0; fi
   STATE=$(build_state) || STATE="unreadable"
-  if [ "$STATE" = failed ]; then
-    echo "check-prod-deploy: ${SHA:0:12}'s newest Cloudflare build FAILED — do not apply coupled migrations." >&2; exit 1
-  fi
+  case "$STATE" in "failed "*)
+    read -r _ ENDED ADDRESS <<< "$STATE"
+    echo "check-prod-deploy: ${SHA:0:12}'s newest Cloudflare build did not succeed ($ENDED) — do not apply coupled migrations. Its log: $ADDRESS" >&2; exit 1 ;;
+  esac
   if [ "$(date +%s)" -ge "$DEADLINE" ]; then
     echo "check-prod-deploy: ${SHA:0:12} not live (build: $STATE, the page serves: ${SERVED:-unknown}) — NOT a failure verdict, and NOT live." >&2
     exit 2

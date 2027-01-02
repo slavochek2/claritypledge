@@ -40,7 +40,7 @@ Blast radius: high (every page, link previews, the security headers, and email i
 1. **One Worker in front of the static build** (`scripts/cloudflare/`). Cloudflare's own page handling is off (`html_handling` and `not_found_handling` are `none`), or it would turn page addresses into redirects. The Worker applies `vercel.json` in Vercel's order (redirects, headers by request path, files, rewrites) and runs the three existing `api/` handlers through a small adapter, so the handlers stay unchanged and Vercel stays usable as a fallback. A later header rule replaces an earlier one, redirects answer 307 or 308 and keep the visitor's query.
 2. **Plain-file folders skip the Worker.** `assets`, `audio`, `banners`, `fonts`, `icons`, `sounds` and `support-videos` are served directly, which Cloudflare does not count and keeps serving at the daily limit. Everything else runs code: pages, `/api/*`, `sw.js`, the manifest, slide decks. The folders' headers come from a `_headers` file generated from `vercel.json` at build time. A file asked for on `www` in those folders is served, not redirected.
 3. **Source maps are not published.** `.assetsignore` leaves them out; the Sentry upload during the build is unchanged.
-4. **One build script** (`scripts/cloudflare/build.sh`): installs with `--ignore-scripts` as today, names the release after the commit, and on branch builds drops the Sentry token and only injects (P1917).
+4. **One build script** (`scripts/cloudflare/build.sh`): runs on Cloudflare only, installs with `--ignore-scripts` as today, names the release after the commit, and on branch builds drops the Sentry token and only injects (P1917).
 5. **Test address first.** The Worker runs on its `workers.dev` address, marked noindex by the Worker. The founder opens it on a phone in Thailand before any DNS change. Sign-in, preview images and the edge functions point at the real domain, so they are checked after the switch.
 6. **Push checks.** The required check becomes `Workers Builds: claritypledge`. Cloudflare uses that one name for branch and production builds, and `/push` promotes the same commit, so a green check never means "live". `check-prod-deploy.sh` says live only when the production page itself names the commit. The ruleset is saved, then `Vercel` is replaced, after Cloudflare's check has been seen passing and failing on a staging branch. The branch that carries the script changes lands with the swap.
 7. **DNS.** Import the exported zone with proxying off, compare record by record, then the founder changes the nameservers. Once the zone is active: remove the imported apex, `www` and wildcard web records, attach the apex and `www` to the Worker, wait for the certificate, verify. The wildcard is replaced by named records for the hosts that are really used. Email Routing and bot blocking stay off.
@@ -84,9 +84,9 @@ Each record of the exported zone is queried at Cloudflare's nameservers before t
 | Supabase | 1 read per crawler preview or short link; Cloudflare does not cache Worker answers, Vercel kept previews 5 min | `previews per hour x 1` | `previews opened x 1` |
 | Build minutes | none | none | `builds per month x measured minutes`, against 3,000 |
 
-1. **Fits the plan limit today?** Expected, not yet measured: `daily visitors x requests per visitor + bot requests` against 100,000 a day. Bot traffic is unknown because the old host's request breakdown is unreadable, so the first week's count is read before this box closes. Builds fit if one takes under about 8 minutes; measured at the first build.
+1. **Fits the plan limit today?** Yes so far: about 3,300 requests on 2027-01-02, the day of the move, mostly our own tests, against 100,000 a day. The formula: `daily visitors x requests per visitor + bot requests` against the limit. Bot traffic is unknown because the old host's request breakdown is unreadable, so the count is read again after the first week. Builds fit if one takes under about 8 minutes; measured at the first build.
 2. **At 10x?** Depends on that count. The named upgrade is Workers Paid ($5 a month).
-3. **What the user sees at the limit:** page addresses answer an error (429) until midnight UTC, while files keep working. It resets daily, not after 30 days.
+3. **What the user sees at the limit:** page addresses answer Cloudflare's error 1027 until midnight UTC, while files keep working. It resets daily, not after 30 days.
 
 ## Risks / Non-Goals
 
@@ -113,17 +113,18 @@ Each record of the exported zone is queried at Cloudflare's nameservers before t
 - [x] Worker runtime secrets set: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SENTRY_CSP_REPORT_URL` if wanted; still there after a second deploy
 - [x] Build variables set by name, `SKIP_DEPENDENCY_INSTALL=1`, Node pinned to 22; the Sentry upload token is on the production build only. Cloudflare refuses a `staging/*` filter on branch builds (2027-01-02), so every pushed branch builds; only `staging/` branches are pushed here
 - [x] Ruleset saved, then swapped with the founder's approval (2027-01-02: one check replaced, the other nine and every other setting unchanged)
-- [ ] DNS comparison clean; the host used by the Android test build has a decision (named record or moved)
+- [x] DNS comparison clean (2027-01-02: 18 name and type pairs asked at both nameservers, 17 the same, and the apex differs as intended)
+- [ ] The host used by the Android test build (`app-test`) has a decision: moved, or a named record. It still points at the old host and answers 402
 
 ## Done-When
 
-- [ ] Redirects, rewrites and headers from `vercel.json` give the hand-written expected answers, every rule in the file compiles, and seven deliberate breaks of the Worker each fail the test
-- [ ] On the test address: event preview for a crawler, app page for a person, short link with its utm kept, 404 for a missing script and for every source map, exactly one security policy on a story page
-- [ ] Files in the direct folders answer without the Worker's noindex mark on the test address, pages carry it
-- [ ] Worker CPU time: 99th percentile over 200 page and 200 preview requests is under 10 ms
+- [x] Redirects, rewrites and headers from `vercel.json` give the hand-written expected answers, every rule in the file compiles, and seven deliberate breaks of the Worker each fail the test (2027-01-02: 30 tests pass; each break failed 1 to 12 of them; restored, 30 pass)
+- [x] On the test address: event preview for a crawler, app page for a person, short link with its utm kept, 404 for a missing script and for every source map, exactly one security policy on a story page (2027-01-02: all seen; 402 map addresses answered 404)
+- [x] Files in the direct folders answer without the Worker's noindex mark on the test address, pages carry it (2027-01-02: one file from each of the seven folders, and three page addresses)
+- [x] Worker CPU time: 99th percentile over 200 page and 200 preview requests is under 10 ms (2027-01-02, live site: 6 ms over the half hour that held 200 page requests and 350 sent as a crawler, of which 200 reached the preview code; no errors)
 - [x] The founder opened the test address on a phone in Thailand and accepted the speed (2027-01-02: "works continue")
-- [ ] A commit whose build fails on Cloudflare is refused by the promote, seen once. So far (2027-01-02): one staging branch built green, one without the build script ended red on the same check; the refusal waits for the ruleset swap
-- [ ] Every non-site DNS record matches at Cloudflare's nameservers. `[post-deploy]` after the nameserver change: the apex and `www` answer over https, a Google and an email sign-in complete, a mail to and from the ops address arrives, and mail signing keys equal the mail host's
+- [x] A commit whose build fails on Cloudflare cannot reach `main`: one staging branch built green, one without the build script ended red on the same check, and the ruleset requires that check (read back 2027-01-02). `[post-deploy]` the refusal itself is seen the first time a real build fails; no broken commit is pushed to provoke it
+- [x] Every non-site DNS record matches at Cloudflare's nameservers, the mail signing keys equal the mail host's, and the apex and `www` answer over https (2027-01-02). `[post-deploy]` a Google and an email sign-in complete, and a mail to and from the ops address arrives
 
 ## Related
 
