@@ -871,9 +871,19 @@
       "why": "The calls paragraph now says a headset or Android hang-up takes only you out, and Call goes back in."
     },
     "P1990": {
-      "at": "391fa715bb28",
+      "at": "e0dfe3c88c8a",
       "guide": "no change",
       "why": "The site moves to another host and two unused basketball short links go; pages and features stay as the guide describes them."
+    },
+    "P1987": {
+      "at": "dea4585fe23c",
+      "guide": "no change",
+      "why": "When the terms notice and popup are downloaded; members see the same question with the same words."
+    },
+    "P1989": {
+      "at": "14a411af2c12",
+      "guide": "no change",
+      "why": "More of the app's texts in 21 languages, still switched off; nothing a member sees changed."
     }
   }
 }
