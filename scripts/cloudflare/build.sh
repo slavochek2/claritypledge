@@ -26,5 +26,8 @@ if [[ "$WORKERS_CI_BRANCH" != main ]]; then
 fi
 npm ci --ignore-scripts --include=optional
 
+# Node stops at about 2 GB by itself and the build needs about 3 (measured 2027-01-02, when a staging build ran out of
+# memory). Cloudflare's build machine has 8 GB.
+export NODE_OPTIONS="--max-old-space-size=4096"
 npx --no-install vite build
 npx --no-install tsx scripts/cloudflare/prepare-assets.ts
