@@ -1,6 +1,5 @@
 ---
-status: qa
-delivery_stage: ship
+status: all-done
 type: bug
 rank: 437
 workstream: infrastructure
@@ -12,6 +11,7 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 related: [p1873, p1880, p1883]
+completed_at: 2027-01-02
 ---
 
 # P1991: The Inbox assistant keeps answering when I open another person, and is big enough to work in
