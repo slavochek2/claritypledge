@@ -22,7 +22,9 @@ if [[ "${WORKERS_CI:-}" == 1 ]]; then
   npm ci --ignore-scripts --include=optional
 else
   # By hand: the page will name HEAD as its release, and /push trusts that name before it changes the database.
-  [[ -z "$(git status --porcelain --untracked-files=no)" ]] || { echo "build.sh: commit or remove your changes first; this build would be published under HEAD's name" >&2; exit 1; }
+  # New files count too (vite copies public/ whole); .lock and node_modules are what a worktree always has. A git error stops here.
+  CHANGED="$(git status --porcelain --untracked-files=all -- . ':(exclude).lock' ':(exclude)node_modules')"
+  [[ -z "$CHANGED" ]] || { printf 'build.sh: commit or remove these first; this build would be published under the name of HEAD:\n%s\n' "$CHANGED" >&2; exit 1; }
   SENTRY_RELEASE="$(git rev-parse HEAD)"; export SENTRY_RELEASE
 fi
 

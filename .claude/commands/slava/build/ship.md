@@ -2,7 +2,7 @@
 name: ship
 description: "Ship an approved feature to production. Merges feature/pN → main → closes spec (status: all-done, moves to features/done/). Push is a separate step."
 when_to_use: When a feature is approved for production and lives on a feature branch.
-version: 1.2.0
+version: 1.2.1
 ---
 
 # /ship
@@ -149,7 +149,7 @@ Run `git-ops.sh ship` in the background, since it can take many minutes.
 
 6. **Post-push prod-health watch (P866)** — when `e2e/prod-health-smoke.spec.ts` exists. After "Ready to push", the user runs `/push` (never auto-pushed by `/ship`). Once the user **confirms the push** (this skill never auto-detects it — it asks):
 
-   a. **Wait for the new deploy to be READY.** `/push` step 5.5 already waits for it: smoke once that reports live. Without its result, run `./scripts/check-prod-deploy.sh --sha <pushed sha> --wait 900` in the background; exit 0 means the page serves that commit.
+   a. **Wait for the new deploy to be READY.** `/push` step 5.5 already waits for it: smoke once that reports live. Without its result, run `./scripts/check-prod-deploy.sh --sha <pushed sha> --wait 900` in the background; exit 0 means the page serves that commit. On exit 1 (the build failed) or 2 (not live yet, or unknown) do not smoke: it would test the old version. Say which, and go by `/push` step 5.5.
 
    b. **Smoke the prod alias** (public routes — no per-deployment URL, no protection bypass):
       ```bash
@@ -163,7 +163,7 @@ Run `git-ops.sh ship` in the background, since it can take many minutes.
       Exercises login → profile read → story INSERT/SELECT/DELETE → anon-access checks via the persistent smoke account (writes + deletes one test story on prod per run — accepted; it already runs daily via `/day`). On pass: print `Authenticated prod smoke passed.` Then continue to the questions below. On fail: **any non-zero exit is a FAIL** → treat exactly as a public-smoke failure → step d. Never a silent skip. Sole exception: `scripts/prod-smoke-test.mjs` does not exist on this checkout — say so explicitly and continue public-smoke-only with a warning (this inner fallback is independent of the outer `e2e/prod-health-smoke.spec.ts` fallback below).
 
    d. **On fail (either smoke):** surface the failing routes/errors inline (already redacted by the spec), then offer three options — **never auto-act; every option is a prod change → explicit OK:**
-      - **(A) Instant rollback** — Cloudflare dashboard → Workers & Pages → claritypledge → Deployments → previous version → "..." → Rollback. It puts the old version back without a build. Use when the error is clearly a regression from this deploy.
+      - **(A) Instant rollback** — Cloudflare dashboard → Workers & Pages → claritypledge → Deployments → previous version → "..." → Rollback. It puts the old version back without a build. **It does not hold:** the next build of `main`, whatever it carries, deploys over it, so nothing is pushed until the bad commit is reverted on `main`. Say that when offering this. Use when the error is clearly a regression from this deploy.
       - **(B) Fix forward** — start a `/fix` session. Use when it's a known issue with a quick fix.
       - **(C) Triage as benign** — add the pattern to `PROD_HEALTH_ALLOWLIST` in `e2e/helpers/prod-health.ts`, commit, push. Use when it's known-benign vendor noise not yet allowlisted.
 

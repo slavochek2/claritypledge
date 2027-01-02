@@ -2,7 +2,7 @@
 name: push
 description: "Commit this session's work, write the privacy stamp, and drive the staging hop to origin/main. Completes the push autonomously when ~/.push-enabled is set; otherwise stops and asks the user to run push-on."
 when_to_use: "When you're on main with uncommitted changes and/or commits ahead of origin and you just want them pushed. Triggered by /push, 'push', 'commit and push', 'push it'. NOT for feature branches (use /ship). Ends by deploying any prod edge function that is stale at the pushed tip (step 7, P1732) and saying whether production really updated (P1859). Also builds an owed Android app version, puts it in internal testing and asks once before it goes to everyone (step 7.5, P1925)."
-version: 7.7.0
+version: 7.7.1
 ---
 
 # /push
@@ -478,7 +478,7 @@ fresh grant, but say that plainly.
 
 ```bash
 L=$(mktemp); echo "log=$L"
-echo "PUSH_T0=$(date +%s)"   # step 5.5 accepts only a deployment created after this
+echo "PUSH_T0=$(date +%s)"   # step 5.5 counts a failed build only when it started after this
 PUSH_DOCS_ASSUME_YES=1 ./scripts/git-ops.sh push-docs > "$L" 2>&1; rc=$?; cat "$L"
 SNAP=$(sed -nE 's/^push-docs: .*\(snapshot ([0-9a-f]+)\)\.$/\1/p' "$L" | tail -1)
 if grep -qE '^ *✅ Pushed to main\.$' "$L" || [ "$rc" -eq 3 ] || [ "$rc" -eq 4 ]; then   # 3 and 4 exist only after a promote
@@ -501,9 +501,11 @@ commit failed on the staging branch: the promote was refused and nothing landed.
 likely fail the same way, though a staging-only cause is possible (the two builds have separate variables;
 only production holds the Sentry token). Main's ruleset lists this check, pinned to Cloudflare's app, so the
 waiter waits on it like any other. The build's own error is in Cloudflare's log. Get its address with
-`gh api "repos/:owner/:repo/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20claritypledge" --jq '.check_runs[0].details_url'`
-and open it in the founder's Chrome; it needs the Cloudflare login. To see the error without it, run
-`SENTRY_INJECT_ONLY=1 npx vite build` on the same commit. Most often it is the P1587 entry-size budget: move
+`gh api "repos/:owner/:repo/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20claritypledge&filter=all&per_page=100" --jq '[.check_runs[] | select(.app.slug=="cloudflare-workers-and-pages")] | max_by(.started_at) | .details_url // "no build address found"'`
+and open it in the founder's Chrome; it needs the Cloudflare login. Without the log, run
+`SENTRY_INJECT_ONLY=1 npx vite build && npx tsx scripts/cloudflare/prepare-assets.ts` on the same commit. That
+repeats the two middle steps only: a clean run leaves the install (`npm ci`) and the upload of the Worker
+untested, so say so instead of calling the failure temporary. Most often it is the P1587 entry-size budget: move
 code out of the opening with a lazy import, never raise the limit without the founder.
 
 **`LANDED=unclear`, or the command was killed before that line:** read the log at the printed path, run
@@ -518,7 +520,7 @@ post-promote schema check could not confirm the tree → report it loudly, verba
 
 Deterministic: **snapshot pin** → privacy-coverage check → `main.lock` → staging push to `staging/doc-<short-sha>` → **required-check CI poll** → promote → staging cleanup. `PUSH_DOCS_ASSUME_YES=1` silences only the script's own `y/N`; with the flag FRESH the pre-push waiver handles the rest, and it runs unattended end to end.
 
-**The poll waits for EVERY required check, and the list is derived, not hardcoded (P1290).** `main` currently requires two — `audit-privacy` and `disclosure` — and `push-docs` reads them from the live ruleset at run time via `derive_required_contexts` (`scripts/lib-required-checks.sh`). Do not assume the count: `gh api repos/:owner/:repo/rules/branches/main` is the answer, and it changes. Until 2026-09-09 the poll waited on `audit-privacy` alone; P1255 had added `disclosure` the day before, the two jobs finish in no fixed order, and the promote raced it — `GH013`, three times, with both checks green by the time anyone looked. **A required check that has not appeared on the SHA yet is queued, not inapplicable** — that follows from the job timestamps (`disclosure` had not started 23s after `audit-privacy` concluded), which is the evidence the fix rests on. One of the rejections read `2 of 2 required status checks have not succeeded: .` with an empty context name; that is *consistent with* an absent check-run but does not prove it, since `audit-privacy` was green at the time and a per-context report would have said "1 of 2". Do not repeat the empty-name reading as established — it is exactly the kind of inferred-from-a-symptom claim the four-version header above exists to warn about.
+**The poll waits for EVERY required check, and the list is derived, not hardcoded (P1290).** `push-docs` reads them from the live ruleset at run time via `derive_required_contexts` (`scripts/lib-required-checks.sh`). Do not assume the count: `gh api repos/:owner/:repo/rules/branches/main` is the answer, and it changes. Until 2026-09-09 the poll waited on `audit-privacy` alone; P1255 had added `disclosure` the day before, the two jobs finish in no fixed order, and the promote raced it — `GH013`, three times, with both checks green by the time anyone looked. **A required check that has not appeared on the SHA yet is queued, not inapplicable** — that follows from the job timestamps (`disclosure` had not started 23s after `audit-privacy` concluded), which is the evidence the fix rests on. One of the rejections read `2 of 2 required status checks have not succeeded: .` with an empty context name; that is *consistent with* an absent check-run but does not prove it, since `audit-privacy` was green at the time and a per-context report would have said "1 of 2". Do not repeat the empty-name reading as established — it is exactly the kind of inferred-from-a-symptom claim the four-version header above exists to warn about.
 
 **Everything runs on ONE pinned snapshot SHA — `main` is never re-read (2026-09-04).** Step 0 resolves `$local_sha` once and every later stage uses it: the ahead-count, the branch NAME, the staging push (`${local_sha}:refs/heads/<branch>`) and the promote (`${local_sha}:refs/heads/main`). Before this, `cmd_push_docs` resolved `main` live at five points across a 15-20 minute run on a checkout whose median gap between watched-path commits is ~16 min, so the staging branch was pushed at one SHA while the poll waited on another, never matched, and died at `MAX_WAIT`. Do not "simplify" any of these back to `main`; `scripts/test-push-snapshot-pinning.sh` fails the commit if you do.
 
@@ -640,6 +642,8 @@ SLUG=$(git remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
 gh api "repos/$SLUG/commits/$SHA/check-runs?check_name=Workers%20Builds%3A%20claritypledge&filter=all&per_page=100" \
   --jq '[.check_runs[] | select(.app.slug=="cloudflare-workers-and-pages")] | max_by(.started_at) | .details_url // "no build address found"'
 ```
+
+If the log cannot be opened (no browser, no login), give the address and say the error was not read; never guess it.
 
 **On 1 or 2 after a push**, run `git fetch origin main`. If `git rev-parse origin/main` is no longer
 `<PUSHED_SHA>`, check that new tip once, without `--since` and `--wait`, for step 8's extra line. That

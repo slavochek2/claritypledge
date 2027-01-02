@@ -33,6 +33,7 @@ RUNS = {
   S(8): [R(1, "failure", slug="github-actions")],
   S(9): [R(1, "success")],
   S(10): [R(1, "failure", name="Workers Builds: other-site")],
+  S(12): [R(1, "failure", "2026-09-18T08:00:00Z"), R(2, None, None)],
 }
 meta = lambda s: f'<html><head><meta name="sentry-release" content="{s}"></head></html>'
 PAGES = {"live": (200, meta(S(1))), "none": (200, "<html><head></head></html>"), "paused": (402, meta(S(1))),
@@ -86,6 +87,7 @@ run --sha "$(sha 8)";                  expect "a failure posted by another app" 
 run --sha "$(sha 9)";                  expect "production built, page still serves another commit"       2
 run --sha "$(sha 10)";                 expect "another project's failed build"                           2
 run --sha "$(sha 11)";                 expect "no build at all"                                          2
+run --sha "$(sha 12)";                 expect "a newer build is queued and has no start time yet"        2
 run --sha "$(sha 99)";                 expect "API HTTP 500 is not-live, not failed"                     2
 CANARY=""; run --sha "$(sha 1)";       expect "leftover test settings without --canary never say live"     2; CANARY=--canary
 run --sha "abc";                       expect "malformed sha"                                            2

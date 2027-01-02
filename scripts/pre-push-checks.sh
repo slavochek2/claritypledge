@@ -420,7 +420,7 @@ for line in "${PUSH_REFS[@]}"; do
 
   echo ""
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-  echo "  Pushing to main → Vercel will deploy to claritypledge.com"
+  echo "  Pushing to main → Cloudflare will deploy to claritypledge.com"
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
   if [[ -n "$IN_PROGRESS" ]]; then

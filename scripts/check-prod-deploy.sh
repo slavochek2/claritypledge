@@ -93,16 +93,19 @@ build_state() { # failed | built | pending | none ; non-zero = API unreadable
   runs=$(get "/repos/$SLUG/commits/$SHA/check-runs?check_name=Workers%20Builds%3A%20claritypledge&filter=all&per_page=100") || return 1
   python3 -c '
 import datetime, json, sys
-since = int(sys.argv[1]); best = None
+since = int(sys.argv[1]); best = None; queued = False
 for r in json.loads(sys.stdin.read()).get("check_runs", []):
     if (r.get("app") or {}).get("slug") != "cloudflare-workers-and-pages" or r.get("name") != "Workers Builds: claritypledge":
         continue
-    if not r.get("started_at"):
+    if not r.get("started_at"):  # not started yet, so newer than every build that has
+        queued = queued or r.get("status") != "completed"
         continue
     t = datetime.datetime.strptime(r["started_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp()
     if t >= since and (best is None or (r["started_at"], r["id"]) > (best["started_at"], best["id"])):
         best = r
-if best is None:
+if queued:
+    print("pending")
+elif best is None:
     print("none")
 elif best.get("status") != "completed":
     print("pending")
