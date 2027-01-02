@@ -1,7 +1,7 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-30
+Last updated: 2027-01-02
 
 ---
 
@@ -598,6 +598,7 @@ Last updated: 2026-12-30
 - **P160** (Feb 5) Private Session Mode — new session mode; DB columns + RLS policy isolation
 
 ## Infrastructure / Process
+- **P1991** (Jan 27) Kanban Inbox assistant survives switching people — work that runs for one person is kept by the page; key a page by its folder.
 - **P1981** (Dec 30) Browser tests that failed on main check today's screens again — a check inside "if it is visible" passes on nothing; one real one found a name cut without dots
 
 - **P1975** (Dec 30) The commit check shows the opening's room under the build limit — hand the build a private temp path; a fixed file in the build folder can show another session's number.

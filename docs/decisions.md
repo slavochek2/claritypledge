@@ -6,6 +6,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2027-01-02 [process]: What runs for one person in the Kanban Inbox belongs to the page, and one broken card cannot take the board down (P1991)
+
+**Context:** The Inbox assistant's answer was lost when the founder opened another person: the running question lived in the part of the screen that closes with the person. On the same day a spec with the tag `409` blanked every Kanban page, because YAML reads that tag as a number and the card expected text.
+**Decision:** A question to the assistant, its failure and the text typed for it are kept by the Inbox page, per person, as sends already were (P1880). Tags are turned into text where the server reads a file, and each page is drawn inside a boundary that shows a message and leaves the side menu working. The row above every page is gone: search stands only on Board and Focus, the two pages it filters. Content and Pipeline are drawn anew for each worktree, so a late answer of the old one reaches nothing. The people list can be sorted; "As on the board" stays the default, because a card the founder placed keeps its place (P1883).
+**Alternatives rejected:** Blocking a switch while an answer is written: it takes 9 to 46 seconds. A separate view for working through people one by one: opening the next person after Send was proposed instead and is not decided (INBOX-731).
+**Consequences:** The line by "Check now" gives the time of the last check and how many chats it did not refresh; before, it gave the time of the oldest chat, which read as "last checked twelve days ago" on a day with a check. What the founder tells the assistant about one person still does not reach the next person; that is separate work in the private command.
+**Falsifier:** An answer that was stored does not show after a switch, or one bad file blanks a page again.
+**References:** [P1991](../features/done/2026-06-10/p1991_inbox_assistant_answer_survives_switching.md), `tools/kanban/src/components/replies/util.ts`, `tools/kanban/src/components/PageBoundary.tsx`
+
 ## 2026-12-30 [product]: "Call me back" emails open the call page, and pressing "Call now" is the sign-in (P1946)
 
 **Context:** The first build put a white "Continue as <name>" page between the email and the black call page. The founder asked why it was needed.
