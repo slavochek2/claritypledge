@@ -1,17 +1,17 @@
 ---
-status: week
+status: all-done
 type: task
 rank: 492
 workstream: infrastructure
 created_date: '2027-01-02'
 tags: [hosting, cloudflare, deploy, incident]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, inline, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: anomaly
+completed_at: 2027-01-02
 ---
 
 # P1990: The site moves from Vercel to Cloudflare
