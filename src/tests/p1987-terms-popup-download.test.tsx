@@ -1,7 +1,8 @@
 /**
  * P1987: the terms popup and the notice download only when one is due. P1917 had rejected this because a failed
  * download could skip the consent question. Here a failed download leaves the app standing, counts nothing as shown or
- * accepted, and is tried again; and the installed app keeps both files, for the launch after a deploy.
+ * accepted, and is tried again; the question is only ever shown to the person it was asked of; and the installed app
+ * keeps both files, for the launch after a deploy.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
@@ -10,7 +11,7 @@ import { FRAME_PART_MODULES } from '@/pwa/workbox-config';
 
 const { loadDialog, loadNotice, track, record, needs, state } = vi.hoisted(() => ({
   loadDialog: vi.fn(), loadNotice: vi.fn(), track: vi.fn(), record: vi.fn(), needs: vi.fn(),
-  state: { requiresConsent: true, auth: { user: { id: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d' }, isLoading: false, signOut: () => {} } },
+  state: { requiresConsent: true, auth: { user: { id: '' }, isLoading: false, signOut: () => {} } },
 }));
 
 vi.mock('@/app/data/load-on-demand', async (original) => ({
@@ -34,7 +35,20 @@ const CASES = [
 async function open() {
   vi.resetModules(); // a part that loaded once is remembered for the tab; each case starts as a new tab
   const { TermsAcceptanceGate } = await import('@/app/components/auth/terms-acceptance-gate');
-  render(<MemoryRouter initialEntries={['/feed']}><TermsAcceptanceGate><div>The page</div></TermsAcceptanceGate></MemoryRouter>);
+  const page = () => <MemoryRouter initialEntries={['/feed']}><TermsAcceptanceGate><div>The page</div></TermsAcceptanceGate></MemoryRouter>;
+  const view = render(page());
+  return { redraw: () => view.rerender(page()) };
+}
+
+const FIRST = { user: { id: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d' }, isLoading: false, signOut: () => {} };
+const SECOND = { ...FIRST, user: { id: 'b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d' } };
+
+/** A download that answers only when told to, and is fully drawn when `finish` is done. */
+function heldDownload(load: typeof loadDialog, real: () => Promise<unknown>) {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  load.mockImplementation(() => gate.then(real));
+  return () => act(async () => { release(); await real(); await new Promise((r) => setTimeout(r, 0)); });
 }
 
 describe.each(CASES)('P1987: the $mode screen downloads when it is due', ({ mode, requiresConsent, load, real, find }) => {
@@ -42,6 +56,7 @@ describe.each(CASES)('P1987: the $mode screen downloads when it is due', ({ mode
     vi.clearAllMocks();
     needs.mockResolvedValue(true);
     state.requiresConsent = requiresConsent;
+    state.auth = FIRST;
   });
 
   it('a failed download leaves the page standing and counts nothing; the question comes when the connection is back', async () => {
@@ -59,15 +74,40 @@ describe.each(CASES)('P1987: the $mode screen downloads when it is due', ({ mode
   });
 
   it('answered on another device while the download is still running: it does not open', async () => {
-    let finish: () => void = () => {};
-    load.mockImplementation(() => new Promise((resolve) => { finish = () => void real().then(resolve as never); }));
+    const finish = heldDownload(load, real);
     await open();
     await waitFor(() => expect(load).toHaveBeenCalled());
     needs.mockResolvedValue(false);
     await act(async () => { window.dispatchEvent(new Event('focus')); });
-    await act(async () => { finish(); await real(); });
+    await finish();
     expect(find()).toBeNull();
     expect(track).not.toHaveBeenCalled();
+  });
+
+  it.each([[false, 0], [true, 1]])('the account changes during the download and the next person is behind: %s', async (behind, shown) => {
+    const finish = heldDownload(load, real);
+    const { redraw } = await open();
+    await waitFor(() => expect(load).toHaveBeenCalled());
+    needs.mockResolvedValue(behind);
+    state.auth = SECOND;
+    await act(async () => { redraw(); });
+    await finish();
+    await waitFor(() => expect(track).toHaveBeenCalledTimes(shown));
+    expect(find() !== null).toBe(behind);
+  });
+
+  it('an open question goes away when the account changes, and is counted again for the next person', async () => {
+    load.mockImplementation(real);
+    const { redraw } = await open();
+    await waitFor(() => expect(track).toHaveBeenCalledTimes(1));
+    let answer: (needs: boolean) => void = () => {};
+    needs.mockImplementation(() => new Promise<boolean>((resolve) => { answer = resolve; }));
+    state.auth = SECOND;
+    await act(async () => { redraw(); });
+    expect(find()).toBeNull();
+    await act(async () => { answer(true); });
+    await waitFor(() => expect(track).toHaveBeenCalledTimes(2));
+    expect(find()).not.toBeNull();
   });
 
   it('somebody who is up to date downloads neither screen', async () => {

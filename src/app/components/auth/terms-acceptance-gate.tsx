@@ -21,8 +21,8 @@ import { deferredPart, useDeferredPart } from '@/app/hooks/use-deferred-componen
 
 // P1987: the notice and the popup carry every terms change's text and show only to somebody who is behind, so they stay
 // out of the file every opening downloads (P1587) and download once they are due. A failed download draws nothing and
-// is tried again by itself, so the question comes late, never not at all. The installed app keeps both files
-// (FRAME_PART_MODULES in src/pwa/workbox-config.ts).
+// is tried again by itself; Safari keeps the failure until the page is loaded again, so there the next opening asks.
+// The service worker keeps both files (FRAME_PART_MODULES in src/pwa/workbox-config.ts).
 const dialogPart = deferredPart(() => loadTermsDialogModule().then((m) => ({ default: m.TermsUpdateDialog })));
 const noticePart = deferredPart(() => loadTermsNoticeModule().then((m) => ({ default: m.TermsNoticeBanner })));
 
@@ -88,7 +88,8 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
   const held = isHeldSession(session);
   const location = useLocation();
   const [showDialog, setShowDialog] = useState(false);
-  const [prompt, setPrompt] = useState<TermsPrompt>({ mode: 'block', missed: [] });
+  // `askedOf`: whose question this is. A direct account switch during the download must not show it to the next person.
+  const [prompt, setPrompt] = useState<TermsPrompt & { askedOf: string | null }>({ mode: 'block', missed: [], askedOf: null });
   const [isAccepting, setIsAccepting] = useState(false);
   const [acceptError, setAcceptError] = useState<string | null>(null);
   const gateShownTrackedRef = useRef<string | null>(null);
@@ -121,7 +122,7 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
       // Guard against user-switch races: if the user changed while the query
       // was in flight, discard the result rather than apply it to the wrong user.
       if (!cancelled && !answeredRef.current && user.id === userId) {
-        setPrompt(next);
+        setPrompt({ ...next, askedOf: userId });
         setShowDialog(true);
       }
     }).catch(reportAcceptFailure); // nothing shown on this load; the next load asks again
@@ -210,16 +211,20 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
     await signOut();
   };
 
+  // Auth can lose `user` for a moment while it re-checks the session; the question stays up for that.
+  const due = showDialog && !isExemptPath && (!user || prompt.askedOf === user.id);
+
   return (
     <>
       {/* P1809 D4: a guest's held account sees "Sign up to continue" on any route outside its meeting. */}
       <HeldSessionGate>{children}</HeldSessionGate>
       {/* The banner is fixed, so an in-app link to a legal page would otherwise carry it along. */}
-      {prompt.mode === 'notice' && showDialog && !isExemptPath && (
+      {prompt.mode === 'notice' && due && (
         <DueTermsNotice onShown={trackShown} onDismiss={handleDismissNotice} isLoading={isAccepting} />
       )}
-      {prompt.mode === 'block' && showDialog && !isExemptPath && (
+      {prompt.mode === 'block' && due && (
         <DueTermsDialog
+         
           onShown={trackShown}
           open
           missed={prompt.missed}
