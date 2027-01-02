@@ -82,9 +82,9 @@ Each record of the exported zone is queried at Cloudflare's nameservers before t
 | Log lines | 0 on success; 1 per failed preview or short link | failures only | 0 |
 | Worker CPU | `1 rule lookup + 1 handler` per request, measured before launch | as left | as left |
 | Supabase | 1 read per crawler preview or short link; Cloudflare does not cache Worker answers, Vercel kept previews 5 min | `previews per hour x 1` | `previews opened x 1` |
-| Build minutes | none | none | `builds per month x measured minutes`, against 3,000 |
+| Build minutes | none | none | `pushes per month x 2 builds x about 2 minutes`, against 3,000 |
 
-1. **Fits the plan limit today?** Yes so far: about 3,300 requests on 2027-01-02, the day of the move, mostly our own tests, against 100,000 a day. The formula: `daily visitors x requests per visitor + bot requests` against the limit. Bot traffic is unknown because the old host's request breakdown is unreadable, so the count is read again after the first week. Builds fit if one takes under about 8 minutes; measured at the first build.
+1. **Fits the plan limit today?** Yes so far: about 3,300 requests on 2027-01-02, the day of the move, mostly our own tests, against 100,000 a day. The formula: `daily visitors x requests per visitor + bot requests` against the limit. Bot traffic is unknown because the old host's request breakdown is unreadable, so the count is read again after the first week. Build minutes fit: a green staging build took 122 seconds (2027-01-02), and December had 156 pushes to `main`, so at two builds a push about 640 of the 3,000 minutes a month; retries and a production build's source-map upload come on top.
 2. **At 10x?** Depends on that count. The named upgrade is Workers Paid ($5 a month).
 3. **What the user sees at the limit:** page addresses answer Cloudflare's error 1027 until midnight UTC, while files keep working. It resets daily, not after 30 days.
 
