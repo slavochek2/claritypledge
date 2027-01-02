@@ -49,9 +49,11 @@ function articleToFeature(article: Article): Feature {
 
 interface ContentPageProps {
   currentWorktree?: string
+  /** the worktree picker, when there is one to pick from */
+  tools?: React.ReactNode
 }
 
-export function ContentPage({ currentWorktree }: ContentPageProps) {
+export function ContentPage({ currentWorktree, tools }: ContentPageProps) {
   const [articles, setArticles] = useState<Article[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -236,6 +238,8 @@ export function ContentPage({ currentWorktree }: ContentPageProps) {
       >
         Retry
       </button>
+      {/* the folder that fails may be the one to switch away from */}
+      {tools && <div style={{ marginTop: 16 }}>{tools}</div>}
     </div>
   )
 
@@ -246,13 +250,16 @@ export function ContentPage({ currentWorktree }: ContentPageProps) {
         <div style={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingBottom: 'var(--spacing-12)',
+          flexWrap: 'wrap',
+          gap: 'var(--spacing-8)',
+          padding: 'var(--spacing-8) 0',
           borderBottom: '1px solid var(--cp-line)',
         }}>
           <span style={{ fontSize: 'var(--font-size-14)', color: 'var(--text-secondary)' }}>
             Article Pipeline
           </span>
+          <span style={{ flex: 1 }} />
+          {tools}
           <button
             onClick={() => { setLoading(true); fetchArticles(true) }}
             title="Refresh"

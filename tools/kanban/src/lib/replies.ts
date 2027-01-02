@@ -126,6 +126,10 @@ export interface Campaign {
   people_messaged: number
   /** when the replies were last checked; null = never checked */
   checked: string | null
+  /** P1991, optional: when the last check ran. `checked` is its oldest chat, which can be much older. */
+  read_at: string | null
+  /** P1991, optional: how many chats that check did not refresh */
+  unchecked: number
   stale: boolean
   failure: string | null
   numbers: {
@@ -283,6 +287,8 @@ function parseCampaign(v: unknown): Campaign {
     leads: arr(c.leads, 'campaign.leads').map((l) => parseLead(l, id)),
     people_messaged: num(c.people_messaged, 'campaign.people_messaged'),
     checked: strOrNull(c.checked, 'campaign.checked'),
+    read_at: typeof c.read_at === 'string' && c.read_at.trim() ? c.read_at : null,
+    unchecked: softCount(c.unchecked),
     stale: bool(c.stale, 'campaign.stale'),
     failure: strOrNull(c.failure, 'campaign.failure'),
     numbers: {

@@ -7,13 +7,18 @@ import { readPref, STORAGE_KEYS, writePref } from '../../lib/kanbanStorage'
 import * as api from './api'
 import { InboxView, type InboxMode } from './InboxView'
 import type { LeadActions } from './LeadPanel'
-import { afterRead, afterSend, ALREADY_CHECKING, askSeen, COULD_NOT_READ, giveBack, leadKey, SAVE_FAILED, settleAsks, withAnswer, withAsk, withDraft, without, withSend, type Asks, type Sends } from './util'
+import { afterRead, afterSend, ALREADY_CHECKING, askSeen, CHECK_FAILED, COULD_NOT_READ, giveBack, leadKey, SAVE_FAILED, settleAsks, takeBack, type ListSort, withAnswer, withAsk, withDraft, without, withSend, type Asks, type Sends } from './util'
 
 const MODE_PREF = STORAGE_KEYS.repliesView
+const SORT_PREF = STORAGE_KEYS.repliesSort
 
 export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampaign: (c: string) => void }) {
   const [view, setView] = useState<RepliesView | null>(null)
   const [state, setState] = useState<'loading' | 'ok' | 'unreadable' | 'error'>('loading')
+  const [sort, setSort] = useState<ListSort>(() => {
+    const s = readPref(SORT_PREF)
+    return s === 'newest' || s === 'waiting' || s === 'positive' ? s : 'board'
+  })
   const [mode, setMode] = useState<InboxMode>(() => (readPref(MODE_PREF) === 'board' ? 'board' : 'list'))
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
@@ -24,6 +29,8 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
   const [unconfirmed, setUnconfirmed] = useState<ReadonlySet<string>>(new Set())
   const [sends, setSends] = useState<Sends>(new Map())
   const [asks, setAsks] = useState<Asks>(new Map())
+  const asksNow = useRef(asks)
+  asksNow.current = asks
   // a ref: two clicks at once both see the old state and would both ask
   const askingNow = useRef(new Set<string>())
   // per person, a question typed and not sent: the panel that shows it is rebuilt for every person
@@ -36,6 +43,8 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
       setView(r.view)
       setSends(afterRead)
       setAsks((a) => settleAsks(a, r.view))
+      const late = [...settleAsks(asksNow.current, r.view)].filter(([key, a]) => a.phase === 'answered' && asksNow.current.get(key)?.phase === 'failed')
+      if (late.length) setTyped((t) => new Map([...t, ...late.map(([key, a]) => [key, takeBack(a.question, t.get(key) ?? '')] as const)]))
       setState('ok')
     } else if (r.kind === 'unreadable') setState('unreadable')
     else if (r.kind === 'error') setState('error')
@@ -118,6 +127,8 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
           setAsks((a) => (a.get(key)?.phase === 'running' ? withAsk(a, key, { phase: 'answered', ...asked }) : a))
           return
         }
+        // a read brought the answer meanwhile: nothing failed, and the question must not be offered again
+        if (asksNow.current.get(key)?.phase !== 'running') return
         setAsks((a) => withAsk(a, key, { phase: 'failed', ...asked }))
         setTyped((t) => new Map(t).set(key, giveBack(question, t.get(key) ?? '')))
       },
@@ -158,7 +169,10 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
         setNote((n) => (n === ALREADY_CHECKING ? null : n))
         void reload()
       }, 15000)
-    } else apply(r)
+    } else {
+      if (r.kind !== 'ok') setNote(CHECK_FAILED)
+      apply(r)
+    }
   }
 
   if (state === 'loading') return <div className="rp-empty">Loading</div>
@@ -182,6 +196,11 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
         setMode(m)
         setFromBoard(m === 'list' && !remember)
         if (remember) writePref(MODE_PREF, m)
+      }}
+      sort={sort}
+      onSort={(s) => {
+        setSort(s)
+        writePref(SORT_PREF, s)
       }}
       selectedKey={selectedKey}
       onSelect={(k) => {

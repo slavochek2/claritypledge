@@ -5,7 +5,7 @@
 import { useId, useRef, useState } from 'react'
 import { STATUSES, STATUS_LABEL, TYPE_LABEL, type Lead, type LeadStatus, type LeadType, type RepliesView } from '../../lib/replies'
 import { LeadPanel, type LeadActions } from './LeadPanel'
-import { askMark, checkedAt, formatTime, initials, leadKey, notChecked, shownCampaigns, shownLeads, placeBetween, PAGE_BOUND_STYLE, type Ask, type Asks, type Sends } from './util'
+import { askMark, checkedLine, formatTime, initials, leadKey, notChecked, shownCampaigns, shownLeads, sortLeads, waitingSince, placeBetween, LIST_SORTS, PAGE_BOUND_STYLE, type Ask, type Asks, type ListSort, type Sends } from './util'
 import './replies.css'
 
 export type InboxMode = 'list' | 'board'
@@ -17,6 +17,9 @@ export interface InboxViewProps {
   mode: InboxMode
   /** remember=false: a switch the person did not choose (opening a card), not saved as the preference */
   onMode: (m: InboxMode, remember?: boolean) => void
+  /** the list's order; the board keeps the founder's own places */
+  sort?: ListSort
+  onSort?: (s: ListSort) => void
   selectedKey: string | null
   onSelect: (key: string) => void
   detailOpen: boolean
@@ -57,7 +60,7 @@ function Meta({ lead, short, ask }: { lead: Lead; short: string | undefined; ask
   )
 }
 
-function LeadList({ leads, shorts, asks, selectedKey, onSelect }: { leads: Lead[]; shorts: Map<string, string>; asks: Asks | undefined; selectedKey: string | null; onSelect: (k: string) => void }) {
+function LeadList({ leads, sort, shorts, asks, selectedKey, onSelect }: { leads: Lead[]; sort: ListSort; shorts: Map<string, string>; asks: Asks | undefined; selectedKey: string | null; onSelect: (k: string) => void }) {
   return (
     <nav className="rp-list" aria-label="People">
       {STATUSES.map((s) => {
@@ -74,7 +77,7 @@ function LeadList({ leads, shorts, asks, selectedKey, onSelect }: { leads: Lead[
                 <span className="rp-rb">
                   <span className="rp-r1">
                     <b>{l.name}</b>
-                    <span className="rp-rt">{formatTime(l.at)}</span>
+                    <span className="rp-rt">{formatTime(sort === 'waiting' || sort === 'positive' ? (waitingSince(l) ?? l.at) : l.at)}</span>
                   </span>
                   <span className="rp-rs">{l.text}</span>
                   <Meta lead={l} short={shorts.get(l.campaign)} ask={asks?.get(leadKey(l))} />
@@ -181,11 +184,12 @@ function Board({ leads, shorts, asks, onSelect, actions }: { leads: Lead[]; shor
 
 export function InboxView(p: InboxViewProps) {
   const campaigns = shownCampaigns(p.view, p.filter)
-  const leads = shownLeads(p.view, p.filter)
+  const sort = p.sort ?? 'board'
+  const leads = p.mode === 'list' ? sortLeads(shownLeads(p.view, p.filter), sort) : shownLeads(p.view, p.filter)
   const stale = notChecked(campaigns)
-  const checked = checkedAt(campaigns)
+  const checked = checkedLine(campaigns)
   const shorts = new Map(p.view.campaigns.map((c) => [c.campaign, c.meta.short]))
-  const selected = leads.find((l) => leadKey(l) === p.selectedKey) ?? leads[0] ?? null
+  const selected = leads.find((l) => leadKey(l) === p.selectedKey) ?? STATUSES.flatMap((s) => leads.filter((l) => l.status === s))[0] ?? null
   // on a phone, "a person is open" only where the chat (and its back button) is actually shown
   const detail = p.detailOpen && p.mode === 'list' && selected !== null
   // who got the very first answer: looked up in every campaign, whatever the filter; undefined when nothing waits
@@ -213,28 +217,32 @@ export function InboxView(p: InboxViewProps) {
             Board
           </button>
         </div>
+        {p.mode === 'list' && p.onSort && (
+          <select className="rp-select" aria-label="Sort" value={sort} onChange={(e) => p.onSort?.(e.target.value as ListSort)}>
+            {(Object.keys(LIST_SORTS) as ListSort[]).map((s) => (
+              <option key={s} value={s}>
+                {LIST_SORTS[s]}
+              </option>
+            ))}
+          </select>
+        )}
         <span className="rp-spacer" />
-        <span className="rp-muted">{checked ? `Checked ${formatTime(checked)}` : 'Not checked yet'}</span>
+        <span className={checked.warn ? 'rp-stale' : 'rp-muted'} role={checked.warn ? 'status' : undefined}>{checked.text}</span>
         {p.note && <span className="rp-note">{p.note}</span>}
         <button type="button" className="rp-btn" disabled={p.checking} onClick={p.onCheck}>
           {p.checking && <span className="rp-spin" />}
           Check now
         </button>
       </div>
-      {/* on a phone with a person open the header is hidden, so its note is shown here instead */}
-      {detail && p.note && <div className="rp-note rp-phone-note" role="status">{p.note}</div>}
-      {stale && (
-        <div className="rp-banner" role="alert">
-          Replies not checked. The list below may be out of date.
-        </div>
-      )}
+      {/* on a phone with a person open the header is hidden, so what it says is shown here instead */}
+      {detail && (p.note || checked.warn) && <div className="rp-note rp-phone-note" role="status">{p.note ?? checked.text}</div>}
       {leads.length === 0 ? (
-        !stale && <div className="rp-empty">No replies yet</div>
+        <div className="rp-empty">{stale ? checked.text : 'No replies yet'}</div>
       ) : p.mode === 'board' ? (
         <Board leads={leads} shorts={shorts} asks={p.asks} onSelect={(k) => { focusStatus.current = true; p.onSelect(k); p.onMode('list', false) }} actions={p.actions} />
       ) : (
         <div className="rp-body">
-          <LeadList leads={leads} shorts={shorts} asks={p.asks} selectedKey={selected ? leadKey(selected) : null} onSelect={p.onSelect} />
+          <LeadList leads={leads} sort={sort} shorts={shorts} asks={p.asks} selectedKey={selected ? leadKey(selected) : null} onSelect={p.onSelect} />
           {selected && <LeadPanel key={leadKey(selected)} lead={selected} canSend={p.view.capabilities.send} unconfirmed={p.unconfirmed.has(leadKey(selected))} phase={p.sends?.get(leadKey(selected))} ask={p.asks?.get(leadKey(selected))} typed={p.typed?.get(leadKey(selected))} firstSend={firstSend} open={detail} actions={p.actions} onBack={p.onBack} focusStatus={focusStatus} />}
         </div>
       )}

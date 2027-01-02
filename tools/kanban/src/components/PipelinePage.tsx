@@ -50,9 +50,11 @@ function opportunityToFeature(opp: Opportunity, index: number): Feature {
 
 interface PipelinePageProps {
   currentWorktree?: string
+  /** the worktree picker, when there is one to pick from */
+  tools?: React.ReactNode
 }
 
-export function PipelinePage({ currentWorktree }: PipelinePageProps) {
+export function PipelinePage({ currentWorktree, tools }: PipelinePageProps) {
   const [opportunities, setOpportunities] = useState<Opportunity[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -162,6 +164,8 @@ export function PipelinePage({ currentWorktree }: PipelinePageProps) {
       >
         Retry
       </button>
+      {/* the folder that fails may be the one to switch away from */}
+      {tools && <div style={{ marginTop: 16 }}>{tools}</div>}
     </div>
   )
 
@@ -172,13 +176,16 @@ export function PipelinePage({ currentWorktree }: PipelinePageProps) {
         <div style={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingBottom: 'var(--spacing-12)',
+          flexWrap: 'wrap',
+          gap: 'var(--spacing-8)',
+          padding: 'var(--spacing-8) 0',
           borderBottom: '1px solid var(--cp-line)',
         }}>
           <span style={{ fontSize: 'var(--font-size-14)', color: 'var(--text-secondary)' }}>
             CRM Pipeline
           </span>
+          <span style={{ flex: 1 }} />
+          {tools}
           <button
             onClick={() => { setLoading(true); fetchOpportunities(true) }}
             title="Refresh"

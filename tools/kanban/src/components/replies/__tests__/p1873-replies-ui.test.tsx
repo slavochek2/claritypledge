@@ -108,22 +108,22 @@ describe('P1873 Inbox page', () => {
     expect(html).toContain(sendReason('earlier-answer-not-confirmed'))
   })
 
-  it('shows the banner and not the empty state for a stale campaign', () => {
+  it('says so, and not the empty state, for a stale campaign', () => {
     const html = inbox(
       viewOf((raw) => {
         raw.campaigns[0].stale = true
         raw.campaigns[0].leads = []
       }),
     )
-    expect(html).toContain('Replies not checked')
+    expect(html).toContain('may be out of date')
     expect(html).not.toContain('No replies yet')
   })
 
-  it('shows the banner for a failure and the empty state only when fresh and empty', () => {
-    expect(inbox(viewOf((raw) => (raw.campaigns[0].failure = 'x')))).toContain('Replies not checked')
+  it('says that a check failed, and the empty state only when fresh and empty', () => {
+    expect(inbox(viewOf((raw) => (raw.campaigns[0].failure = 'x')))).toContain('Last check failed')
     const empty = inbox(viewOf((raw) => (raw.campaigns[0].leads = [])))
     expect(empty).toContain('No replies yet')
-    expect(empty).not.toContain('Replies not checked')
+    expect(empty).not.toContain('may be out of date')
   })
 
   it('renders Put in draft for an ai entry with a draft, and no Send in the assistant', () => {
@@ -228,7 +228,7 @@ describe('review fixes (round 1)', () => {
 
   it('checkedAt compares times, not strings', () => {
     const view = viewOf()
-    const c = view.campaigns[0]
+    const c = { ...view.campaigns[0], read_at: null }
     const late = { ...c, checked: '2026-12-01T10:00:00.5Z' }
     const early = { ...c, checked: '2026-12-01T11:00:00+02:00' } // 09:00Z, sorts after as a string
     expect(checkedAt([late, early])).toBe(early.checked)

@@ -1,5 +1,6 @@
 import express from 'express'
 import cors from 'cors'
+import { tagList } from './tags'
 import { readdir, rename, mkdir } from 'fs/promises'
 import { writeFileSync, readFileSync, realpathSync, lstatSync, openSync, closeSync, fstatSync, ftruncateSync, constants as fsConstants } from 'fs'
 import { join, basename, extname, sep, resolve, dirname } from 'path'
@@ -480,7 +481,7 @@ async function parseFeatureFile(filePath: string, isPrivate = false): Promise<Fe
       milestone,
       hypothesis: data.hypothesis,
       delivery_stage,
-      tags: Array.isArray(data.tags) ? data.tags : [],
+      tags: tagList(data.tags),
       created: data.created,
       completed_at: data.completed_at instanceof Date
         ? data.completed_at.toISOString().split('T')[0]
@@ -635,7 +636,7 @@ async function parseArticleFile(filePath: string): Promise<Article | null> {
       title,
       status,
       rank,
-      tags: Array.isArray(data.tags) ? data.tags : [],
+      tags: tagList(data.tags),
       published_at: typeof data.published_at === 'string' ? data.published_at : undefined,
     }
   } catch (error) {

@@ -182,6 +182,55 @@ test('a failed question does not lose what was typed since, and a later read tha
   await page.getByRole('button', { name: 'Check now' }).click()
   await expect(assistant(page).getByText('Answer to: About Ada?')).toHaveCount(1)
   await expect(assistant(page).getByRole('alert')).toHaveCount(0)
+  // answered: it must not stand ready to be asked again
+  await expect(box(page)).toHaveValue('And this')
+})
+
+test('a question whose answer a check already brought does not come back when its own reply breaks', async ({ page }) => {
+  await openInbox(page)
+  await open(page, 'Ada')
+  let broken = () => {}
+  const wait = new Promise<void>((r) => (broken = r))
+  let stored = () => {}
+  const isStored = new Promise<void>((r) => (stored = r))
+  await page.route('**/ask', async (route) => {
+    await route.fetch()
+    stored()
+    await wait
+    await route.abort()
+  })
+  await ask(page, 'About Ada?')
+  await isStored
+  await page.getByRole('button', { name: 'Check now' }).click()
+  await expect(assistant(page).getByText('Answer to: About Ada?')).toHaveCount(1)
+  const failed = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/ask'))
+  broken()
+  await failed
+  await page.waitForTimeout(300)
+  await expect(box(page)).toHaveValue('')
+  await expect(assistant(page).getByRole('alert')).toHaveCount(0)
+})
+
+test('on a phone the answered mark stays until the answer is on screen', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 })
+  await openInbox(page)
+  const back = page.getByRole('button', { name: '← All replies' })
+  await open(page, 'Ada')
+  hold(ADA)
+  await ask(page, 'About Ada?')
+  await back.click()
+  release(ADA)
+  await expect(row(page, /Ada Example/)).toContainText('Assistant answered')
+  // opened, but the answer stands below the chat
+  await open(page, 'Ada')
+  await page.waitForTimeout(300)
+  await back.click()
+  await expect(row(page, /Ada Example/)).toContainText('Assistant answered')
+  await open(page, 'Ada')
+  await box(page).scrollIntoViewIfNeeded()
+  await expect(assistant(page).getByText('Answer to: About Ada?')).toBeVisible()
+  await back.click()
+  await expect(row(page, /Ada Example/)).not.toContainText('Assistant answered')
 })
 
 test('a question typed but not sent stays with its person', async ({ page }) => {

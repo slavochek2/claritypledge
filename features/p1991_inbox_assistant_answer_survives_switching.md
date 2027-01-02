@@ -1,12 +1,13 @@
 ---
 status: qa
+delivery_stage: ship
 type: bug
 rank: 437
 workstream: infrastructure
 created_date: '2027-01-02'
 tags: [kanban, inbox, ux]
 disclosure: public
-pipeline_ran: [create-bug, fix]
+pipeline_ran: [create-bug, fix, finish, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -46,6 +47,15 @@ none open.
 - The assistant's header names the person.
 - Wider column, chat-sized text, a taller question box that grows, and a long "about" folded to three lines.
 
+**Added the same day, after the founder's second look.** The board went blank (`tag.split is not a function`): P771 has
+the tag `409`, which YAML reads as a number. And: "it has always this banner for search ... the inbox is not very
+optimized in terms of height ... also other pages".
+
+- The server gives tags as text, whatever YAML made of them. A page that cannot be drawn says so; the menu still works.
+- The row above every page is gone. The board's name stands in the side menu; search, Refresh and the worktree picker
+  stand in the header of the pages they act on (Board, Focus; the picker also on Content and Pipeline).
+- The person card leaves out a job title equal to the headline, and puts place, time and connections on one line.
+
 ## Risks / Non-Goals
 
 - The assistant still never sends to a person: it proposes text only (P1873).
@@ -62,13 +72,33 @@ none open.
 - [x] A failed question can be tried again, also after switching people
 - [x] The send button is visible before typing, and no button in the assistant reads "Ask" or plain "Send"
 - [x] At 1440×900 the assistant column is at least 440 px wide and its text at least 15 px; nothing is cut off at 1200, 768, 375 and 320 px
+- [x] A numeric, date or boolean tag does not stop the board from drawing
+- [x] A page that fails shows a message, and the side menu still opens the other pages
+- [x] The Inbox has no search box and begins at the top of the window; the search still filters the board
+- [x] The list can be sorted as on the board (as before), by newest, waiting longest (since their first message that was not answered) or positive first; the choice is kept, and the board keeps its own places
+- [x] Nothing shows above the "To answer" line while the list scrolls
+- [x] One small line by "Check now" says when the last check ran and how many chats it did not refresh; the bar is gone
 
 ## Evidence (2027-01-02)
 
-- `e2e-inbox/p1991-assistant.spec.ts`: 8 of 8 failed before the change; 10 of 10 pass after it. The other Inbox browser
+- `e2e-inbox/p1991-assistant.spec.ts`: 8 of 8 failed before the change; all pass after it. The other Inbox browser
   tests pass (42). Cut-off at 768, 375 and 320 px is covered by the P1880 layout test, 1200 px by the new one.
 - Reviewed by one code reviewer and one screenshot-only visual reviewer. Three code findings fixed: a failed question
   could be lost, a failure line could outlive its answer, and focus was lost on send.
 - Not exercised with the real command: that would write into a real person's conversation.
 - Older and not from this change: the P1883 test "a drop in a column that is out of date" fails now and then (5 of 12
   runs on main), and three server tests fail on main.
+- Second part: `e2e-inbox/p1991-shell.spec.ts` and `server/__tests__/p1991-tags.test.ts`; the Day page's 198 browser
+  tests pass with the new frame.
+- Known limitations, left on purpose: a 5,000-character question that fails while a follow-up is typed goes over the
+  limit and must be shortened by hand; each key typed in the assistant's box redraws the Inbox page.
+- Also left: a question sent again right after a dropped connection, whose first attempt had been answered, may stop
+  showing "Thinking" early. Both answers still arrive.
+- Third part (founder, 2027-01-02): the bar and the date contradicted each other. The date was that of the oldest chat,
+  not of the check. Tests: `p1991-list.test.ts`, and the sort test in `p1991-shell.spec.ts`. Inbox browser tests pass,
+  except the drag test in `p1883-inbox.spec.ts` that also fails on main about every second run.
+- Also left: on a phone the "Assistant answered" mark ends once the top of the assistant's box is on screen.
+- Also left: Reload after a page failure loses a question typed to the assistant and not sent.
+- Found in review and fixed on the way: on Content and Pipeline, switching the folder left the old folder's cards open
+  to move until the new ones came; a failed Check now said nothing.
+- Also left: once a check has brought an answer early, the next question is ignored until the first request ends.

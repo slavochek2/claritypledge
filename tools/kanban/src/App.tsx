@@ -12,6 +12,7 @@ import {
 import { arrayMove } from '@dnd-kit/sortable'
 import { Column } from './components/Column'
 import { InboxColumn, type InboxResponse } from './components/InboxColumn'
+import { PageBoundary } from './components/PageBoundary'
 import { Sidebar, PageId } from './components/Sidebar'
 import { FocusPage } from './components/FocusPage'
 import { ContentPage } from './components/ContentPage'
@@ -783,123 +784,103 @@ export default function App() {
     )
   }
 
-  return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
-      {/* Title row */}
-      <div style={{ padding: 'var(--spacing-12) var(--spacing-16) 0', flexShrink: 0 }}>
-        <div
+  // P1991: no title row above every page. Each control stands in the header of the pages it acts on.
+  const worktreeSelect =
+    !config.disableWorktrees && (worktrees.length > 1 || isRemoteSelected || remoteHosts.some((h) => h.worktrees.length > 0)) && (
+      <select
+        value={selectedWorktree || ''}
+        onChange={(e) => changeWorktree(e.target.value)}
+        className="kb-input"
+        aria-label="Worktree"
+        style={{ cursor: 'pointer', maxWidth: 200 }}
+      >
+        {worktrees.map((wt) => {
+          const label = wt.name === 'main'
+            ? '(main) summary'
+            : `(${wt.name}) ${wt.branch.replace('feature/', '')}`
+          return (
+            <option key={wt.path} value={wt.path}>
+              {label}{wt.isCurrent ? ' ✦' : ''}
+            </option>
+          )
+        })}
+        {remoteScopePage && (isRemoteSelected || remoteHosts.some((h) => h.worktrees.length > 0)) && (
+          <optgroup label="Remote (read-only)">
+            {remoteHosts.flatMap((h) =>
+              h.worktrees.map((rwt) => (
+                <option key={rwt.id} value={rwt.id}>
+                  {rwt.label}
+                </option>
+              ))
+            )}
+            {/* Keep the current remote selection as an option when its host is offline or has no slots,
+                so the select always has a value and the user can switch back to local. */}
+            {isRemoteSelected && selectedWorktree &&
+              !remoteHosts.some((h) => h.worktrees.some((r) => r.id === selectedWorktree)) && (
+                <option key={selectedWorktree} value={selectedWorktree}>
+                  {selectedWorktree} (unavailable)
+                </option>
+              )}
+          </optgroup>
+        )}
+      </select>
+    )
+
+  const boardTools = (
+    <div style={{ marginLeft: 'auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--spacing-6)', minWidth: 0 }}>
+      <input
+        type="text"
+        placeholder="Search titles"
+        aria-label="Search titles"
+        value={searchQuery}
+        onChange={(e) => setSearchQuery(e.target.value)}
+        className="kb-input"
+        style={{ width: 180, flex: '0 1 180px', minWidth: 64 }}
+      />
+
+      {/* Refresh button */}
+      <button
+        onClick={async () => {
+          if (isRemoteSelected) setBoardLoading(true)
+          else setLoading(true)
+          // Sequenced: the features request carries refresh=true and must reach the host first;
+          // a parallel remote-worktrees refresh would consume the per-host throttle window.
+          await fetchFeatures(true)
+          // The local inbox is not part of a remote board.
+          if (config.inboxEnabled && !isRemoteSelected) fetchInbox()
+          if (!config.disableWorktrees) {
+            fetchWorktrees('refresh')
+            fetchRemoteWorktrees(true)
+          }
+        }}
+        title="Refresh"
+        className="kb-icon"
+        style={{ fontSize: 16 }}
+      >
+        ↻
+      </button>
+      {remoteHosts.filter((h) => h.status === 'offline').map((h) => (
+        <span
+          key={h.host}
+          title={h.error || 'Remote host offline'}
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 'var(--spacing-8)',
-            marginBottom: 'var(--spacing-8)',
+            fontSize: 'var(--font-size-12)',
+            padding: '2px 8px',
+            borderRadius: 99,
+            background: 'var(--bg-hover)',
+            color: 'var(--text-secondary)',
+            whiteSpace: 'nowrap',
           }}
         >
-          <span style={{ fontSize: 24 }}>{config?.faviconEmoji ?? '🛹'}</span>
-          <h1
-            style={{
-              fontSize: 'var(--font-size-16)',
-              fontWeight: 'var(--font-weight-semibold)',
-              color: 'var(--text-primary)',
-              margin: 0,
-            }}
-          >
-            {config?.title ?? 'Clarity Kanban'}
-          </h1>
+          [{h.host}] offline
+        </span>
+      ))}
+      {worktreeSelect}
+    </div>
+  )
 
-          {/* Search */}
-          {/* minWidth 0 + a shrinkable input: at 320px the header fits instead of pushing Refresh off-screen (P1442 QA) */}
-          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 'var(--spacing-6)', minWidth: 0 }}>
-            <input
-              type="text"
-              placeholder="Search..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="kb-input"
-              style={{ width: 180, flex: '0 1 180px', minWidth: 64 }}
-            />
-
-            {/* Refresh button */}
-            <button
-              onClick={async () => {
-                if (isRemoteSelected) setBoardLoading(true)
-                else setLoading(true)
-                // Sequenced: the features request carries refresh=true and must reach the host first;
-                // a parallel remote-worktrees refresh would consume the per-host throttle window.
-                await fetchFeatures(true)
-                // The local inbox is not part of a remote board.
-                if (config.inboxEnabled && !isRemoteSelected) fetchInbox()
-                if (!config.disableWorktrees) {
-                  fetchWorktrees('refresh')
-                  fetchRemoteWorktrees(true)
-                }
-              }}
-              title="Refresh"
-              className="kb-icon"
-              style={{ fontSize: 16 }}
-            >
-              ↻
-            </button>
-          </div>
-
-          {/* Worktree selector — hidden when worktrees are disabled by config */}
-          {!config.disableWorktrees && (worktrees.length > 1 || isRemoteSelected || remoteHosts.some((h) => h.worktrees.length > 0)) && (
-            <select
-              value={selectedWorktree || ''}
-              onChange={(e) => changeWorktree(e.target.value)}
-              className="kb-input"
-              style={{ cursor: 'pointer' }}
-            >
-              {worktrees.map((wt) => {
-                const label = wt.name === 'main'
-                  ? '(main) summary'
-                  : `(${wt.name}) ${wt.branch.replace('feature/', '')}`
-                return (
-                  <option key={wt.path} value={wt.path}>
-                    {label}{wt.isCurrent ? ' ✦' : ''}
-                  </option>
-                )
-              })}
-              {remoteScopePage && (isRemoteSelected || remoteHosts.some((h) => h.worktrees.length > 0)) && (
-                <optgroup label="Remote (read-only)">
-                  {remoteHosts.flatMap((h) =>
-                    h.worktrees.map((rwt) => (
-                      <option key={rwt.id} value={rwt.id}>
-                        {rwt.label}
-                      </option>
-                    ))
-                  )}
-                  {/* Keep the current remote selection as an option when its host is offline or has no slots,
-                      so the select always has a value and the user can switch back to local. */}
-                  {isRemoteSelected && selectedWorktree &&
-                    !remoteHosts.some((h) => h.worktrees.some((r) => r.id === selectedWorktree)) && (
-                      <option key={selectedWorktree} value={selectedWorktree}>
-                        {selectedWorktree} (unavailable)
-                      </option>
-                    )}
-                </optgroup>
-              )}
-            </select>
-          )}
-          {remoteHosts.filter((h) => h.status === 'offline').map((h) => (
-            <span
-              key={h.host}
-              title={h.error || 'Remote host offline'}
-              style={{
-                fontSize: 'var(--font-size-12)',
-                padding: '2px 8px',
-                borderRadius: 99,
-                background: 'var(--bg-hover)',
-                color: 'var(--text-secondary)',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              [{h.host}] offline
-            </span>
-          ))}
-        </div>
-      </div>
-
+  return (
+    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
       {isRemoteSelected && remoteScopePage && remoteError && (
         <div
           role="alert"
@@ -942,6 +923,8 @@ export default function App() {
           onToggleCollapse={toggleSidebar}
           pages={filteredPages}
           links={config?.extraLinks ?? []}
+          title={config?.title ?? 'Clarity Kanban'}
+          emoji={config?.faviconEmoji ?? '🛹'}
         />
 
         {/* Content area */}
@@ -954,6 +937,7 @@ export default function App() {
           onDragCancel={handleDragCancel}
         >
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          <PageBoundary key={currentPage}>
           {currentPage === 'board' && (
             <>
               {/* Board header */}
@@ -961,9 +945,10 @@ export default function App() {
                 <div
                   style={{
                     display: 'flex',
+                    flexWrap: 'wrap',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
-                    paddingBottom: 'var(--spacing-12)',
+                    gap: 'var(--spacing-8)',
+                    padding: 'var(--spacing-8) 0',
                     borderBottom: '1px solid var(--cp-line)',
                   }}
                 >
@@ -979,8 +964,8 @@ export default function App() {
                     </button>
                   </div>
 
-                  {/* Type filter chips */}
-                  <div style={tabTrackStyle}>
+                  {/* Type filter chips: on a phone the strip scrolls, nothing runs off the page */}
+                  <div style={{ ...tabTrackStyle, maxWidth: '100%', overflowX: 'auto' }}>
                     {TYPE_CHIPS.map((chip) => (
                       <button
                         key={chip.id}
@@ -1004,6 +989,7 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+                  {boardTools}
                 </div>
               </div>
 
@@ -1042,8 +1028,9 @@ export default function App() {
             <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
               <div style={{ padding: '0 var(--spacing-16)', flexShrink: 0 }}>
                 <div style={{
-                  display: 'flex', alignItems: 'center',
-                  paddingBottom: 'var(--spacing-12)',
+                  display: 'flex', flexWrap: 'wrap', alignItems: 'center',
+                  gap: 'var(--spacing-8)',
+                  padding: 'var(--spacing-8) 0',
                   borderBottom: '1px solid var(--cp-line)',
                 }}>
                  <div style={tabTrackStyle}>
@@ -1057,6 +1044,7 @@ export default function App() {
                     </button>
                   ))}
                  </div>
+                 {boardTools}
                 </div>
               </div>
               <div style={{ overflow: 'auto', flex: 1 }}>
@@ -1089,13 +1077,15 @@ export default function App() {
             />
           )}
 
+          {/* the key: another folder is another page, so no card or late answer of the old one stays */}
           {currentPage === 'content' && (
-            <ContentPage currentWorktree={localScopeWorktree(selectedWorktree)} />
+            <ContentPage key={selectedWorktree} currentWorktree={localScopeWorktree(selectedWorktree)} tools={worktreeSelect} />
           )}
 
           {currentPage === 'pipeline' && (
-            <PipelinePage currentWorktree={localScopeWorktree(selectedWorktree)} />
+            <PipelinePage key={selectedWorktree} currentWorktree={localScopeWorktree(selectedWorktree)} tools={worktreeSelect} />
           )}
+          </PageBoundary>
         </div>
         </DndContext>
       </div>

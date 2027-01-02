@@ -39,7 +39,7 @@ function LocalTime({ timezone }: { timezone: string }) {
     return () => clearTimeout(t)
   }, [now])
   const line = localTime(timezone, new Date(now))
-  return line ? <div className="rp-p-facts">{line}</div> : null
+  return line ? <span>{line}</span> : null
 }
 
 /** Longer than about three lines: folded, so a long life story does not push the assistant off the screen. */
@@ -79,10 +79,13 @@ export function PersonCard({ lead }: { lead: Lead }) {
           {lead.headline && <div className="rp-p-head">{lead.headline}</div>}
         </div>
       </div>
-      {role && <div className="rp-p-facts">{role}</div>}
-      {lead.location && <div className="rp-p-facts">{lead.location}</div>}
-      {lead.timezone && <LocalTime timezone={lead.timezone} />}
-      {lead.mutual !== null && <div className="rp-p-facts">{lead.mutual} mutual connections</div>}
+      {/* the headline often is the job title word for word */}
+      {role && role !== lead.headline && <div className="rp-p-facts">{role}</div>}
+      <div className="rp-p-facts">
+        {lead.location && <span>{lead.location}</span>}
+        {lead.timezone && <LocalTime timezone={lead.timezone} />}
+        {lead.mutual !== null && <span>{lead.mutual} mutual connections</span>}
+      </div>
       {lead.about && <About text={lead.about} />}
     </section>
   )
@@ -141,12 +144,17 @@ export function Assistant({ entries, ask, open, first, typed, onTyped, onAsk, on
   useLayoutEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   }, [entries.length, ask?.phase, open])
-  // on a phone this stands hidden behind the list: an answer that lands there has not been seen
+  // on a phone this stands hidden behind the list, or below the chat: an answer counts as seen once it is on screen
   const seen = useRef(onSeen)
   seen.current = onSeen
   useEffect(() => {
-    if (ask && ask.phase !== 'running' && !ask.seen && log.current?.getClientRects().length) seen.current()
-  }, [ask, open])
+    if (!ask || ask.phase === 'running' || ask.seen || !log.current) return
+    const watch = new IntersectionObserver((e) => {
+      if (e.some((x) => x.isIntersecting)) seen.current()
+    })
+    watch.observe(log.current)
+    return () => watch.disconnect()
+  }, [ask])
   return (
     <section className="rp-assistant" aria-label="Assistant">
       <div className="rp-as-h"><b>✦ Assistant</b>{first && <span className="rp-muted"> · {first}</span>}</div>

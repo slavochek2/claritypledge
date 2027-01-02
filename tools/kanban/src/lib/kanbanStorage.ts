@@ -13,6 +13,7 @@ export const STORAGE_KEYS = {
   page: 'page',
   sidebarCollapsed: 'sidebar-collapsed',
   repliesView: 'replies-view',
+  repliesSort: 'replies-sort',
 } as const
 
 export function setStorageApiPort(port: number): void {

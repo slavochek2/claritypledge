@@ -12,9 +12,12 @@ interface SidebarProps {
   pages: { id: PageId; icon: string; label: string }[]
   // Links to other local tools, opened in a new tab (KANBAN_EXTRA_LINKS).
   links?: { icon: string; label: string; url: string }[]
+  /** the board's name, above the pages */
+  title: string
+  emoji: string
 }
 
-export function Sidebar({ currentPage, onPageChange, collapsed, onToggleCollapse, pages, links = [] }: SidebarProps) {
+export function Sidebar({ currentPage, onPageChange, collapsed, onToggleCollapse, pages, links = [], title, emoji }: SidebarProps) {
   const [hoveredPage, setHoveredPage] = useState<PageId | null>(null)
 
   return (
@@ -22,7 +25,7 @@ export function Sidebar({ currentPage, onPageChange, collapsed, onToggleCollapse
       style={{
         width: collapsed ? 'var(--sidebar-collapsed-width)' : 'var(--sidebar-width)',
         flexShrink: 0,
-        paddingTop: 'var(--spacing-4)',
+        paddingTop: 'var(--spacing-8)',
         transition: 'width 0.15s ease',
         overflow: 'hidden',
       }}
@@ -39,18 +42,21 @@ export function Sidebar({ currentPage, onPageChange, collapsed, onToggleCollapse
         }}
       >
         {!collapsed && (
-          <span
+          <h1
+            title={title}
             style={{
-              fontSize: 'var(--font-size-11)',
-              fontWeight: 'var(--font-weight-medium)',
-              color: 'var(--text-tertiary)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.5px',
+              margin: 0,
+              minWidth: 0,
+              fontSize: 'var(--font-size-14)',
+              fontWeight: 'var(--font-weight-semibold)',
+              color: 'var(--text-primary)',
               whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
             }}
           >
-            Pages
-          </span>
+            {emoji} {title}
+          </h1>
         )}
         <button
           onClick={onToggleCollapse}

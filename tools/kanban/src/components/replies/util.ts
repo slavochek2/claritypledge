@@ -41,14 +41,53 @@ export function formatTime(iso: string | null): string {
   return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
+export type ListSort = 'board' | 'newest' | 'waiting' | 'positive'
+export const LIST_SORTS: Record<ListSort, string> = { board: 'As on the board', newest: 'Newest first', waiting: 'Waiting longest', positive: 'Positive first' }
+
+/** Since when they wait: their first message after the founder's last own one, or null when they do not.
+ *  A campaign message is no answer, nor is one that may not have gone out. */
+export function waitingSince(l: Lead): string | null {
+  let since: string | null = null
+  for (const m of [...l.thread].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))) {
+    if (m.author === 'them') since ??= m.at
+    else if (m.step === null && m.delivery !== 'not-confirmed') since = null
+  }
+  return since
+}
+
+const TYPE_ORDER = ['positive', 'neutral', 'notnow', 'negative']
+
+/** The list's order. Only the list: on the board the founder places the cards, and `leads` comes in that order. */
+export function sortLeads(leads: Lead[], sort: ListSort): Lead[] {
+  if (sort === 'board') return leads
+  if (sort === 'newest') return [...leads].sort((a, b) => newest(a) - newest(b) || leadKey(a).localeCompare(leadKey(b)))
+  // whoever does not wait comes after those who do, newest first
+  const since = (l: Lead) => Date.parse(waitingSince(l) ?? '') || Number.MAX_SAFE_INTEGER
+  const type = (l: Lead) => (l.type === null ? TYPE_ORDER.length : TYPE_ORDER.indexOf(l.type))
+  // the longest waiting stands first within one type too
+  return [...leads].sort((a, b) => (sort === 'positive' ? type(a) - type(b) : 0) || since(a) - since(b) || newest(a) - newest(b) || leadKey(a).localeCompare(leadKey(b)))
+}
+
+/** One line on how fresh the list is. `warn`: something may be missing. */
+export function checkedLine(campaigns: Campaign[]): { text: string; warn: boolean } {
+  const at = checkedAt(campaigns)
+  const when = at ? `Checked ${formatTime(at)}` : 'Not checked yet'
+  if (!notChecked(campaigns)) return { text: when, warn: false }
+  const failed = campaigns.some((c) => c.failure !== null)
+  const old = campaigns.reduce((n, c) => n + c.unchecked, 0)
+  const more = old ? `, ${old} ${old === 1 ? 'chat' : 'chats'} not refreshed` : at && !failed ? ', may be out of date' : ''
+  return { text: `${failed ? 'Last check failed. ' : ''}${when}${more}`, warn: true }
+}
+
 /** The oldest check among the shown campaigns, or null when any was never checked. */
 export function checkedAt(campaigns: Campaign[]): string | null {
   let oldest: string | null = null
   for (const c of campaigns) {
-    if (!c.checked) return null
-    const t = Date.parse(c.checked)
+    const at = c.read_at ?? c.checked
+    if (!at) return null
+    const t = Date.parse(at)
     if (Number.isNaN(t)) return null
-    if (oldest === null || t < Date.parse(oldest)) oldest = c.checked
+    if (oldest === null || t < Date.parse(oldest)) oldest = at
   }
   return oldest
 }
@@ -142,6 +181,12 @@ export function settleAsks(asks: Asks, view: RepliesView): Asks {
 /** A question that got no answer goes back into its box, before anything typed since: neither is lost. */
 export const giveBack = (question: string, typed: string): string => (typed.trim() ? `${question}\n${typed}` : question)
 
+/** Its answer came after all: out of the box again, unless it was changed meanwhile. What was typed since stays. */
+export function takeBack(question: string, typed: string): string {
+  if (typed === question) return ''
+  return typed.startsWith(`${question}\n`) ? typed.slice(question.length + 1) : typed
+}
+
 /** What the people list and the board say about a question, or null. */
 export function askMark(ask: Ask | undefined): string | null {
   if (!ask || ask.seen) return null
@@ -162,6 +207,7 @@ export function withAnswer(view: RepliesView, campaign: string, id: string, entr
 export const DRAFT_NOT_SAVED = 'Draft not saved. Keep this tab open and type again to retry'
 export const SAVE_FAILED = 'Could not save the change. Try again'
 export const ALREADY_CHECKING = 'Already checking'
+export const CHECK_FAILED = 'The check did not finish'
 export const NOT_CONFIRMED = 'Not confirmed. Check the chat in LinkedIn before sending again'
 export const COULD_NOT_READ = 'Could not read replies'
 export const COPIED = 'Copied'

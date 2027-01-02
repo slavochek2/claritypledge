@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseView, type AssistantEntry } from '../../../lib/replies'
 import { fakeView } from '../../../../server/__tests__/fixtures/p1873/fake-view.mjs'
-import { askMark, askSeen, giveBack, settleAsks, withAnswer, withAsk, type Ask } from '../util'
+import { askMark, askSeen, giveBack, settleAsks, takeBack, withAnswer, withAsk, type Ask } from '../util'
 
 const K = 'test-campaign/1000'
 const ask = (phase: Ask['phase'], seen?: boolean): Ask => ({ phase, question: 'Q', had: 0, seen })
@@ -34,6 +34,10 @@ describe('P1991 asks', () => {
   it('a failed question goes back to the box without losing what was typed since', () => {
     expect(giveBack('Q', '')).toBe('Q')
     expect(giveBack('Q', 'next')).toBe('Q\nnext')
+    // and out again when its answer comes after all; a changed question is the founder's own text
+    expect(takeBack('Q', 'Q')).toBe('')
+    expect(takeBack('Q', 'Q\nnext')).toBe('next')
+    expect(takeBack('Q', 'Q, shorter')).toBe('Q, shorter')
   })
 
   it('an answer goes to its own person, and one the view already has is not added again', () => {
