@@ -1,6 +1,6 @@
 // P1873: small pure helpers shared by the Inbox and Campaigns pages.
 
-import type { Campaign, Delivery, Lead, RepliesView, Stage } from '../../lib/replies'
+import type { AssistantEntry, Campaign, Delivery, Lead, RepliesView, Stage } from '../../lib/replies'
 import { safeLink, STAGES } from '../../lib/replies'
 
 export const leadKey = (l: { campaign: string; id: string }) => `${l.campaign}/${l.id}`
@@ -92,6 +92,72 @@ export function withSend(sends: Sends, key: string, phase: SendPhase | null): Se
 
 /** A view was read: every answer it was missing is in it now. */
 export const afterRead = (sends: Sends): Sends => new Map([...sends].filter(([, phase]) => phase === 'running'))
+
+/**
+ * P1991: a question to the assistant, kept by the page for the same reason as a send: the command goes on
+ * answering after another person is opened. `answered`: the answer is in the view and nobody has looked yet.
+ */
+export interface Ask {
+  phase: 'running' | 'answered' | 'failed'
+  question: string
+  /** how many assistant entries this person had when it was asked: its answer stands after them */
+  had: number
+  /** the founder has read that it failed: the list stops saying so, the chat still does */
+  seen?: boolean
+}
+export type Asks = ReadonlyMap<string, Ask>
+
+export function withAsk(asks: Asks, key: string, ask: Ask | null): Asks {
+  const next = new Map(asks)
+  if (ask) next.set(key, ask)
+  else next.delete(key)
+  return next
+}
+
+/** The founder has this person open: an answer needs no mark any more, a failure stays only in the chat. */
+export function askSeen(asks: Asks, key: string): Asks {
+  const a = asks.get(key)
+  if (!a || a.phase === 'running' || a.seen) return asks
+  return withAsk(asks, key, a.phase === 'failed' ? { ...a, seen: true } : null)
+}
+
+/** The view already holds this question and an answer to it. The command may cut a long question short. */
+export function askAnswered(ask: Ask, lead: Lead | undefined): boolean {
+  const since = lead?.assistant.slice(ask.had) ?? []
+  const at = since.findIndex((e) => e.who === 'me' && e.text !== '' && ask.question.startsWith(e.text))
+  return at >= 0 && since.slice(at + 1).some((e) => e.who === 'ai')
+}
+
+/** A view was read: a question whose answer it brought is neither running nor failed any more. */
+export function settleAsks(asks: Asks, view: RepliesView): Asks {
+  let next = asks
+  for (const [key, a] of asks) {
+    if (a.phase === 'answered') continue
+    const lead = view.campaigns.flatMap((c) => c.leads).find((l) => leadKey(l) === key)
+    if (askAnswered(a, lead)) next = withAsk(next, key, { phase: 'answered', question: a.question, had: a.had })
+  }
+  return next
+}
+
+/** A question that got no answer goes back into its box, before anything typed since: neither is lost. */
+export const giveBack = (question: string, typed: string): string => (typed.trim() ? `${question}\n${typed}` : question)
+
+/** What the people list and the board say about a question, or null. */
+export function askMark(ask: Ask | undefined): string | null {
+  if (!ask || ask.seen) return null
+  return { running: 'Assistant is thinking', answered: 'Assistant answered', failed: 'Assistant did not answer' }[ask.phase]
+}
+
+const sameEntry = (a: AssistantEntry, b: AssistantEntry) => a.who === b.who && a.at === b.at && a.text === b.text
+
+/** The view with an answer added. The command stores it before reporting it, so a read may already have brought it. */
+export function withAnswer(view: RepliesView, campaign: string, id: string, entries: AssistantEntry[]): RepliesView {
+  const add = (l: Lead): Lead => ({ ...l, assistant: [...l.assistant, ...entries.filter((e) => !l.assistant.some((x) => sameEntry(x, e)))] })
+  return {
+    ...view,
+    campaigns: view.campaigns.map((c) => (c.campaign !== campaign ? c : { ...c, leads: c.leads.map((l) => (l.id === id ? add(l) : l)) })),
+  }
+}
 
 export const DRAFT_NOT_SAVED = 'Draft not saved. Keep this tab open and type again to retry'
 export const SAVE_FAILED = 'Could not save the change. Try again'

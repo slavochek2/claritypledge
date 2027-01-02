@@ -34,7 +34,7 @@ const chat = (lead: Lead, over: Partial<ChatProps> = {}, canSend = true) =>
       onDraft={noop} onSend={noop} onCopy={noop} onStatus={noop} onType={noop} onBack={noop} {...over} />,
   )
 const person = (over: Record<string, unknown>) => renderToStaticMarkup(<PersonCard lead={leadOf(over)} />)
-const assistant = (entries: AssistantEntry[]) => renderToStaticMarkup(<Assistant entries={entries} asking={false} failed={false} onAsk={async () => true} onPutInDraft={noop} />)
+const assistant = (entries: AssistantEntry[]) => renderToStaticMarkup(<Assistant entries={entries} typed="" onTyped={noop} onAsk={noop} onSeen={noop} onPutInDraft={noop} />)
 
 describe('P1880 optional fields never break the view', () => {
   it.each([['bogus'], [42], [null], [{}], [['sent']], [true]])('delivery %j loads and is absent', (bad) => {
@@ -218,7 +218,7 @@ describe('P1880 today’s command output, with none of the new fields', () => {
     renderToStaticMarkup(
       <InboxView view={view} filter="all" onFilter={noop} mode={mode} onMode={noop} selectedKey={null} onSelect={noop} detailOpen={false} onBack={noop}
         checking={false} note={null} onCheck={noop} unconfirmed={new Set()}
-        actions={{ saveDraft: async () => true, send: async () => ({ state: 'sent' }), ask: async () => [], setStatus: noop, setType: noop, move: noop, settle: async () => true, firstChecked: async () => {}, reload: async () => {} }} />,
+        actions={{ saveDraft: async () => true, send: async () => ({ state: 'sent' }), ask: async () => {}, askSeen: noop, onTyped: noop, setStatus: noop, setType: noop, move: noop, settle: async () => true, firstChecked: async () => {}, reload: async () => {} }} />,
     )
 
   it('list: the icon, no "View profile", no Open chat, no marks, no new lines', () => {

@@ -17,7 +17,7 @@ const noop = () => {}
 const actions: LeadActions = {
   saveDraft: async () => true,
   send: async () => ({ state: 'sent' }),
-  ask: async () => [],
+  ask: async () => {}, askSeen: noop, onTyped: noop,
   setStatus: noop,
   setType: noop,
   move: noop,
@@ -157,7 +157,7 @@ describe('P1873 Inbox page', () => {
       expect(rule).toContain('overflow-y: auto')
       expect(rule).toContain('min-height: 0')
     }
-    expect(css).toContain('grid-template-columns: 300px minmax(0, 1fr) 340px')
+    expect(css).toContain('grid-template-columns: 300px minmax(0, 1fr) clamp(340px, calc(53vw - 300px), 560px)')
   })
 
   it('board view has the four columns', () => {
@@ -234,9 +234,11 @@ describe('review fixes (round 1)', () => {
     expect(checkedAt([late, early])).toBe(early.checked)
   })
 
-  it('the assistant shows no Ask button until something is typed', () => {
-    const out = renderToStaticMarkup(<Assistant entries={[]} asking={false} failed={false} onAsk={async () => true} onPutInDraft={noop} />)
-    expect(out).not.toMatch(/>Ask</)
+  it('the assistant always has a send button, named apart from the Send that writes to the person (P1991)', () => {
+    const out = renderToStaticMarkup(<Assistant entries={[]} typed="" onTyped={noop} onAsk={noop} onSeen={noop} onPutInDraft={noop} />)
+    expect(out).toContain('aria-label="Send to assistant"')
+    expect(out).not.toContain('disabled')
+    expect(out).not.toMatch(/>\s*(Ask|Send)\s*</)
   })
 
   it('an empty campaign list says so', () => {
@@ -271,7 +273,7 @@ describe('review fixes (round 2)', () => {
 
   it('the draft and the question boxes stop at the server limit', () => {
     expect(chat()).toMatch(/aria-label="Draft"[^>]*maxLength="5000"|maxLength="5000"[^>]*aria-label="Draft"/)
-    const a = renderToStaticMarkup(<Assistant entries={[]} asking={false} failed={false} onAsk={async () => true} onPutInDraft={noop} />)
+    const a = renderToStaticMarkup(<Assistant entries={[]} typed="" onTyped={noop} onAsk={noop} onSeen={noop} onPutInDraft={noop} />)
     expect(a).toContain('maxLength="5000"')
   })
 })

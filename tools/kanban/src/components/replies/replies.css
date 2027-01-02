@@ -48,10 +48,12 @@
 .rp-type-select[data-type="negative"] { color: var(--rp-pink-fg); font-weight: 600; }
 .rp-type-select[data-type="notnow"] { color: var(--rp-purple-fg); font-weight: 600; }
 .rp-type-select option { color: var(--cp-fg); font-weight: 400; }
+.rp-askmark { display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; color: var(--cp-blue-800); white-space: nowrap; }
+.rp-askmark[data-phase="failed"] { color: var(--cp-amber-800); }
 .rp-tag { display: inline-flex; align-items: center; font-size: 12px; color: var(--cp-fg3); border: 1px solid var(--cp-line2); border-radius: 99px; padding: 0 8px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 /* panes */
-.rp-body { flex: 1; min-height: 0; display: grid; gap: 12px; grid-template-columns: 300px minmax(0, 1fr) 340px; grid-template-rows: minmax(0, 1fr); }
+.rp-body { flex: 1; min-height: 0; display: grid; gap: 12px; grid-template-columns: 300px minmax(0, 1fr) clamp(340px, calc(53vw - 300px), 560px); grid-template-rows: minmax(0, 1fr); }
 .rp-list { min-height: 0; overflow-y: auto; background: var(--cp-card); border-radius: var(--cp-r-lg); box-shadow: var(--shadow-card); padding: 4px 0; }
 .rp-detail { display: contents; }
 .rp-chat { min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--cp-card); border-radius: var(--cp-r-lg); box-shadow: var(--shadow-card); }
@@ -69,17 +71,22 @@
 .rp-p-head { color: var(--cp-fg2); overflow-wrap: anywhere; }
 .rp-p-facts { font-size: 13px; color: var(--cp-fg2); }
 .rp-p-about { margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rp-p-about[data-folded="true"] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .rp-assistant { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--cp-card); border-radius: var(--cp-r-lg); box-shadow: var(--shadow-card); padding: 0 0 12px; gap: 8px; }
-.rp-as-h { padding: 12px 14px 8px; border-bottom: 1px solid var(--cp-line); font-size: 14px; }
-.rp-assistant > textarea, .rp-assistant > .rp-actions, .rp-assistant > .rp-note { margin: 0 14px; width: auto; }
+.rp-as-h { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 12px 14px 8px; border-bottom: 1px solid var(--cp-line); font-size: 14px; }
 .rp-thread, .rp-alog { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; }
 .rp-alog { padding: 4px 14px; }
 .rp-chat-head { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--cp-line); }
 .rp-chat-head > b { font-size: 16px; }
 .rp-chat-foot { padding: 12px 18px 16px; border-top: 1px solid var(--cp-line); display: flex; flex-direction: column; gap: 8px; }
 .rp-chat-foot textarea { width: 100%; min-height: 96px; max-height: 28vh; resize: vertical; padding: 10px 12px; border: 1px solid var(--cp-line2); border-radius: var(--cp-r); background: var(--cp-card); font-size: 15px; line-height: 1.5; }
-.rp-assistant textarea { min-height: 40px; max-height: 120px; resize: vertical; padding: 9px 10px; border: 1px solid var(--cp-line2); border-radius: var(--cp-r); background: var(--cp-card); }
-.rp-chat-foot textarea:hover, .rp-assistant textarea:hover { border-color: var(--cp-fg3); }
+/* P1991: one frame around the question and its send button; the box grows with the text */
+.rp-ask { flex: none; margin: 0 14px; display: flex; align-items: flex-end; gap: 6px; padding: 6px; border: 1px solid var(--cp-line2); border-radius: var(--cp-r); background: var(--cp-card); }
+.rp-ask:focus-within { border-color: var(--cp-blue); box-shadow: 0 0 0 1px var(--cp-blue); }
+.rp-ask textarea { flex: 1; min-width: 0; min-height: 72px; max-height: 200px; field-sizing: content; resize: none; padding: 4px 6px; border: 0; outline: 0; background: transparent; font-size: 15px; line-height: 1.5; }
+.rp-ask-send { flex: none; width: 40px; padding: 0; }
+.rp-ask-send svg { width: 20px; height: 20px; }
+.rp-chat-foot textarea:hover, .rp-ask:hover:not(:focus-within) { border-color: var(--cp-fg3); }
 .rp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* P1883: why Send is off, beside the buttons; on a narrow screen it wraps under them */
 .rp-hold { flex: 1 1 240px; min-width: 0; align-self: center; font-size: 13px; line-height: 1.4; color: var(--cp-fg2); overflow-wrap: anywhere; }
@@ -102,7 +109,7 @@
 .rp-rt { flex: none; font-size: 12px; color: var(--cp-fg3); }
 .rp-rs { font-size: 13px; color: var(--cp-fg2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rp-back { display: none; }
-.rp-ai { max-width: 92%; padding: 8px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45; background: var(--cp-soft); white-space: pre-wrap; overflow-wrap: anywhere; align-self: flex-start; }
+.rp-ai { max-width: 92%; padding: 8px 12px; border-radius: 12px; font-size: 15px; line-height: 1.5; background: var(--cp-soft); white-space: pre-wrap; overflow-wrap: anywhere; align-self: flex-start; }
 .rp-ai.me { align-self: flex-end; background: var(--cp-blue-50); }
 .rp-prop { margin-top: 6px; padding: 8px 10px; background: var(--cp-card); border: 1px solid var(--cp-line2); border-radius: 8px; }
 .rp-prop-actions { margin-top: 6px; align-items: center; white-space: normal; }
@@ -158,7 +165,7 @@
      person and assistant follow below it */
   .rp-chat { flex: 0 0 100%; min-height: 460px; }
   .rp-side { flex-shrink: 0; }
-  .rp-assistant { min-height: 320px; }
+  .rp-assistant { min-height: 420px; }
   .rp-person { max-height: none; }
 }
 @media (max-width: 739px) {
@@ -175,8 +182,6 @@
   /* a small screen: the two menus stay side by side under a long name, and the chat keeps more room */
   .rp-chat-head .rp-spacer { display: none; }
   .rp-chat-foot textarea { min-height: 72px; }
-  /* P1880: Put in draft and Copy, big enough for a thumb */
-  .rp-prop-actions .rp-btn { min-height: 40px; }
   /* a person open on a phone: the chat gets the height; "← All replies" leads back to the header */
   .rp[data-detail="true"] .rp-head { display: none; }
   .rp[data-detail="true"] .rp-phone-note { display: block; }

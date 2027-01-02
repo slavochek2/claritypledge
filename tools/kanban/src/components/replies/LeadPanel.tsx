@@ -6,15 +6,20 @@
 // Remount this component per lead (key) so one lead's draft never reaches another.
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import type { AssistantEntry, Lead, LeadStatus, LeadType, Outcome } from '../../lib/replies'
+import type { Lead, LeadStatus, LeadType, Outcome } from '../../lib/replies'
 import { ChatPane } from './ChatPane'
 import { Assistant, PersonCard } from './Side'
-import { copyText, holdOf, sendReason, unconfirmedText, type SendPhase } from './util'
+import { copyText, holdOf, sendReason, unconfirmedText, type Ask, type SendPhase } from './util'
 
 export interface LeadActions {
   saveDraft: (lead: Lead, text: string) => Promise<boolean>
   send: (lead: Lead, text: string) => Promise<{ state: 'sent' | 'refused' | 'not-confirmed'; reason?: string }>
-  ask: (lead: Lead, text: string) => Promise<AssistantEntry[] | null>
+  /** the page keeps the question and its answer, so they outlive this panel */
+  ask: (lead: Lead, text: string) => Promise<void>
+  /** the founder has this person's assistant on screen */
+  askSeen: (lead: Lead) => void
+  /** a question being typed; the page keeps it per person */
+  onTyped: (lead: Lead, text: string) => void
   setStatus: (lead: Lead, s: LeadStatus) => void
   setType: (lead: Lead, t: LeadType) => void
   /** a dropped card: status and place in one write */
@@ -34,6 +39,10 @@ export interface LeadPanelProps {
   unconfirmed: boolean
   /** where this page's own send to this lead is; it outlives this panel */
   phase?: SendPhase
+  /** the question to the assistant about this lead; it outlives this panel too */
+  ask?: Ask
+  /** the question in the box, not sent */
+  typed?: string
   /** the very first answer waits for its check: who got it, or null when they cannot be found; undefined: nothing waits */
   firstSend?: Lead | null
   /** on a phone: this person is on screen, not hidden behind the list */
@@ -46,15 +55,12 @@ export interface LeadPanelProps {
 
 const SAVE_DELAY_MS = 1000
 
-export function LeadPanel({ lead, canSend, unconfirmed, phase, firstSend, open, actions, onBack, focusStatus }: LeadPanelProps) {
+export function LeadPanel({ lead, canSend, unconfirmed, phase, ask, typed, firstSend, open, actions, onBack, focusStatus }: LeadPanelProps) {
   const [draft, setDraft] = useState(lead.draft ?? '')
   const [sending, setSending] = useState(false)
   const [copyNote, setCopyNote] = useState<string | null>(null)
   const [draftFailed, setDraftFailed] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
-  const [extra, setExtra] = useState<AssistantEntry[]>([])
-  const [asking, setAsking] = useState(false)
-  const [askFailed, setAskFailed] = useState(false)
 
   const latest = useRef(draft)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -106,10 +112,6 @@ export function LeadPanel({ lead, canSend, unconfirmed, phase, firstSend, open, 
     latest.current = text
     void persist(text)
   }
-
-  // A re-read view already carries the answers asked here (the command stores them): drop the local
-  // copies, or each one would show twice.
-  useEffect(() => setExtra([]), [lead.assistant.length])
 
   // Leaving the lead: save what is typed and not yet saved.
   useEffect(
@@ -181,16 +183,6 @@ export function LeadPanel({ lead, canSend, unconfirmed, phase, firstSend, open, 
       if (settled && outcome === 'not-sent' && text && alive.current && !latest.current.trim()) putInDraft(text)
     })
 
-  const onAsk = async (text: string): Promise<boolean> => {
-    setAsking(true)
-    setAskFailed(false)
-    const entries = await actions.ask(lead, text)
-    setAsking(false)
-    if (entries) setExtra((x) => [...x, ...entries])
-    else setAskFailed(true)
-    return entries !== null
-  }
-
   const onCopy = async () => setCopyNote(await copyText(latest.current))
 
   return (
@@ -222,7 +214,17 @@ export function LeadPanel({ lead, canSend, unconfirmed, phase, firstSend, open, 
       />
       <div className="rp-side">
         <PersonCard lead={lead} />
-        <Assistant entries={[...lead.assistant, ...extra]} asking={asking} failed={askFailed} onAsk={onAsk} onPutInDraft={putInDraft} />
+        <Assistant
+          entries={lead.assistant}
+          ask={ask}
+          open={open}
+          first={lead.first}
+          typed={typed ?? ''}
+          onTyped={(t) => actions.onTyped(lead, t)}
+          onAsk={(t) => void actions.ask(lead, t)}
+          onSeen={() => actions.askSeen(lead)}
+          onPutInDraft={putInDraft}
+        />
       </div>
     </div>
   )

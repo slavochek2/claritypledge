@@ -2,7 +2,7 @@
 // P1880 test double for KANBAN_CAMPAIGNS_CMD with a memory: the test writes the view it wants to
 // $FAKE_INBOX_DIR/view.json, and this prints it. Invented people only.
 // Every run is appended to $FAKE_INBOX_DIR/runs.jsonl as {verb, args, stdin}.
-import { appendFileSync, readFileSync, writeFileSync } from 'fs'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 
 const dir = process.env.FAKE_INBOX_DIR
@@ -19,7 +19,19 @@ process.stdin.on('end', () => {
   const print = (v) => process.stdout.write(JSON.stringify(v))
   if (verb === 'view' || verb === 'fetch') return print(view)
   if (verb === 'ask') {
-    return print({ ok: true, entries: [{ who: 'me', text: stdin, at: '2026-12-01T10:00:00Z' }, { who: 'ai', text: 'Shorter.', draft: 'Asked proposal', at: '2026-12-01T10:00:01Z' }] })
+    // P1991: a test holds one person's answer with a file hold-ask-<id>, and makes it fail with fail-ask-<id>
+    const flag = (name) => existsSync(join(dir, `${name}-ask-${args[1]}`))
+    const answer = () => {
+      if (flag('hold')) return setTimeout(answer, 50)
+      if (flag('fail')) return process.exit(1)
+      const entries = [{ who: 'me', text: stdin, at: new Date().toISOString() }, { who: 'ai', text: `Answer to: ${stdin}`, draft: 'Asked proposal', at: new Date().toISOString() }]
+      // like the real command: stored first, then reported. Read again, others may have saved meanwhile
+      const now = JSON.parse(readFileSync(VIEW, 'utf8'))
+      now.campaigns.flatMap((c) => c.leads).find((l) => l.id === args[1]).assistant.push(...entries)
+      writeFileSync(VIEW, JSON.stringify(now))
+      print({ ok: true, entries })
+    }
+    return answer()
   }
   // the private command's answers to the P1883 controls
   if (verb === 'first-send-checked') {

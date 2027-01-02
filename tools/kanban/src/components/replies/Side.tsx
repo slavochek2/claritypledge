@@ -1,10 +1,10 @@
 // P1873: the right column — the person card, and the assistant under it. All strings are React text.
-// The assistant has no send control: it can only propose text, which "Put in draft" moves into the box
-// and "Copy" puts on the clipboard.
+// The assistant never sends to the person: its button sends the question to the assistant, which can only
+// propose text. "Put in draft" moves that into the draft, "Copy" puts it on the clipboard.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isProposal, MAX_TEXT, profileLink, safeLink, type AssistantEntry, type Lead } from '../../lib/replies'
-import { copyText, initials, localTime } from './util'
+import { copyText, initials, localTime, type Ask } from './util'
 
 export function ExtLink({ href, children }: { href: string | null | undefined; children: React.ReactNode }) {
   const safe = safeLink(href)
@@ -42,6 +42,24 @@ function LocalTime({ timezone }: { timezone: string }) {
   return line ? <div className="rp-p-facts">{line}</div> : null
 }
 
+/** Longer than about three lines: folded, so a long life story does not push the assistant off the screen. */
+const ABOUT_FOLD = 160
+
+function About({ text }: { text: string }) {
+  const [all, setAll] = useState(false)
+  const long = text.length > ABOUT_FOLD || text.split('\n').length > 3
+  return (
+    <>
+      <p className="rp-p-about" data-folded={long && !all}>{text}</p>
+      {long && (
+        <button type="button" className="rp-link" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? 'Show less' : 'Show more'}
+        </button>
+      )}
+    </>
+  )
+}
+
 export function PersonCard({ lead }: { lead: Lead }) {
   const role = [lead.position, lead.company].filter(Boolean).join(' at ')
   const profile = profileLink(lead.profile_url)
@@ -65,7 +83,7 @@ export function PersonCard({ lead }: { lead: Lead }) {
       {lead.location && <div className="rp-p-facts">{lead.location}</div>}
       {lead.timezone && <LocalTime timezone={lead.timezone} />}
       {lead.mutual !== null && <div className="rp-p-facts">{lead.mutual} mutual connections</div>}
-      {lead.about && <p className="rp-p-about">{lead.about}</p>}
+      {lead.about && <About text={lead.about} />}
     </section>
   )
 }
@@ -78,10 +96,10 @@ function Proposal({ text, suggested, onPutInDraft }: { text: string; suggested: 
       {suggested && <div className="rp-sug">Suggested answer</div>}
       <div className="rp-prop">{text}</div>
       <div className="rp-actions rp-prop-actions">
-        <button type="button" className="rp-btn rp-btn-sm" onClick={() => onPutInDraft(text)}>
+        <button type="button" className="rp-btn" onClick={() => onPutInDraft(text)}>
           Put in draft
         </button>
-        <button type="button" className="rp-btn rp-btn-sm" onClick={() => void copyText(text).then(setNote)}>
+        <button type="button" className="rp-btn" onClick={() => void copyText(text).then(setNote)}>
           Copy
         </button>
         {note && <span className="rp-muted" role="status">{note}</span>}
@@ -92,31 +110,46 @@ function Proposal({ text, suggested, onPutInDraft }: { text: string; suggested: 
 
 export interface AssistantProps {
   entries: AssistantEntry[]
-  asking: boolean
-  failed: boolean
-  /** resolves true when the assistant answered */
-  onAsk: (text: string) => Promise<boolean>
+  /** the question this page sent about this person, until its answer has been seen */
+  ask?: Ask
+  /** on a phone: the person is on screen, not hidden behind the list */
+  open?: boolean
+  /** whose assistant this is: the card with the name may be scrolled away */
+  first?: string
+  /** the question in the box; the page keeps it, so it stays with its person */
+  typed: string
+  onTyped: (text: string) => void
+  onAsk: (text: string) => void
+  /** the answer, or the failure, is on screen */
+  onSeen: () => void
   onPutInDraft: (text: string) => void
 }
 
-export function Assistant({ entries, asking, failed, onAsk, onPutInDraft }: AssistantProps) {
-  const [text, setText] = useState('')
-  const submit = (t: string) => {
-    const v = t.trim()
-    if (!v || asking) return
-    // a typed question stays in the box until it is answered, so a failed ask can be sent again
-    void onAsk(v).then((ok) => {
-      if (ok) setText((cur) => (cur === t ? '' : cur))
-    })
+export function Assistant({ entries, ask, open, first, typed, onTyped, onAsk, onSeen, onPutInDraft }: AssistantProps) {
+  const box = useRef<HTMLTextAreaElement>(null)
+  const running = ask?.phase === 'running'
+  const submit = () => {
+    if (running) return
+    // the button is never dead: with nothing typed it leads to the box. After a question it rests, and a
+    // focused button that goes off would drop the keyboard user's place
+    box.current?.focus()
+    const v = typed.trim()
+    if (v) onAsk(v)
   }
   // open at, and follow, the newest answer
   const log = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
-  }, [entries.length, asking])
+  }, [entries.length, ask?.phase, open])
+  // on a phone this stands hidden behind the list: an answer that lands there has not been seen
+  const seen = useRef(onSeen)
+  seen.current = onSeen
+  useEffect(() => {
+    if (ask && ask.phase !== 'running' && !ask.seen && log.current?.getClientRects().length) seen.current()
+  }, [ask, open])
   return (
     <section className="rp-assistant" aria-label="Assistant">
-      <div className="rp-as-h"><b>✦ Assistant</b></div>
+      <div className="rp-as-h"><b>✦ Assistant</b>{first && <span className="rp-muted"> · {first}</span>}</div>
       <div className="rp-alog" ref={log}>
         {entries.map((e, i) => (
           <div key={i} className={`rp-ai ${e.who}`}>
@@ -124,29 +157,35 @@ export function Assistant({ entries, asking, failed, onAsk, onPutInDraft }: Assi
             {isProposal(e) && <Proposal text={e.draft ?? ''} suggested={e.suggested === true} onPutInDraft={onPutInDraft} />}
           </div>
         ))}
-        {asking && <div className="rp-muted"><span className="rp-spin" />Thinking</div>}
-        {failed && <div className="rp-note">The assistant did not answer. Your draft is unchanged.</div>}
+        {running && <div className="rp-ai me">{ask.question}</div>}
+        {running && <div className="rp-muted" role="status"><span className="rp-spin" />Thinking</div>}
+        {ask?.phase === 'failed' && (
+          <div className="rp-note" role="alert">The assistant did not answer. Your question is back in the box, and your draft is unchanged.</div>
+        )}
       </div>
-      <textarea
-        aria-label="Ask the assistant"
-        placeholder="Ask about this person or the reply"
-        maxLength={MAX_TEXT}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault()
-            submit(text)
-          }
-        }}
-      />
-      {text.trim() && !asking && (
-        <div className="rp-actions">
-          <button type="button" className="rp-btn" onClick={() => submit(text)}>
-            Ask
-          </button>
-        </div>
-      )}
+      <div className="rp-ask">
+        <textarea
+          ref={box}
+          aria-label="Ask the assistant"
+          placeholder="Ask about this person or the reply"
+          maxLength={MAX_TEXT}
+          value={typed}
+          onChange={(e) => onTyped(e.target.value)}
+          onKeyDown={(e) => {
+            // not while an input method is still composing a character
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              submit()
+            }
+          }}
+        />
+        {/* an arrow, not the word: "Send" under the draft writes to the real person */}
+        <button type="button" className="rp-btn rp-ask-send" aria-label="Send to assistant" title="Send to assistant (Enter)" disabled={running} onClick={submit}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 19V5M5 12l7-7 7 7" />
+          </svg>
+        </button>
+      </div>
     </section>
   )
 }

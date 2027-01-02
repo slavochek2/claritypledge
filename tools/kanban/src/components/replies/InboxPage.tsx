@@ -7,7 +7,7 @@ import { readPref, STORAGE_KEYS, writePref } from '../../lib/kanbanStorage'
 import * as api from './api'
 import { InboxView, type InboxMode } from './InboxView'
 import type { LeadActions } from './LeadPanel'
-import { afterRead, afterSend, ALREADY_CHECKING, COULD_NOT_READ, leadKey, SAVE_FAILED, withDraft, without, withSend, type Sends } from './util'
+import { afterRead, afterSend, ALREADY_CHECKING, askSeen, COULD_NOT_READ, giveBack, leadKey, SAVE_FAILED, settleAsks, withAnswer, withAsk, withDraft, without, withSend, type Asks, type Sends } from './util'
 
 const MODE_PREF = STORAGE_KEYS.repliesView
 
@@ -23,6 +23,11 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
   const [note, setNote] = useState<string | null>(null)
   const [unconfirmed, setUnconfirmed] = useState<ReadonlySet<string>>(new Set())
   const [sends, setSends] = useState<Sends>(new Map())
+  const [asks, setAsks] = useState<Asks>(new Map())
+  // a ref: two clicks at once both see the old state and would both ask
+  const askingNow = useRef(new Set<string>())
+  // per person, a question typed and not sent: the panel that shows it is rebuilt for every person
+  const [typed, setTyped] = useState<ReadonlyMap<string, string>>(new Map())
   const alive = useRef(true)
 
   const apply = useCallback((r: api.ViewResult) => {
@@ -30,19 +35,20 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
     if (r.kind === 'ok') {
       setView(r.view)
       setSends(afterRead)
+      setAsks((a) => settleAsks(a, r.view))
       setState('ok')
     } else if (r.kind === 'unreadable') setState('unreadable')
     else if (r.kind === 'error') setState('error')
   }, [])
 
   // A read that began before a send finished may lack that answer: showing it would hide the answer and turn
-  // Send back on. Such a read is dropped and the view read again.
-  const sentCount = useRef(0)
+  // Send back on. Such a read is dropped and the view read again. The same for the assistant's answers (P1991).
+  const landed = useRef(0)
   const readFresh = useCallback(async (read: () => Promise<api.ViewResult>) => {
-    let before = sentCount.current
+    let before = landed.current
     let r = await read()
-    while (r.kind === 'ok' && before !== sentCount.current) {
-      before = sentCount.current
+    while (r.kind === 'ok' && before !== landed.current) {
+      before = landed.current
       r = await api.getView()
     }
     return r
@@ -87,7 +93,7 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
         setSends((s) => withSend(s, key, 'running'))
         await saves.current.get(key)
         const out = await api.send(l.campaign, l.id, text, l.reply_version)
-        if (out.state === 'sent') sentCount.current++
+        if (out.state === 'sent') landed.current++
         if (!alive.current) return out
         setUnconfirmed((u) => afterSend(u, key, out.state))
         setSends((s) => withSend(s, key, out.state === 'sent' ? 'unseen' : null))
@@ -95,7 +101,28 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
         if (out.state === 'sent') setView((v) => (v ? withDraft(v, l.campaign, l.id, '') : v))
         return out
       },
-      ask: (l, text) => api.ask(l.campaign, l.id, text),
+      ask: async (l, question) => {
+        const key = leadKey(l)
+        if (askingNow.current.has(key)) return
+        askingNow.current.add(key)
+        const asked = { question, had: l.assistant.length }
+        setAsks((a) => withAsk(a, key, { phase: 'running', ...asked }))
+        setTyped((t) => new Map(t).set(key, ''))
+        const entries = await api.ask(l.campaign, l.id, question)
+        askingNow.current.delete(key)
+        if (entries) landed.current++
+        if (!alive.current) return
+        if (entries) setView((v) => (v ? withAnswer(v, l.campaign, l.id, entries) : v))
+        if (entries) {
+          // a read may have brought the answer first, and the founder may have seen it already
+          setAsks((a) => (a.get(key)?.phase === 'running' ? withAsk(a, key, { phase: 'answered', ...asked }) : a))
+          return
+        }
+        setAsks((a) => withAsk(a, key, { phase: 'failed', ...asked }))
+        setTyped((t) => new Map(t).set(key, giveBack(question, t.get(key) ?? '')))
+      },
+      askSeen: (l) => setAsks((a) => askSeen(a, leadKey(l))),
+      onTyped: (l, text) => setTyped((t) => new Map(t).set(leadKey(l), text)),
       setStatus: (l, s) => {
         void api.setStatus(l.campaign, l.id, s).then(saved)
       },
@@ -174,6 +201,8 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
       actions={actions}
       unconfirmed={unconfirmed}
       sends={sends}
+      asks={asks}
+      typed={typed}
     />
   )
 }

@@ -286,9 +286,9 @@ test('1440×900 with every field filled: no page scroll, and at least 120 px of 
   await expect(person(page).getByRole('link', { name: 'LinkedIn profile of Ada Example' })).toBeVisible()
   const height = () => page.locator('.rp-alog').evaluate((el) => el.clientHeight)
   expect(await height()).toBeGreaterThanOrEqual(120)
-  // the worst case: a question being typed adds the Ask button
-  await page.getByRole('textbox', { name: 'Ask the assistant' }).fill('Shorter?')
-  await expect(assistant(page).getByRole('button', { name: 'Ask' })).toBeVisible()
+  // the worst case: a question being typed makes the box taller
+  await page.getByRole('textbox', { name: 'Ask the assistant' }).fill('Shorter?\n'.repeat(12))
+  await expect(assistant(page).getByRole('button', { name: 'Send to assistant' })).toBeVisible()
   expect(await height()).toBeGreaterThanOrEqual(120)
   expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBe(0)
 })
@@ -303,7 +303,7 @@ for (const width of [768, 375, 320]) {
     // anything wider than its own box, or past the right edge of the screen
     const cut = () =>
       page.locator('.rp').evaluate((root) =>
-        [root, ...root.querySelectorAll<HTMLElement>('.rp-body, .rp-chat, .rp-thread, .rp-side, .rp-person, .rp-assistant, .rp-alog, .rp-actions, .rp-btn, .rp-li, .rp-tick, .rp-board, .rp-col, .rp-card, .rp-head, .rp-chat-head')]
+        [root, ...root.querySelectorAll<HTMLElement>('.rp-body, .rp-chat, .rp-thread, .rp-side, .rp-person, .rp-assistant, .rp-alog, .rp-ask, .rp-actions, .rp-btn, .rp-li, .rp-tick, .rp-board, .rp-col, .rp-card, .rp-head, .rp-chat-head')]
           .filter((el) => el.clientWidth > 0)
           .filter((el) => el.scrollWidth > el.clientWidth + (el.matches('.rp-li, .rp-tick') ? 40 : 1) || el.getBoundingClientRect().right > window.innerWidth + 1)
           .map((el) => el.className),

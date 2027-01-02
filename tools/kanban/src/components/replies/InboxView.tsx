@@ -5,7 +5,7 @@
 import { useId, useRef, useState } from 'react'
 import { STATUSES, STATUS_LABEL, TYPE_LABEL, type Lead, type LeadStatus, type LeadType, type RepliesView } from '../../lib/replies'
 import { LeadPanel, type LeadActions } from './LeadPanel'
-import { checkedAt, formatTime, initials, leadKey, notChecked, shownCampaigns, shownLeads, placeBetween, PAGE_BOUND_STYLE, type Sends } from './util'
+import { askMark, checkedAt, formatTime, initials, leadKey, notChecked, shownCampaigns, shownLeads, placeBetween, PAGE_BOUND_STYLE, type Ask, type Asks, type Sends } from './util'
 import './replies.css'
 
 export type InboxMode = 'list' | 'board'
@@ -29,6 +29,10 @@ export interface InboxViewProps {
   unconfirmed: ReadonlySet<string>
   /** this page's own sends that are running or not yet seen in a view */
   sends?: Sends
+  /** this page's questions to the assistant: running, answered and not seen, or failed */
+  asks?: Asks
+  /** per lead, the question in the assistant's box */
+  typed?: ReadonlyMap<string, string>
 }
 
 export function TypePill({ type }: { type: LeadType | null }) {
@@ -36,17 +40,24 @@ export function TypePill({ type }: { type: LeadType | null }) {
   return <span className={`rp-type rp-type-${type}`}>{TYPE_LABEL[type]}</span>
 }
 
-function Meta({ lead, short }: { lead: Lead; short: string | undefined }) {
-  if (!lead.type && !short) return null
+function Meta({ lead, short, ask }: { lead: Lead; short: string | undefined; ask: Ask | undefined }) {
+  const mark = askMark(ask)
+  if (!lead.type && !short && !mark) return null
   return (
     <span className="rp-meta">
       <TypePill type={lead.type} />
       {short && <span className="rp-tag">{short}</span>}
+      {mark && (
+        <span className="rp-askmark" data-phase={ask?.phase}>
+          {ask?.phase === 'running' && <span className="rp-spin" />}
+          {mark}
+        </span>
+      )}
     </span>
   )
 }
 
-function LeadList({ leads, shorts, selectedKey, onSelect }: { leads: Lead[]; shorts: Map<string, string>; selectedKey: string | null; onSelect: (k: string) => void }) {
+function LeadList({ leads, shorts, asks, selectedKey, onSelect }: { leads: Lead[]; shorts: Map<string, string>; asks: Asks | undefined; selectedKey: string | null; onSelect: (k: string) => void }) {
   return (
     <nav className="rp-list" aria-label="People">
       {STATUSES.map((s) => {
@@ -66,7 +77,7 @@ function LeadList({ leads, shorts, selectedKey, onSelect }: { leads: Lead[]; sho
                     <span className="rp-rt">{formatTime(l.at)}</span>
                   </span>
                   <span className="rp-rs">{l.text}</span>
-                  <Meta lead={l} short={shorts.get(l.campaign)} />
+                  <Meta lead={l} short={shorts.get(l.campaign)} ask={asks?.get(leadKey(l))} />
                 </span>
               </button>
             ))}
@@ -87,7 +98,7 @@ function cardBelow(column: HTMLElement, y: number, dragged: string | null): stri
   return null
 }
 
-function Board({ leads, shorts, onSelect, actions }: { leads: Lead[]; shorts: Map<string, string>; onSelect: (k: string) => void; actions: LeadActions }) {
+function Board({ leads, shorts, asks, onSelect, actions }: { leads: Lead[]; shorts: Map<string, string>; asks: Asks | undefined; onSelect: (k: string) => void; actions: LeadActions }) {
   const [over, setOver] = useState<{ status: LeadStatus; before: string | null } | null>(null)
   // dataTransfer cannot be read while a card is still in the air
   const dragged = useRef<string | null>(null)
@@ -158,7 +169,7 @@ function Board({ leads, shorts, onSelect, actions }: { leads: Lead[]; shorts: Ma
                     </span>
                   </span>
                   <span className="rp-bq">{l.text}</span>
-                  <Meta lead={l} short={shorts.get(l.campaign)} />
+                  <Meta lead={l} short={shorts.get(l.campaign)} ask={asks?.get(leadKey(l))} />
                 </button>
               </div>
             ))}
@@ -220,11 +231,11 @@ export function InboxView(p: InboxViewProps) {
       {leads.length === 0 ? (
         !stale && <div className="rp-empty">No replies yet</div>
       ) : p.mode === 'board' ? (
-        <Board leads={leads} shorts={shorts} onSelect={(k) => { focusStatus.current = true; p.onSelect(k); p.onMode('list', false) }} actions={p.actions} />
+        <Board leads={leads} shorts={shorts} asks={p.asks} onSelect={(k) => { focusStatus.current = true; p.onSelect(k); p.onMode('list', false) }} actions={p.actions} />
       ) : (
         <div className="rp-body">
-          <LeadList leads={leads} shorts={shorts} selectedKey={selected ? leadKey(selected) : null} onSelect={p.onSelect} />
-          {selected && <LeadPanel key={leadKey(selected)} lead={selected} canSend={p.view.capabilities.send} unconfirmed={p.unconfirmed.has(leadKey(selected))} phase={p.sends?.get(leadKey(selected))} firstSend={firstSend} open={detail} actions={p.actions} onBack={p.onBack} focusStatus={focusStatus} />}
+          <LeadList leads={leads} shorts={shorts} asks={p.asks} selectedKey={selected ? leadKey(selected) : null} onSelect={p.onSelect} />
+          {selected && <LeadPanel key={leadKey(selected)} lead={selected} canSend={p.view.capabilities.send} unconfirmed={p.unconfirmed.has(leadKey(selected))} phase={p.sends?.get(leadKey(selected))} ask={p.asks?.get(leadKey(selected))} typed={p.typed?.get(leadKey(selected))} firstSend={firstSend} open={detail} actions={p.actions} onBack={p.onBack} focusStatus={focusStatus} />}
         </div>
       )}
     </div>
