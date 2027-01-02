@@ -6,9 +6,10 @@
 #
 #   live   = the production page itself names <sha> in its <meta name="sentry-release"> tag, which the
 #            build stamps with the commit (scripts/cloudflare/build.sh). Nothing else counts as live.
-#   failed = Cloudflare's newest PRODUCTION build of <sha> ended without success. Its check-run has the same
-#            name for a branch build of the same commit, and /push promotes that very commit, so a branch
-#            build (details_url contains /previews/) is ignored: green there says nothing about production.
+#   failed = Cloudflare's newest build of <sha> ended without success. /push promotes the commit it tested on
+#            a staging branch, and Cloudflare's check-run does not say which branch it built (seen on two real
+#            staging builds, 2027-01-02: same name, same link form). So "built" never means live, and --since
+#            keeps an earlier staging failure from counting as a failed deploy.
 #
 # Usage: check-prod-deploy.sh --sha <sha> [--since <unix-epoch>] [--wait <seconds>]
 #   --since  ignore builds started before this moment when looking for a failure (default: no lower bound).
@@ -96,8 +97,7 @@ since = int(sys.argv[1]); best = None
 for r in json.loads(sys.stdin.read()).get("check_runs", []):
     if (r.get("app") or {}).get("slug") != "cloudflare-workers-and-pages" or r.get("name") != "Workers Builds: claritypledge":
         continue
-    url = r.get("details_url") or ""
-    if "/production/builds/" not in url or "/previews/" in url or not r.get("started_at"):
+    if not r.get("started_at"):
         continue
     t = datetime.datetime.strptime(r["started_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp()
     if t >= since and (best is None or (r["started_at"], r["id"]) > (best["started_at"], best["id"])):
@@ -117,7 +117,7 @@ while :; do
   if [ "$SERVED" = "$SHA" ]; then echo "check-prod-deploy: ${SHA:0:12} is live on Production."; exit 0; fi
   STATE=$(build_state) || STATE="unreadable"
   if [ "$STATE" = failed ]; then
-    echo "check-prod-deploy: ${SHA:0:12}'s Production build FAILED — do not apply coupled migrations." >&2; exit 1
+    echo "check-prod-deploy: ${SHA:0:12}'s newest Cloudflare build FAILED — do not apply coupled migrations." >&2; exit 1
   fi
   if [ "$(date +%s)" -ge "$DEADLINE" ]; then
     echo "check-prod-deploy: ${SHA:0:12} not live (build: $STATE, the page serves: ${SERVED:-unknown}) — NOT a failure verdict, and NOT live." >&2

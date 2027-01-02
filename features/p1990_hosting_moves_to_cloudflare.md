@@ -110,8 +110,8 @@ Each record of the exported zone is queried at Cloudflare's nameservers before t
 
 ## Pre-deploy Checklist
 
-- [ ] Worker runtime secrets set: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SENTRY_CSP_REPORT_URL` if wanted; still there after a second deploy
-- [ ] Build variables set by name, `SKIP_DEPENDENCY_INSTALL=1`, Node pinned, branch builds limited to `staging/*`
+- [x] Worker runtime secrets set: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SENTRY_CSP_REPORT_URL` if wanted; still there after a second deploy
+- [x] Build variables set by name, `SKIP_DEPENDENCY_INSTALL=1`, Node pinned to 22; the Sentry upload token is on the production build only. Cloudflare refuses a `staging/*` filter on branch builds (2027-01-02), so every pushed branch builds; only `staging/` branches are pushed here
 - [ ] Ruleset saved, then swapped with the founder's approval
 - [ ] DNS comparison clean; the host used by the Android test build has a decision (named record or moved)
 
@@ -122,7 +122,7 @@ Each record of the exported zone is queried at Cloudflare's nameservers before t
 - [ ] Files in the direct folders answer without the Worker's noindex mark on the test address, pages carry it
 - [ ] Worker CPU time: 99th percentile over 200 page and 200 preview requests is under 10 ms
 - [x] The founder opened the test address on a phone in Thailand and accepted the speed (2027-01-02: "works continue")
-- [ ] A commit whose build fails on Cloudflare is refused by the promote, seen once
+- [ ] A commit whose build fails on Cloudflare is refused by the promote, seen once. So far (2027-01-02): one staging branch built green, one without the build script ended red on the same check; the refusal waits for the ruleset swap
 - [ ] Every non-site DNS record matches at Cloudflare's nameservers. `[post-deploy]` after the nameserver change: the apex and `www` answer over https, a Google and an email sign-in complete, a mail to and from the ops address arrives, and mail signing keys equal the mail host's
 
 ## Related

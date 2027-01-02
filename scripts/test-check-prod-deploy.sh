@@ -2,8 +2,8 @@
 # scripts/test-check-prod-deploy.sh — hermetic canary for scripts/check-prod-deploy.sh (P1211).
 #
 # A local fake (python, 127.0.0.1) plays both GitHub's check-runs API and the production page. Proves the helper
-# says "live" ONLY when the page itself names the sha, "failed" ONLY for Cloudflare's own production build of it,
-# and that everything else (branch build green, other app, pending, unreadable, 402) exits 2, never 0 and never 1.
+# says "live" ONLY when the page itself names the sha, "failed" ONLY for Cloudflare's newest build of it,
+# and that everything else (staging build green, other app, pending, unreadable, 402) exits 2, never 0 and never 1.
 
 # A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
 . "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
@@ -20,14 +20,13 @@ cat > "$TMPROOT/server.py" <<'PY'
 import json, sys, http.server, urllib.parse
 def S(n): return "%040d" % n
 NAME = "Workers Builds: claritypledge"
-def R(id, state, at="2026-09-18T08:41:25Z", preview=False, slug="cloudflare-workers-and-pages", name=NAME):
-    where = "production/previews/staging/builds" if preview else "production/builds"
-    return dict(id=id, name=name, app={"slug": slug}, started_at=at, details_url=f"https://dash.cloudflare.com/a/workers/services/view/claritypledge/{where}/{id}",
+def R(id, state, at="2026-09-18T08:41:25Z", slug="cloudflare-workers-and-pages", name=NAME):
+    return dict(id=id, name=name, app={"slug": slug}, started_at=at, details_url=f"https://dash.cloudflare.com/a/workers/services/view/claritypledge/production/builds/{id}",
                 status="in_progress" if state is None else "completed", conclusion=state)
 RUNS = {
   S(2): [R(1, "failure")],
-  S(3): [R(1, "success", preview=True)],
-  S(4): [R(1, "failure", preview=True)],
+  S(3): [R(1, "success", "2026-09-18T08:00:00Z")],
+  S(4): [R(1, "failure", "2026-09-18T08:00:00Z"), R(2, "success", "2026-09-18T09:00:00Z")],
   S(5): [R(1, None)],
   S(6): [R(1, "success", "2026-09-18T08:00:00Z"), R(2, "failure", "2026-09-18T09:00:00Z")],
   S(7): [R(1, "failure", "2026-09-18T08:00:00Z"), R(2, None, "2026-09-18T09:00:00Z")],
@@ -78,8 +77,8 @@ PAGE=none;   run --sha "$(sha 1)";     expect "a page with no release tag"      
 PAGE=live
 run --sha "$(sha 2)";                  expect "production build failed"                                  1
 run --sha "$(sha 2)" --since "$AFTER"; expect "control: the same failure, but from before --since"      2
-run --sha "$(sha 3)";                  expect "branch build green, production not built"                 2
-run --sha "$(sha 4)";                  expect "branch build failed is not a production failure"          2
+run --sha "$(sha 3)";                  expect "only the staging build is green"                          2
+run --sha "$(sha 4)" --since "$AFTER"; expect "staging build failed, the later build succeeded"         2
 run --sha "$(sha 5)";                  expect "production build running"                                 2
 run --sha "$(sha 6)";                  expect "newest production build failed, older one succeeded"      1
 run --sha "$(sha 7)";                  expect "newest production build running, older one failed"        2

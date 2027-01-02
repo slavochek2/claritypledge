@@ -869,6 +869,11 @@
       "at": "148a1aef0168",
       "guide": "changed",
       "why": "The calls paragraph now says a headset or Android hang-up takes only you out, and Call goes back in."
+    },
+    "P1990": {
+      "at": "391fa715bb28",
+      "guide": "no change",
+      "why": "The site moves to another host and two unused basketball short links go; pages and features stay as the guide describes them."
     }
   }
 }
