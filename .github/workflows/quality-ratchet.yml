@@ -6,7 +6,7 @@
 # in the runner's METRICS, including the whole-project ones only CI can run.
 #
 # Load-bearing design notes:
-#  - It runs on staging/** so it judges commits BEFORE they become main (Vercel deploys
+#  - It runs on staging/** so it judges commits BEFORE they become main (Cloudflare deploys
 #    main the moment it moves). Required checks bind to the commit SHA, so a green run on
 #    staging/pN satisfies the ruleset when the same SHAs are promoted. Once `quality-ratchet`
 #    is a required status check on main, a push whose net change makes code shape worse,

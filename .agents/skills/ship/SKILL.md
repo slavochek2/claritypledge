@@ -142,14 +142,14 @@ Run `git-ops.sh ship` in the background, since it can take many minutes.
    ```
    Ship complete. Ready to push: run /push
    (it applies any migrations this carries to prod first, then drives the staging hop;
-    Vercel auto-deploys when main moves)
+    Cloudflare auto-deploys when main moves)
    ```
    A landing that changes edge-function inputs starts the TEST functions deploy in the background (P1612); relay its "started in the background" line and, afterwards, run `scripts/selfhosted/deploy-drift.sh` to confirm TEST caught up.
    *(Corrected 2026-09-21, P1211 / Codex review #15: this used to print `git push origin main`. A direct push to `main` is refused by the required status checks — nothing runs them on a SHA pushed straight to `main` — and it skips the schema gate entirely.)*
 
 6. **Post-push prod-health watch (P866)** — when `e2e/prod-health-smoke.spec.ts` exists. After "Ready to push", the user runs `/push` (never auto-pushed by `/ship`). Once the user **confirms the push** (this skill never auto-detects it — it asks):
 
-   a. **Wait for the new deploy to be READY.** Fixed ~90s wait after the confirmed push, then smoke. (VERCEL_TOKEN was removed in P944 — no API polling available; alias-propagation lag is acceptable for an alert-only gate; re-run once if a transient network error is suspected.)
+   a. **Wait for the new deploy to be READY.** `/push` step 5.5 already waits for it: smoke once that reports live. Without its result, run `./scripts/check-prod-deploy.sh --sha <pushed sha> --wait 900` in the background; exit 0 means the page serves that commit.
 
    b. **Smoke the prod alias** (public routes — no per-deployment URL, no protection bypass):
       ```bash
@@ -163,7 +163,7 @@ Run `git-ops.sh ship` in the background, since it can take many minutes.
       Exercises login → profile read → story INSERT/SELECT/DELETE → anon-access checks via the persistent smoke account (writes + deletes one test story on prod per run — accepted; it already runs daily via `/day`). On pass: print `Authenticated prod smoke passed.` Then continue to the questions below. On fail: **any non-zero exit is a FAIL** → treat exactly as a public-smoke failure → step d. Never a silent skip. Sole exception: `scripts/prod-smoke-test.mjs` does not exist on this checkout — say so explicitly and continue public-smoke-only with a warning (this inner fallback is independent of the outer `e2e/prod-health-smoke.spec.ts` fallback below).
 
    d. **On fail (either smoke):** surface the failing routes/errors inline (already redacted by the spec), then offer three options — **never auto-act; every option is a prod change → explicit OK:**
-      - **(A) Instant rollback** — Vercel dashboard → claritypledge.com → Deployments → previous deploy → "..." → Promote to Production. ~10s. Use when the error is clearly a regression from this deploy.
+      - **(A) Instant rollback** — Cloudflare dashboard → Workers & Pages → claritypledge → Deployments → previous version → "..." → Rollback. It puts the old version back without a build. Use when the error is clearly a regression from this deploy.
       - **(B) Fix forward** — start a `/fix` session. Use when it's a known issue with a quick fix.
       - **(C) Triage as benign** — add the pattern to `PROD_HEALTH_ALLOWLIST` in `e2e/helpers/prod-health.ts`, commit, push. Use when it's known-benign vendor noise not yet allowlisted.
 
@@ -217,7 +217,7 @@ specs stranded that way, one of them for eight days.
 
 - The spec is closed by /ship step 5 — /dev leaves it at `status: qa` / `delivery_stage: dev`, NOT done. If the spec is still in `features/` after /ship completes, step 5 failed — investigate before continuing.
 - Step 6 runs the post-push prod-health watch (P866 + P889): waits for the new deploy to be READY, smokes the public routes against prod, then runs the authenticated DB smoke (`scripts/prod-smoke-test.mjs`), and on failure of either offers rollback / fix-forward / triage — never auto-acting.
-- **Push requires explicit user action.** `/ship` prints "Ready to push" and stops. The user runs `/push` when ready (P1211: never a raw `git push origin main` — GH013, and it skips the schema gate). Vercel auto-deploys on push.
+- **Push requires explicit user action.** `/ship` prints "Ready to push" and stops. The user runs `/push` when ready (P1211: never a raw `git push origin main` — GH013, and it skips the schema gate). Cloudflare auto-deploys on push.
 - **Prod migrate is NOT pre-approved** — `./scripts/migrate.sh --env prod` has its own blast radius (schema changes, RLS). Always gate it separately. The script enforces the three P887 gates structurally: it prints the full pending-migration list and refuses to apply without ack (interactive `y` or `--yes`); a pending migration carrying `-- requires-frontend: <sha>` hard-blocks the apply — `--yes` does not bypass — until that commit is an ancestor of `origin/main`; and after any successful prod apply it auto-runs the prod smoke test, exiting non-zero on failure (possible schema-ahead-of-client breakage, P886 class). Authoring side: pre-commit requires a `requires-frontend` or `client-safe` annotation on new migrations containing client-breaking shapes.
 
 ---

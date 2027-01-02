@@ -628,7 +628,7 @@ by the person's name, never the bare name on its own.
 | Ghost (self-hosted) | Blog and newsletter | Subscriber name and email | United States (Google Cloud) |
 | Mixpanel | Analytics and session recording | User ID, email, name, events, session replays | European Union |
 | Sentry | Error tracking, masked error replays, CSP reports | Error data, user ID, browser metadata | European Union (Sentry's EU region) |
-| Vercel | Website hosting and share-card images | Server logs | Global edge network |
+| Cloudflare | Website hosting, domain name service and share-card images | IP address and server logs | Global edge network |
 | Stripe | Donations and paid offers | Payment details (entered on Stripe) | Stripe's infrastructure |
 | Web3Forms | Contact and application forms | What you submit | Provider's infrastructure |
 | Tally | Event feedback forms linked from older emails | What you submit | European Union |

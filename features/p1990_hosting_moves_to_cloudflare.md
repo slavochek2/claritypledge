@@ -112,7 +112,7 @@ Each record of the exported zone is queried at Cloudflare's nameservers before t
 
 - [x] Worker runtime secrets set: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SENTRY_CSP_REPORT_URL` if wanted; still there after a second deploy
 - [x] Build variables set by name, `SKIP_DEPENDENCY_INSTALL=1`, Node pinned to 22; the Sentry upload token is on the production build only. Cloudflare refuses a `staging/*` filter on branch builds (2027-01-02), so every pushed branch builds; only `staging/` branches are pushed here
-- [ ] Ruleset saved, then swapped with the founder's approval
+- [x] Ruleset saved, then swapped with the founder's approval (2027-01-02: one check replaced, the other nine and every other setting unchanged)
 - [ ] DNS comparison clean; the host used by the Android test build has a decision (named record or moved)
 
 ## Done-When

@@ -2,7 +2,7 @@
 name: push
 description: "Commit this session's work, write the privacy stamp, and drive the staging hop to origin/main. Completes the push autonomously when ~/.push-enabled is set; otherwise stops and asks the user to run push-on."
 when_to_use: "When you're on main with uncommitted changes and/or commits ahead of origin and you just want them pushed. Triggered by /push, 'push', 'commit and push', 'push it'. NOT for feature branches (use /ship). Ends by deploying any prod edge function that is stale at the pushed tip (step 7, P1732) and saying whether production really updated (P1859). Also builds an owed Android app version, puts it in internal testing and asks once before it goes to everyone (step 7.5, P1925)."
-version: 7.6.0
+version: 7.7.0
 ---
 
 # /push
@@ -307,7 +307,7 @@ to get through, and never re-spawn a second fixer to retry the same findings.
 
 ### 2.5. Schema before code (P1211) — every time, even with a clean tree
 
-Vercel deploys `main` the moment it moves, and the schema deploys only when someone runs
+Cloudflare deploys `main` the moment it moves, and the schema deploys only when someone runs
 `migrate.sh`. On 2026-09-18 a `/push` shipped a client ten minutes ahead of the two migrations
 it needed, on event day, because nothing on this path knew migrations existed. This step is
 that knowledge. `push-docs` (C2) and the `schema-ready` required check (C3) refuse the unsafe
@@ -496,15 +496,15 @@ the log and expand it with `git rev-parse`; never substitute `HEAD` or `origin/m
 
 Run this block with `run_in_background`: the CI poll alone can outlast a foreground command.
 
-**A red `Vercel` in the log (P1885)** means Vercel's build of this exact commit failed on the staging
-branch: the promote was refused and nothing landed. Production would most likely fail the same way, though
-a staging-only cause (a missing preview variable) is possible. Once main's ruleset lists `Vercel` (a
-commit status, pinned to the Vercel app), the waiter waits on it like any check-run. Read the status
-description first, `gh api repos/:owner/:repo/commits/<sha>/status --jq '.statuses[]|select(.context=="Vercel")|.description'`:
-it names the command that prints the build's own error, `npx vercel inspect dpl_… --logs`. Running
-that needs the Vercel CLI and its login, and `npx` may download the CLI, so ask before running it if it
-is not installed. Most often it is the P1587 entry-size budget: move code out
-of the opening with a lazy import, never raise the limit without the founder.
+**A red `Workers Builds: claritypledge` in the log (P1885, P1990)** means Cloudflare's build of this exact
+commit failed on the staging branch: the promote was refused and nothing landed. Production would most
+likely fail the same way, though a staging-only cause is possible (the two builds have separate variables;
+only production holds the Sentry token). Main's ruleset lists this check, pinned to Cloudflare's app, so the
+waiter waits on it like any other. The build's own error is in Cloudflare's log. Get its address with
+`gh api "repos/:owner/:repo/commits/<sha>/check-runs?check_name=Workers%20Builds%3A%20claritypledge" --jq '.check_runs[0].details_url'`
+and open it in the founder's Chrome; it needs the Cloudflare login. To see the error without it, run
+`SENTRY_INJECT_ONLY=1 npx vite build` on the same commit. Most often it is the P1587 entry-size budget: move
+code out of the opening with a lazy import, never raise the limit without the founder.
 
 **`LANDED=unclear`, or the command was killed before that line:** read the log at the printed path, run
 `git fetch origin main`, then `git merge-base --is-ancestor <snapshot sha> origin/main`. Exit 0 means it
@@ -604,11 +604,11 @@ Verify and report: `git rev-list --left-right --count origin/main...HEAD` → ex
 
 ### 5.5. Did production update? (P1859)
 
-Vercel builds production by itself after the promote, and that build can fail while every check is
-green and the old version keeps serving. On 2026-12-15 two builds failed that way and nobody was told
-until the founder asked the next morning. Once main's ruleset lists `Vercel` (P1885), the promote waits
-on Vercel's build of the same commit, so a build failure is caught before landing; this check stays for
-what only production has (its own environment variables, a Vercel outage after the promote).
+Cloudflare builds production by itself after the promote, and that build can fail while every check is
+green and the old version keeps serving. On 2026-12-15 two builds failed that way (on Vercel, the host
+until 2027-01-02) and nobody was told until the founder asked the next morning. The promote waits on
+Cloudflare's staging build of the same commit, so most build failures are caught before landing; this check
+stays for what only production has (its own build variables, an outage after the promote).
 
 | Step 5 printed | Do |
 |---|---|
@@ -628,22 +628,18 @@ what only production has (its own environment variables, a Vercel outage after t
 may run. Do not start step 6 or 7 until it has ended. Take the result from its `rc=` line, not from the
 task's reported exit code, which is the `echo`'s. No `rc=` line means the result is 2.
 
-It accepts only a `vercel[bot]` **Production** deployment of exactly that commit, created after the push
-started, and reads its latest status: **0** live · **1** the build failed · **2** not live yet, or unknown.
+**0** live: the production page itself names exactly that commit · **1** Cloudflare's newest build of it since
+the push started failed · **2** not live yet, or unknown. A green build alone is never "live".
 
-**On 1, get the build's own error** (quote the URLs, zsh expands `?`):
+**On 1, give the build's address**, and read the error there in the founder's Chrome (it needs the
+Cloudflare login):
 
 ```bash
 SHA="<the checked sha>"
 SLUG=$(git remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
-ID=$(gh api "repos/$SLUG/deployments?sha=$SHA&environment=Production&per_page=100" \
-  --jq '[.[] | select(.creator.login=="vercel[bot]")] | max_by(.created_at) | .id // empty')
-[ -n "$ID" ] && URL=$(gh api "repos/$SLUG/deployments/$ID/statuses?per_page=100" --jq 'max_by([.created_at, .id]) | .target_url // empty') || URL=""
-if [ -n "$URL" ]; then echo "url=$URL"; vercel inspect "$URL" --logs 2>&1 | tail -40; else echo "no build address found"; fi
+gh api "repos/$SLUG/commits/$SHA/check-runs?check_name=Workers%20Builds%3A%20claritypledge&filter=all&per_page=100" \
+  --jq '[.check_runs[] | select(.app.slug=="cloudflare-workers-and-pages")] | max_by(.started_at) | .details_url // "no build address found"'
 ```
-
-`vercel inspect` exits 1 for a failed build even when it printed the log, so judge by the text. If there
-is no log, say so and give the address, or say that no address was found.
 
 **On 1 or 2 after a push**, run `git fetch origin main`. If `git rev-parse origin/main` is no longer
 `<PUSHED_SHA>`, check that new tip once, without `--since` and `--wait`, for step 8's extra line. That
