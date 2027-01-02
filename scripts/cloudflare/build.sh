@@ -6,8 +6,8 @@
 # Why a script and not `npm run build`:
 #  - dependencies install with --ignore-scripts, the same supply-chain rule as vercel.json's installCommand;
 #  - the release name is the commit, which the "is it live" check reads back from the page (check-prod-deploy.sh);
-#  - Cloudflare gives every branch the same build variables, so a branch build would hold the Sentry token. Branch
-#    builds drop it and inject only (P1917): same size as production, nothing sent to Sentry.
+#  - the Sentry token is set on production builds only. Branch builds drop it here too, in case it is ever shared, and
+#    inject only (P1917): same size as production, nothing sent to Sentry.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
