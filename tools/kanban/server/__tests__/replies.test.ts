@@ -315,6 +315,15 @@ describe('single flight and sending', () => {
     await startedRun('send')
     expect((await post('/api/replies/beeper-check', {})).status).toBe(409)
     expect(await (await sent).json()).toEqual({ state: 'sent' })
+    // and a send pressed while the page looks for Beeper goes out after the look, once
+    const look = post('/api/replies/beeper-check', {})
+    await vi.waitFor(async () => expect((await runs()).filter((r) => r.verb === 'beeper-check')).toHaveLength(2))
+    const pressed = post('/api/replies/test-campaign/1000/send', { text: 'Hi' })
+    await new Promise((res) => setTimeout(res, 300))
+    expect((await runs()).filter((r) => r.verb === 'send')).toHaveLength(1)
+    expect((await look).status).toBe(200)
+    expect(await (await pressed).json()).toEqual({ state: 'sent' })
+    expect((await runs()).filter((r) => r.verb === 'send')).toHaveLength(2)
   })
 
   it('a send that times out is "not-confirmed" and is never retried', { timeout: 20000 }, async () => {

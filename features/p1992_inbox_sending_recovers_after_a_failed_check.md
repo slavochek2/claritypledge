@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 493
 workstream: infrastructure
 created_date: '2027-01-02'
 tags: [kanban, inbox, outreach]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -104,13 +104,23 @@ read and is not logged: it would bury the rest.
 
 ## Acceptance Criteria
 
-- [ ] With Beeper closed at the last check, Send is off with "Beeper is not open", and the header names it too
-- [ ] While Beeper reports that it is connecting, the words say so. Within 15 s of Beeper being ready Send is on, without a
+- [x] With Beeper closed at the last check, Send is off with "Beeper is not open", and the header names it too
+- [x] While Beeper reports that it is connecting, the words say so. Within 15 s of Beeper being ready Send is on, without a
       click, and the text typed meanwhile is still in the box
-- [ ] Nothing is sent by this, and a person held for another reason stays held
-- [ ] A send refused because Linked Helper or Beeper did not answer says so in the words above, and the text stays
-- [ ] The page does not ask while Beeper is ok, while the tab is hidden, or after the Inbox was left
-- [ ] A view without the new fields, or with nonsense in them, loads and behaves as before
-- [ ] Private command: a read without an answer is tried once more and no third time; one that answered with an error is not;
+- [x] Nothing is sent by this, and a person held for another reason stays held
+- [x] A send refused because Linked Helper or Beeper did not answer says so in the words above, and the text stays
+- [x] The page does not ask while Beeper is ok, while the tab is hidden, or after the Inbox was left
+- [x] A view without the new fields, or with nonsense in them, loads and behaves as before
+- [x] Private command: a read without an answer is tried once more and no third time; one that answered with an error is not;
       the log has every try with its seconds and step. A send makes at most one post in every case
-- [ ] At 1440, 768, 375 and 320 px the new texts are not cut off
+- [x] At 1440, 768, 375 and 320 px the new texts are not cut off
+
+## Evidence (2027-01-02)
+
+- Board: 167 unit tests and 78 Inbox browser tests, 13 of them new in `e2e-inbox/p1992-recover.spec.ts`. Private command: 130
+  tests, all against a fake Beeper and a fake reader.
+- Read for real, without sending: the outreach app in 9.3 s, Beeper in 0.5 to 1.9 s. A read cut off after 4 s on purpose named
+  the step it was in.
+- Not exercised for real: a send, and Beeper being closed and opened again.
+- Three server tests fail on main as well (`api`, `opportunities`, `security`).
+- Known limit: with both parts failed, the header's line is long and "Check now" moves to a second row at 1440 px.

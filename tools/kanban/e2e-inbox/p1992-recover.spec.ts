@@ -165,6 +165,80 @@ test('a late answer about Beeper does not undo what a check has found since', as
   expect(asked).toBe(1)
 })
 
+test('a late view after Beeper came back undoes neither a newer check nor a newer draft', async ({ page }) => {
+  mkdirSync(INBOX_E2E_DIR, { recursive: true })
+  beeper('not-open')
+  await openInbox(page, { beeper: 'not-open', linked_helper: 'ok' }, failed)
+  await expect(chat(page)).toContainText('Beeper is not open.')
+  // the next look finds Beeper ready; the view it then reads is held back, with the old (empty) draft in it
+  let deliver = () => {}
+  const wait = new Promise<void>((r) => (deliver = r))
+  let isHeld = () => {}
+  const held = new Promise<void>((r) => (isHeld = r))
+  let first = true
+  await page.route('**/api/replies', async (route) => {
+    const old = await route.fetch()
+    if (first) {
+      first = false
+      isHeld()
+      await wait
+    }
+    await route.fulfill({ response: old })
+  })
+  beeper('ok')
+  await held
+  await draft(page).fill('Newer text')
+  await expect.poll(() => verbs('draft').length).toBe(1)
+  // meanwhile a check finds Beeper closed again
+  await page.route('**/api/replies/check', async (route) => {
+    const raw = JSON.parse(readFileSync(join(INBOX_E2E_DIR, 'view.json'), 'utf8'))
+    await route.fulfill({ json: { ...raw, capabilities: { send: false }, sources: { beeper: 'not-open', linked_helper: 'ok' } } })
+  })
+  beeper('not-open')
+  await page.getByRole('button', { name: 'Check now' }).click()
+  await expect(page.getByRole('button', { name: 'Check now' })).toBeEnabled()
+  deliver()
+  await page.waitForTimeout(600)
+  await expect(chat(page)).toContainText('Beeper is not open.')
+  await expect(send(page)).toBeDisabled()
+  const people = page.getByRole('navigation', { name: 'People' })
+  await people.getByRole('button', { name: /Bo Example/ }).click()
+  await people.getByRole('button', { name: /Ada Example/ }).click()
+  await expect(draft(page)).toHaveValue('Newer text')
+})
+
+test('a draft saved while that view was on its way is still there after switching people', async ({ page }) => {
+  mkdirSync(INBOX_E2E_DIR, { recursive: true })
+  beeper('not-open')
+  await openInbox(page, { beeper: 'not-open', linked_helper: 'ok' }, failed)
+  await expect(chat(page)).toContainText('Beeper is not open.')
+  let deliver = () => {}
+  const wait = new Promise<void>((r) => (deliver = r))
+  let isHeld = () => {}
+  const held = new Promise<void>((r) => (isHeld = r))
+  let first = true
+  await page.route('**/api/replies', async (route) => {
+    const old = await route.fetch()
+    if (first) {
+      first = false
+      isHeld()
+      await wait
+    }
+    await route.fulfill({ response: old })
+  })
+  beeper('ok')
+  await held
+  const saved = page.waitForResponse((r) => r.url().endsWith('/draft'))
+  await draft(page).fill('Newer text')
+  await saved
+  deliver()
+  await expect(send(page)).toBeEnabled()
+  const people = page.getByRole('navigation', { name: 'People' })
+  await people.getByRole('button', { name: /Bo Example/ }).click()
+  await people.getByRole('button', { name: /Ada Example/ }).click()
+  await expect(draft(page)).toHaveValue('Newer text')
+})
+
 for (const width of [1440, 768, 375, 320]) {
   test(`${width} px: the longest words fit`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 800 })

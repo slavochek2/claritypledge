@@ -91,8 +91,11 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
       const beeper = await api.beeperCheck()
       // a check or a send has begun meanwhile, or the Inbox was left: what they bring is newer than this
       if (over) return
-      if (beeper === 'ok') await reload()
-      else if (beeper) setView((v) => (v ? { ...v, sources: { ...v.sources, beeper } } : v))
+      if (beeper === 'ok') {
+        const r = await readFresh(api.getView)
+        if (over) return
+        apply(r)
+      } else if (beeper) setView((v) => (v ? { ...v, sources: { ...v.sources, beeper } } : v))
       looking = false
       if (!over) timer = setTimeout(() => void look(), BEEPER_LOOK_MS)
     }
@@ -104,7 +107,7 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', shown)
     }
-  }, [away, busy, reload])
+  }, [away, busy, apply, readFresh])
 
   // a change that did not save says so; the re-read view puts the menu or card back where it was
   const saved = useCallback(
@@ -126,6 +129,8 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
         const save = (saves.current.get(key) ?? Promise.resolve()).then(() => api.saveDraft(l.campaign, l.id, text))
         saves.current.set(key, save)
         const ok = await save
+        // a read that began before this save holds the older text
+        if (ok) landed.current++
         // keep the page's copy in step, or reopening this lead would show the older draft
         if (ok && alive.current) setView((v) => (v ? withDraft(v, l.campaign, l.id, text) : v))
         return ok

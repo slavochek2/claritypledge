@@ -329,6 +329,7 @@ export function registerRepliesRoutes(app: Express) {
     if (sending.has(key)) return res.status(409).json({ state: 'not-confirmed', error: 'A send for this person is still running' })
     sending.add(key)
     try {
+      await beeperRunning // P1992: no new look starts now; one that runs ends first
       const r = await run(cmd, 'send', version === null ? ids : [...ids, '--version', version], text)
       const out = r.kind === 'ok' ? (r.json as { state?: unknown; reason?: unknown } | null) : null
       const state = out?.state
