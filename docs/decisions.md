@@ -6,6 +6,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2027-01-02 [technical]: The terms notice and the terms popup load only when they are due, which reverses P1917's rejection (P1987)
+
+**Context:** Production could not build: on 2026-12-30 the host measured the opening at 480.1 KB, over the 480 KB limit (P1587). Both terms screens, with the text of every terms change, were downloaded by everyone at every opening and shown to almost nobody.
+**Decision:** (founder approved the merge on 2027-01-02) The two screens are downloaded once `termsPrompt` says this person is behind, and the download finishes before anything is shown. The limit is not raised.
+**Reverses in part:** 2026-12-25 (P1917), "Moving the terms dialog too: built, then put back; it saved 2.6 KB and gave a failed download a way to skip the consent question". That way already exists without this change: the history that decides whether to ask is itself a download (`loadTermsPromptModule`, P1587), and when it fails nothing is asked until the next load. This change adds a second download with the same result. The rest of the P1917 entry stands.
+**Alternatives rejected:** Raising the limit (it hides the growth). Holding the page back until the popup arrives: a person with a bad connection would lose the whole app over a notice.
+**Consequences:** When a download fails, the person uses the app for that one load without being asked; the failure is reported, nothing is recorded as accepted, and the next load asks again (`src/tests/p1987-terms-popup-download.test.tsx`).
+**Falsifier:** Error reports tagged `terms-acceptance-gate` that show the same person missing the popup on several loads in a row.
+**References:** [P1987](../features/p1987_entry_size_terms_lazy.md), `src/app/components/auth/terms-acceptance-gate.tsx`, 2026-12-15 (P1587), 2026-12-25 (P1917)
+
 ## 2027-01-02 [technical]: claritypledge.com runs on a Cloudflare Worker, and `vercel.json` stays the one file with the host rules (P1990)
 
 **Context:** Vercel paused the free account on 2026-12-31 for a month, so every page answered 402, and its failing check also blocked every push to `main`.
